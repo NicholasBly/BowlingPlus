@@ -2,6 +2,10 @@
 
 Every change to BowlingFix, newest first.
 
+## [1.8.0] - 2026-11-28
+
+The release of everything since 1.7.5: 1.7.6 to 1.7.9 below were test builds (the code still names its parts after the version that added them, like "the 1.7.9 block"). Release notes for players: realistic oil, oil rings and Don't re-oil, typed RPM, the custom trajectory line, the replay's scoreboard below the notch, the Quick bar and menu tabs, settings that no longer reset, the screen's top refresh rate, and the obstacle, loft and menu button fixes.
+
 ## [1.7.9] - 2026-11-28
 
 ### Added

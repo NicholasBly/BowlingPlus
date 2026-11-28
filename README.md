@@ -133,6 +133,7 @@ Then sign/install `BowlingPlus.ipa`.
 
 Short version below. Full list in [CHANGELOG.md](CHANGELOG.md).
 
+- **1.8.0:** The release of 1.7.6-1.7.9 (below): realistic oil, oil rings and Don't re-oil, typed RPM, the custom trajectory line, the replay scoreboard below the notch, the Quick bar and menu tabs, settings that no longer reset.
 - **1.7.9:** A trajectory line drawn your way (color, opacity, width, length toward the pins, fade); in replays the scoreboard and Select shot come down from under the notch or Dynamic Island (iPhones without a notch are left alone; Android: the camera cut-out).
 - **1.7.8:** The Quick bar (the LOFT panel, renamed): pick its buttons (LOFT slider, ball stats, backup ball, Re-oil now, Wipe ball with how oily your ball is, Pick pins); the menu has tabs (Play, Oil, Look, Setup) and remembers the last one; builds on GitHub's newer Node 24 actions.
 - **1.7.7:** Realistic oil: your ball wears the lane like a real one, by its type (every ball looked up: reactive, urethane or plastic), speed and revs, so the track dries into your curve over 3-4 games and oil is carried down the lane; Don't re-oil keeps the worn lane across games (and after closing the app) until you change patterns or re-oil; oil rings on the ball (and an oily ball slides a little more until you wipe it); tap the RPM number to type the rev rate you want (100 to 10,200, under 600 too); settings no longer reset on launch; a code map for developers and AI agents (`CODEMAP.md`, `AGENTS.md`), and builds that only run once every check passes.
