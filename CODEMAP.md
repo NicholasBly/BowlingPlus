@@ -331,7 +331,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `trajCustom` | `trajCustom` | custom trajectory line (src/Trajectory.h; looks only, everywhere) |
 | `trajColor` | `trajColor` | ...its color (BP_TRAJ_*) |
 | `trajAlpha` | `trajAlpha` | ...opacity 0.1-1 (0.85, set in BFLoadConfig) |
-| `trajWidth` | `trajWidth` | ...width, times the game's 0.05 (0.25-3; 1, set in BFLoadConfig) |
+| `trajWidth` | `trajWidth` | ...width, times the game's 0.05 (0.1-3; 0.25, set in BFLoadConfig) |
 | `trajFade` | `trajFade` | ...fades toward the pins |
 | `trajLength` | `trajLength` | ...how much of the line shows, 0.25-1 (1, set in BFLoadConfig) |
 | `replayNotch` | `replayNotch` | the replay's scoreboard and Select shot below a notch / Dynamic Island (on, set in BFLoadConfig) |
@@ -1489,7 +1489,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline BPTrajPlan BPTrajDecide(BPTrajLineState &st, bool curNull, bool curOurs, float wantWidth)` | - |
 | `inline float BPTrajWidthFor(const void *const *mats, const float *widths, int n, const void *m)` | The game's width for one of its materials, from its TrajectoryHolder._data (Width per Material); -1 if not there. |
 | `inline float BPTrajTileX(float lineLength)` | The picture's tiling along the throw line so it spans the lane once (the game's lines tile per meter): 1 / length. |
-| `inline float BPTrajWidth(float scale)` | The line's world width for a menu scale (1 = the game's own 0.05), held to 0.25x..3x. |
+| `inline float BPTrajWidth(float scale)` | The line's world width for a menu scale (1 = the game's light blue line's 0.05 quad), held to 0.1x..3x. |
 | `inline void BPTrajClampCfg(int *color, float *alpha, float *width, float *length)` | The trajectory settings held in range (Engine.mm / Engine.cpp, after loading and after every change): a color out of range is the first o... |
 | `inline float BPNotchFraction(float insetTop, float screenHeight)` | How much of the screen's height the replay's top bar moves down: the top safe area (points on iOS, dp on Android) over the screen's heigh... |
 | `inline float BPNotchShift(float fraction, float canvasHeight)` | That fraction in the canvas's own units (the height of the canvas the bar is drawn on). |
