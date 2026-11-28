@@ -9,6 +9,9 @@ Every change to BowlingFix, newest first.
 - **Replay below the notch** (Setup tab, Fixes; on). In replays the scoreboard and Select shot sit at the very top of the screen, under the notch or Dynamic Island on newer iPhones. They now come down by the height of the top safe area so all of it can be seen and tapped (the fullscreen scoreboard too). Only when that area is taller than a status bar: an iPhone 8 or SE (20 pt) is left exactly as it was. Android does the same with the camera cut-out, when the game is drawn under it (phones without one are left alone). Switching it off puts the bar back where the game had it.
 - `tools/dev/game_report.py`: lists the game's classes and fields (from its IL2CPP metadata), its scene and prefab objects with their UI positions, and its line renderers and their materials, shaders and textures (from the IPA's Unity files, with UnityPy). It's how the trajectory line and the replay's top bar were found. The build can print it into its log (run the build workflow by hand with "game report" ticked).
 
+### Fixed (after the first device test)
+- The trajectory line settings did nothing: the method that swaps a line's look (`Renderer.set_sharedMaterial`) isn't in the game (Unity strips what the game never calls), so the feature switched itself off ("a Unity method is missing"). It now uses `Renderer.set_material`, which is there (the oil rings use it), and the debug line names any method still missing.
+
 ### Changed
 - The build workflows use `actions/upload-artifact@v6` (Node 24; v5 still ran on Node 20).
 

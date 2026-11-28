@@ -6721,6 +6721,8 @@ static bool TjResolve() {
     if (sTjHolderK) { sTjOff[0] = FieldOffset(sTjHolderK, "_ballThrow"); sTjOff[1] = FieldOffset(sTjHolderK, "_ballRunUp"); }
     sTjGetMat = XM(rend, "get_sharedMaterial", 0);
     sTjSetMat = XM(rend, "set_sharedMaterial", 1, "UnityEngine.Material");
+    if (!sTjSetMat) sTjSetMat = XM(rend, "set_material", 1, "UnityEngine.Material");   // (stripped from the game: the setter
+    if (!sTjGetMat) sTjGetMat = N.R_getSharedMat;                                         //  assigns, it doesn't copy)
     sTjGetW = XM(sTjLineK, "get_widthMultiplier", 0);
     sTjSetW = XM(sTjLineK, "set_widthMultiplier", 1, "System.Single");
     sTjGetMode = XM(sTjLineK, "get_textureMode", 0);
@@ -6731,7 +6733,9 @@ static bool TjResolve() {
     sTjMatSh = XM(X.Material, ".ctor", 1, "UnityEngine.Shader");
     if (!sTjHolderK || sTjOff[0] < 0) snprintf(sTjWhy, sizeof(sTjWhy), "no TrajectoryHolder._ballThrow in the game");
     else if (!sTjGetMat || !sTjSetMat || !sTjMatSh || !N.Texture2D || !N.T2D_ctor || !N.LoadImage || !N.Byte || !X.mat_setTex)
-        snprintf(sTjWhy, sizeof(sTjWhy), "a Unity method is missing (materials or textures)");
+        snprintf(sTjWhy, sizeof(sTjWhy), "missing:%s%s%s%s%s%s%s%s", sTjGetMat ? "" : " get_sharedMaterial", sTjSetMat ? "" : " set_material",
+                 sTjMatSh ? "" : " Material(Shader)", N.Texture2D ? "" : " Texture2D", N.T2D_ctor ? "" : " Texture2D()",
+                 N.LoadImage ? "" : " LoadImage", N.Byte ? "" : " Byte", X.mat_setTex ? "" : " set_mainTexture");
     else {
         static const char *const kShaders[] = { "Mobile/Particles/Alpha Blended", "Particles/Alpha Blended", "Sprites/Default", "UI/Default", nullptr };
         for (int i = 0; kShaders[i] && sTjShFind; i++) {
