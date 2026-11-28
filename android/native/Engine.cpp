@@ -172,7 +172,7 @@ void BFLoadConfig(void) {
     gBF.oilRings = true;
     gBF.quickItems = 31;   // BP_QB_DEFAULT
     gBF.trajAlpha = 0.85f;
-    gBF.trajWidth = 1;
+    gBF.trajWidth = BP_TRAJ_WIDTH_DEFAULT;
     gBF.trajLength = 1;
     gBF.replayNotch = true;
     gBF.roRamps = gBF.roStools = gBF.roGates = true;

@@ -104,23 +104,27 @@ inline float BPTrajTileX(float lineLength) {
     return 1.0f / lineLength;
 }
 
-// The line's world width for a menu scale (1 = the game's own 0.05), held to 0.25x..3x.
+// The default width scale: 0.25x looks as wide as the game's own lines (their pictures are mostly clear round a thin
+// core; ours is solid), as seen on a phone.
+#define BP_TRAJ_WIDTH_DEFAULT 0.25f
+
+// The line's world width for a menu scale (1 = the game's light blue line's 0.05 quad), held to 0.1x..3x.
 inline float BPTrajWidth(float scale) {
-    if (!(scale == scale)) scale = 1;
-    if (scale < 0.25f) scale = 0.25f;
+    if (!(scale == scale)) scale = BP_TRAJ_WIDTH_DEFAULT;
+    if (scale < 0.1f) scale = 0.1f;
     if (scale > 3.0f) scale = 3.0f;
     return 0.05f * scale;
 }
 
 // The trajectory settings held in range (Engine.mm / Engine.cpp, after loading and after every change): a color
-// out of range is the first one, opacity 0.1-1, width 0.25x-3x, length 0.25-1 (nonsense: the defaults).
+// out of range is the first one, opacity 0.1-1, width 0.1x-3x, length 0.25-1 (nonsense: the defaults).
 inline void BPTrajClampCfg(int *color, float *alpha, float *width, float *length) {
     if (*color < 0 || *color >= BP_TRAJ_COLORS) *color = 0;
     if (!(*alpha == *alpha)) *alpha = 0.85f;
     if (*alpha < 0.1f) *alpha = 0.1f;
     if (*alpha > 1) *alpha = 1;
-    if (!(*width == *width)) *width = 1;
-    if (*width < 0.25f) *width = 0.25f;
+    if (!(*width == *width)) *width = BP_TRAJ_WIDTH_DEFAULT;
+    if (*width < 0.1f) *width = 0.1f;
     if (*width > 3) *width = 3;
     if (!(*length == *length)) *length = 1;
     if (*length < 0.25f) *length = 0.25f;

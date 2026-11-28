@@ -752,7 +752,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
         return s;
     };
     self.trajAlphaSlider = mkSlider(0.1f, 1.0f, @selector(trajAlphaChanged:));
-    self.trajWidthSlider = mkSlider(0.25f, 3.0f, @selector(trajWidthChanged:));
+    self.trajWidthSlider = mkSlider(0.1f, 3.0f, @selector(trajWidthChanged:));
     self.trajLengthSlider = mkSlider(0.25f, 1.0f, @selector(trajLengthChanged:));
     self.trajAlphaLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
     self.trajWidthLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
@@ -761,7 +761,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
         [self cell:[self row:@"Custom trajectory line" help:@"Draws the aim line the game shows before you throw your way: the color, how see-through and how wide it is, whether it fades toward the pins, and how far down the lane it goes (shorter, to aim at the arrows like a real bowler). Off: the game's own purple or light blue line. Looks only." control:self.trajSwitch]],
         [self cell:colorStack],
         [self sliderCell:@"Opacity" value:self.trajAlphaLabel reset:@selector(trajAlphaReset) slider:self.trajAlphaSlider help:@"100 % is solid; lower lets the lane show through."],
-        [self sliderCell:@"Width" value:self.trajWidthLabel reset:@selector(trajWidthReset) slider:self.trajWidthSlider help:@"1x is as wide as the game's light blue line (the purple one is 0.4x)."],
+        [self sliderCell:@"Width" value:self.trajWidthLabel reset:@selector(trajWidthReset) slider:self.trajWidthSlider help:@"0.25x looks as wide as the game's own line; go up for a bolder line."],
         [self sliderCell:@"Length" value:self.trajLengthLabel reset:@selector(trajLengthReset) slider:self.trajLengthSlider help:@"How much of the line shows, from your release toward the pins."],
         [self cell:[self row:@"Fade toward the pins" help:@"The line gets fainter the farther it goes." control:self.trajFadeSwitch]],
     ]] tab:2 in:stack];
@@ -990,7 +990,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)trajWidthChanged:(UISlider *)s { gBF.trajWidth = roundf(s.value * 20) / 20; [self syncTraj]; }        // 0.05x steps
 - (void)trajLengthChanged:(UISlider *)s { gBF.trajLength = roundf(s.value * 20) / 20; [self syncTraj]; }      // 5 % steps
 - (void)trajAlphaReset { gBF.trajAlpha = 0.85f; BFSaveConfig(); [self syncTraj]; }
-- (void)trajWidthReset { gBF.trajWidth = 1; BFSaveConfig(); [self syncTraj]; }
+- (void)trajWidthReset { gBF.trajWidth = BP_TRAJ_WIDTH_DEFAULT; BFSaveConfig(); [self syncTraj]; }
 - (void)trajLengthReset { gBF.trajLength = 1; BFSaveConfig(); [self syncTraj]; }
 // The trajectory card's switches, sliders (unless one is being dragged), values and the picked color's ring.
 - (void)syncTraj {

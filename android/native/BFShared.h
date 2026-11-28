@@ -67,7 +67,7 @@ typedef struct {
     bool     trajCustom;   // custom trajectory line (src/Trajectory.h; looks only, everywhere)
     int      trajColor;    // ...its color (BP_TRAJ_*)
     float    trajAlpha;    // ...opacity 0.1-1 (0.85, set in BFLoadConfig)
-    float    trajWidth;    // ...width, times the game's 0.05 (0.25-3; 1, set in BFLoadConfig)
+    float    trajWidth;    // ...width, times the game's 0.05 (0.1-3; 0.25, set in BFLoadConfig)
     bool     trajFade;     // ...fades toward the pins
     float    trajLength;   // ...how much of the line shows, 0.25-1 (1, set in BFLoadConfig)
     bool     replayNotch;  // the replay's scoreboard and Select shot below a notch / Dynamic Island (on, set in BFLoadConfig)

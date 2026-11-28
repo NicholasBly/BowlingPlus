@@ -33,7 +33,9 @@ int main() {
     for (int i = 0; i < BP_TRAJ_COLORS; i++) named &= BPTrajColorName(i) && strlen(BPTrajColorName(i)) > 0;
     Check(named && BPTrajColorName(BP_TRAJ_COLORS) == nullptr, "every color has a name");
     Check(fabsf(BPTrajWidth(1) - 0.05f) < 1e-6f && fabsf(BPTrajWidth(2) - 0.10f) < 1e-6f, "width: 1x is the game's 0.05, 2x is 0.10");
-    Check(fabsf(BPTrajWidth(0.01f) - 0.0125f) < 1e-6f && fabsf(BPTrajWidth(9) - 0.15f) < 1e-6f && fabsf(BPTrajWidth(NAN) - 0.05f) < 1e-6f, "width held to 0.25x-3x (and 1x for nonsense)");
+    Check(fabsf(BPTrajWidth(0.01f) - 0.005f) < 1e-6f && fabsf(BPTrajWidth(9) - 0.15f) < 1e-6f && fabsf(BPTrajWidth(NAN) - BPTrajWidth(BP_TRAJ_WIDTH_DEFAULT)) < 1e-6f,
+          "width held to 0.1x-3x (and the default for nonsense)");
+    Check(fabsf(BP_TRAJ_WIDTH_DEFAULT - 0.25f) < 1e-6f, "default width 0.25x: as wide as the game's own lines look (tested on a phone)");
     printf("on the game's line (the game's calls as decompiled from 1.907):\n");
     {
         // A fake line driven like TrajectoryHolder: Setup = set_material + set_startWidth/endWidth (the look's width),

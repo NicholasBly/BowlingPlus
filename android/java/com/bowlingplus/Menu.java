@@ -386,15 +386,15 @@ public final class Menu {
         trajLengthLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
         trajAlphaSlider = slider(c, 18);                                // 10..100 % in 5 % steps
         trajAlphaSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("trajAlpha", 0.10 + trajAlphaSlider.getProgress() * 0.05); syncTraj(); }));
-        trajWidthSlider = slider(c, 55);                                // 0.25x..3x in 0.05x steps
-        trajWidthSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("trajWidth", 0.25 + trajWidthSlider.getProgress() * 0.05); syncTraj(); }));
+        trajWidthSlider = slider(c, 58);                                // 0.1x..3x in 0.05x steps
+        trajWidthSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("trajWidth", 0.10 + trajWidthSlider.getProgress() * 0.05); syncTraj(); }));
         trajLengthSlider = slider(c, 15);                               // 25..100 % in 5 % steps
         trajLengthSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("trajLength", 0.25 + trajLengthSlider.getProgress() * 0.05); syncTraj(); }));
         stack.addView(card(2, group(c, "\uD83C\uDFAF", "Trajectory line", "traj", true, new View[]{
                 cell(c, rowView(c, "Custom trajectory line", "Draws the aim line the game shows before you throw your way: the color, how see-through and how wide it is, whether it fades toward the pins, and how far down the lane it goes (shorter, to aim at the arrows like a real bowler). Off: the game's own purple or light blue line. Looks only.", toggle(c, "trajCustom", null))),
                 cell(c, colorStack),
                 sliderCell(c, "Opacity", trajAlphaLabel, trajAlphaSlider, "100 % is solid; lower lets the lane show through.", () -> { Config.set("trajAlpha", 0.85); syncTraj(); }),
-                sliderCell(c, "Width", trajWidthLabel, trajWidthSlider, "1x is as wide as the game's light blue line (the purple one is 0.4x).", () -> { Config.set("trajWidth", 1.0); syncTraj(); }),
+                sliderCell(c, "Width", trajWidthLabel, trajWidthSlider, "0.25x looks as wide as the game's own line; go up for a bolder line.", () -> { Config.set("trajWidth", 0.25); syncTraj(); }),
                 sliderCell(c, "Length", trajLengthLabel, trajLengthSlider, "How much of the line shows, from your release toward the pins.", () -> { Config.set("trajLength", 1.0); syncTraj(); }),
                 cell(c, rowView(c, "Fade toward the pins", "The line gets fainter the farther it goes.", toggle(c, "trajFade", null))) })));
         syncTraj();
@@ -805,9 +805,9 @@ public final class Menu {
     // The trajectory card's sliders, values and the picked color's ring.
     static void syncTraj() {
         if (trajAlphaSlider == null || act == null) return;
-        double a = Config.d("trajAlpha", 0.85), w = Config.d("trajWidth", 1), l = Config.d("trajLength", 1);
+        double a = Config.d("trajAlpha", 0.85), w = Config.d("trajWidth", 0.25), l = Config.d("trajLength", 1);
         trajAlphaSlider.setProgress((int) Math.round((a - 0.10) / 0.05));
-        trajWidthSlider.setProgress((int) Math.round((w - 0.25) / 0.05));
+        trajWidthSlider.setProgress((int) Math.round((w - 0.10) / 0.05));
         trajLengthSlider.setProgress((int) Math.round((l - 0.25) / 0.05));
         trajAlphaLabel.setText(Math.round(a * 100) + " %");
         trajWidthLabel.setText(String.format(java.util.Locale.US, "%.2fx", w));

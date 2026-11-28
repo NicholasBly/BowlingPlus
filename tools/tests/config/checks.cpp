@@ -136,15 +136,15 @@ int main() {
 
     Fresh();
     BFLoadConfig();
-    Check(!gBF.trajCustom && gBF.trajColor == 0 && fabsf(gBF.trajAlpha - 0.85f) < 1e-6f && fabsf(gBF.trajWidth - 1) < 1e-6f &&
+    Check(!gBF.trajCustom && gBF.trajColor == 0 && fabsf(gBF.trajAlpha - 0.85f) < 1e-6f && fabsf(gBF.trajWidth - 0.25f) < 1e-6f &&
           !gBF.trajFade && fabsf(gBF.trajLength - 1) < 1e-6f && gBF.replayNotch,
-          "1.7.9: no saved trajectory settings: the game's own line (red 85 %, 1x, full length when switched on); replay notch fix on");
+          "1.7.9: no saved trajectory settings: the game's own line (red 85 %, 0.25x, full length when switched on); replay notch fix on");
     BFConfigSet("trajColor", 99);
     BFConfigSet("trajAlpha", 5);
     BFConfigSet("trajWidth", 0);
     BFConfigSet("trajLength", 0.1);
-    Check(gBF.trajColor == 0 && fabsf(gBF.trajAlpha - 1) < 1e-6f && fabsf(gBF.trajWidth - 0.25f) < 1e-6f && fabsf(gBF.trajLength - 0.25f) < 1e-6f,
-          "trajectory settings held in range (color, opacity 10-100 %, width 0.25x-3x, length 25-100 %)");
+    Check(gBF.trajColor == 0 && fabsf(gBF.trajAlpha - 1) < 1e-6f && fabsf(gBF.trajWidth - 0.1f) < 1e-6f && fabsf(gBF.trajLength - 0.25f) < 1e-6f,
+          "trajectory settings held in range (color, opacity 10-100 %, width 0.1x-3x, length 25-100 %)");
     BFConfigSet("trajAlpha", 0);
     BFConfigSet("trajWidth", 9);
     BFConfigSet("trajLength", 2);
