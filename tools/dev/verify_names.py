@@ -101,9 +101,27 @@ def main():
     for src in srcs:
         text = open(src, encoding='utf-8', errors='replace').read()
         lines = text.split('\n')
-        expr = {}
-        for m in re.finditer(r'([\w.\[\]>-]+)\s*=\s*FindClass\(\s*"([^"]*)"\s*,\s*"([^"]+)"\s*\)', text):
-            expr[m.group(1).split('->')[-1]] = (m.group(2), m.group(3))
+        # assignments from FindClass: (line, expression, (ns, name)); function starts (column-0 lines ending in "{")
+        assigns = []
+        for i, line in enumerate(lines, 1):
+            for m in re.finditer(r'([\w.\[\]>-]+)\s*=\s*FindClass\(\s*"([^"]*)"\s*,\s*"([^"]+)"\s*\)', line):
+                assigns.append((i, m.group(1).split('->')[-1], (m.group(2), m.group(3))))
+        starts = [i for i, line in enumerate(lines, 1)
+                  if re.match(r'^[A-Za-z_].*\)\s*(const\s*)?\{\s*(//.*)?$', line) and not re.match(r'^(struct|enum|class|namespace)\b', line)]
+
+        def resolve(key, at):
+            import bisect as bs
+            j = bs.bisect_right(starts, at) - 1
+            fstart = starts[j] if j >= 0 else 0
+            glob = '.' in key or re.match(r'^[sg][A-Z]', key) is not None
+            best = None
+            for ln, k, cls in assigns:
+                if ln > at:
+                    break
+                if k == key and (ln >= fstart or glob):
+                    best = cls
+            return best
+
         for i, line in enumerate(lines, 1):
             if line.lstrip().startswith('//'):
                 continue
@@ -118,7 +136,7 @@ def main():
                       re.finditer(r'\b(FieldOffset|Off|StaticField)\(\s*([^,()]+?)\s*,\s*"([^"]+)"\s*\)', line)]
             for e, name, argc, kind in looks:
                 key = e.strip().lstrip('*&').split('->')[-1]
-                cls = expr.get(key)
+                cls = resolve(key, i)
                 full = find_class(*cls) if cls else None
                 if full:
                     found = False
