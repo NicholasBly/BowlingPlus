@@ -11,6 +11,8 @@ Every change to BowlingFix, newest first.
 
 ### Fixed (after the first device test)
 - The trajectory line settings did nothing: the method that swaps a line's look (`Renderer.set_sharedMaterial`) isn't in the game (Unity strips what the game never calls), so the feature switched itself off ("a Unity method is missing"). It now uses `Renderer.set_material`, which is there (the oil rings use it), and the debug line names any method still missing.
+- The trajectory line's width followed the game's look (thin with the purple one, wide with the light blue) instead of your Width: the game sets each look's width through the line's start and end width, which a width multiplier alone didn't override. Now BowlingPlus sets start, end and multiplier (and puts all three back when it's off).
+- The custom line washed out toward the pins: its picture was soft across most of its width and had mipmaps, so far away it blurred into the boards. It's now solid over the middle 75 % of its width like the game's own, without mipmaps where the game allows.
 
 ### Changed
 - The build workflows use `actions/upload-artifact@v6` (Node 24; v5 still ran on Node 20).

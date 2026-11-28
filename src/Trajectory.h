@@ -56,7 +56,7 @@ inline void BPTrajPixels(int color, float alpha, bool fade, float length, unsign
         }
         for (int y = 0; y < h; y++) {
             float s = mid > 0 ? fabsf(y - mid) / mid : 0;
-            float k = (s - 0.4f) / 0.6f;
+            float k = (s - 0.75f) / 0.25f;               // solid over the middle 75 %, like the game's own
             if (k < 0) k = 0;
             if (k > 1) k = 1;
             float edge = 0.05f + 0.95f * (1 - k * k * (3 - 2 * k));

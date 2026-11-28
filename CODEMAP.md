@@ -527,7 +527,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void BFEngineStart(void)` | - |
 | `void BFStart(void)` | - |
 
-#### `src/Game.mm` (362)
+#### `src/Game.mm` (366)
 
 | Function | What it does |
 |---|---|
@@ -908,6 +908,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int TjReversed(void *lr)` | Which way the line's points run (world space; the lane's +y is toward the pins): 1 from the pins back, 0 from the bowler out, -1 can't te... |
 | `static void *TjTexture(const unsigned char *px, int w, int h)` | A texture from RGBA pixels (as a PNG through the game's own LoadImage), clamped at its ends. |
 | `static bool TjMakeLook()` | Our two materials (made once) wearing the current look; the old textures are destroyed. |
+| `static void TjReadW(void *lr, float *w)` | A line's width as three numbers (multiplier, start, end; -1 where there's no accessor), and writing them back. |
+| `static void TjWriteW(void *lr, const float *w)` | - |
+| `static bool TjSameW(const float *a, const float *b)` | - |
+| `static void TjOurW(float w, float *out)` | Ours: start and end both the width with the multiplier at 1 (or the multiplier alone when start / end can't be set). |
 | `static void TjApply(int i, void *lr)` | Our material, width and stretched texture on line i; whatever the game had put on it is noted first. |
 | `static void TjRestore(int i, void *lr)` | The game's own material, width and texture mode back on line i. |
 | `static void TrajTick()` | Custom trajectory line: our look on the game's two aim lines while it's on, the game's back when it's switched off. |
@@ -1539,7 +1543,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (363)
+#### `android/native/Game.cpp` (367)
 
 | Function | What it does |
 |---|---|
@@ -1922,6 +1926,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int TjReversed(void *lr)` | Which way the line's points run (world space; the lane's +y is toward the pins): 1 from the pins back, 0 from the bowler out, -1 can't te... |
 | `static void *TjTexture(const unsigned char *px, int w, int h)` | A texture from RGBA pixels (as a PNG through the game's own LoadImage), clamped at its ends. |
 | `static bool TjMakeLook()` | Our two materials (made once) wearing the current look; the old textures are destroyed. |
+| `static void TjReadW(void *lr, float *w)` | A line's width as three numbers (multiplier, start, end; -1 where there's no accessor), and writing them back. |
+| `static void TjWriteW(void *lr, const float *w)` | - |
+| `static bool TjSameW(const float *a, const float *b)` | - |
+| `static void TjOurW(float w, float *out)` | Ours: start and end both the width with the multiplier at 1 (or the multiplier alone when start / end can't be set). |
 | `static void TjApply(int i, void *lr)` | Our material, width and stretched texture on line i; whatever the game had put on it is noted first. |
 | `static void TjRestore(int i, void *lr)` | The game's own material, width and texture mode back on line i. |
 | `static void TrajTick()` | Custom trajectory line: our look on the game's two aim lines while it's on, the game's back when it's switched off. |

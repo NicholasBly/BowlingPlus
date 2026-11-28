@@ -18,6 +18,7 @@ int main() {
     int mid = (8 * 64) * 4;
     Check(px[mid] == 230 && px[mid + 1] == 57 && px[mid + 2] == 70 && A(0, 8) == 255 && A(63, 8) == 255, "solid red, fully opaque down the middle, end to end");
     Check(A(10, 0) < 40 && A(10, 15) < 40 && A(10, 4) > A(10, 0) && A(10, 7) == 255, "soft edges across the line (like the game's own), full in the middle");
+    Check(A(10, 3) == 255 && A(10, 12) == 255 && A(10, 1) > A(10, 0), "solid across most of its width (only the outer rows soften), so it doesn't wash out far away");
     BPTrajPixels(BP_TRAJ_CYAN, 0.5f, false, 1.0f, px, 64, 16);
     Check(A(0, 8) == 128 && A(63, 7) == 128, "opacity 50 % all along the line");
     BPTrajPixels(BP_TRAJ_WHITE, 1.0f, true, 1.0f, px, 64, 16);
