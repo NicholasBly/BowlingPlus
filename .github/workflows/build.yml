@@ -43,7 +43,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Every check (TEST_PLAN.md part 1) runs first; the build only starts if they all pass.
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   build:
+    needs: checks
     runs-on: macos-latest
     env:
       # Mapped here so a step can check it (the secrets context isn't allowed in `if:`, env is)

@@ -252,14 +252,39 @@ static void ODonePresenting(void) {             // hide our window and give the 
 
 #pragma mark - storage
 
+// Your patterns live in NSUserDefaults (as up to 1.7.6) and, since 1.7.7, also in oil_patterns.json in BowlingPlus's
+// own folder, which is used if the NSUserDefaults copy is gone (the game clearing its PlayerPrefs clears that store).
+// The same goes for the pin library (pin_library.json). MirroredArray gives the list and writes the file copy once.
+static NSArray *MirroredArray(NSString *key, NSString *oldKey, NSString *file) {
+    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+    NSArray *a = [ud arrayForKey:key] ?: (oldKey ? [ud arrayForKey:oldKey] : nil);
+    static NSMutableSet *mirrored;
+    if (!mirrored) mirrored = [NSMutableSet set];
+    if (a && ![mirrored containsObject:file]) {
+        [mirrored addObject:file];
+        if (!BFReadJsonFile(file)) BFWriteJsonFile(file, a);    // first run of 1.7.7: the file copy starts now
+    }
+    if (!a) {
+        id f = BFReadJsonFile(file);
+        if ([f isKindOfClass:[NSArray class]] && [f count]) {
+            a = f;
+            [ud setObject:a forKey:key];                     // and the NSUserDefaults copy is back
+            BFLog(@"%@: NSUserDefaults had none, so they came back from %@ (%lu)", key, file, (unsigned long)a.count);
+        }
+    }
+    return a;
+}
+
 static NSMutableArray<NSDictionary *> *LoadPatterns(void) {
     NSMutableArray *out = [NSMutableArray array];
-    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    for (id p in [ud arrayForKey:kPatternsKey] ?: [ud arrayForKey:@"BowlingFix.oilPatterns"])   // or saved before the rename
+    for (id p in MirroredArray(kPatternsKey, @"BowlingFix.oilPatterns", @"oil_patterns.json"))   // or saved before the rename
         if ([p isKindOfClass:[NSDictionary class]] && [p[@"id"] isKindOfClass:[NSString class]]) [out addObject:p];
     return out;
 }
-static void SavePatterns(NSArray *patterns) { [[NSUserDefaults standardUserDefaults] setObject:patterns forKey:kPatternsKey]; }
+static void SavePatterns(NSArray *patterns) {
+    [[NSUserDefaults standardUserDefaults] setObject:patterns forKey:kPatternsKey];
+    BFWriteJsonFile(@"oil_patterns.json", patterns);
+}
 static NSString *ActiveId(void) {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
     if ([ud objectForKey:kActiveKey]) return [ud stringForKey:kActiveKey];
@@ -2167,11 +2192,14 @@ static NSString *PinSrcFile(NSString *pid) { return [PinLibDir() stringByAppendi
 
 static NSMutableArray<NSDictionary *> *PinLibLoad(void) {
     NSMutableArray *out = [NSMutableArray array];
-    for (id e in [[NSUserDefaults standardUserDefaults] arrayForKey:kPinLibKey])
+    for (id e in MirroredArray(kPinLibKey, nil, @"pin_library.json"))
         if ([e isKindOfClass:[NSDictionary class]] && [e[@"id"] isKindOfClass:[NSString class]]) [out addObject:e];
     return out;
 }
-static void PinLibSave(NSArray *a) { [[NSUserDefaults standardUserDefaults] setObject:a forKey:kPinLibKey]; }
+static void PinLibSave(NSArray *a) {
+    [[NSUserDefaults standardUserDefaults] setObject:a forKey:kPinLibKey];
+    BFWriteJsonFile(@"pin_library.json", a);
+}
 static NSString *PinLastId(void) { return [[NSUserDefaults standardUserDefaults] stringForKey:kPinLastKey]; }
 static void PinSetLastId(NSString *pid) { [[NSUserDefaults standardUserDefaults] setObject:pid forKey:kPinLastKey]; }
 

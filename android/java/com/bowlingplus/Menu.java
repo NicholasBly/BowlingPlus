@@ -30,6 +30,8 @@ public final class Menu {
     static FrameLayout overlay;
     static Activity act;
     static final List<TextView> helpLabels = new ArrayList<>();
+    static TextView oilBallLabel;   // 1.7.7 realistic oil: the ball in your hand and its type
+    static Button oilWearButton;
     static TextView statusLabel, ballLabel, arsenalLabel, fpsLabel, oilLabel, autoLabel, pinImageLabel, bgLabel, speedLabel, spinLabel, pinFricLabel, pinPhysStats;
     static SeekBar pinFricSlider, loftSlider;
     static TextView loftLabel, rampsLabel;
@@ -154,14 +156,15 @@ public final class Menu {
                 () -> { Config.set("speed", 1.0); speedSlider.setProgress(0); updateSpeedLabels(); });
 
         spinLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
-        spinSlider = slider(c, (int) ((BF.MAX_SPIN - 1) * 2));      // 1..17 step 0.5
+        spinSlider = slider(c, (int) ((BF.MAX_SPIN - 0.5) * 2));    // 0.5..17 step 0.5 (typed values can sit between)
+        spinLabel.setOnClickListener(v -> typeSpin(c));             // tap the number to type an exact rpm
         spinSlider.setOnSeekBarChangeListener(sliderListener(() -> {
-            Config.set("spin", 1.0 + spinSlider.getProgress() / 2.0);
+            Config.set("spin", 0.5 + spinSlider.getProgress() / 2.0);
             updateSpeedLabels();
         }));
         View spinCell = sliderCell(c, "Ball spin (RPM)", spinLabel, spinSlider,
-                "Multiplies your throw's spin right after release (the game caps it near 600 rpm). 17x takes a 600 rpm throw to about 10,000. The extra revs also add grip on the lane, so the ball hooks more. Very fast spin can look slow or backwards on screen (like car wheels in videos).",
-                () -> { Config.set("spin", 1.0); spinSlider.setProgress(0); updateSpeedLabels(); });
+                "Multiplies your throw's spin right after release (the game caps it near 600 rpm). Tap the number to type the rpm you want a full-spin throw to have (100 to 10,200; 300 is a slow stroker, 450 a typical tweener), or a multiplier like 1.5x. 17x takes a 600 rpm throw to about 10,000. More revs also add grip on the lane, so the ball hooks more; fewer revs, less. Very fast spin can look slow or backwards on screen (like car wheels in videos).",
+                () -> { Config.set("spin", 1.0); spinSlider.setProgress(1); updateSpeedLabels(); });
 
         loftLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
         loftSlider = slider(c, BF.MAX_LOFT * 2);                       // 0..16 ft step 0.5
@@ -204,6 +207,29 @@ public final class Menu {
                 cell(c, rowView(c, "Show oil breakdown", "Redraws the lane oil after every shot so you can watch it break down over the game.", toggle(c, "oilBreak", null))),
                 cell(c, rowView(c, "Fix oil display side", "Shows breakdown and carrydown on the side of the lane your ball actually went (the game's own display has them mirrored).", toggle(c, "oilMirror", null))),
                 cell(c, libStack) }));
+
+        // ---- Realistic oil (1.7.7)
+        oilBallLabel = UiKit.label(c, "", 12, UiKit.ACCENT, true);
+        oilWearButton = UiKit.button(c, "Real", false, true);
+        oilWearButton.setOnClickListener(v -> pickWear(c));
+        Button coverBtn = UiKit.button(c, "Change", false, true);
+        coverBtn.setOnClickListener(v -> pickCover(c));
+        Button reoilBtn = UiKit.button(c, "Re-oil now", false, true);
+        reoilBtn.setOnClickListener(v -> { N.call("reoil", ""); UiKit.toast(act, "Fresh oil on the lane"); });
+        Button wipeBtn = UiKit.button(c, "Wipe", false, true);
+        wipeBtn.setOnClickListener(v -> { N.call("wipe", ""); UiKit.toast(act, "Ball wiped"); });
+        LinearLayout ballStack = UiKit.row(c, false);
+        ballStack.addView(rowView(c, "Ball type", "Each ball is reactive, urethane or plastic, like the real ball it's based on (BowlingPlus looked them up). Reactive soaks up the most oil, so the track dries fastest; urethane takes less and carries more down the lane; plastic barely takes any and pushes what it takes down the lane. Tap to change the ball in your hand.", coverBtn));
+        ballStack.addView(oilBallLabel, mt(c, 6));
+        stack.addView(group(c, "\uD83D\uDCA7", "Realistic oil (practice)", "oilReal", true, new View[]{
+                cell(c, rowView(c, "Realistic oil", "Your ball wears the oil like a real one: it picks oil up where it rolls and soaks it in, so over 3-4 games the track dries into your ball's curve (watch it with Show oil breakdown or Show oil thickness), and it carries oil down past the pattern. How fast depends on the ball's type (below), your speed (slower takes more) and your revs (more takes more, the RPM setting included). The game's own oil push is off while it's on. Practice only.", toggle(c, "oilReal", () -> tickRefresh()))),
+                cell(c, rowView(c, "Wear speed", "Real is the real thing (3-4 games to see the track dry). Faster is 2x, Fastest 4x, to see it in one game.", oilWearButton)),
+                cell(c, ballStack),
+                cell(c, rowView(c, "Don't re-oil", "A new game keeps the lane as you left it, worn track and all, for as long as you like: even after closing the app. Fresh oil only when you pick a different pattern or tap Re-oil now. With invisible oil, the hidden pattern stays too. Practice only.", toggle(c, "keepOil", null))),
+                cell(c, rowView(c, "Re-oil the lane", "Fresh oil now, for the pattern on the lane.", reoilBtn)),
+                cell(c, rowView(c, "Oil rings on the ball", "The oil your ball picks up stays on it in rings that follow its spin and flare, like the stripes on a real ball when it comes back, and an oily ball slides a little more until the oil soaks in or you wipe it. Needs Realistic oil.", toggle(c, "oilRings", null))),
+                cell(c, rowView(c, "Wipe the ball", "Wipes the oil off the ball in your hand, like a towel.", wipeBtn)),
+                cell(c, rowView(c, "Wipe after every throw", "Your ball comes back clean every time.", toggle(c, "wipeAuto", null))) }));
 
         // ---- Game modes (1.7.2)
         stack.addView(group(c, "\uD83C\uDFB2", "Game modes", "modes", true, new View[]{
@@ -480,6 +506,8 @@ public final class Menu {
         setText(arsenalLabel, lastState.optString("arsenal"));
         setTextOrHide(fpsLabel, lastState.optString("fps"));
         setTextOrHide(oilLabel, lastState.optString("oil"));
+        String ob = lastState.optString("oilBall");
+        setText(oilBallLabel, ob.isEmpty() ? "Pick up a ball in Practice to see its type." : "In your hand: " + ob);
         String pinName = Config.b("pinImage", false) ? Pins.activeName() : null;
         setText(pinImageLabel, pinName != null ? pinName + " \u00B7 " + lastState.optString("pinImage") : lastState.optString("pinImage"));
         setText(bgLabel, Bg.status());
@@ -504,8 +532,9 @@ public final class Menu {
         if (overlay == null) return;
         syncSwitches(overlay);
         speedSlider.setProgress((int) Math.round((Config.d("speed", 1) - 1) * 10));
-        spinSlider.setProgress((int) Math.round((Config.d("spin", 1) - 1) * 2));
+        spinSlider.setProgress((int) Math.max(0, Math.round((Config.d("spin", 1) - 0.5) * 2)));
         updateSpeedLabels();
+        syncWearButton();
         if (loftSlider != null) loftSlider.setProgress((int) Math.round(Config.d("loftFt", 0) * 2));
         updateLoftLabel();
         syncPinFric();
@@ -602,9 +631,61 @@ public final class Menu {
         return col;
     }
 
+    // Tap the spin number: type the rpm a full-spin throw should have, or a multiplier (src/SpinInput.h reads it).
+    static void typeSpin(Context c) {
+        final EditText f = UiKit.field(c, "e.g. 450");
+        f.setText(String.valueOf(Math.round(600 * Config.d("spin", 1))));
+        f.setSelectAllOnFocus(true);
+        new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Ball spin")
+                .setMessage("The rpm for a full-spin throw (the game's top is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm.")
+                .setView(f)
+                .setPositiveButton("Set", (d, w) -> {
+                    String m = N.call("spinText", f.getText().toString());
+                    if (m == null || m.isEmpty()) return;               // not a number: nothing changes
+                    double v = Double.parseDouble(m);
+                    Config.set("spin", v);
+                    spinSlider.setProgress((int) Math.max(0, Math.round((v - 0.5) * 2)));
+                    updateSpeedLabels();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    static final String[] WEAR = { "Real", "Faster (2x)", "Fastest (4x)" };
+    static void syncWearButton() {
+        int w = Math.max(0, Math.min(2, Config.i("oilWearX", 0)));
+        if (oilWearButton != null) oilWearButton.setText(WEAR[w]);
+    }
+    static void pickWear(Context c) {
+        new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Wear speed")
+                .setSingleChoiceItems(WEAR, Math.max(0, Math.min(2, Config.i("oilWearX", 0))), (dlg, which) -> {
+                    Config.set("oilWearX", (double) which);
+                    syncWearButton();
+                    dlg.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+    static void pickCover(Context c) {
+        String[] items = { "From its spec sheet", "Reactive", "Urethane", "Plastic" };
+        new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Ball type (the ball in your hand)")
+                .setItems(items, (dlg, which) -> {
+                    N.call("coverSet", String.valueOf(which - 1));
+                    BP.UI.postDelayed(Menu::tickRefresh, 600);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     static void updateSpeedLabels() {
         double spin = Config.d("spin", 1), speed = Config.d("speed", 1);
-        if (spinLabel != null) spinLabel.setText(spin < 1.01 ? "1x" : String.format("%.1fx (600 \u2192 %d)", spin, Math.round(600 * spin)));
+        if (spinLabel != null) {
+            String l = N.call("spinLabel", Double.toString(spin));   // the same label as iOS (src/SpinInput.h)
+            spinLabel.setText(l != null ? l : String.format("%.2fx", spin));
+        }
         if (speedLabel != null) speedLabel.setText(String.format("%.1fx", speed));
     }
 

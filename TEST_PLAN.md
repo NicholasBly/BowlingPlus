@@ -18,11 +18,18 @@ against the SDK's own android.jar).
 | `tools/tests/static_checks.py` | A shared block (the code both platforms run, byte for byte) that drifted on one side; a setting saved but never read back, read but never saved, set from the Android menu but unknown to the native side, or present on one platform only; the settings struct out of step; the version not the same in `control`, both `BFShared.h`, `BF.java`, the changelog and the README; a workflow that doesn't parse or runs a file that isn't there; a Python tool that doesn't compile. |
 | `tools/dev/host_check.sh` | Android native code that doesn't compile or link (stub JNI/Android headers, `-Wall -Wextra`, format strings checked), or exports more than `JNI_OnLoad`. |
 | `tools/dev/ios_order_scan.py` | An iOS static function used before it's declared (broke the 1.6.1 iOS build). |
+| `tools/tests/config/run.py` | Settings that reset: the live Android load/save (`Engine.cpp`) against real folders and the shared rules (`src/BPConfigStore.h`) iOS uses: first launch, a broken `config.json` (backup used, or kept aside as `config.bad.json`), settings that exist but can't be read (never saved over), a save before the load (refused), every key saved and read back. Checked against 1.7.6's code: 7 of its checks fail there. |
+| `tools/tests/spin/run.py` | Typed RPM (`src/SpinInput.h`, used by both menus): "750", "300 rpm", "2x", decimal and thousands commas read right; empty, text, 0, negative, nan and trailing junk ignored; values held to 100-10,200 rpm; the label text. |
+| `tools/tests/oil/run.py` | Realistic oil (`src/OilWear.h`): whole games at a fake house shot. 30 reactive throws leave the track from 10 to 35 ft with 30-65 % of its oil while boards 6+ away keep 95 %+, and carry oil past the pattern; plastic removes less than half of what reactive does and carries the most down, urethane in between; a slower ball removes more in the first 20 ft; more revs remove more; Fastest wear speed wears more; oil conserved every frame, no cell under 0 or over 99.99; 10,000 rpm at 30 Hz stays bounded; a ball in the air, the gutter, off either end or moved 3 m wears nothing; an oily ball loses grip (at most `gripLoss`, at most 0.03 a frame). `tools/dev/oilwear/render.py` draws the lane after 0-4 games. |
+| `tools/tests/balls/run.py` | Ball types (`src/BallCovers.h`): the urethane and plastic lines by name, the look-alikes that are reactive (Rubicon UC2, Honey Badger, Match Up, "Icon", "Mixer"), names written differently, unknown balls reactive by default. |
+| `tools/tests/keepoil/run.py` | Don't re-oil, the oil push and the grip owner: the live `KeepOilDecide`, `OwDispZero` and `OwGripWant` cut from `Game.cpp`: the worn lane kept after every shot and across new games, fresh oil for a different pattern or Re-oil now, the clean oil back when switched off or leaving Practice; the game's push at 0 only with realistic oil in Practice; the RPM grip and the oily-ball grip multiplied, each only while active. |
+| `tools/tests/rings/run.py` | Oil rings: the ring picture (`ow::RingTexture`) clear for a clean ball, an oily ring shown all the way round with no seam; the PNG writer (`src/TinyPng.h`) decoded by Python's zlib to exactly the picture. |
 | `tools/dev/pinsim/run.py` | Pin turns: 41 checks against a lane that racks like the game's decoded `UpdatePinPositions`. |
 | `tools/tests/rack/run.py` | Obstacles: a new layout only for a new rack. Whole games through a fake game whose `_kegsUp` behaves like the real one (written only when it racks; after a strike all ten up directly): strikes, open frames, redos (a ball off the lane), gutters, the 10th frame (strike, spare, gutter, open), a pinsetter that moves the pins late, scene changes, a kind switched off, restarts, the game's frame number moving late, and the frame fields not found. Mutation-checked: the rule up to 1.7.6's second build fails 6 of its checks. |
 | `tools/tests/stools/run.py` | Barstools: 187,488 throws over every stool layout (30-144 Hz, 4-10.5 m/s, straight and hooking both ways, 31 aims across each stool) with a fake ball the engine moves by its velocity: every ball that comes within reach is bounced, never goes on into the stool, never heads back up the lane more steeply than 1 in 2 or more than 1 m, never speeds up, and ends in the gutter before the pins; a ball that stays clear is never bounced. Against the second 1.7.6 test build's code it finds 1,251 balls rolling through a stool and 132 crossing one into the gutter. |
 | `tools/tests/ball/run.py` | Loft: 9,300 releases (1-16 ft, 4-11 m/s, let go 0-40 cm up) land within 1 cm of the setting or are held by the 1 m cap, never aimed down faster than 1 m/s. Landing: 1,200 landings at 30-144 Hz at any phase, every hop of 2 cm or more caught before its top; a rolling ball never touched. |
 | `tools/tests/button/run.py` | The menu button's spot on six iPhones (Dynamic Island, notch, neither) and six Android screens (punch hole, notch, corner hole, status bar, content below the cutout): always on screen, never over the island or cutout, a saved spot stays put, up to the top away from the cutout, held below the top over no more than the cutout's width. |
+| `tools/codemap/gen.py --check` | `CODEMAP.md` out of date (a function added, removed or renamed without rebuilding the map), or a per-frame tick or public `BF*` function that the map's hand-written half doesn't describe. |
 
 When the game updates, also rerun the tools that read its binaries (`tools/dev/README.md`): `pinhook/check.py`,
 `physrate/check.py`, `il2cpp_meta.py`, and `ramps/make_ramps.py --check-only` (needs pinlab built).
@@ -75,6 +82,27 @@ debug info** right after it.
 1. The FPS counter shows the screen's top rate (the line under the switch says what the phone reports). iOS needs
    the patched IPA (`plist120=1`).
 2. Android: open the menu and scroll: smooth at the top rate, with High frame rate on and off.
+
+### Realistic oil, Don't re-oil, oil rings (Practice; Realistic oil card)
+1. **Settings stick.** Change a few settings, close the game from the app switcher, reopen: they're all there. Restart
+   the phone and open the game (before and after unlocking): still there. Debug info: `settings: loaded, from file`.
+2. **The lane wears.** Realistic oil on, Show oil thickness or Show oil breakdown on, Wear speed Fastest: throw 10
+   balls on one line. The track dries into the ball's curve (not just a patch near the foul line), the outside
+   boards don't change, and a faint line of oil appears past the end of the pattern. Debug info's `1.7.7 realistic
+   oil:` line: `push: ... held at 0=1`, `last throw: picked up ...` with numbers above 0, `noGrid=0`.
+3. **Ball types.** The card shows the ball in your hand and its type; check a urethane ball (Pitch Black / Purple,
+   Mix), a plastic one (Ice) and a reactive one. Change one with Change; it says "set by you" and stays after a
+   restart. Paste the `balls:` lines from Copy debug info into a bug report if a type looks wrong.
+4. **Feel.** The same throw on a fresh lane and after 3-4 games (Real): the ball hooks earlier as the track dries.
+   With an oily ball (rings on, no wipe) the ball skids a little longer than right after Wipe.
+5. **Don't re-oil.** On: finish a game, start a new one: the worn track is still there. Close the app, reopen,
+   Practice with the same pattern: still there (`restored=1`). Pick another pattern: fresh oil. Re-oil now: fresh
+   oil. Go online: the pattern is fresh there (and comes back worn in Practice).
+6. **Oil rings.** After a few throws without wiping, the ball shows darker rings that follow its spin (in your hand
+   and rolling); Wipe clears them. Debug info `rings=1 (shader ...)`: if it says no shader was found, the rings
+   can't be drawn on this build (the grip still works).
+7. **Typed RPM.** Tap the Ball spin number, type 300, then 750, then 1.5x: the label shows each, a 300 rpm throw
+   hooks less than the game's own, the scoreboard's rpm shows the typed rate for a full-spin throw.
 
 ### Smoke test of everything else
 Spare mode, pin physics and double rate (first-ball log lines), custom oil and the oil library, oil breakdown and

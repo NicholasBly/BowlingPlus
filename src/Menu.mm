@@ -2,6 +2,7 @@
 #import <objc/runtime.h>
 #import "BFShared.h"
 #import "Logo.h"
+#include "SpinInput.h"
 #include <math.h>
 
 // The menu is plain UIKit drawn on top of the game. Nothing is on screen until you shake.
@@ -60,6 +61,9 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UILabel *spinLabel;
 @property (nonatomic, strong) UISwitch *loftSwipeSwitch, *backupSwitch;
 @property (nonatomic, strong) UISwitch *hideStatsSwitch, *loftHudSwitch, *rampsSwitch, *roRampsSwitch, *roStoolsSwitch, *roGatesSwitch;
+@property (nonatomic, strong) UISwitch *oilRealSwitch, *keepOilSwitch, *oilRingsSwitch, *wipeAutoSwitch;   // 1.7.7 realistic oil
+@property (nonatomic, strong) UILabel *oilBallLabel;
+@property (nonatomic, strong) UIButton *oilWearButton;
 @property (nonatomic, strong) UISlider *loftSlider;
 @property (nonatomic, strong) UILabel *loftLabel, *rampsLabel;
 @property (nonatomic, strong) UIButton *arsSortButton;
@@ -509,15 +513,17 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
                                     help:@"Multiplies the ball's speed right after you let go of it. 1x to 5x."];
 
     self.spinLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
+    self.spinLabel.userInteractionEnabled = YES;        // tap the number to type an exact rpm
+    [self.spinLabel addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(spinTyped)]];
     UISlider *spin = [UISlider new];
-    spin.minimumValue = 1;
+    spin.minimumValue = 0.5f;
     spin.maximumValue = BF_MAX_SPIN;
     spin.minimumTrackTintColor = Accent();
     [spin addTarget:self action:@selector(spinChanged:) forControlEvents:UIControlEventValueChanged];
     [spin addTarget:self action:@selector(speedDone:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
     self.spinSlider = spin;
     UIView *spinCell = [self sliderCell:@"Ball spin (RPM)" value:self.spinLabel reset:@selector(spinReset) slider:spin
-                                   help:@"Multiplies your throw's spin right after release (the game caps it near 600 rpm). 17x takes a 600 rpm throw to about 10,000. The extra revs also add grip on the lane, so the ball hooks more. Very fast spin can look slow or backwards on screen (like car wheels in videos)."];
+                                   help:@"Multiplies your throw's spin right after release (the game caps it near 600 rpm). Tap the number to type the rpm you want a full-spin throw to have (100 to 10,200; 300 is a slow stroker, 450 a typical tweener), or a multiplier like 1.5x. 17x takes a 600 rpm throw to about 10,000. More revs also add grip on the lane, so the ball hooks more; fewer revs, less. Very fast spin can look slow or backwards on screen (like car wheels in videos)."];
 
     self.loftLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
     UISlider *loft = [UISlider new];
@@ -568,6 +574,30 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
         [self cell:[self row:@"Show oil breakdown" help:@"Redraws the lane oil after every shot so you can watch it break down over the game." control:self.oilBreakSwitch]],
         [self cell:[self row:@"Fix oil display side" help:@"Shows breakdown and carrydown on the side of the lane your ball actually went (the game's own display has them mirrored)." control:self.oilMirrorSwitch]],
         [self cell:libStack],
+    ]]];
+
+    // ---- Realistic oil (1.7.7)
+    self.oilRealSwitch = [self switchOn:gBF.oilReal action:@selector(oilRealChanged:)];
+    self.keepOilSwitch = [self switchOn:gBF.keepOil action:@selector(keepOilChanged:)];
+    self.oilRingsSwitch = [self switchOn:gBF.oilRings action:@selector(oilRingsChanged:)];
+    self.wipeAutoSwitch = [self switchOn:gBF.wipeAuto action:@selector(wipeAutoChanged:)];
+    self.oilWearButton = [self button:@"Real" filled:NO small:YES action:@selector(oilWearTapped)];
+    self.oilBallLabel = [self label:@"" size:12 weight:UIFontWeightSemibold color:Accent()];
+    self.oilBallLabel.numberOfLines = 0;
+    UIStackView *ballStack = [[UIStackView alloc] initWithArrangedSubviews:@[
+        [self row:@"Ball type" help:@"Each ball is reactive, urethane or plastic, like the real ball it's based on (BowlingPlus looked them up). Reactive soaks up the most oil, so the track dries fastest; urethane takes less and carries more down the lane; plastic barely takes any and pushes what it takes down the lane. Tap to change the ball in your hand." control:[self button:@"Change" filled:NO small:YES action:@selector(oilBallTapped)]],
+        self.oilBallLabel]];
+    ballStack.axis = UILayoutConstraintAxisVertical;
+    ballStack.spacing = 6;
+    [stack addArrangedSubview:[self group:@"Realistic oil (practice)" icon:@"\U0001F4A7" key:@"oilReal" open:YES cells:@[
+        [self cell:[self row:@"Realistic oil" help:@"Your ball wears the oil like a real one: it picks oil up where it rolls and soaks it in, so over 3-4 games the track dries into your ball's curve (watch it with Show oil breakdown or Show oil thickness), and it carries oil down past the pattern. How fast depends on the ball's type (below), your speed (slower takes more) and your revs (more takes more, the RPM setting included). The game's own oil push is off while it's on. Practice only." control:self.oilRealSwitch]],
+        [self cell:[self row:@"Wear speed" help:@"Real is the real thing (3-4 games to see the track dry). Faster is 2x, Fastest 4x, to see it in one game." control:self.oilWearButton]],
+        [self cell:ballStack],
+        [self cell:[self row:@"Don't re-oil" help:@"A new game keeps the lane as you left it, worn track and all, for as long as you like: even after closing the app. Fresh oil only when you pick a different pattern or tap Re-oil now. With invisible oil, the hidden pattern stays too. Practice only." control:self.keepOilSwitch]],
+        [self cell:[self row:@"Re-oil the lane" help:@"Fresh oil now, for the pattern on the lane." control:[self button:@"Re-oil now" filled:NO small:YES action:@selector(reoilTapped)]]],
+        [self cell:[self row:@"Oil rings on the ball" help:@"The oil your ball picks up stays on it in rings that follow its spin and flare, like the stripes on a real ball when it comes back, and an oily ball slides a little more until the oil soaks in or you wipe it. Needs Realistic oil." control:self.oilRingsSwitch]],
+        [self cell:[self row:@"Wipe the ball" help:@"Wipes the oil off the ball in your hand, like a towel." control:[self button:@"Wipe" filled:NO small:YES action:@selector(wipeTapped)]]],
+        [self cell:[self row:@"Wipe after every throw" help:@"Your ball comes back clean every time." control:self.wipeAutoSwitch]],
     ]]];
 
     // ---- Game modes (1.7.2)
@@ -861,6 +891,29 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)oilColorTapped { [self hideMenu]; BFOilShowColorPicker(); }
 - (void)noTapChanged:(UISwitch *)s { gBF.noTap9 = s.on; BFSaveConfig(); }
 - (void)oilInvisChanged:(UISwitch *)s  { gBF.oilInvisible = s.on; BFSaveConfig(); [self refresh]; }
+- (void)oilRealChanged:(UISwitch *)s { gBF.oilReal = s.on; BFSaveConfig(); [self refresh]; }
+- (void)keepOilChanged:(UISwitch *)s { gBF.keepOil = s.on; BFSaveConfig(); }
+- (void)oilRingsChanged:(UISwitch *)s { gBF.oilRings = s.on; BFSaveConfig(); }
+- (void)wipeAutoChanged:(UISwitch *)s { gBF.wipeAuto = s.on; BFSaveConfig(); }
+- (void)reoilTapped { BFReoilNow(); }
+- (void)wipeTapped { BFWipeBall(); }
+- (void)syncOilWearButton {
+    static NSString *const kWear[3] = { @"Real", @"Faster (2x)", @"Fastest (4x)" };
+    [self.oilWearButton setTitle:kWear[gBF.oilWearX >= 0 && gBF.oilWearX <= 2 ? gBF.oilWearX : 0] forState:UIControlStateNormal];
+}
+- (void)oilWearTapped {
+    BFShowChoices(@"Wear speed", @"How fast your ball wears the oil", @[ @"Real", @"Faster (2x)", @"Fastest (4x)" ], gBF.oilWearX, ^(NSInteger i) {
+        gBF.oilWearX = (int)i;
+        BFSaveConfig();
+        [self syncOilWearButton];
+    });
+}
+- (void)oilBallTapped {
+    BFShowChoices(@"Ball type", @"For the ball in your hand", @[ @"From its spec sheet", @"Reactive", @"Urethane", @"Plastic" ], -1, ^(NSInteger i) {
+        BFOilBallCoverSet((int)i - 1);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self refresh]; });
+    });
+}
 - (void)oilLibraryTapped { [self hideMenu]; BFOilShowLibrary(); }
 - (void)autoChanged:(UISwitch *)s  { gBF.spareAuto = s.on; BFSaveConfig(); [self refresh]; }
 
@@ -916,10 +969,34 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     [self updateSpeedLabel];
     BFSaveConfig();
 }
-- (void)spinChanged:(UISlider *)s {            // 1x ... 17x in 0.5 steps
+- (void)spinChanged:(UISlider *)s {            // 0.5x ... 17x in 0.5 steps (typed values can sit between, see spinTyped)
     float m = roundf(s.value * 2.0f) / 2.0f;
-    gBF.spinMult = fminf(fmaxf(m, 1.0f), BF_MAX_SPIN);
+    gBF.spinMult = fminf(fmaxf(m, 0.5f), BF_MAX_SPIN);
     [self updateSpeedLabel];
+}
+// Tap the spin number: type the rpm a full-spin throw should have, or a multiplier (src/SpinInput.h reads it).
+- (void)spinTyped {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Ball spin"
+        message:@"The rpm for a full-spin throw (the game's top is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *f) {
+        f.placeholder = @"e.g. 450";
+        f.text = [NSString stringWithFormat:@"%d", BPSpinRpm(gBF.spinMult)];
+        f.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
+        f.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    __weak UIAlertController *wa = a;
+    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Set" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        float m = 0;
+        if (!BPSpinFromText(wa.textFields.firstObject.text.UTF8String, &m)) return;   // not a number: nothing changes
+        gBF.spinMult = m;
+        self.spinSlider.value = fminf(fmaxf(m, 0.5f), BF_MAX_SPIN);
+        [self updateSpeedLabel];
+        BFSaveConfig();
+        BFLog(@"ball spin typed: %.3fx (%d rpm)", m, BPSpinRpm(m));
+    }]];
+    [TopController() presentViewController:a animated:YES completion:nil];
 }
 - (void)spinReset {
     gBF.spinMult = 1.0f;
@@ -928,7 +1005,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     BFSaveConfig();
 }
 - (void)updateSpeedLabel {
-    self.spinLabel.text = gBF.spinMult < 1.01f ? @"1x" : [NSString stringWithFormat:@"%.1fx (600 \u2192 %d)", gBF.spinMult, (int)lroundf(600 * gBF.spinMult)];
+    self.spinLabel.text = [NSString stringWithUTF8String:BPSpinLabel(gBF.spinMult).c_str()];
     float m = gBF.speedMult;
     self.speedLabel.text = [NSString stringWithFormat:@"%.1fx", m];
 }
@@ -962,6 +1039,9 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.ballLabel.hidden = ball.length == 0;
     self.arsenalLabel.text = BFArsenalLine();
     self.fpsLabel.text = BFFpsLine();
+    char ob[240];
+    BFOilBallText(ob, sizeof(ob));
+    self.oilBallLabel.text = ob[0] ? [@"In your hand: " stringByAppendingString:@(ob)] : @"Pick up a ball in Practice to see its type.";
     NSString *oil = BFOilStatusLine();
     self.oilLabel.text = oil;
     self.oilLabel.hidden = oil.length == 0;
@@ -992,6 +1072,8 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.oilMirrorSwitch.on = gBF.oilMirrorFix;
     self.oilBreakSwitch.on = gBF.oilBreakdown;
     self.oilInvisSwitch.on = gBF.oilInvisible;
+    self.oilRealSwitch.on = gBF.oilReal; self.keepOilSwitch.on = gBF.keepOil; self.oilRingsSwitch.on = gBF.oilRings; self.wipeAutoSwitch.on = gBF.wipeAuto;
+    [self syncOilWearButton];
     self.noTapSwitch.on = gBF.noTap9;
     self.rampsSwitch.on = gBF.rampsMode;
     self.roRampsSwitch.on = gBF.roRamps; self.roStoolsSwitch.on = gBF.roStools; self.roGatesSwitch.on = gBF.roGates;
@@ -1019,7 +1101,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.spareSwitch.on = gBF.spareMode;
     self.autoSwitch.on = gBF.spareAuto;
     self.speedSlider.value = fminf(fmaxf(gBF.speedMult, 1.0f), BF_MAX_SPEED);
-    self.spinSlider.value = fminf(fmaxf(gBF.spinMult, 1.0f), BF_MAX_SPIN);
+    self.spinSlider.value = fminf(fmaxf(gBF.spinMult, 0.5f), BF_MAX_SPIN);
     [self updateSpeedLabel];
 }
 

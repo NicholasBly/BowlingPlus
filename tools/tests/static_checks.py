@@ -13,7 +13,8 @@ ios, android = read('src/Game.mm'), read('android/native/Game.cpp')
 # ---- shared native code: these sections are the same text on both platforms (per-platform bits go through macros
 # above them). A new shared section goes in this list.
 SHARED = [
-    ('// ---- 1.7.5: ball stats off, loft, game modes, ramps & obstacles ----', 'static void OilTick() {'),
+    ('// ---- 1.7.5: ball stats off, loft, game modes, ramps & obstacles ----', '// ---- platform bits for the 1.7.7 block below'),
+    ('// ---- 1.7.7: realistic oil, don\'t re-oil, oil rings ----', 'static void OilTick() {'),
     ('// ---- Arsenal order (1.7.5)', '// Arsenal search'),
     ('// ---- pins keep their turn (Practice) ----', '// ---- your own pin image'),
     ("// ---- engine methods for the two parts below", "// ---- the sweeper's banner stays in front of the bar"),
@@ -85,6 +86,21 @@ for wf in sorted(glob.glob(os.path.join(ROOT, '.github/workflows/*.yml'))):
     missing = sorted(r for r in refs if not os.path.exists(os.path.join(ROOT, r)))
     c.ok(not missing, f'{name}: the {len(refs)} repo files it names exist' + (f' (missing: {missing})' if missing else ''))
 if not yaml: print('  (PyYAML not installed: workflow parsing skipped)')
+
+# ---- builds wait for the checks: the checks workflow can be called, and every build job needs it
+checks_text = read('.github/workflows/checks.yml')
+c.ok(re.search(r'^\s*workflow_call:', checks_text, re.M) is not None, 'checks.yml can be called by the build workflows (workflow_call)')
+for wf in ('.github/workflows/build.yml', '.github/workflows/build-android.yml'):
+    text = read(wf)
+    calls = re.search(r'^  (\w[\w-]*):\s*\n\s+uses:\s*\./\.github/workflows/checks\.yml', text, re.M)
+    if not calls:
+        c.ok(False, f'{wf} runs the checks first (a job that uses ./.github/workflows/checks.yml)'); continue
+    job = calls.group(1)
+    jobs = re.findall(r'^  (\w[\w-]*):\s*$', text[text.index('\njobs:'):], re.M)
+    waiting = [j for j in jobs if j != job]
+    body = text[text.index('\njobs:'):]
+    ok = all(re.search(r'^  ' + re.escape(j) + r':\s*\n(?:    .*\n)*?    needs:\s*\[?[^\n]*\b' + re.escape(job) + r'\b', body, re.M) for j in waiting)
+    c.ok(bool(waiting) and ok, f'{wf}: every build job waits for the checks ({", ".join(waiting) or "no jobs"} needs {job})')
 
 # ---- every Python tool compiles
 bad = []

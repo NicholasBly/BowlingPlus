@@ -4,9 +4,10 @@
 #include <stdbool.h>
 
 #define BF_ALL_PINS ((uint16_t)0x3FF)
-#define BF_VERSION @"1.7.6"
+#define BF_VERSION @"1.7.7"
 #define BF_MAX_SPEED 5.0f
 #define BF_MAX_SPIN 17.0f          // 17 x the game's 600 rpm cap ~ 10,000 rpm
+#define BF_MIN_SPIN (100.0f / 600.0f)   // typed RPM can slow the spin down to 100 rpm (src/SpinInput.h)
 #define BF_MAX_LOFT 16             // loft slider top, in feet
 
 // Settings (saved in NSUserDefaults)
@@ -49,6 +50,11 @@ typedef struct {
     bool     roRamps, roStools, roGates;   // ...which obstacles it uses (all on by default, set in BFLoadConfig)
     bool     backupBall;   // Practice: the ball's spin mirrored at release (hooks the other way)
     bool     loftSwipe;    // ...the LOFT slider hides at the right edge until swiped in
+    bool     oilReal;      // Practice: realistic oil (src/OilWear.h): the ball wears the lane by its cover, speed and revs
+    int      oilWearX;     // ...wear speed: 0 Real (x1), 1 Faster (x2), 2 Fastest (x4)
+    bool     keepOil;      // Practice: don't re-oil: a new game keeps the worn lane until you change patterns or re-oil
+    bool     oilRings;     // ...the oil the ball picks up shows as rings on it (on by default, set in BFLoadConfig)
+    bool     wipeAuto;     // ...the ball is wiped after every throw
 } BFConfig;
 
 // Live game status for the menu
@@ -64,6 +70,12 @@ extern "C" {
 #endif
 extern BFConfig gBF;
 extern BFStatus gBFStatus;
+#ifdef __cplusplus
+}
+#include "BPConfigStore.h"
+extern BPCfgState gBFCfg;   // where the settings came from, and whether saving is allowed yet (Engine.mm)
+extern "C" {
+#endif
 extern bool gBFSafeMode;   // crash guard tripped: BowlingPlus stays out of the way
 
 void BFMarkHealthy(void);   // the game reached the lane fine, reset the crash guard
@@ -74,6 +86,9 @@ void BFStart(void);
 void BFHandleShake(NSString *source);
 void BFLoadConfig(void);
 void BFSaveConfig(void);
+NSString *BFFilesDir(void);                      // Library/Application Support/BowlingPlus (Engine.mm)
+bool BFWriteJsonFile(NSString *name, id obj);     // ...a dictionary / array as JSON there, atomically
+id BFReadJsonFile(NSString *name);                // ...and back (nil if it isn't there)
 
 // Game.mm
 void BFEngineTick(void);
@@ -123,6 +138,12 @@ NSString *BFOilStatusLine(void);
 // OilUI.mm - custom oil pattern library
 void BFOilUIStart(void);
 void BFOilShowLibrary(void);
+
+void BFOilBallText(char *out, size_t n);          // Game: the ball in your hand and its type (realistic oil), for the menu
+void BFOilWearText(char *out, size_t n);          // Game: realistic oil / don't re-oil lines for Copy debug info
+void BFOilBallCoverSet(int cover);                // Game: the ball in your hand: -1 its spec sheet, 0 reactive, 1 urethane, 2 plastic
+void BFReoilNow(void);                            // Game: fresh oil on the lane (next safe moment)
+void BFWipeBall(void);                            // Game: wipe the oil off the ball in your hand
 
 // Dns.mm
 void BFDnsHookStart(void);

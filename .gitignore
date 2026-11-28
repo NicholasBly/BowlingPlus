@@ -5,3 +5,4 @@ __pycache__/
 tools/dev/pinsim/build_sim.cpp
 tools/dev/pinsim/sim
 tools/tests/*/build_*.cpp
+.superpowers/

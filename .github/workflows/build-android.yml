@@ -28,7 +28,12 @@ permissions:
   contents: read
 
 jobs:
+  # Every check (TEST_PLAN.md part 1) runs first; the build only starts if they all pass.
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   build:
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

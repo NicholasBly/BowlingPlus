@@ -28,6 +28,7 @@
 #include "KegelParse.h"
 #include "PinWrap.h"
 #include "PinPresets.h"
+#include "SpinInput.h"
 #include "PinPreview.h"
 #include "PinGuide.h"
 #include "Logo.h"
@@ -242,6 +243,7 @@ static Json StateJson() {          // everything the menu, the oil tab and the l
     s.set("arsenal", BFArsenalLine());
     s.set("fps", BFFpsLine());
     s.set("oil", BFOilStatusLine());
+    { char ob[240]; BFOilBallText(ob, sizeof(ob)); s.set("oilBall", Str(ob)); }   // realistic oil: the ball in your hand and its type
     s.set("pinImage", BFPinImageStatus());
     s.set("pinPhys", BFPinPhysStatus());
     s.set("lobby", Json::Bool_(BFPracticeLobbyOpen()));
@@ -342,6 +344,14 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
         return NewJStr(env, BFConfigJson().Dump());
     }
     if (cmd == "config") return NewJStr(env, BFConfigJson().Dump());
+    if (cmd == "spinText") {     // typed RPM (src/SpinInput.h): the multiplier, or "" when it isn't a number
+        float m = 0;
+        return NewJStr(env, BPSpinFromText(arg.c_str(), &m) ? Fmt("%.6f", m) : Str());
+    }
+    if (cmd == "coverSet") { BFOilBallCoverSet(atoi(arg.c_str())); return nullptr; }   // realistic oil: thread-safe asks,
+    if (cmd == "reoil") { BFReoilNow(); return nullptr; }                                // done on the next game frame
+    if (cmd == "wipe") { BFWipeBall(); return nullptr; }
+    if (cmd == "spinLabel") return NewJStr(env, BPSpinLabel((float)atof(arg.c_str())));
     if (cmd == "set") {          // "key=value"
         size_t eq = arg.find('=');
         if (eq != Str::npos && BFConfigSet(arg.substr(0, eq), atof(arg.c_str() + eq + 1))) SaveConfigSoon();

@@ -1,16 +1,21 @@
 # The checks that need no phone and no game (TEST_PLAN.md, part 1): shared code identical on both platforms,
 # settings saved and read the same way, the version everywhere, the Android native code compiled and linked on the
 # host, the iOS declaration order, and the live game logic run against fake games (pin turns, obstacle racks, loft
-# and landing, the menu button's spot). A couple of minutes on every push and pull request.
+# and landing, the menu button's spot, the code map). A couple of minutes on every push and pull request.
+# The iOS and Android build workflows also call this one (workflow_call) and their build jobs `needs` it, so no
+# IPA or APK is built (or sent to Signulous) from code that fails a check.
 name: Checks
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
+# The group includes the workflow's name: called from a build it's the build's name, so the stand-alone run and the
+# build's own run of the checks never cancel each other.
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

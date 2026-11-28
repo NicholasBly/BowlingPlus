@@ -6,10 +6,11 @@
 #include "Platform.h"
 
 #define BF_ALL_PINS ((uint16_t)0x3FF)
-#define BF_VERSION "1.7.6"
+#define BF_VERSION "1.7.7"
 #define BF_PLATFORM_VERSION "android-1"
 #define BF_MAX_SPEED 5.0f
 #define BF_MAX_SPIN 17.0f          // 17 x the game's 600 rpm cap ~ 10,000 rpm
+#define BF_MIN_SPIN (100.0f / 600.0f)   // typed RPM can slow the spin down to 100 rpm (src/SpinInput.h)
 #define BF_MAX_LOFT 16             // loft slider top, in feet
 
 // Settings (saved as JSON in the app's files folder: files/BowlingPlus/config.json)
@@ -56,6 +57,11 @@ typedef struct {
     bool     roRamps, roStools, roGates;   // ...which obstacles it uses (all on by default, set in BFLoadConfig)
     bool     backupBall;   // Practice: the ball's spin mirrored at release (hooks the other way)
     bool     loftSwipe;    // ...the LOFT slider hides at the right edge until swiped in
+    bool     oilReal;      // Practice: realistic oil (src/OilWear.h): the ball wears the lane by its cover, speed and revs
+    int      oilWearX;     // ...wear speed: 0 Real (x1), 1 Faster (x2), 2 Fastest (x4)
+    bool     keepOil;      // Practice: don't re-oil: a new game keeps the worn lane until you change patterns or re-oil
+    bool     oilRings;     // ...the oil the ball picks up shows as rings on it (on by default, set in BFLoadConfig)
+    bool     wipeAuto;     // ...the ball is wiped after every throw
 } BFConfig;
 
 // Live game status for the menu
@@ -68,6 +74,8 @@ typedef struct {
 
 extern BFConfig gBF;
 extern BFStatus gBFStatus;
+#include "BPConfigStore.h"
+extern BPCfgState gBFCfg;   // where the settings came from, and whether saving is allowed yet (Engine.cpp)
 extern bool gBFSafeMode;   // crash guard tripped: BowlingPlus stays out of the way
 
 void BFMarkHealthy(void);
@@ -85,6 +93,11 @@ Str BFDataDir(void);                 // files/BowlingPlus
 // Game.cpp
 void BFEngineTick(void);
 void BFRequestSkipTutorial(void);
+void BFOilBallText(char *out, size_t n);          // Game: the ball in your hand and its type (realistic oil), for the menu
+void BFOilWearText(char *out, size_t n);          // Game: realistic oil / don't re-oil lines for Copy debug info
+void BFOilBallCoverSet(int cover);                // Game: the ball in your hand: -1 its spec sheet, 0 reactive, 1 urethane, 2 plastic
+void BFReoilNow(void);                            // Game: fresh oil on the lane (next safe moment)
+void BFWipeBall(void);                            // Game: wipe the oil off the ball in your hand
 Str BFDebugInfo(void);
 Str BFFpsLine(void);
 

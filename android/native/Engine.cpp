@@ -5,6 +5,8 @@
 #include <android/log.h>
 #include <math.h>
 #include <mutex>
+#include <stdio.h>
+#include <sys/stat.h>
 
 BFConfig gBF = { true, true, 1.0f, false, BF_ALL_PINS, false, false, false, false, true, true, true, false, false, false, -1.0f, false, 1.0f, false, false, false, true };
 BFStatus gBFStatus = { false, false, -1, -1 };
@@ -62,6 +64,7 @@ Json BFConfigJson(void) {
     d.set("hideBallStats", Json::Bool_(gBF.hideBallStats)); d.set("loftHud", Json::Bool_(gBF.loftHud)); d.set("loftFt", gBF.loftFt);
     d.set("arsSort", gBF.arsSort); d.set("arsDesc", Json::Bool_(gBF.arsDesc)); d.set("rampsMode", Json::Bool_(gBF.rampsMode)); d.set("rampsBest", gBF.rampsBest);
     d.set("roRamps", Json::Bool_(gBF.roRamps)); d.set("roStools", Json::Bool_(gBF.roStools)); d.set("roGates", Json::Bool_(gBF.roGates)); d.set("backupBall", Json::Bool_(gBF.backupBall)); d.set("loftSwipe", Json::Bool_(gBF.loftSwipe));
+    d.set("oilReal", Json::Bool_(gBF.oilReal)); d.set("oilWearX", gBF.oilWearX); d.set("keepOil", Json::Bool_(gBF.keepOil)); d.set("oilRings", Json::Bool_(gBF.oilRings)); d.set("wipeAuto", Json::Bool_(gBF.wipeAuto));
     d.set("pinFricV2", 1);
     return d;
 }
@@ -69,13 +72,15 @@ Json BFConfigJson(void) {
 static void Clamp() {
     if (std::isnan(gBF.speedMult) || gBF.speedMult < 1.f) gBF.speedMult = 1.f;
     if (gBF.speedMult > BF_MAX_SPEED) gBF.speedMult = BF_MAX_SPEED;
-    if (std::isnan(gBF.spinMult) || gBF.spinMult < 1.f) gBF.spinMult = 1.f;
+    if (std::isnan(gBF.spinMult) || gBF.spinMult <= 0) gBF.spinMult = 1.f;
+    if (gBF.spinMult < BF_MIN_SPIN) gBF.spinMult = BF_MIN_SPIN;
     if (gBF.spinMult > BF_MAX_SPIN) gBF.spinMult = BF_MAX_SPIN;
     gBF.lastPinMask &= BF_ALL_PINS;
     if (!gBF.lastPinMask) gBF.lastPinMask = BF_ALL_PINS;
     if (std::isnan(gBF.loftFt) || gBF.loftFt < 0) gBF.loftFt = 0;
     if (gBF.loftFt > BF_MAX_LOFT) gBF.loftFt = BF_MAX_LOFT;
     if (gBF.arsSort < 0 || gBF.arsSort > 6) gBF.arsSort = 0;
+    if (gBF.oilWearX < 0 || gBF.oilWearX > 2) gBF.oilWearX = 0;
 }
 
 bool BFConfigSet(const Str &k, double v) {
@@ -121,29 +126,78 @@ bool BFConfigSet(const Str &k, double v) {
     else if (k == "roGates") gBF.roGates = on;
     else if (k == "backupBall") gBF.backupBall = on;
     else if (k == "loftSwipe") gBF.loftSwipe = on;
+    else if (k == "oilReal") gBF.oilReal = on;
+    else if (k == "oilWearX") gBF.oilWearX = (int)v;
+    else if (k == "keepOil") gBF.keepOil = on;
+    else if (k == "oilRings") gBF.oilRings = on;
+    else if (k == "wipeAuto") gBF.wipeAuto = on;
     else if (k == "pinFricV2") {}                  // marker: pinFric 0 means recommended (1.7.5)
     else return false;
     Clamp();
     return true;
 }
 
+BPCfgState gBFCfg;
+
+// One place the settings might be (config.json, its backup): BPCFG_MISSING / UNREADABLE / BAD / GOOD, with the
+// parsed settings and the text when it's good.
+static int ReadCandidate(const Str &path, Json &out, Str &text) {
+    struct stat st;
+    if (stat(path.c_str(), &st) != 0) return BPCFG_MISSING;
+    std::vector<uint8_t> raw;
+    if (!S_ISREG(st.st_mode) || !ReadFile(path, raw)) return BPCFG_UNREADABLE;
+    text.assign(raw.begin(), raw.end());
+    out = Json::Parse(text);
+    return out.isObj() ? BPCFG_GOOD : BPCFG_BAD;
+}
+
+// Loads the settings (BPConfigStore.h has the rules): config.json, else config.bak.json (the last file that loaded
+// fine). Settings that are there but can't be read are not loaded, and then nothing is saved over them.
 void BFLoadConfig(void) {
     gBF.loftHud = true;
+    gBF.oilRings = true;
     gBF.roRamps = gBF.roStools = gBF.roGates = true;
-    std::vector<uint8_t> raw;
-    if (!ReadFile(sDataDir + "/config.json", raw)) return;
-    Json d = Json::Parse(Str(raw.begin(), raw.end()));
-    if (!d.isObj()) return;
-    for (auto &kv : d.o) BFConfigSet(kv.first, kv.second.num());
-    // 1.7.0-1.7.4 stored 0.25 for "recommended"; since 1.7.5 0 means recommended (0.40, or 0.25 with the double rate)
-    if (!d.has("pinFricV2") && fabsf(gBF.pinFric - 0.25f) < 0.001f) gBF.pinFric = 0;
+    Str file = sDataDir + "/config.json", bak = sDataDir + "/config.bak.json";
+    Json f, b;
+    Str ft, bt;
+    int cf = ReadCandidate(file, f, ft), cb = ReadCandidate(bak, b, bt);
+    bool loaded = false;
+    int src = BPCfgPick(cf, cb, BPCFG_MISSING, &loaded);
+    gBFCfg.source = src;
+    gBFCfg.locked = !loaded;
+    if (!loaded) {
+        BFLog("settings: config.json is there but can't be read - not loaded, and nothing will be saved over it");
+        return;
+    }
+    if (cf == BPCFG_BAD) {                      // kept aside for a look, and out of the way of the next save
+        rename(file.c_str(), (sDataDir + "/config.bad.json").c_str());
+        BFLog("settings: config.json didn't parse - kept as config.bad.json");
+    }
+    const Json *d = src == BPCFG_FILE ? &f : src == BPCFG_BACKUP ? &b : nullptr;
+    if (d) {
+        for (auto &kv : d->o) BFConfigSet(kv.first, kv.second.num());
+        // 1.7.0-1.7.4 stored 0.25 for "recommended"; since 1.7.5 0 means recommended (0.40, or 0.25 with the double rate)
+        if (!d->has("pinFricV2") && fabsf(gBF.pinFric - 0.25f) < 0.001f) gBF.pinFric = 0;
+        gBFCfg.keys = (int)d->o.size();
+    }
     Clamp();
+    gBFCfg.loaded = true;
+    if (src == BPCFG_FILE) WriteFile(bak, ft.data(), ft.size());   // the last good copy
+    if (src == BPCFG_BACKUP) {
+        BFLog("settings: config.json was missing or broken - loaded the backup");
+        BFSaveConfig();                         // and config.json is back
+    }
 }
 
 void BFSaveConfig(void) {
     std::lock_guard<std::mutex> g(sCfgLock);
+    if (!BPCfgMaySave(gBFCfg)) {
+        if (gBFCfg.early == 1) BFLog("settings: a save before the settings were loaded - skipped (nothing saved over them)");
+        return;
+    }
     Str s = BFConfigJson().Dump();
-    WriteFile(sDataDir + "/config.json", s.data(), s.size());
+    if (WriteFile(sDataDir + "/config.json", s.data(), s.size())) gBFCfg.saves++;
+    else gBFCfg.writeFails++;
 }
 
 // Called once, from Java, when the game's activity is up (iOS: BFEngineStart, 4 s after launch).

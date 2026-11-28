@@ -13,7 +13,10 @@ Nothing shows up on screen until you **shake your phone**. Shake again (or tap o
 | Ball speed | Slider from 1x to 5x | Practice only |
 | Loft | A LOFT slider on the right edge of the screen while you hold the ball (it gets out of the way as you swipe): 0 to 16 ft, kept until you change it. The ball comes down that far past your release, without bouncing. It can stay tucked at the edge until you swipe it in | Practice only |
 | Backup ball | The ball spins the other way while you throw with the same hand, so it hooks the other way (menu, or the BACKUP button under the LOFT slider) | Practice only |
-| Ball spin (RPM) | Slider from 1x to 17x: past the game's ~600 rpm cap, up to about 10,000 rpm, with the extra grip (hook) that much spin gives | Practice only |
+| Ball spin (RPM) | Slider from 0.5x to 17x, or tap the number and type the rpm you want (100 to 10,200: a 300 rpm stroker, a 450 rpm tweener, past the game's ~600 rpm cap up to about 10,000), with the grip (hook) that spin gives | Practice only |
+| Realistic oil | Your ball wears the lane like a real ball: it picks oil up where it rolls, soaks it in and carries some down the lane, by its type (reactive, urethane or plastic, from the real ball it's based on), your speed and your revs (the RPM setting included). Over 3-4 games the track dries into your ball's curve, like the colored oil on TV. Wear speed Real, 2x or 4x | Practice only |
+| Don't re-oil | A new game keeps the worn lane, for as long as you like (even after closing the app), until you pick a different pattern or tap Re-oil now | Practice only |
+| Oil rings on the ball | The oil your ball picks up shows on it in rings that follow its spin and flare, and an oily ball slides a little more until the oil soaks in or you wipe it (Wipe button, or wipe after every throw) | Practice only |
 | Spare shooting mode | Pick which pins are standing at the start of every frame, or auto-rack the same pins every frame | Practice only |
 | Tap the pin layout | Tap the top-right pin layout (holding the ball) or the little screen under the ball return (overhead view) to pick pins for just that one shot, without turning on Spare mode. The picker has an X to leave without changes | Practice only |
 | Arsenal search | Filter your Arsenal by ball name | Everywhere |
@@ -129,6 +132,7 @@ Then sign/install `BowlingPlus.ipa`.
 
 Short version below. Full list in [CHANGELOG.md](CHANGELOG.md).
 
+- **1.7.7:** Realistic oil: your ball wears the lane like a real one, by its type (every ball looked up: reactive, urethane or plastic), speed and revs, so the track dries into your curve over 3-4 games and oil is carried down the lane; Don't re-oil keeps the worn lane across games (and after closing the app) until you change patterns or re-oil; oil rings on the ball (and an oily ball slides a little more until you wipe it); tap the RPM number to type the rev rate you want (100 to 10,200, under 600 too); settings no longer reset on launch; a code map for developers and AI agents (`CODEMAP.md`, `AGENTS.md`), and builds that only run once every check passes.
 - **1.7.6:** High frame rate uses the screen's top rate (144 Hz on Android phones that offer it); BowlingPlus's panels scroll at full refresh on Android; obstacles only change with a new rack (no more re-rolls by throwing off the lane); barstools bounce every ball off into the gutter, head-on too, and the sweeper's banner no longer draws over them; the ball leaves the hand where the game lets go of it; loft allows for the release height and lands without hopping; the menu button goes up to the top and slides round the Dynamic Island or camera cutout; fewer crowns on the barstool seats; lighter background work; builds can go straight to Signulous; a test plan and checks that run on every push (`TEST_PLAN.md`).
 - **1.7.5:** Ramps & obstacles mode (ramps, Brunswick pin barstools and gates, each can be switched off), a game mode button that restarts at frame 1, a loft slider (can tuck away at the edge), backup ball, Arsenal order, hide ball stats; the pin physics study corrected (the game's materials multiply), so the recommended pin friction is now 0.40 (0.25 with the double rate); real-life oil is automatic (custom patterns only).
 - **1.7.4:** Real-life oil can be turned off, so Practice can use the same oil as online play; a `Port/` folder for the game's team.
@@ -189,6 +193,8 @@ Short version below. Full list in [CHANGELOG.md](CHANGELOG.md).
 | `patterns/README.md` | How to add a pattern from a Kegel data sheet |
 | `pins/` | Pin picture guides and templates (wrap and game layout), 3D checks, and `BowlingPlus-pin-preview.html` (preview your pin picture on a 3D pin on your PC) |
 | `tools/oil_verify/` | Checks the oil model against Kegel's PDF charts, cell by cell |
+| `CODEMAP.md` | How the code fits together and an index of every function (for developers and AI agents; kept current by a check) |
+| `AGENTS.md` | The rules for changing the code (for developers and AI agents) |
 | `PIN_TEXTURE_SYSTEM.md` | How the pin picture system works, in detail (for developers and AI agents) |
 | `src/Engine.mm` | Runs things every frame + saves settings |
 | `tools/inject_ipa.py` | Puts the dylib inside an IPA |
