@@ -27,9 +27,6 @@ int main() {
     Check(A(16, 8) == 255 && A(40, 8) == 0 && A(63, 8) == 0 && A(31, 8) > 0, "length 50 %: the first half shows, the rest is clear");
     BPTrajPixels(BP_TRAJ_GREEN, 1.0f, true, 0.5f, px, 64, 16);
     Check(A(0, 8) == 255 && A(28, 8) < 128 && A(28, 8) > 0 && A(40, 8) == 0, "fade over a short line ends where the line ends");
-    BPTrajPixels(BP_TRAJ_WHITE, 1.0f, true, 0.5f, px, 64, 16);
-    BPTrajMirror(px, 64, 16);
-    Check(A(63, 8) == 255 && A(63, 0) < 40 && A(10, 8) == 0 && A(35, 8) < 128, "a line drawn from the pins back: the picture mirrored (opaque at its far end, the clear part first)");
     BPTrajPixels(99, 2.0f, false, 7.0f, px, 64, 16);
     Check(A(0, 8) == 255 && A(63, 8) == 255, "an unknown color, opacity over 1 or length over 1 is held in range");
     bool named = true;
@@ -37,6 +34,43 @@ int main() {
     Check(named && BPTrajColorName(BP_TRAJ_COLORS) == nullptr, "every color has a name");
     Check(fabsf(BPTrajWidth(1) - 0.05f) < 1e-6f && fabsf(BPTrajWidth(2) - 0.10f) < 1e-6f, "width: 1x is the game's 0.05, 2x is 0.10");
     Check(fabsf(BPTrajWidth(0.01f) - 0.0125f) < 1e-6f && fabsf(BPTrajWidth(9) - 0.15f) < 1e-6f && fabsf(BPTrajWidth(NAN) - 0.05f) < 1e-6f, "width held to 0.25x-3x (and 1x for nonsense)");
+    printf("on the game's line (the game's calls as decompiled from 1.907):\n");
+    {
+        // A fake line driven like TrajectoryHolder: Setup = set_material + set_startWidth/endWidth (the look's width),
+        // Clear = set_material(null). Each frame our tick runs BPTrajDecide on what it sees and does what it says.
+        struct Line { int mat; float width; } line = { 1, 0.05f };                  // 1, 2: the game's looks; 9: ours
+        BPTrajLineState st;
+        int puts = 0, widthWrites = 0;
+        auto tick = [&](float want) {
+            BPTrajPlan p = BPTrajDecide(st, line.mat == 0, line.mat == 9, want);
+            if (p.putOurs) { line.mat = 9; puts++; }
+            if (p.writeWidth) { line.width = want; widthWrites++; }
+        };
+        tick(0.10f);
+        Check(line.mat == 9 && fabsf(line.width - 0.10f) < 1e-6f, "first frame: our material on, our width written (the game's width can't be read back)");
+        tick(0.10f); tick(0.10f);
+        Check(puts == 1 && widthWrites == 1, "then left alone while nothing changes");
+        line = { 2, 0.02f };                                                        // Setup: the purple look, 0.02 wide
+        tick(0.10f);
+        Check(line.mat == 9 && fabsf(line.width - 0.10f) < 1e-6f, "the game putting its look back (its own width too): ours again, with our width");
+        tick(0.15f);
+        Check(fabsf(line.width - 0.15f) < 1e-6f && line.mat == 9, "a new width from the slider is written");
+        line.mat = 0;                                                               // Clear: the game hides the line
+        tick(0.15f); tick(0.15f);
+        Check(line.mat == 0, "the game hiding the line (material null) is left hidden");
+        line = { 1, 0.05f };                                                        // Setup again
+        tick(0.15f);
+        Check(line.mat == 9 && fabsf(line.width - 0.15f) < 1e-6f, "shown again by the game: ours again");
+    }
+    {
+        const void *mats[2] = { (void *)0x10, (void *)0x20 };
+        const float widths[2] = { 0.02f, 0.05f };
+        Check(fabsf(BPTrajWidthFor(mats, widths, 2, (void *)0x20) - 0.05f) < 1e-6f && BPTrajWidthFor(mats, widths, 2, (void *)0x30) < 0,
+              "switching off: the game's width for its material comes from its own _data (none for an unknown material)");
+    }
+    Check(fabsf(BPTrajTileX(18.3f) - 1 / 18.3f) < 1e-6f && fabsf(BPTrajTileX(0) - 1 / 18.3f) < 1e-6f,
+          "the picture spans the lane (the game tiles it every meter: tiling 1/18.3)");
+    Check(BP_TRAJ_QUEUE == 3100, "drawn after the oil overlay, like the game's own line materials (render queue 3100)");
     printf("replay below the notch:\n");
     Check(BPNotchFraction(20, 667) == 0 && BPNotchFraction(0, 667) == 0, "iPhone 8 (20 pt status bar, or none): left alone");
     Check(fabsf(BPNotchFraction(47, 844) - 47.f / 844) < 1e-6f, "notch iPhone (47 pt of 844): moved by that share of the screen");

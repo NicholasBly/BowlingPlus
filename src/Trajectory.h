@@ -67,14 +67,41 @@ inline void BPTrajPixels(int color, float alpha, bool fade, float length, unsign
     }
 }
 
-// The same picture left to right, for a line whose points run from the pins back toward the bowler.
-inline void BPTrajMirror(unsigned char *px, int w, int h) {
-    if (!px || w <= 1 || h <= 0) return;
-    for (int y = 0; y < h; y++) {
-        unsigned char *row = px + (size_t)y * w * 4;
-        for (int a = 0, b = w - 1; a < b; a++, b--)
-            for (int k = 0; k < 4; k++) { unsigned char c = row[a * 4 + k]; row[a * 4 + k] = row[b * 4 + k]; row[b * 4 + k] = c; }
+// ---- On the game's line (from its code, decompiled from 1.907: TrajectoryHolder). SetupNormalTrajectory puts a look's
+// material on both lines with set_material and its width with set_startWidth / set_endWidth; ClearNormalTrajectory hides
+// them with set_material(null); the Show... calls only set the points. The game has no getters for a line's width,
+// points or texture mode (Unity stripped them), its lines tile their picture once per meter, and its line materials
+// draw at render queue 3100: after the oil overlay (the shader's 3000).
+enum { BP_TRAJ_QUEUE = 3100 };
+
+// What our tick does with one line this frame, from what it sees: the game hid it (no material), ours is on, or the
+// game's own look is on. st carries what we did before.
+struct BPTrajLineState { bool ours = false; float ourWidth = -1; };
+struct BPTrajPlan { bool putOurs = false, writeWidth = false, noteGame = false; };
+inline BPTrajPlan BPTrajDecide(BPTrajLineState &st, bool curNull, bool curOurs, float wantWidth) {
+    BPTrajPlan p;
+    if (curNull) { st.ours = false; return p; }                 // hidden by the game: stays hidden
+    if (!curOurs) {                                               // the game's look (with its width): ours on top of it
+        p.noteGame = p.putOurs = p.writeWidth = true;
+        st.ours = true;
+        st.ourWidth = wantWidth;
+        return p;
     }
+    if (st.ourWidth != wantWidth) { p.writeWidth = true; st.ourWidth = wantWidth; }
+    st.ours = true;
+    return p;
+}
+
+// The game's width for one of its materials, from its TrajectoryHolder._data (Width per Material); -1 if not there.
+inline float BPTrajWidthFor(const void *const *mats, const float *widths, int n, const void *m) {
+    for (int i = 0; i < n; i++) if (mats[i] && mats[i] == m) return widths[i];
+    return -1;
+}
+
+// The picture's tiling along the throw line so it spans the lane once (the game's lines tile per meter): 1 / length.
+inline float BPTrajTileX(float lineLength) {
+    if (!(lineLength > 1)) lineLength = 18.3f;                    // foul line to the pins, about
+    return 1.0f / lineLength;
 }
 
 // The line's world width for a menu scale (1 = the game's own 0.05), held to 0.25x..3x.

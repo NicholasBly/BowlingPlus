@@ -11,8 +11,12 @@ Every change to BowlingFix, newest first.
 
 ### Fixed (after the first device test)
 - The trajectory line settings did nothing: the method that swaps a line's look (`Renderer.set_sharedMaterial`) isn't in the game (Unity strips what the game never calls), so the feature switched itself off ("a Unity method is missing"). It now uses `Renderer.set_material`, which is there (the oil rings use it), and the debug line names any method still missing.
-- The trajectory line's width followed the game's look (thin with the purple one, wide with the light blue) instead of your Width: the game sets each look's width through the line's start and end width, which a width multiplier alone didn't override. Now BowlingPlus sets start, end and multiplier (and puts all three back when it's off).
-- The custom line washed out toward the pins: its picture was soft across most of its width and had mipmaps, so far away it blurred into the boards. It's now solid over the middle 75 % of its width like the game's own, without mipmaps where the game allows.
+- The trajectory line's width followed the game's look (thin with the purple one, wide with the light blue) instead of your Width: the game sets each look's width through the line's start and end width (it has no width multiplier setter). BowlingPlus now sets start and end.
+- The custom line disappeared under the oil colors (the far half missing in some shots, a gap while the camera followed the ball): the game's own line materials draw at render queue 3100, after the oil overlay, but ours used the shader's 3000, the same as the overlay, so which one was on top depended on the camera. Ours now use 3100 too. Found by decompiling the game's `TrajectoryHolder` and its callers in the build (`tools/dev/disasm_report.py`, the build's "game report").
+- The game has no getters for a line's width, so the custom width was only written when it looked different, which it never could: the width now goes on every time the game puts its look back (it sets its width at the same moment) and when you move the slider. Off: the game's width comes from its own table.
+- Fade and Length only covered the first meter of the line (the game repeats a line's picture every meter, and its texture mode can't be changed): the picture is now stretched over the lane through the material's tiling.
+- A line the game hides (it does when you change its settings) stays hidden instead of getting the custom look put back on.
+ its picture was soft across most of its width and had mipmaps, so far away it blurred into the boards. It's now solid over the middle 75 % of its width like the game's own, without mipmaps where the game allows.
 
 ### Changed
 - The build workflows use `actions/upload-artifact@v6` (Node 24; v5 still ran on Node 20).

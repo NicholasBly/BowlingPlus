@@ -184,15 +184,18 @@ the game, what it undoes.
   `"standing"` (the last on the game's thread).
 - **Trajectory line** (1.7.9, looks only, everywhere): `TrajTick` in the shared block "1.7.9: custom trajectory
   line, replay below the notch". The game aims with two LineRenderers under `TrajectoryHolder` (`_ballThrow`:
-  release to pins, `_ballRunUp`), wearing one of its two looks from `_data` (the purple "Simple" material,
-  Mobile/Particles/Multiply, 0.02 wide; the light blue "Star", Mobile/Particles/Alpha Blended, 0.05, tiled). With
-  `trajCustom` on, `TjApply` notes the game's material, width and texture mode and puts on ours (`TjMakeLook`: a
-  Mobile/Particles/Alpha Blended material with a `BPTrajPixels` texture: `trajColor`, `trajAlpha`, and on the throw
-  line `trajFade` and `trajLength`, drawn mirrored (`BPTrajMirror`) when `TjReversed` sees its points run from the
-  pins back), width `BPTrajWidth(trajWidth)`, texture stretched once along the line; the game
-  putting its own back is noted again and replaced; off: `TjRestore` puts back the last ones. The numbers live in
-  `src/Trajectory.h` (`BP_TRAJ_*` colors, `BPTrajClampCfg` used by both engines); Android's menu gets the palette
-  from `N.call("trajColors")`. Debug info line: `BFTrajText`.
+  release to pins, `_ballRunUp`), wearing one of its two looks from `_data` (TrajectoryData[]: the purple "Simple"
+  material, Mobile/Particles/Multiply, 0.02 wide; the light blue "Star", Mobile/Particles/Alpha Blended, 0.05). From
+  its code (decompiled with the build's "game report": `tools/dev/disasm_report.py`): `SetupNormalTrajectory` sets a
+  look (`set_material`, `set_startWidth` / `set_endWidth`) on both lines, `ClearNormalTrajectory` hides them with
+  `set_material(null)`, `ShowTrajectory` only sets points (the ball's recorded path per ball, redrawn by
+  `BallSoundManager.OnCollisionEnter` during a throw); the game has no line getters (width, points, texture mode),
+  tiles the picture once per meter, and its line materials draw at queue 3100, after the oil overlay. With `trajCustom`
+  on, `TjApply` asks `BPTrajDecide` (src/Trajectory.h) per line: the game's look -> ours on (`TjMakeLook`: queue
+  `BP_TRAJ_QUEUE`, a `BPTrajPixels` picture; on the throw line `trajFade` / `trajLength`, tiled `BPTrajTileX` through
+  `_MainTex_ST` so it spans the lane) plus our width (`TjWidth`, start and end); hidden by the game -> stays hidden;
+  off: `TjRestore` puts the game's material back with its width from `_data` (`TjGameWidth`). Android's menu gets the
+  palette from `N.call("trajColors")`. Debug info line: `BFTrajText`.
 - **Replay below the notch** (1.7.9, `replayNotch`, on by default): `NotchTick`, only in the replayer
   (`LOC_REPLAYER`). The top bar is `GUI/Replayer/Canvas/Panel/Main/Canvas` (scoreboard `Table_main` and the Select
   shot row `Scene/Select`, both anchored to the top) and `Panel/Fullscreen/Table_main` (the fullscreen scoreboard);
@@ -527,7 +530,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void BFEngineStart(void)` | - |
 | `void BFStart(void)` | - |
 
-#### `src/Game.mm` (366)
+#### `src/Game.mm` (361)
 
 | Function | What it does |
 |---|---|
@@ -901,19 +904,14 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void OilTick()` | - |
 | `static bool NtTopInset(float *top, float *height)` | ---- platform bits for the 1.7.9 block below (iOS): the top safe area and the screen's height, in points (read every 2 s; on an iPhone 8... |
 | **1.7.9: custom trajectory line, replay below the notch** | |
-| `static bool TjResolve()` | The Unity pieces |
-| `static float TjFloat(const MethodInfo *m, void *o)` | A float / int property getter through Invoke (-1 when it can't be read). |
-| `static int TjInt(const MethodInfo *m, void *o)` | - |
+| `static bool TjResolve()` | The Unity pieces the game still has (it has no line getters at all; Renderer.set_sharedMaterial is gone too). |
 | `static int TjLook()` | What the textures show: the settings that change the picture, in one number. |
-| `static int TjReversed(void *lr)` | Which way the line's points run (world space; the lane's +y is toward the pins): 1 from the pins back, 0 from the bowler out, -1 can't te... |
 | `static void *TjTexture(const unsigned char *px, int w, int h)` | A texture from RGBA pixels (as a PNG through the game's own LoadImage), clamped at its ends. |
-| `static bool TjMakeLook()` | Our two materials (made once) wearing the current look; the old textures are destroyed. |
-| `static void TjReadW(void *lr, float *w)` | A line's width as three numbers (multiplier, start, end; -1 where there's no accessor), and writing them back. |
-| `static void TjWriteW(void *lr, const float *w)` | - |
-| `static bool TjSameW(const float *a, const float *b)` | - |
-| `static void TjOurW(float w, float *out)` | Ours: start and end both the width with the multiplier at 1 (or the multiplier alone when start / end can't be set). |
-| `static void TjApply(int i, void *lr)` | Our material, width and stretched texture on line i; whatever the game had put on it is noted first. |
-| `static void TjRestore(int i, void *lr)` | The game's own material, width and texture mode back on line i. |
+| `static bool TjMakeLook()` | Our two materials (made once: queue 3100; the throw line's picture spans the lane) wearing the current look. |
+| `static void TjWidth(void *lr, float w)` | A line's width: start and end (the game's own way; it has no multiplier setter). |
+| `static float TjGameWidth(void *holder, void *mat)` | The game's width for one of its materials, from TrajectoryHolder._data; -1 if it isn't there. |
+| `static void TjApply(int i, void *lr)` | One line while it's on |
+| `static void TjRestore(int i, void *lr, void *holder)` | Switching off: the game's material and its width back on a line wearing ours (a hidden line stays hidden). |
 | `static void TrajTick()` | Custom trajectory line: our look on the game's two aim lines while it's on, the game's back when it's switched off. |
 | `static bool NtResolve()` | GameObject.Find and the RectTransform accessors. |
 | `static bool NtFloats(const MethodInfo *m, void *o, float *out, int n)` | n floats from a getter that returns a struct (Vector2: 2, Rect: 4). |
@@ -1481,14 +1479,16 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline void BPPngChunk(std::vector<uint8_t> &o, const char *type, const std::vector<uint8_t> &data)` | - |
 | `inline std::vector<uint8_t> BPPngRGBA(const uint8_t *rgba, int w, int h)` | rgba: w * h * 4 bytes, the top row first. |
 
-#### `src/Trajectory.h` (9)
+#### `src/Trajectory.h` (11)
 
 | Function | What it does |
 |---|---|
 | `inline BPTrajRGB BPTrajColor(int i)` | - |
 | `inline const char *BPTrajColorName(int i)` | The menu's names, in the same order; nullptr past the last one. |
 | `inline void BPTrajPixels(int color, float alpha, bool fade, float length, unsigned char *px, int w, int h)` | The line's texture, w x h RGBA (rows of w pixels; x runs along the line, start to pins, as the LineRenderer stretches it; y across it, so... |
-| `inline void BPTrajMirror(unsigned char *px, int w, int h)` | The same picture left to right, for a line whose points run from the pins back toward the bowler. |
+| `inline BPTrajPlan BPTrajDecide(BPTrajLineState &st, bool curNull, bool curOurs, float wantWidth)` | - |
+| `inline float BPTrajWidthFor(const void *const *mats, const float *widths, int n, const void *m)` | The game's width for one of its materials, from its TrajectoryHolder._data (Width per Material); -1 if not there. |
+| `inline float BPTrajTileX(float lineLength)` | The picture's tiling along the throw line so it spans the lane once (the game's lines tile per meter): 1 / length. |
 | `inline float BPTrajWidth(float scale)` | The line's world width for a menu scale (1 = the game's own 0.05), held to 0.25x..3x. |
 | `inline void BPTrajClampCfg(int *color, float *alpha, float *width, float *length)` | The trajectory settings held in range (Engine.mm / Engine.cpp, after loading and after every change): a color out of range is the first o... |
 | `inline float BPNotchFraction(float insetTop, float screenHeight)` | How much of the screen's height the replay's top bar moves down: the top safe area (points on iOS, dp on Android) over the screen's heigh... |
@@ -1543,7 +1543,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (367)
+#### `android/native/Game.cpp` (362)
 
 | Function | What it does |
 |---|---|
@@ -1919,19 +1919,14 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFSetTopInset(float top, float height)` | - |
 | `static bool NtTopInset(float *top, float *height)` | - |
 | **1.7.9: custom trajectory line, replay below the notch** | |
-| `static bool TjResolve()` | The Unity pieces |
-| `static float TjFloat(const MethodInfo *m, void *o)` | A float / int property getter through Invoke (-1 when it can't be read). |
-| `static int TjInt(const MethodInfo *m, void *o)` | - |
+| `static bool TjResolve()` | The Unity pieces the game still has (it has no line getters at all; Renderer.set_sharedMaterial is gone too). |
 | `static int TjLook()` | What the textures show: the settings that change the picture, in one number. |
-| `static int TjReversed(void *lr)` | Which way the line's points run (world space; the lane's +y is toward the pins): 1 from the pins back, 0 from the bowler out, -1 can't te... |
 | `static void *TjTexture(const unsigned char *px, int w, int h)` | A texture from RGBA pixels (as a PNG through the game's own LoadImage), clamped at its ends. |
-| `static bool TjMakeLook()` | Our two materials (made once) wearing the current look; the old textures are destroyed. |
-| `static void TjReadW(void *lr, float *w)` | A line's width as three numbers (multiplier, start, end; -1 where there's no accessor), and writing them back. |
-| `static void TjWriteW(void *lr, const float *w)` | - |
-| `static bool TjSameW(const float *a, const float *b)` | - |
-| `static void TjOurW(float w, float *out)` | Ours: start and end both the width with the multiplier at 1 (or the multiplier alone when start / end can't be set). |
-| `static void TjApply(int i, void *lr)` | Our material, width and stretched texture on line i; whatever the game had put on it is noted first. |
-| `static void TjRestore(int i, void *lr)` | The game's own material, width and texture mode back on line i. |
+| `static bool TjMakeLook()` | Our two materials (made once: queue 3100; the throw line's picture spans the lane) wearing the current look. |
+| `static void TjWidth(void *lr, float w)` | A line's width: start and end (the game's own way; it has no multiplier setter). |
+| `static float TjGameWidth(void *holder, void *mat)` | The game's width for one of its materials, from TrajectoryHolder._data; -1 if it isn't there. |
+| `static void TjApply(int i, void *lr)` | One line while it's on |
+| `static void TjRestore(int i, void *lr, void *holder)` | Switching off: the game's material and its width back on a line wearing ours (a hidden line stays hidden). |
 | `static void TrajTick()` | Custom trajectory line: our look on the game's two aim lines while it's on, the game's back when it's switched off. |
 | `static bool NtResolve()` | GameObject.Find and the RectTransform accessors. |
 | `static bool NtFloats(const MethodInfo *m, void *o, float *out, int n)` | n floats from a getter that returns a struct (Vector2: 2, Rect: 4). |

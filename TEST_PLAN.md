@@ -90,9 +90,10 @@ debug info** right after it.
    in the game's settings), in Practice and online.
 2. **Your line.** Turn it on (Look tab, Trajectory line), pick a color: the aim line changes right away. Drag Opacity,
    Width and Length: the line follows while you drag (it may lag a few frames). Length 50 %: the line stops about
-   half way to the pins (not half way back from them: if it does, the line's direction was read wrong; debug info's
-   `reversed=` says which way it was read). Fade on: it gets fainter toward the pins. Debug info's `1.7.9 trajectory:` line: `shader
-   Mobile/Particles/Alpha Blended`, `holder=1`, `lines ours=1/1`.
+   half way to the pins. Fade on: it gets fainter toward the pins. The whole line stays on top of the oil colors, with
+   the camera still and while it follows the ball (no gaps). Debug info's `1.7.9 trajectory:` line: `queue 3100,
+   width start/end, tiling yes`. Debug info's `1.7.9 trajectory:` line: `shader
+   Mobile/Particles/Alpha Blended`, `holder=1`, `lines ours=1/1`. A line the game hides (changing its settings) stays hidden until it shows it again.
 3. **The game putting its own back.** With it on, change the trajectory in the game's own settings (the other look),
    start a new game, go online and back: still your line. Turn it off: the game's look you picked is back, as wide as
    before.

@@ -115,6 +115,34 @@ jobs:
           python3 tools/dev/game_report.py "$RUNNER_TEMP/game.ipa" out/game-report.txt || true   # (macOS has no `timeout`; the script keeps to its own time budget)
           ls -la out/game-report.txt && { echo "===== GAME REPORT BEGIN"; cat out/game-report.txt; echo "===== GAME REPORT END"; } || true
 
+      - name: Game code (how the game drives its objects)
+        # With the game report: Il2CppDumper (net6 release) names the game's methods, then tools/dev/disasm_report.py
+        # disassembles the classes below with every call named and lists their callers. Printed between the GAME CODE
+        # lines. Non-fatal.
+        if: ${{ github.event.inputs.game_report == 'true' && hashFiles('out/*.ipa') != '' }}
+        continue-on-error: true
+        env:
+          DOTNET_ROLL_FORWARD: Major
+          CLASSES: "TrajectoryHolder"
+        run: |
+          set -x
+          python3 -m pip install --quiet --break-system-packages capstone numpy || true
+          dotnet --info >/dev/null 2>&1 || brew install --cask dotnet-sdk || true
+          D="$RUNNER_TEMP/dump"; mkdir -p "$D/out"
+          curl -fsSL -o "$D/dumper.zip" https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-net6-v6.7.46.zip
+          (cd "$D" && unzip -q dumper.zip -d dumper)
+          python3 - "$D/dumper/config.json" <<'PY'
+          import json, sys
+          p = sys.argv[1]; c = json.load(open(p)); c['RequireAnyKey'] = False; c['GenerateDummyDll'] = False
+          json.dump(c, open(p, 'w'))
+          PY
+          unzip -q -o "$RUNNER_TEMP/game.ipa" 'Payload/*/Frameworks/UnityFramework.framework/UnityFramework' 'Payload/*/Data/Managed/Metadata/global-metadata.dat' -d "$D/ipa"
+          UF="$(ls "$D"/ipa/Payload/*/Frameworks/UnityFramework.framework/UnityFramework)"; MD="$(ls "$D"/ipa/Payload/*/Data/Managed/Metadata/global-metadata.dat)"
+          dotnet "$D/dumper/Il2CppDumper.dll" "$UF" "$MD" "$D/out" < /dev/null | tail -20
+          ls -la "$D/out"
+          python3 tools/dev/disasm_report.py "$UF" "$D/out/script.json" "$D/out/dump.cs" out/game-code.txt $CLASSES
+          { echo "===== GAME CODE BEGIN"; cat out/game-code.txt; echo "===== GAME CODE END"; } || true
+
       - uses: actions/upload-artifact@v6
         if: ${{ github.event.inputs.game_report == 'true' && hashFiles('out/game-report.txt') != '' }}
         with:

@@ -222,7 +222,7 @@ def materials(z, out, budget=600):
             elif tn == 'Material':
                 m = obj.read()
                 nm = (m.m_Name or '').lower()
-                if any(k in nm for k in ('traj', 'line', 'trail', 'aim', 'guide', 'arrow', 'path')):
+                if any(k in nm for k in ('traj', 'line', 'trail', 'aim', 'guide', 'arrow', 'path', 'oil', 'lane', 'road')):
                     out.write('named ' + mat_info(obj).replace('\n', '\n  ') + '\n')
             elif tn == 'MonoBehaviour':
                 try:

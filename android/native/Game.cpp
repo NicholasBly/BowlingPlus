@@ -6719,34 +6719,36 @@ static bool NtTopInset(float *top, float *height) {
 // everywhere (online too). The numbers are src/Trajectory.h (tools/tests/traj).
 //  - Custom trajectory line (gBF.trajCustom): the game draws its aim line with two LineRenderers under TrajectoryHolder
 //    (_ballThrow: release to pins, _ballRunUp: the run-up), in one of its two looks (_data: the purple "Simple" material
-//    0.02 wide, the light blue "Star" 0.05). With it on they wear a material of ours instead (the game's own
-//    Mobile/Particles/Alpha Blended shader) with a texture from BPTrajPixels: the color and opacity, on the throw line
-//    also the fade and the length; width BPTrajWidth, the texture stretched once along the line. Whenever the game puts
-//    its own material back (or a new width) that's noted and replaced; switching it off puts back the last ones.
+//    0.02 wide, the light blue "Star" 0.05). From the game's code (decompiled, 1.907): SetupNormalTrajectory sets a
+//    look with set_material + set_startWidth / set_endWidth on both lines, ClearNormalTrajectory hides them with
+//    set_material(null), the Show... calls only set points; there are no getters for width, points or texture mode,
+//    the lines tile their picture once per meter, and the line materials draw at render queue 3100 (after the oil
+//    overlay, 3000). So: while it's on, whenever a line wears the game's look (BPTrajDecide) it gets a material of ours
+//    (Mobile/Particles/Alpha Blended, queue 3100) with a BPTrajPixels picture (color, opacity; on the throw line also
+//    fade and length, tiled 1/18.3 so it spans the lane) and our width (start and end); a line the game hid stays
+//    hidden; switching off puts back the game's material and its width from _data.
 //  - Replay below the notch (gBF.replayNotch): in the replayer, the top of Panel/Main/Canvas (the scoreboard and
 //    Select shot) and of Panel/Fullscreen/Table_main (the fullscreen scoreboard) comes down by the top safe area, but
 //    only when that's taller than a status bar (BPNotchFraction; an iPhone 8 is left alone). Off: put back as it was.
 #include "Trajectory.h"
 
 static Il2CppClass *sTjHolderK = nullptr, *sTjLineK = nullptr;
-static const MethodInfo *sTjGetMat = nullptr, *sTjSetMat = nullptr, *sTjGetW = nullptr, *sTjSetW = nullptr, *sTjGetMode = nullptr,
-                        *sTjGetW0 = nullptr, *sTjSetW0 = nullptr, *sTjGetW1 = nullptr, *sTjSetW1 = nullptr,
-                        *sTjSetMode = nullptr, *sTjShFind = nullptr, *sTjMatSh = nullptr;
+static const MethodInfo *sTjGetMat = nullptr, *sTjSetMat = nullptr, *sTjSetW0 = nullptr, *sTjSetW1 = nullptr, *sTjShFind = nullptr,
+                        *sTjMatSh = nullptr, *sTjQueue = nullptr, *sTjSetVec = nullptr;
 static int sTjOff[2] = { -1, -1 };          // TrajectoryHolder._ballThrow, _ballRunUp
+static int sTjDataOff = -1;                 // TrajectoryHolder._data: TrajectoryData[] { int Type; float Width; Material }
 static bool sTjLooked = false;
-static char sTjWhy[120] = "not tried yet";
+static char sTjWhy[160] = "not tried yet";
 static Ref sTjHolder, sTjShader, sTjMat[2];
 static GCHandle sTjTex[2] = { 0, 0 };
 static Seek sTjSeek;
-struct TjLine { Ref gameMat; float gameW[3] = { -1, -1, -1 }, ourW[3] = { -1, -1, -1 }; int gameMode = -1; bool ours = false; };   // W: multiplier, start, end
+struct TjLine { Ref gameMat; BPTrajLineState st; };
 static TjLine sTjLine[2];                   // 0 the throw line, 1 the run-up line
 static int sTjDrawn = -1;                   // the look the textures were made for (TjLook)
-static int sTjPut = 0, sTjBack = 0;         // times our material went on / the game's went back
+static int sTjPut = 0, sTjBack = 0, sTjHidden = 0;   // times our material went on / the game's went back / the game hid a line
 static int sTjFails = 0;                    // looks that couldn't be made (it stops trying after a few)
-static int sTjRev = 0;                      // the throw line's points run from the pins back (lane: +y to the pins): picture mirrored
-static const MethodInfo *sTjCount = nullptr, *sTjPos = nullptr;
 
-// The Unity pieces: TrajectoryHolder's two lines, Renderer / LineRenderer accessors, a see-through shader.
+// The Unity pieces the game still has (it has no line getters at all; Renderer.set_sharedMaterial is gone too).
 static bool TjResolve() {
     if (sTjLooked) return sTjShader.get() && sTjSetMat && sTjGetMat && sTjOff[0] >= 0 && sTjMatSh;
     sTjLooked = true;
@@ -6754,23 +6756,21 @@ static bool TjResolve() {
     sTjHolderK = FindClass("", "TrajectoryHolder");
     sTjLineK = FindClass("UnityEngine", "LineRenderer");
     Il2CppClass *rend = FindClass("UnityEngine", "Renderer"), *sh = FindClass("UnityEngine", "Shader");
-    if (sTjHolderK) { sTjOff[0] = FieldOffset(sTjHolderK, "_ballThrow"); sTjOff[1] = FieldOffset(sTjHolderK, "_ballRunUp"); }
+    if (sTjHolderK) {
+        sTjOff[0] = FieldOffset(sTjHolderK, "_ballThrow");
+        sTjOff[1] = FieldOffset(sTjHolderK, "_ballRunUp");
+        sTjDataOff = FieldOffset(sTjHolderK, "_data");
+    }
     sTjGetMat = XM(rend, "get_sharedMaterial", 0);
+    if (!sTjGetMat) sTjGetMat = N.R_getSharedMat;
     sTjSetMat = XM(rend, "set_sharedMaterial", 1, "UnityEngine.Material");
-    if (!sTjSetMat) sTjSetMat = XM(rend, "set_material", 1, "UnityEngine.Material");   // (stripped from the game: the setter
-    if (!sTjGetMat) sTjGetMat = N.R_getSharedMat;                                         //  assigns, it doesn't copy)
-    sTjGetW = XM(sTjLineK, "get_widthMultiplier", 0);
-    sTjSetW = XM(sTjLineK, "set_widthMultiplier", 1, "System.Single");
-    sTjGetW0 = XM(sTjLineK, "get_startWidth", 0);                        // the game sets its looks' widths (0.02 / 0.05)
-    sTjSetW0 = XM(sTjLineK, "set_startWidth", 1, "System.Single");       // through these, which scale the width curve:
-    sTjGetW1 = XM(sTjLineK, "get_endWidth", 0);                          // a multiplier alone didn't hold on a device
+    if (!sTjSetMat) sTjSetMat = XM(rend, "set_material", 1, "UnityEngine.Material");   // (it assigns; it doesn't copy)
+    sTjSetW0 = XM(sTjLineK, "set_startWidth", 1, "System.Single");
     sTjSetW1 = XM(sTjLineK, "set_endWidth", 1, "System.Single");
-    sTjGetMode = XM(sTjLineK, "get_textureMode", 0);
-    sTjSetMode = XM(sTjLineK, "set_textureMode", 1);
-    sTjCount = XM(sTjLineK, "get_positionCount", 0);
-    sTjPos = XM(sTjLineK, "GetPosition", 1, "System.Int32");
     sTjShFind = XM(sh, "Find", 1, "System.String");
     sTjMatSh = XM(X.Material, ".ctor", 1, "UnityEngine.Shader");
+    sTjQueue = XM(X.Material, "set_renderQueue", 1, "System.Int32");
+    sTjSetVec = XM(X.Material, "SetVector", 2, "System.String");
     if (!sTjHolderK || sTjOff[0] < 0) snprintf(sTjWhy, sizeof(sTjWhy), "no TrajectoryHolder._ballThrow in the game");
     else if (!sTjGetMat || !sTjSetMat || !sTjMatSh || !N.Texture2D || !N.T2D_ctor || !N.LoadImage || !N.Byte || !X.mat_setTex)
         snprintf(sTjWhy, sizeof(sTjWhy), "missing:%s%s%s%s%s%s%s%s", sTjGetMat ? "" : " get_sharedMaterial", sTjSetMat ? "" : " set_material",
@@ -6781,7 +6781,12 @@ static bool TjResolve() {
         for (int i = 0; kShaders[i] && sTjShFind; i++) {
             void *a[] = { NewString(kShaders[i]) };
             void *s = (void *)Invoke(sTjShFind, nullptr, a);
-            if (Alive(s)) { sTjShader.set(s); snprintf(sTjWhy, sizeof(sTjWhy), "shader %s", kShaders[i]); break; }
+            if (Alive(s)) {
+                sTjShader.set(s);
+                snprintf(sTjWhy, sizeof(sTjWhy), "shader %s, queue %s, width %s, tiling %s", kShaders[i], sTjQueue ? "3100" : "(no setter)",
+                         sTjSetW0 && sTjSetW1 ? "start/end" : "(no setter)", sTjSetVec ? "yes" : "(no setter)");
+                break;
+            }
         }
         if (!sTjShader.get()) snprintf(sTjWhy, sizeof(sTjWhy), "no see-through shader found");
     }
@@ -6789,40 +6794,9 @@ static bool TjResolve() {
     return sTjShader.get() && sTjSetMat && sTjGetMat && sTjOff[0] >= 0 && sTjMatSh;
 }
 
-// A float / int property getter through Invoke (-1 when it can't be read).
-static float TjFloat(const MethodInfo *m, void *o) {
-    bool ok = false;
-    Il2CppObject *b = m ? Invoke(m, o, nullptr, &ok) : nullptr;
-    return (ok && b) ? *(const float *)Unbox(b) : -1.0f;
-}
-static int TjInt(const MethodInfo *m, void *o) {
-    bool ok = false;
-    Il2CppObject *b = m ? Invoke(m, o, nullptr, &ok) : nullptr;
-    return (ok && b) ? *(const int *)Unbox(b) : -1;
-}
-
 // What the textures show: the settings that change the picture, in one number.
 static int TjLook() {
-    return gBF.trajColor + 16 * (int)lroundf(gBF.trajAlpha * 100) + 2048 * (gBF.trajFade ? 1 : 0) + 4096 * (int)lroundf(gBF.trajLength * 100) +
-           (sTjRev ? 1 << 22 : 0);
-}
-
-// Which way the line's points run (world space; the lane's +y is toward the pins): 1 from the pins back, 0 from the
-// bowler out, -1 can't tell (fewer than two points, or no accessor).
-static int TjReversed(void *lr) {
-    int n = TjInt(sTjCount, lr);
-    if (n < 2 || !sTjPos) return -1;
-    BFVec3 p[2];
-    for (int k = 0; k < 2; k++) {
-        int idx = k ? n - 1 : 0;
-        bool ok = false;
-        void *a[] = { &idx };
-        Il2CppObject *b = Invoke(sTjPos, lr, a, &ok);
-        if (!ok || !b) return -1;
-        p[k] = *(const BFVec3 *)Unbox(b);
-    }
-    if (fabsf(p[1].y - p[0].y) < 0.05f) return -1;
-    return p[0].y > p[1].y ? 1 : 0;
+    return gBF.trajColor + 16 * (int)lroundf(gBF.trajAlpha * 100) + 2048 * (gBF.trajFade ? 1 : 0) + 4096 * (int)lroundf(gBF.trajLength * 100);
 }
 
 // A texture from RGBA pixels (as a PNG through the game's own LoadImage), clamped at its ends.
@@ -6842,18 +6816,16 @@ static void *TjTexture(const unsigned char *px, int w, int h) {
     void *la[] = { tex, bytes };
     if (!InvokeBool(N.LoadImage, nullptr, la, false)) return nullptr;
     DontUnload(tex);
-    if (N.T_setWrap) { int clamp = 1; void *wa[] = { &clamp }; Invoke(N.T_setWrap, tex, wa); }
+    if (N.T_setWrap) { int clamp = 1; void *wa[] = { &clamp }; Invoke(N.T_setWrap, tex, wa); }   // past its end: its last column
     return tex;
 }
 
-// Our two materials (made once) wearing the current look; the old textures are destroyed.
+// Our two materials (made once: queue 3100; the throw line's picture spans the lane) wearing the current look.
 static bool TjMakeLook() {
     static unsigned char px[128 * 16 * 4];
     for (int i = 0; i < 2; i++) {
-        if (i == 0) {
-            BPTrajPixels(gBF.trajColor, gBF.trajAlpha, gBF.trajFade, gBF.trajLength, px, 128, 16);
-            if (sTjRev) BPTrajMirror(px, 128, 16);
-        } else BPTrajPixels(gBF.trajColor, gBF.trajAlpha, false, 1.0f, px, 128, 16);
+        if (i == 0) BPTrajPixels(gBF.trajColor, gBF.trajAlpha, gBF.trajFade, gBF.trajLength, px, 128, 16);
+        else BPTrajPixels(gBF.trajColor, gBF.trajAlpha, false, 1.0f, px, 128, 16);
         void *mat = sTjMat[i].get();
         if (!mat) {
             mat = NewObject(X.Material);
@@ -6862,6 +6834,12 @@ static bool TjMakeLook() {
             if (mat) Invoke(sTjMatSh, mat, ma, &ok);
             if (!ok) { snprintf(sTjWhy, sizeof(sTjWhy), "couldn't make the line's material"); return false; }
             DontUnload(mat);
+            if (sTjQueue) { int q = BP_TRAJ_QUEUE; void *qa[] = { &q }; Invoke(sTjQueue, mat, qa); }
+            if (i == 0 && sTjSetVec) {                    // _MainTex_ST: x tiling, y tiling, x offset, y offset
+                float st[4] = { BPTrajTileX(0), 1, 0, 0 };
+                void *va[] = { NewString("_MainTex_ST"), st };
+                Invoke(sTjSetVec, mat, va);
+            }
             sTjMat[i].set(mat);
         }
         void *tex = TjTexture(px, 128, 16);
@@ -6877,30 +6855,30 @@ static bool TjMakeLook() {
     return true;
 }
 
-// A line's width as three numbers (multiplier, start, end; -1 where there's no accessor), and writing them back.
-static void TjReadW(void *lr, float *w) { w[0] = TjFloat(sTjGetW, lr); w[1] = TjFloat(sTjGetW0, lr); w[2] = TjFloat(sTjGetW1, lr); }
-static void TjWriteW(void *lr, const float *w) {
-    const MethodInfo *set[3] = { sTjSetW, sTjSetW0, sTjSetW1 };
-    for (int k = 0; k < 3; k++) {                                         // the multiplier first: start / end are on top of it
-        if (!set[k] || w[k] < 0) continue;
-        float v = w[k];
-        void *a[] = { &v };
-        Invoke(set[k], lr, a);
-    }
-}
-static bool TjSameW(const float *a, const float *b) {
-    for (int k = 0; k < 3; k++) if (a[k] >= 0 && b[k] >= 0 && fabsf(a[k] - b[k]) > 1e-5f) return false;
-    return true;
-}
-// Ours: start and end both the width with the multiplier at 1 (or the multiplier alone when start / end can't be set).
-static void TjOurW(float w, float *out) {
-    bool ends = sTjSetW0 && sTjSetW1;
-    out[0] = ends ? (sTjSetW ? 1.0f : -1.0f) : w;
-    out[1] = ends ? w : -1.0f;
-    out[2] = ends ? w : -1.0f;
+// A line's width: start and end (the game's own way; it has no multiplier setter).
+static void TjWidth(void *lr, float w) {
+    void *a[] = { &w };
+    if (sTjSetW0) Invoke(sTjSetW0, lr, a);
+    if (sTjSetW1) Invoke(sTjSetW1, lr, a);
 }
 
-// Our material, width and stretched texture on line i; whatever the game had put on it is noted first.
+// The game's width for one of its materials, from TrajectoryHolder._data; -1 if it isn't there.
+static float TjGameWidth(void *holder, void *mat) {
+    Il2CppArray *arr = sTjDataOff >= 0 ? At<Il2CppArray *>(holder, sTjDataOff) : nullptr;
+    if (!arr || !mat) return -1;
+    int n = (int)Len(arr);
+    if (n > 8) n = 8;
+    const void *mats[8];
+    float widths[8];
+    const uint8_t *e = (const uint8_t *)Data(arr);
+    for (int k = 0; k < n; k++) {                        // TrajectoryData: Type at 0, Width at 4, Material at 8 (16 bytes)
+        widths[k] = *(const float *)(e + 16 * k + 4);
+        mats[k] = *(void *const *)(e + 16 * k + 8);
+    }
+    return BPTrajWidthFor(mats, widths, n, mat);
+}
+
+// One line while it's on: BPTrajDecide on what it wears now, then do what it says.
 static void TjApply(int i, void *lr) {
     TjLine &L = sTjLine[i];
     void *mat = sTjMat[i].get();
@@ -6908,65 +6886,43 @@ static void TjApply(int i, void *lr) {
     bool ok = false;
     void *cur = (void *)Invoke(sTjGetMat, lr, nullptr, &ok);
     if (!ok) return;
-    float cw[3], want[3];
-    TjReadW(lr, cw);
-    TjOurW(BPTrajWidth(gBF.trajWidth), want);
-    int mode = TjInt(sTjGetMode, lr);
-    if (cur != mat) {                                     // the game's own look (to start with, or put back by the game)
-        L.gameMat.set(Alive(cur) ? cur : nullptr);
-        memcpy(L.gameW, cw, sizeof(cw));
-        L.gameMode = mode;
-        void *a[] = { mat };
-        Invoke(sTjSetMat, lr, a);
-        L.ours = true;
-        sTjPut++;
-    } else if (!TjSameW(cw, L.ourW)) {
-        memcpy(L.gameW, cw, sizeof(cw));                  // the game changed the width alone
-    }
-    if (!TjSameW(cw, want)) TjWriteW(lr, want);
-    memcpy(L.ourW, want, sizeof(want));
-    if (sTjSetMode && mode > 0) {                         // LineTextureMode.Stretch: once along the line (the game tiles)
-        if (cur == mat) L.gameMode = mode;
-        int stretch = 0;
-        void *a[] = { &stretch };
-        Invoke(sTjSetMode, lr, a);
-    }
+    bool hadOurs = L.st.ours;
+    BPTrajPlan p = BPTrajDecide(L.st, !Alive(cur), cur == mat, BPTrajWidth(gBF.trajWidth));
+    if (hadOurs && !L.st.ours) sTjHidden++;
+    if (p.noteGame) L.gameMat.set(cur);
+    if (p.putOurs) { void *a[] = { mat }; Invoke(sTjSetMat, lr, a); sTjPut++; }
+    if (p.writeWidth) TjWidth(lr, L.st.ourWidth);
 }
 
-// The game's own material, width and texture mode back on line i.
-static void TjRestore(int i, void *lr) {
+// Switching off: the game's material and its width back on a line wearing ours (a hidden line stays hidden).
+static void TjRestore(int i, void *lr, void *holder) {
     TjLine &L = sTjLine[i];
-    if (!L.ours) return;
     bool ok = false;
     void *cur = (void *)Invoke(sTjGetMat, lr, nullptr, &ok);
     void *g = L.gameMat.get();
-    if (ok && cur == sTjMat[i].get() && g) { void *a[] = { g }; Invoke(sTjSetMat, lr, a); }
-    TjWriteW(lr, L.gameW);
-    if (sTjSetMode && L.gameMode >= 0) { int m = L.gameMode; void *a[] = { &m }; Invoke(sTjSetMode, lr, a); }
+    if (ok && cur && cur == sTjMat[i].get() && g) {
+        void *a[] = { g };
+        Invoke(sTjSetMat, lr, a);
+        float w = TjGameWidth(holder, g);
+        if (w > 0) TjWidth(lr, w);
+        sTjBack++;
+    }
     L.gameMat.set(nullptr);
-    for (int k = 0; k < 3; k++) L.gameW[k] = L.ourW[k] = -1;
-    L.gameMode = -1;
-    L.ours = false;
-    sTjBack++;
+    L.st = BPTrajLineState();
 }
 
 // Custom trajectory line: our look on the game's two aim lines while it's on, the game's back when it's switched off.
 static void TrajTick() {
     bool want = gBF.trajCustom && sSettled;
-    if (!want && !sTjLine[0].ours && !sTjLine[1].ours) return;
+    if (!want && !sTjLine[0].gameMat.get() && !sTjLine[1].gameMat.get()) return;
     if (!TjResolve()) return;
     void *h = sTjHolder.get();
     if (!h) {
-        for (TjLine &L : sTjLine) { L.gameMat.set(nullptr); L.ours = false; for (int k = 0; k < 3; k++) L.gameW[k] = L.ourW[k] = -1; L.gameMode = -1; }
+        for (TjLine &L : sTjLine) { L.gameMat.set(nullptr); L.st = BPTrajLineState(); }
         if (!want) return;                                // the lines went with their holder
         h = SeekFirst(sTjSeek, TypeOf(sTjHolderK), 30, 900);
         if (!h) return;
         sTjHolder.set(h);
-    }
-    if (want && sFrame % 15 == 0 && sTjOff[0] >= 0) {   // which way the throw line runs (its fade and length start at you)
-        void *lr0 = At<void *>(h, sTjOff[0]);
-        int rev = Alive(lr0) ? TjReversed(lr0) : -1;
-        if (rev >= 0) sTjRev = rev;
     }
     if (want && sTjDrawn != TjLook()) {               // a new look (a slider being dragged: every 6th frame)
         if (sTjFails > 3 || sFrame % 6 != 0) return;
@@ -6977,7 +6933,7 @@ static void TrajTick() {
         void *lr = At<void *>(h, sTjOff[i]);
         if (!Alive(lr)) continue;
         if (want) TjApply(i, lr);
-        else TjRestore(i, lr);
+        else TjRestore(i, lr, h);
     }
 }
 
@@ -7064,8 +7020,8 @@ static void Bp179Tick() {                          // after Bp177Tick
 
 // Copy debug info's 1.7.9 line (the game's thread).
 void BFTrajText(char *out, size_t n) {
-    snprintf(out, n, "1.7.9 trajectory: on=%d (%s) holder=%d lines ours=%d/%d put=%d back=%d reversed=%d width setters %d%d%d | replay notch: on=%d inset %.0f of %.0f, shift %.1f, found %d, moved %d",
-             gBF.trajCustom, sTjWhy, sTjHolder.get() != nullptr, sTjLine[0].ours, sTjLine[1].ours, sTjPut, sTjBack, sTjRev, sTjSetW != nullptr, sTjSetW0 != nullptr, sTjSetW1 != nullptr,
+    snprintf(out, n, "1.7.9 trajectory: on=%d (%s) holder=%d lines ours=%d/%d put=%d hidden by the game=%d back=%d | replay notch: on=%d inset %.0f of %.0f, shift %.1f, found %d, moved %d",
+             gBF.trajCustom, sTjWhy, sTjHolder.get() != nullptr, sTjLine[0].st.ours, sTjLine[1].st.ours, sTjPut, sTjHidden, sTjBack,
              gBF.replayNotch, sNtInset, sNtScreen, sNtShift, sNtFound, sNtMoved);
 }
 // ---- 1.7.9 block (end)
