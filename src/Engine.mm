@@ -1,6 +1,8 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import "BFShared.h"
+#import "BPConfigStore.h"
+#include "Trajectory.h"
 #include <math.h>
 
 BFConfig gBF = { true, true, 1.0f, false, BF_ALL_PINS, false, false, false, false, true, true, true, false, false, false, -1.0f, false, 1.0f, false };
@@ -30,13 +32,92 @@ void BFLog(NSString *fmt, ...) {
 }
 
 static NSString *const kCfgKey = @"BowlingPlus.config.v1";
+BPCfgState gBFCfg;
 
+// Library/Application Support/BowlingPlus: BowlingPlus's own files. Up to 1.7.6 every setting lived only in
+// NSUserDefaults, the store the game's Unity PlayerPrefs and the Facebook SDK share (PlayerPrefs.DeleteAll clears
+// the whole store), and nothing stopped a save before the load: one launch that couldn't read them (in the background,
+// or before the phone's first unlock) followed by an automatic save put every setting back to its default.
+NSString *BFFilesDir(void) {
+    static NSString *dir;
+    if (!dir) {
+        NSURL *u = [[NSFileManager defaultManager] URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+        dir = [u.path stringByAppendingPathComponent:@"BowlingPlus"];
+        [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    }
+    return dir;
+}
+
+// Writes a plist-type object (dictionary / array) as JSON, atomically, readable after the first unlock.
+bool BFWriteJsonFile(NSString *name, id obj) {
+    if (!obj || ![NSJSONSerialization isValidJSONObject:obj]) return false;
+    NSData *d = [NSJSONSerialization dataWithJSONObject:obj options:0 error:nil];
+    return d && [d writeToFile:[BFFilesDir() stringByAppendingPathComponent:name]
+                       options:NSDataWritingAtomic | NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil];
+}
+
+id BFReadJsonFile(NSString *name) {
+    NSData *d = [NSData dataWithContentsOfFile:[BFFilesDir() stringByAppendingPathComponent:name]];
+    return d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+}
+
+// One place the settings might be: BPCFG_MISSING / UNREADABLE / BAD / GOOD (BPConfigStore.h), and the settings.
+static int CfgCandidate(NSString *path, NSDictionary **out, NSData **raw) {
+    BOOL dir = NO;
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&dir]) return BPCFG_MISSING;
+    NSData *d = dir ? nil : [NSData dataWithContentsOfFile:path options:0 error:nil];
+    if (!d) return BPCFG_UNREADABLE;           // there, but locked or unreadable
+    id j = [NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
+    if (![j isKindOfClass:[NSDictionary class]]) return BPCFG_BAD;
+    *out = j;
+    *raw = d;
+    return BPCFG_GOOD;
+}
+
+// Loads the settings (BPConfigStore.h has the rules): config.json, else config.bak.json (the last file that loaded
+// fine), else the NSUserDefaults key 1.7.6 and older used. Settings that are there but can't be read are not
+// loaded, and then nothing is saved over them.
 void BFLoadConfig(void) {
-    gBF.realOil = false;  // managed, not a setting: the game's own patterns keep the game's drawing (as online), custom patterns always get the real-life one
     gBF.loftHud = true;
+    gBF.oilRings = true;
+    gBF.quickItems = 31;   // BP_QB_DEFAULT
+    gBF.trajAlpha = 0.85f;
+    gBF.trajWidth = BP_TRAJ_WIDTH_DEFAULT;
+    gBF.trajLength = 1;
+    gBF.replayNotch = true;
     gBF.roRamps = gBF.roStools = gBF.roGates = true;
-    NSDictionary *d = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kCfgKey]
+    NSString *file = [BFFilesDir() stringByAppendingPathComponent:@"config.json"];
+    NSString *bak = [BFFilesDir() stringByAppendingPathComponent:@"config.bak.json"];
+    NSDictionary *fd = nil, *bd = nil, *od = nil;
+    NSData *fraw = nil, *braw = nil;
+    int cf = CfgCandidate(file, &fd, &fraw), cb = CfgCandidate(bak, &bd, &braw);
+    bool locked = ![UIApplication sharedApplication].protectedDataAvailable;
+    od = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kCfgKey]
         ?: [[NSUserDefaults standardUserDefaults] dictionaryForKey:@"BowlingFix.config.v1"];   // saved before the rename
+    // NSUserDefaults reads as empty while the app's data is locked: then "nothing there" can't be trusted
+    int co = [od isKindOfClass:[NSDictionary class]] ? BPCFG_GOOD : (locked ? BPCFG_UNREADABLE : BPCFG_MISSING);
+    bool loaded = false;
+    int src = BPCfgPick(cf, cb, co, &loaded);
+    gBFCfg.source = src;
+    gBFCfg.locked = !loaded;
+    if (!loaded) {
+        BFLog(@"settings: they're there but can't be read yet - not loaded, and nothing will be saved over them");
+        return;
+    }
+    if (cf == BPCFG_BAD) {                      // kept aside for a look, and out of the way of the next save
+        NSString *bad = [BFFilesDir() stringByAppendingPathComponent:@"config.bad.json"];
+        [[NSFileManager defaultManager] removeItemAtPath:bad error:nil];
+        [[NSFileManager defaultManager] moveItemAtPath:file toPath:bad error:nil];
+        BFLog(@"settings: config.json didn't parse - kept as config.bad.json");
+    }
+    NSDictionary *d = src == BPCFG_FILE ? fd : src == BPCFG_BACKUP ? bd : src == BPCFG_OLD ? od : nil;
+    gBFCfg.keys = (int)d.count;
+    gBFCfg.loaded = true;
+    if (src == BPCFG_FILE) [fraw writeToFile:bak options:NSDataWritingAtomic error:nil];   // the last good copy
+    if (src != BPCFG_FILE && d) {
+        BFLog(@"settings: loaded from the %@ - writing config.json", src == BPCFG_OLD ? @"old store (1.7.6 and older)" : @"backup");
+        dispatch_async(dispatch_get_main_queue(), ^{ BFSaveConfig(); });   // after the values below are applied
+    }
     if (![d isKindOfClass:[NSDictionary class]]) return;
     if (d[@"tex"])   gBF.textureFix  = [d[@"tex"] boolValue];
     if (d[@"pin"])   gBF.pinFix      = [d[@"pin"] boolValue];
@@ -44,7 +125,6 @@ void BFLoadConfig(void) {
     if (d[@"spin"])  gBF.spinMult    = [d[@"spin"] floatValue];
     if (d[@"menuHelp"]) gBF.menuHelp = [d[@"menuHelp"] boolValue];
     if (d[@"menuButton"]) gBF.menuButton = [d[@"menuButton"] boolValue];
-    if (d[@"laneOther"]) gBF.laneOther = [d[@"laneOther"] boolValue];
     if (d[@"spare"]) gBF.spareMode   = [d[@"spare"] boolValue];
     if (d[@"mask"])  gBF.lastPinMask = (uint16_t)[d[@"mask"] unsignedIntValue];
     if (d[@"auto"])  gBF.spareAuto   = [d[@"auto"] boolValue];
@@ -79,28 +159,56 @@ void BFLoadConfig(void) {
     if (d[@"roGates"])  gBF.roGates = [d[@"roGates"] boolValue];
     if (d[@"backupBall"]) gBF.backupBall = [d[@"backupBall"] boolValue];
     if (d[@"loftSwipe"]) gBF.loftSwipe = [d[@"loftSwipe"] boolValue];
+    if (d[@"oilReal"])  gBF.oilReal = [d[@"oilReal"] boolValue];
+    if (d[@"oilWearX"]) gBF.oilWearX = [d[@"oilWearX"] intValue];
+    if (d[@"keepOil"])  gBF.keepOil = [d[@"keepOil"] boolValue];
+    if (d[@"oilRings"]) gBF.oilRings = [d[@"oilRings"] boolValue];
+    if (d[@"wipeAuto"]) gBF.wipeAuto = [d[@"wipeAuto"] boolValue];
+    if (d[@"quickItems"]) gBF.quickItems = [d[@"quickItems"] intValue];
+    if (d[@"menuTab"]) gBF.menuTab = [d[@"menuTab"] intValue];
+    if (d[@"trajCustom"]) gBF.trajCustom = [d[@"trajCustom"] boolValue];
+    if (d[@"trajColor"]) gBF.trajColor = [d[@"trajColor"] intValue];
+    if (d[@"trajAlpha"]) gBF.trajAlpha = [d[@"trajAlpha"] floatValue];
+    if (d[@"trajWidth"]) gBF.trajWidth = [d[@"trajWidth"] floatValue];
+    if (d[@"trajFade"]) gBF.trajFade = [d[@"trajFade"] boolValue];
+    if (d[@"trajLength"]) gBF.trajLength = [d[@"trajLength"] floatValue];
+    if (d[@"replayNotch"]) gBF.replayNotch = [d[@"replayNotch"] boolValue];
     if (d[@"privacyOK"]) gBF.privacyOK = [d[@"privacyOK"] boolValue];
     else if ([d[@"privacy"] boolValue]) gBF.privacyOK = true;     // auto-accept was on: you had accepted before
     if (isnan(gBF.speedMult) || gBF.speedMult < 1.f) gBF.speedMult = 1.f;
     if (gBF.speedMult > BF_MAX_SPEED) gBF.speedMult = BF_MAX_SPEED;   // v1.0 allowed up to 500x
-    if (isnan(gBF.spinMult) || gBF.spinMult < 1.f) gBF.spinMult = 1.f;
+    if (isnan(gBF.spinMult) || gBF.spinMult <= 0) gBF.spinMult = 1.f;
+    if (gBF.spinMult < BF_MIN_SPIN) gBF.spinMult = BF_MIN_SPIN;
     if (gBF.spinMult > BF_MAX_SPIN) gBF.spinMult = BF_MAX_SPIN;
     gBF.lastPinMask &= BF_ALL_PINS;
     if (!gBF.lastPinMask) gBF.lastPinMask = BF_ALL_PINS;
     if (isnan(gBF.loftFt) || gBF.loftFt < 0) gBF.loftFt = 0;
     if (gBF.loftFt > BF_MAX_LOFT) gBF.loftFt = BF_MAX_LOFT;
     if (gBF.arsSort < 0 || gBF.arsSort > 6) gBF.arsSort = 0;
+    if (gBF.oilWearX < 0 || gBF.oilWearX > 2) gBF.oilWearX = 0;
+    gBF.quickItems &= 63;
+    if (gBF.menuTab < 0 || gBF.menuTab > 3) gBF.menuTab = 0;
+    BPTrajClampCfg(&gBF.trajColor, &gBF.trajAlpha, &gBF.trajWidth, &gBF.trajLength);
 }
 
 void BFSaveConfig(void) {
-    NSDictionary *d = @{ @"tex": @(gBF.textureFix), @"pin": @(gBF.pinFix), @"speed": @(gBF.speedMult), @"spin": @(gBF.spinMult), @"menuHelp": @(gBF.menuHelp), @"menuButton": @(gBF.menuButton), @"laneOther": @(gBF.laneOther),
+    if (!BPCfgMaySave(gBFCfg)) {
+        if (gBFCfg.early == 1) BFLog(@"settings: a save before the settings were loaded - skipped (nothing saved over them)");
+        return;
+    }
+    NSDictionary *d = @{ @"tex": @(gBF.textureFix), @"pin": @(gBF.pinFix), @"speed": @(gBF.speedMult), @"spin": @(gBF.spinMult), @"menuHelp": @(gBF.menuHelp), @"menuButton": @(gBF.menuButton),
                          @"spare": @(gBF.spareMode), @"mask": @(gBF.lastPinMask),
                          @"auto": @(gBF.spareAuto),
                          @"fps120": @(gBF.fps120), @"pinSpec2": @(gBF.pinSpec), @"privacyOK": @(gBF.privacyOK),
                          @"unstick": @(gBF.unstick), @"ipv4": @(gBF.gameIPv4),
                          @"oilMirror": @(gBF.oilMirrorFix), @"oilBreak": @(gBF.oilBreakdown), @"oilInvis": @(gBF.oilInvisible), @"oilThick2": @(gBF.oilThickness), @"oilHue": @(gBF.oilHue), @"pinImage": @(gBF.pinImage), @"bgImage": @(gBF.bgImage), @"bgTitle": @(gBF.bgTitle), @"pinPhys": @(gBF.pinPhys), @"pinFric": @(gBF.pinFric), @"pinRate2x": @(gBF.pinRate2x), @"oilShowOrig": @(gBF.oilShowOrig), @"noTap9": @(gBF.noTap9),
-                         @"hideBallStats": @(gBF.hideBallStats), @"loftHud": @(gBF.loftHud), @"loftFt": @(gBF.loftFt), @"arsSort": @(gBF.arsSort), @"arsDesc": @(gBF.arsDesc), @"rampsMode": @(gBF.rampsMode), @"rampsBest": @(gBF.rampsBest), @"roRamps": @(gBF.roRamps), @"roStools": @(gBF.roStools), @"roGates": @(gBF.roGates), @"backupBall": @(gBF.backupBall), @"loftSwipe": @(gBF.loftSwipe), @"pinFricV2": @1 };
-    [[NSUserDefaults standardUserDefaults] setObject:d forKey:kCfgKey];
+                         @"hideBallStats": @(gBF.hideBallStats), @"loftHud": @(gBF.loftHud), @"loftFt": @(gBF.loftFt), @"arsSort": @(gBF.arsSort), @"arsDesc": @(gBF.arsDesc), @"rampsMode": @(gBF.rampsMode), @"rampsBest": @(gBF.rampsBest), @"roRamps": @(gBF.roRamps), @"roStools": @(gBF.roStools), @"roGates": @(gBF.roGates), @"backupBall": @(gBF.backupBall), @"loftSwipe": @(gBF.loftSwipe),
+                         @"oilReal": @(gBF.oilReal), @"oilWearX": @(gBF.oilWearX), @"keepOil": @(gBF.keepOil), @"oilRings": @(gBF.oilRings), @"wipeAuto": @(gBF.wipeAuto),
+                         @"quickItems": @(gBF.quickItems), @"menuTab": @(gBF.menuTab),
+                         @"trajCustom": @(gBF.trajCustom), @"trajColor": @(gBF.trajColor), @"trajAlpha": @(gBF.trajAlpha), @"trajWidth": @(gBF.trajWidth), @"trajFade": @(gBF.trajFade), @"trajLength": @(gBF.trajLength), @"replayNotch": @(gBF.replayNotch), @"pinFricV2": @1 };
+    [[NSUserDefaults standardUserDefaults] setObject:d forKey:kCfgKey];   // kept too, so 1.7.6 and older still read them
+    if (BFWriteJsonFile(@"config.json", d)) gBFCfg.saves++;
+    else gBFCfg.writeFails++;
 }
 
 // Runs once per screen refresh on the main thread - the same thread Unity uses on
@@ -117,6 +225,18 @@ static CADisplayLink *sLink;
 
 static void BFEngineStart(void) {
     if (sLink) return;
+    // Only once the app is in front and its data can be read: iOS can start the app in the background (a
+    // notification, a prewarm) or before the phone's first unlock, when the settings can't be read yet.
+    UIApplication *app = [UIApplication sharedApplication];
+    if (app.applicationState == UIApplicationStateBackground || !app.protectedDataAvailable) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            BFLog(@"waiting to start: the app is %@ and its data is %@", app.applicationState == UIApplicationStateBackground ? @"in the background" : @"in front",
+                  app.protectedDataAvailable ? @"readable" : @"locked");
+        }
+        return;                                    // did-become-active / protected-data-available try again
+    }
     BFLoadConfig();
     // Crash guard: count launches that crashed before the game finished starting. After 2 in a row, BowlingPlus
     // stays out of the way so the game still works (the shake menu can turn it back on).
@@ -159,6 +279,10 @@ void BFStart(void) {
         // runs as soon as the app's main loop starts
         dispatch_async(dispatch_get_main_queue(), ^{
             [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                              object:nil
+                                                               queue:[NSOperationQueue mainQueue]
+                                                          usingBlock:^(NSNotification *note) { BFEngineStart(); }];
+            [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationProtectedDataDidBecomeAvailable
                                                               object:nil
                                                                queue:[NSOperationQueue mainQueue]
                                                           usingBlock:^(NSNotification *note) { BFEngineStart(); }];

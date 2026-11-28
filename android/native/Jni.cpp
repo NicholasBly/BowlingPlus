@@ -28,6 +28,9 @@
 #include "KegelParse.h"
 #include "PinWrap.h"
 #include "PinPresets.h"
+#include "SpinInput.h"
+#include "QuickBar.h"
+#include "Trajectory.h"
 #include "PinPreview.h"
 #include "PinGuide.h"
 #include "Logo.h"
@@ -242,6 +245,7 @@ static Json StateJson() {          // everything the menu, the oil tab and the l
     s.set("arsenal", BFArsenalLine());
     s.set("fps", BFFpsLine());
     s.set("oil", BFOilStatusLine());
+    { char ob[240]; BFOilBallText(ob, sizeof(ob)); s.set("oilBall", Str(ob)); }   // realistic oil: the ball in your hand and its type
     s.set("pinImage", BFPinImageStatus());
     s.set("pinPhys", BFPinPhysStatus());
     s.set("lobby", Json::Bool_(BFPracticeLobbyOpen()));
@@ -290,11 +294,12 @@ static bool GameCmd(const Str &cmd, const Str &arg, Str &out) {
     if (cmd == "state") { out = StateJson().Dump(); return true; }
     if (cmd == "debug") { out = BFDebugInfo(); return true; }
     if (cmd == "lobby") { out = BFPracticeLobbyOpen() ? "1" : "0"; return true; }   // the practice pattern screen is open
-    if (cmd == "hud") {          // two flags: the practice pattern screen is open, the loft slider should show (holding the ball)
-        out = Str(BFPracticeLobbyOpen() ? "1" : "0") + (BFLoftHudVisible() ? "1" : "0");
+    if (cmd == "hud") {          // flags: the practice pattern screen is open, the loft slider should show (holding the ball), in Practice
+        out = Str(BFPracticeLobbyOpen() ? "1" : "0") + (BFLoftHudVisible() ? "1" : "0") + (gBFStatus.offline ? "1" : "0");
         return true;
     }
     if (cmd == "mode") { BFGameModeSelect(atoi(arg.c_str())); out = Fmt("%d", BFGameModeNow()); return true; }   // game mode: set + restart
+    if (cmd == "standing") { out = Fmt("%d", (int)BFStandingMask()); return true; }   // the Quick bar's Pick pins
     if (cmd == "spare") { BFApplySpareSelection((uint16_t)atoi(arg.c_str())); return true; }
     if (cmd == "spareNow") { BFApplySpareSelectionNow((uint16_t)atoi(arg.c_str())); return true; }
     if (cmd == "spareDismissed") { BFSpareDismissed(); return true; }
@@ -342,6 +347,26 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
         return NewJStr(env, BFConfigJson().Dump());
     }
     if (cmd == "config") return NewJStr(env, BFConfigJson().Dump());
+    if (cmd == "spinText") {     // typed RPM (src/SpinInput.h): the multiplier, or "" when it isn't a number
+        float m = 0;
+        return NewJStr(env, BPSpinFromText(arg.c_str(), &m) ? Fmt("%.6f", m) : Str());
+    }
+    if (cmd == "coverSet") { BFOilBallCoverSet(atoi(arg.c_str())); return nullptr; }   // realistic oil: thread-safe asks,
+    if (cmd == "reoil") { BFReoilNow(); return nullptr; }                                // done on the next game frame
+    if (cmd == "wipe") { BFWipeBall(); return nullptr; }
+    if (cmd == "quickShown") return NewJStr(env, Fmt("%d", BPQuickShown(gBF.quickItems, gBF.oilReal)));   // the Quick bar (src/QuickBar.h)
+    if (cmd == "trajColors") {   // the trajectory line's colors (src/Trajectory.h): "r,g,b,Name;..."
+        Str s;
+        for (int i = 0; i < BP_TRAJ_COLORS; i++) { BPTrajRGB c = BPTrajColor(i); s += Fmt("%d,%d,%d,%s;", c.r, c.g, c.b, BPTrajColorName(i)); }
+        return NewJStr(env, s);
+    }
+    if (cmd == "insets") {       // "top,height" in dp (BP.reportInsets): the replay's notch fix
+        float top = 0, h = 0;
+        if (sscanf(arg.c_str(), "%f,%f", &top, &h) == 2) BFSetTopInset(top, h);
+        return nullptr;
+    }
+    if (cmd == "ballLevel") return NewJStr(env, Fmt("%d", (int)lroundf(BFOilBallLevel() * 100)));     // how oily the ball is, %
+    if (cmd == "spinLabel") return NewJStr(env, BPSpinLabel((float)atof(arg.c_str())));
     if (cmd == "set") {          // "key=value"
         size_t eq = arg.find('=');
         if (eq != Str::npos && BFConfigSet(arg.substr(0, eq), atof(arg.c_str() + eq + 1))) SaveConfigSoon();

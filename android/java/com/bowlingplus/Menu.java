@@ -30,6 +30,15 @@ public final class Menu {
     static FrameLayout overlay;
     static Activity act;
     static final List<TextView> helpLabels = new ArrayList<>();
+    static final String[] TABS = { "Play", "Oil", "Look", "Setup" };
+    static final int[] QB_BITS = { 1, 2, 4, 8, 16, 32 };   // BP_QB_* (src/QuickBar.h)
+    static final String[] QB_NAMES = { "Loft slider", "Ball stats", "Backup ball", "Re-oil now", "Wipe ball", "Pick pins" };
+    static final java.util.ArrayList<View> tabCards = new java.util.ArrayList<>();
+    static final java.util.ArrayList<Integer> tabCardTabs = new java.util.ArrayList<>();
+    static final java.util.ArrayList<Button> tabButtons = new java.util.ArrayList<>();
+    static final java.util.ArrayList<Switch> quickSwitches = new java.util.ArrayList<>();
+    static TextView oilBallLabel;   // 1.7.7 realistic oil: the ball in your hand and its type
+    static Button oilWearButton;
     static TextView statusLabel, ballLabel, arsenalLabel, fpsLabel, oilLabel, autoLabel, pinImageLabel, bgLabel, speedLabel, spinLabel, pinFricLabel, pinPhysStats;
     static SeekBar pinFricSlider, loftSlider;
     static TextView loftLabel, rampsLabel;
@@ -39,6 +48,10 @@ public final class Menu {
     static SeekBar speedSlider, spinSlider;
     static EditText searchField;
     static Button helpButton, oilColorButton;
+    static SeekBar trajAlphaSlider, trajWidthSlider, trajLengthSlider;   // 1.7.9 trajectory line
+    static TextView trajAlphaLabel, trajWidthLabel, trajLengthLabel;
+    static final java.util.ArrayList<View> trajSwatches = new java.util.ArrayList<>();
+    static final java.util.ArrayList<Integer> trajRgb = new java.util.ArrayList<>();
     static String updateUrl;
     static final android.os.Handler refresh = new android.os.Handler(android.os.Looper.getMainLooper());
 
@@ -119,6 +132,21 @@ public final class Menu {
         resumeButton.setOnClickListener(v -> { N.call("exitSafe"); BP.poke(); tickRefresh(); });
         stack.addView(resumeButton, mt(c, 8));
 
+        // ---- tabs (1.7.8): Play, Oil, Look, Setup; each card belongs to one (card(tab, view)), the others hide
+        tabCards.clear(); tabCardTabs.clear(); tabButtons.clear();
+        LinearLayout tabRow = UiKit.row(c, true);
+        for (int t = 0; t < TABS.length; t++) {
+            final int ft = t;
+            Button b = UiKit.button(c, TABS[t], false, true);
+            b.setOnClickListener(v -> { Config.set("menuTab", (double) ft); showTab(ft); });
+            tabButtons.add(b);
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, UiKit.dp(c, 36));
+            tl.weight = 1;
+            if (t > 0) tl.leftMargin = UiKit.dp(c, 6);
+            tabRow.addView(b, tl);
+        }
+        stack.addView(tabRow, mt(c, 10));
+
         // ---- Arsenal search
         LinearLayout searchRow = UiKit.row(c, true);
         searchField = UiKit.field(c, "Ball name, e.g. match up");
@@ -139,9 +167,9 @@ public final class Menu {
         arsSortButton = UiKit.button(c, "", false, true);
         arsSortButton.setOnClickListener(v -> pickArsenalOrder(a));
         syncArsSortButton();
-        stack.addView(group(c, "\uD83D\uDD0E", "Arsenal", "search", true, new View[]{ cell(c, searchCell),
+        stack.addView(card(0, group(c, "\uD83D\uDD0E", "Arsenal", "search", true, new View[]{ cell(c, searchCell),
                 cell(c, rowView(c, "Arsenal order", "Every time you open the Arsenal, your balls are sorted this way: by name, or by a stat (power, hook, length, RPM, condition), high to low or low to high. Works with the search too.", arsSortButton)),
-                cell(c, rowView(c, "Hide ball stats", "Hides the ball's stats: the style name and the axis tilt, axis rotation and RPM arcs on the ball in your hand, and the stat arcs on the balls in the ball rack. The STATS button under the LOFT slider turns this on and off too. Looks only.", toggle(c, "hideBallStats", null))) }));
+                cell(c, rowView(c, "Hide ball stats", "Hides the ball's stats: the style name and the axis tilt, axis rotation and RPM arcs on the ball in your hand, and the stat arcs on the balls in the ball rack. The STATS button under the LOFT slider turns this on and off too. Looks only.", toggle(c, "hideBallStats", null))) })));
 
         // ---- Practice fun
         speedLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
@@ -154,14 +182,15 @@ public final class Menu {
                 () -> { Config.set("speed", 1.0); speedSlider.setProgress(0); updateSpeedLabels(); });
 
         spinLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
-        spinSlider = slider(c, (int) ((BF.MAX_SPIN - 1) * 2));      // 1..17 step 0.5
+        spinSlider = slider(c, (int) ((BF.MAX_SPIN - 0.5) * 2));    // 0.5..17 step 0.5 (typed values can sit between)
+        spinLabel.setOnClickListener(v -> typeSpin(c));             // tap the number to type an exact rpm
         spinSlider.setOnSeekBarChangeListener(sliderListener(() -> {
-            Config.set("spin", 1.0 + spinSlider.getProgress() / 2.0);
+            Config.set("spin", 0.5 + spinSlider.getProgress() / 2.0);
             updateSpeedLabels();
         }));
         View spinCell = sliderCell(c, "Ball spin (RPM)", spinLabel, spinSlider,
-                "Multiplies your throw's spin right after release (the game caps it near 600 rpm). 17x takes a 600 rpm throw to about 10,000. The extra revs also add grip on the lane, so the ball hooks more. Very fast spin can look slow or backwards on screen (like car wheels in videos).",
-                () -> { Config.set("spin", 1.0); spinSlider.setProgress(0); updateSpeedLabels(); });
+                "Multiplies your throw's spin right after release (the game caps it near 600 rpm). Tap the number to type the rpm you want a full-spin throw to have (100 to 10,200; 300 is a slow stroker, 450 a typical tweener), or a multiplier like 1.5x. 17x takes a 600 rpm throw to about 10,000. More revs also add grip on the lane, so the ball hooks more; fewer revs, less. Very fast spin can look slow or backwards on screen (like car wheels in videos).",
+                () -> { Config.set("spin", 1.0); spinSlider.setProgress(1); updateSpeedLabels(); });
 
         loftLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
         loftSlider = slider(c, BF.MAX_LOFT * 2);                       // 0..16 ft step 0.5
@@ -174,8 +203,8 @@ public final class Menu {
                 () -> { Config.set("loftFt", 0.0); loftSlider.setProgress(0); updateLoftLabel(); });
         loftSlider.setProgress((int) Math.round(Config.d("loftFt", 0) * 2));
         updateLoftLabel();
-        View loftHudCell = cell(c, rowView(c, "Loft slider on screen", "Shows the LOFT slider on the right while you hold the ball in Practice, with the STATS button (shows or hides the ball's stats, as Hide ball stats does) and the BACKUP button (Backup ball) under it.", toggle(c, "loftHud", null)));
-        View loftSwipeCell = cell(c, rowView(c, "Swipe in from the right", "Keeps the LOFT panel tucked away at the right edge (a small grip shows where): swipe in from the right edge, or tap the grip, to bring it out, and swipe it back to the right to put it away. It also goes away when you throw.", toggle(c, "loftSwipe", null)));
+        View loftHudCell = cell(c, rowView(c, "Quick bar", "A bar on the right edge of the screen while you hold the ball in Practice, with the buttons you pick below: the LOFT slider, ball stats on or off, backup ball, Re-oil now (fresh oil), Wipe ball (shows how oily your ball is; with Realistic oil) and Pick pins (for this shot). It hides the moment you start a throw, like the game's own buttons.", toggle(c, "loftHud", null)));
+        View loftSwipeCell = cell(c, rowView(c, "Tuck it away", "Keeps the Quick bar tucked away at the right edge (a small grip shows where): swipe in from the right edge, or tap the grip, to bring it out, and swipe it back to the right (or tap \u00BB) to put it away. It also goes away when you throw.", toggle(c, "loftSwipe", null)));
         View backupCell = cell(c, rowView(c, "Backup ball", "Spins the ball the other way while you still throw with the same hand: a right-hander's ball hooks to the right, like a backup ball. The spin is mirrored the moment the ball leaves your hand; speed, line and RPM stay as thrown. Also the BACKUP button under the LOFT slider. Practice only.", toggle(c, "backupBall", null)));
         spareSwitch = toggle(c, "spare", null);
         autoSwitch = toggle(c, "auto", () -> tickRefresh());
@@ -186,7 +215,24 @@ public final class Menu {
         LinearLayout autoStack = UiKit.row(c, false);
         autoStack.addView(rowView(c, "Auto-rack", "Sets up the same pins every frame without asking. Tip: pick your pins once and tap Auto in the pin picker.", autoSwitch));
         autoStack.addView(autoLabel, mt(c, 6));
-        stack.addView(group(c, "\uD83C\uDFAF", "Practice fun", "fun", true, new View[]{ speedCell, spinCell, loftCell, loftHudCell, loftSwipeCell, backupCell, spareCell, cell(c, autoStack) }));
+        stack.addView(card(0, group(c, "\uD83C\uDFAF", "Practice fun", "fun", true, new View[]{ speedCell, spinCell, loftCell, backupCell, spareCell, cell(c, autoStack) })));
+
+        // ---- Quick bar (1.7.8; the LOFT panel up to 1.7.7): a switch per button (src/QuickBar.h BP_QB_*)
+        LinearLayout qbStack = UiKit.row(c, false);
+        qbStack.addView(UiKit.label(c, "ON THE BAR (THINGS THAT WORK BEFORE A THROW)", 11, UiKit.dim(0.5f), true));
+        quickSwitches.clear();
+        for (int i = 0; i < QB_BITS.length; i++) {
+            final int bit = QB_BITS[i];
+            final Switch sw = UiKit.sw(c, (Config.i("quickItems", 31) & bit) != 0);
+            sw.setOnCheckedChangeListener((bv, on) -> {
+                int m = Config.i("quickItems", 31);
+                Config.set("quickItems", (double) (on ? (m | bit) : (m & ~bit)));
+            });
+            sw.setTag(bit);
+            quickSwitches.add(sw);
+            qbStack.addView(rowView(c, QB_NAMES[i], null, sw), mt(c, 6));
+        }
+        stack.addView(card(0, group(c, "\u26A1\uFE0F", "Quick bar", "quickbar", true, new View[]{ loftHudCell, loftSwipeCell, cell(c, qbStack) })));
 
         // ---- Oil
         oilColorButton = UiKit.button(c, "", false, true);
@@ -198,18 +244,41 @@ public final class Menu {
         libBtn.setOnClickListener(v -> { hide(); Oil.showLibrary(act); });
         libStack.addView(libBtn);
         libStack.addView(oilLabel, mt(c, 8));
-        stack.addView(group(c, "\uD83D\uDEE2", "Oil (practice)", "oil", true, new View[]{
+        stack.addView(card(1, group(c, "\uD83D\uDEE2", "Oil (practice)", "oil", true, new View[]{
                 cell(c, rowView(c, "Oil color", "Pick the color the lane shows oil in, or keep the game's.", oilColorButton)),
                 cell(c, rowView(c, "Show oil thickness", "Stronger shading by oil thickness (darker = more oil) instead of the game's look. Looks only, the ball feels the same.", toggle(c, "oilThick2", null))),
                 cell(c, rowView(c, "Show oil breakdown", "Redraws the lane oil after every shot so you can watch it break down over the game.", toggle(c, "oilBreak", null))),
                 cell(c, rowView(c, "Fix oil display side", "Shows breakdown and carrydown on the side of the lane your ball actually went (the game's own display has them mirrored).", toggle(c, "oilMirror", null))),
-                cell(c, libStack) }));
+                cell(c, libStack) })));
+
+        // ---- Realistic oil (1.7.7)
+        oilBallLabel = UiKit.label(c, "", 12, UiKit.ACCENT, true);
+        oilWearButton = UiKit.button(c, "Real", false, true);
+        oilWearButton.setOnClickListener(v -> pickWear(c));
+        Button coverBtn = UiKit.button(c, "Change", false, true);
+        coverBtn.setOnClickListener(v -> pickCover(c));
+        Button reoilBtn = UiKit.button(c, "Re-oil now", false, true);
+        reoilBtn.setOnClickListener(v -> { N.call("reoil", ""); UiKit.toast(act, "Fresh oil on the lane"); });
+        Button wipeBtn = UiKit.button(c, "Wipe", false, true);
+        wipeBtn.setOnClickListener(v -> { N.call("wipe", ""); UiKit.toast(act, "Ball wiped"); });
+        LinearLayout ballStack = UiKit.row(c, false);
+        ballStack.addView(rowView(c, "Ball type", "Each ball is reactive, urethane or plastic, like the real ball it's based on (BowlingPlus looked them up). Reactive soaks up the most oil, so the track dries fastest; urethane takes less and carries more down the lane; plastic barely takes any and pushes what it takes down the lane. Tap to change the ball in your hand.", coverBtn));
+        ballStack.addView(oilBallLabel, mt(c, 6));
+        stack.addView(card(1, group(c, "\uD83D\uDCA7", "Realistic oil (practice)", "oilReal", true, new View[]{
+                cell(c, rowView(c, "Realistic oil", "Your ball wears the oil like a real one: it picks oil up where it rolls and soaks it in, so over 3-4 games the track dries into your ball's curve (watch it with Show oil breakdown or Show oil thickness), and it carries oil down past the pattern. How fast depends on the ball's type (below), your speed (slower takes more) and your revs (more takes more, the RPM setting included). The game's own oil push is off while it's on. Practice only.", toggle(c, "oilReal", () -> tickRefresh()))),
+                cell(c, rowView(c, "Wear speed", "Real is the real thing (3-4 games to see the track dry). Faster is 2x, Fastest 4x, to see it in one game.", oilWearButton)),
+                cell(c, ballStack),
+                cell(c, rowView(c, "Don't re-oil", "A new game keeps the lane as you left it, worn track and all, for as long as you like: even after closing the app. Fresh oil only when you pick a different pattern or tap Re-oil now. With invisible oil, the hidden pattern stays too. Practice only.", toggle(c, "keepOil", null))),
+                cell(c, rowView(c, "Re-oil the lane", "Fresh oil now, for the pattern on the lane.", reoilBtn)),
+                cell(c, rowView(c, "Oil rings on the ball", "The oil your ball picks up stays on it in rings that follow its spin and flare, like the stripes on a real ball when it comes back, and an oily ball slides a little more until the oil soaks in or you wipe it. Needs Realistic oil.", toggle(c, "oilRings", null))),
+                cell(c, rowView(c, "Wipe the ball", "Wipes the oil off the ball in your hand, like a towel.", wipeBtn)),
+                cell(c, rowView(c, "Wipe after every throw", "Your ball comes back clean every time.", toggle(c, "wipeAuto", null))) })));
 
         // ---- Game modes (1.7.2)
-        stack.addView(group(c, "\uD83C\uDFB2", "Game modes", "modes", true, new View[]{
+        stack.addView(card(0, group(c, "\uD83C\uDFB2", "Game modes", "modes", true, new View[]{
                 cell(c, rowView(c, "Invisible oil", "Hides the oil and plays a random unlocked game pattern each game. Read the lane like the real thing.", toggle(c, "oilInvis", () -> tickRefresh()))),
                 cell(c, rowView(c, "9-pin no-tap", "9 or more on a full rack counts as a strike: when the first ball leaves one pin, BowlingPlus knocks it over before the game counts, so the game scores its own strike and moves to the next frame. Practice only.", toggle(c, "noTap9", null))),
-                cell(c, rampsStack(c)) }));
+                cell(c, rampsStack(c)) })));
 
         // ---- Pin physics (1.7.0)
         pinPhysStats = UiKit.label(c, "", 12, UiKit.ACCENT, true);
@@ -240,22 +309,23 @@ public final class Menu {
             tickRefresh();
         });
         View rateCell = cell(c, rowView(c, "Double physics rate (experimental)", "Runs the game's physics twice as often (every 3.75 ms instead of 7.5), so hits are worked out in smaller steps. In the model's Bowlscore test it raises strikes (the game's own pins 47% to 50%), so the recommended friction drops to 0.25 with it (44%); the 10 pin stays the most common leave. Unity doesn't let apps change this, so BowlingPlus changes the engine's own setting, checks the game sees it, and checks every throw that the ball moves at its real speed; if not, it switches itself off. Practice only, with Realistic pin physics on.", rateSwitch));
-        stack.addView(group(c, "\uD83C\uDFB3", "Pin physics", "pinphys", true, new View[]{ cell(c, ppStack), fricCell, rateCell }));
+        stack.addView(card(2, group(c, "\uD83C\uDFB3", "Pin physics", "pinphys", true, new View[]{ cell(c, ppStack), fricCell, rateCell })));
 
         // ---- Fixes
         ballLabel = UiKit.label(c, "", 12, UiKit.dim(0.5f), false);
         LinearLayout skinStack = UiKit.row(c, false);
         skinStack.addView(rowView(c, "Match Up skins", "Fixes the Match Up Pearl/BP ball textures.", toggle(c, "tex", () -> tickRefresh())));
         skinStack.addView(ballLabel, mt(c, 6));
-        stack.addView(group(c, "\uD83D\uDEE0", "Fixes", "fixes", true, new View[]{
+        stack.addView(card(3, group(c, "\uD83D\uDEE0", "Fixes", "fixes", true, new View[]{
                 cell(c, skinStack),
                 cell(c, rowView(c, "Fix connection", "If loading sits on \"connecting\" for 30 s, shows the game's gray offline button. A loading circle stuck for 30 s gets hidden so you can try again.", toggle(c, "unstick", null))),
-                cell(c, rowView(c, "Game server over IPv4", "The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4.", toggle(c, "ipv4", null))) }));
+                cell(c, rowView(c, "Game server over IPv4", "The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4.", toggle(c, "ipv4", null))),
+                cell(c, rowView(c, "Replay below the notch", "In replays the scoreboard and Select shot sit at the very top of the screen, under the camera cut-out on many phones. This moves them down just enough to see and tap all of it. Phones without a cut-out (or where the game isn't drawn under it) are left as they are.", toggle(c, "replayNotch", null))) })));
 
         // ---- Pins & display
         fpsLabel = UiKit.label(c, "", 12, UiKit.dim(0.5f), false);
         LinearLayout fpsStack = UiKit.row(c, false);
-        fpsStack.addView(rowView(c, "120 FPS mode", "Runs menus and gameplay at 120 FPS on 120 Hz screens: smoother, with faster touch response. The game normally uses 30 FPS menus / 60 FPS play. Uses more battery.", toggle(c, "fps120", () -> tickRefresh())));
+        fpsStack.addView(rowView(c, "High frame rate", "Runs menus and gameplay at your screen's top refresh rate (120 Hz, 144 Hz...): smoother, with faster touch response. The game normally uses 30 FPS menus / 60 FPS play. Uses more battery.", toggle(c, "fps120", () -> tickRefresh())));
         fpsStack.addView(fpsLabel, mt(c, 6));
         pinImageLabel = UiKit.label(c, "", 12, UiKit.ACCENT, true);
         Switch pinImageSwitch = toggle(c, "pinImage", () -> {
@@ -283,7 +353,51 @@ public final class Menu {
         LinearLayout bgStack = UiKit.row(c, false);
         bgStack.addView(rowView(c, "Alley background", "Puts your own picture behind the lanes instead of the room's (Orange Tenpin Bowl...): from Photos or Files, filled, fitted, stretched or tiled. Looks only.", bgSwitch));
         bgStack.addView(bgChoose, mt(c, 8)); bgStack.addView(bgLabel, mt(c, 8));
-        stack.addView(group(c, "\uD83C\uDFA8", "Pins & display", "look", true, new View[]{ cell(c, fpsStack), cell(c, pinStack), cell(c, bgStack) }));
+        stack.addView(card(2, group(c, "\uD83C\uDFA8", "Pins & display", "look", true, new View[]{ cell(c, fpsStack), cell(c, pinStack), cell(c, bgStack) })));
+
+        // ---- Trajectory line (1.7.9)
+        trajSwatches.clear();
+        trajRgb.clear();
+        LinearLayout swatchRow = UiKit.row(c, true);
+        String[] colors = N.call("trajColors").split(";");
+        for (int i = 0; i < colors.length; i++) {
+            String[] f = colors[i].split(",");
+            if (f.length < 4) continue;
+            final int idx = i;
+            int rgb = Color.rgb(Integer.parseInt(f[0]), Integer.parseInt(f[1]), Integer.parseInt(f[2]));
+            View sw = new View(c);
+            sw.setContentDescription(f[3]);
+            sw.setOnClickListener(v -> {
+                Config.set("trajColor", (double) idx);
+                if (!Config.b("trajCustom", false)) { Config.set("trajCustom", true); syncSwitches(overlay); }   // picking a color means you want it
+                syncTraj();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(UiKit.dp(c, 24), UiKit.dp(c, 24));   // 9 x 29 dp: fits a 320 dp card
+            lp.rightMargin = UiKit.dp(c, 5);
+            swatchRow.addView(sw, lp);
+            trajSwatches.add(sw);
+            trajRgb.add(rgb);
+        }
+        LinearLayout colorStack = UiKit.row(c, false);
+        colorStack.addView(rowView(c, "Color", "The line's color (the game's own are purple and light blue).", null));
+        colorStack.addView(swatchRow, mt(c, 8));
+        trajAlphaLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
+        trajWidthLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
+        trajLengthLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
+        trajAlphaSlider = slider(c, 18);                                // 10..100 % in 5 % steps
+        trajAlphaSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("trajAlpha", 0.10 + trajAlphaSlider.getProgress() * 0.05); syncTraj(); }));
+        trajWidthSlider = slider(c, 58);                                // 0.1x..3x in 0.05x steps
+        trajWidthSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("trajWidth", 0.10 + trajWidthSlider.getProgress() * 0.05); syncTraj(); }));
+        trajLengthSlider = slider(c, 15);                               // 25..100 % in 5 % steps
+        trajLengthSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("trajLength", 0.25 + trajLengthSlider.getProgress() * 0.05); syncTraj(); }));
+        stack.addView(card(2, group(c, "\uD83C\uDFAF", "Trajectory line", "traj", true, new View[]{
+                cell(c, rowView(c, "Custom trajectory line", "Draws the aim line the game shows before you throw your way: the color, how see-through and how wide it is, whether it fades toward the pins, and how far down the lane it goes (shorter, to aim at the arrows like a real bowler). Off: the game's own purple or light blue line. Looks only.", toggle(c, "trajCustom", null))),
+                cell(c, colorStack),
+                sliderCell(c, "Opacity", trajAlphaLabel, trajAlphaSlider, "100 % is solid; lower lets the lane show through.", () -> { Config.set("trajAlpha", 0.85); syncTraj(); }),
+                sliderCell(c, "Width", trajWidthLabel, trajWidthSlider, "0.25x looks as wide as the game's own line; go up for a bolder line.", () -> { Config.set("trajWidth", 0.25); syncTraj(); }),
+                sliderCell(c, "Length", trajLengthLabel, trajLengthSlider, "How much of the line shows, from your release toward the pins.", () -> { Config.set("trajLength", 1.0); syncTraj(); }),
+                cell(c, rowView(c, "Fade toward the pins", "The line gets fainter the farther it goes.", toggle(c, "trajFade", null))) })));
+        syncTraj();
 
         // ---- Help & diagnostics
         Button debug = UiKit.button(c, "Copy debug info", false, false);
@@ -301,24 +415,24 @@ public final class Menu {
         LinearLayout logRow = UiKit.row(c, true);
         logRow.addView(log, UiKit.lpWeight(1)); logRow.addView(space(c, 8)); logRow.addView(net, UiKit.lpWeight(1));
         diag.addView(logRow, mt(c, 8)); diag.addView(dh, mt(c, 8));
-        stack.addView(group(c, "\uD83E\uDE7A", "Help & diagnostics", "help", false, new View[]{ cell(c, diag) }));
+        stack.addView(card(3, group(c, "\uD83E\uDE7A", "Help & diagnostics", "help", false, new View[]{ cell(c, diag) })));
 
         // ---- Menu button (an alternative/addition to shaking)
         LinearLayout btnStack = UiKit.row(c, false);
         btnStack.addView(rowView(c, "On-screen menu button", "A small round button you can tap to open the menu, instead of shaking. Press and drag it to move it; it remembers where you put it. Shake and the three-finger tap keep working too.", toggle(c, "menuButton", () -> MenuButton.refresh())));
-        stack.addView(group(c, "\uD83D\uDD18", "Menu button", "menubtn", false, new View[]{ cell(c, btnStack) }));
+        stack.addView(card(3, group(c, "\uD83D\uDD18", "Menu button", "menubtn", false, new View[]{ cell(c, btnStack) })));
 
         // ---- Facebook login + diagnostics
         LinearLayout fb = UiKit.row(c, false);
         fb.addView(rowView(c, "Browser Facebook login", "The normal login hands off to the Facebook app, which rejects a re-signed app (\"invalid key hash\"). This makes login open Facebook in a browser tab instead, which logs in by App ID, not the app's signature. Uses the game's own Facebook app, and you log in on Facebook's real page. On: the only login that can work on a patched build. Change needs a restart to take full effect.", toggle(c, "fbWebLogin", null)));
         fb.addView(cell(c, rowView(c, "Log all server hosts", "Writes every server name the game looks up to the log (once each). After a login, Copy log shows whether your profile is fetched from Facebook or from the game's own servers. Leave off unless you're checking.", toggle(c, "logHosts", null))), mt(c, 8));
-        stack.addView(group(c, "\uD83D\uDD11", "Account & login", "login", false, new View[]{ cell(c, fb) }));
+        stack.addView(card(3, group(c, "\uD83D\uDD11", "Account & login", "login", false, new View[]{ cell(c, fb) })));
 
         // ---- Back up my data
         Button backup = UiKit.button(c, "\uD83D\uDCE6  Back up my data", true, false);
         backup.setOnClickListener(v -> Backup.run(act));
         TextView backupHelp = UiKit.label(c, "Saves everything the game keeps on this phone - settings, local save data, and a cached Facebook session if you've logged in - to one file you can save to Drive, email to yourself, etc. A safety net if the game or its Facebook login ever stop working. Doesn't include anything that only lives on the game's servers. Keep the file private, like a password: the cached Facebook session in it can be used to get into your account.", 12, UiKit.dim(0.6f), false);
-        stack.addView(group(c, "\uD83D\uDCBE", "Backup", "backup", false, new View[]{ cell(c, backup), cell(c, backupHelp) }));
+        stack.addView(card(3, group(c, "\uD83D\uDCBE", "Backup", "backup", false, new View[]{ cell(c, backup), cell(c, backupHelp) })));
 
         stack.addView(footer(c), mt(c, 12));
 
@@ -480,6 +594,8 @@ public final class Menu {
         setText(arsenalLabel, lastState.optString("arsenal"));
         setTextOrHide(fpsLabel, lastState.optString("fps"));
         setTextOrHide(oilLabel, lastState.optString("oil"));
+        String ob = lastState.optString("oilBall");
+        setText(oilBallLabel, ob.isEmpty() ? "Pick up a ball in Practice to see its type." : "In your hand: " + ob);
         String pinName = Config.b("pinImage", false) ? Pins.activeName() : null;
         setText(pinImageLabel, pinName != null ? pinName + " \u00B7 " + lastState.optString("pinImage") : lastState.optString("pinImage"));
         setText(bgLabel, Bg.status());
@@ -504,13 +620,20 @@ public final class Menu {
         if (overlay == null) return;
         syncSwitches(overlay);
         speedSlider.setProgress((int) Math.round((Config.d("speed", 1) - 1) * 10));
-        spinSlider.setProgress((int) Math.round((Config.d("spin", 1) - 1) * 2));
+        spinSlider.setProgress((int) Math.max(0, Math.round((Config.d("spin", 1) - 0.5) * 2)));
         updateSpeedLabels();
+        syncWearButton();
+        for (Switch q : quickSwitches) {
+            boolean want = (Config.i("quickItems", 31) & (Integer) q.getTag()) != 0;
+            if (q.isChecked() != want) q.setChecked(want);
+        }
+        showTab(curTab());
         if (loftSlider != null) loftSlider.setProgress((int) Math.round(Config.d("loftFt", 0) * 2));
         updateLoftLabel();
         syncPinFric();
         syncArsSortButton();
         syncColorButton();
+        syncTraj();
     }
 
     static void syncSwitches(View v) {
@@ -602,10 +725,98 @@ public final class Menu {
         return col;
     }
 
+    // Tap the spin number: type the rpm a full-spin throw should have, or a multiplier (src/SpinInput.h reads it).
+    static void typeSpin(Context c) {
+        final EditText f = UiKit.field(c, "e.g. 450");
+        f.setText(String.valueOf(Math.round(600 * Config.d("spin", 1))));
+        f.setSelectAllOnFocus(true);
+        new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Ball spin")
+                .setMessage("The rpm for a full-spin throw (the game's top is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm.")
+                .setView(f)
+                .setPositiveButton("Set", (d, w) -> {
+                    String m = N.call("spinText", f.getText().toString());
+                    if (m == null || m.isEmpty()) return;               // not a number: nothing changes
+                    double v = Double.parseDouble(m);
+                    Config.set("spin", v);
+                    spinSlider.setProgress((int) Math.max(0, Math.round((v - 0.5) * 2)));
+                    updateSpeedLabels();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    static final String[] WEAR = { "Real", "Faster (2x)", "Fastest (4x)" };
+    static void syncWearButton() {
+        int w = Math.max(0, Math.min(2, Config.i("oilWearX", 0)));
+        if (oilWearButton != null) oilWearButton.setText(WEAR[w]);
+    }
+    static void pickWear(Context c) {
+        new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Wear speed")
+                .setSingleChoiceItems(WEAR, Math.max(0, Math.min(2, Config.i("oilWearX", 0))), (dlg, which) -> {
+                    Config.set("oilWearX", (double) which);
+                    syncWearButton();
+                    dlg.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+    static void pickCover(Context c) {
+        String[] items = { "From its spec sheet", "Reactive", "Urethane", "Plastic" };
+        new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Ball type (the ball in your hand)")
+                .setItems(items, (dlg, which) -> {
+                    N.call("coverSet", String.valueOf(which - 1));
+                    BP.UI.postDelayed(Menu::tickRefresh, 600);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    // a card in one of the tabs (0 Play, 1 Oil, 2 Look, 3 Setup): shown only on its tab
+    static View card(int tab, View v) {
+        tabCards.add(v);
+        tabCardTabs.add(tab);
+        v.setVisibility(tab == curTab() ? View.VISIBLE : View.GONE);
+        return v;
+    }
+    static int curTab() { int t = Config.i("menuTab", 0); return t < 0 || t > 3 ? 0 : t; }
+    static void showTab(int tab) {
+        for (int i = 0; i < tabCards.size(); i++) tabCards.get(i).setVisibility(tabCardTabs.get(i) == tab ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < tabButtons.size(); i++) {
+            Button b = tabButtons.get(i);
+            boolean on = i == tab;
+            b.setTextColor(on ? android.graphics.Color.rgb(20, 20, 20) : UiKit.dim(0.75f));
+            b.setBackground(UiKit.round(on ? UiKit.ACCENT : UiKit.dim(0.08f), 10, b.getContext()));
+        }
+        if (searchField != null) searchField.clearFocus();
+    }
+
     static void updateSpeedLabels() {
         double spin = Config.d("spin", 1), speed = Config.d("speed", 1);
-        if (spinLabel != null) spinLabel.setText(spin < 1.01 ? "1x" : String.format("%.1fx (600 \u2192 %d)", spin, Math.round(600 * spin)));
+        if (spinLabel != null) {
+            String l = N.call("spinLabel", Double.toString(spin));   // the same label as iOS (src/SpinInput.h)
+            spinLabel.setText(l != null ? l : String.format("%.2fx", spin));
+        }
         if (speedLabel != null) speedLabel.setText(String.format("%.1fx", speed));
+    }
+
+    // The trajectory card's sliders, values and the picked color's ring.
+    static void syncTraj() {
+        if (trajAlphaSlider == null || act == null) return;
+        double a = Config.d("trajAlpha", 0.85), w = Config.d("trajWidth", 0.25), l = Config.d("trajLength", 1);
+        trajAlphaSlider.setProgress((int) Math.round((a - 0.10) / 0.05));
+        trajWidthSlider.setProgress((int) Math.round((w - 0.10) / 0.05));
+        trajLengthSlider.setProgress((int) Math.round((l - 0.25) / 0.05));
+        trajAlphaLabel.setText(Math.round(a * 100) + " %");
+        trajWidthLabel.setText(String.format(java.util.Locale.US, "%.2fx", w));
+        trajLengthLabel.setText(Math.round(l * 100) + " %");
+        int pick = Config.i("trajColor", 0);
+        for (int i = 0; i < trajSwatches.size(); i++) {
+            boolean on = i == pick;
+            trajSwatches.get(i).setBackground(UiKit.roundStroke(trajRgb.get(i), 12, on ? Color.WHITE : Color.argb(64, 255, 255, 255), on ? 3 : 1, act));
+        }
     }
 
     static void syncColorButton() {

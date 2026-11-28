@@ -7,6 +7,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <PDFKit/PDFKit.h>
 #import "BFShared.h"
+#include "QuickBar.h"
 #include <string>
 #include <vector>
 #include "KegelParse.h"
@@ -252,14 +253,39 @@ static void ODonePresenting(void) {             // hide our window and give the 
 
 #pragma mark - storage
 
+// Your patterns live in NSUserDefaults (as up to 1.7.6) and, since 1.7.7, also in oil_patterns.json in BowlingPlus's
+// own folder, which is used if the NSUserDefaults copy is gone (the game clearing its PlayerPrefs clears that store).
+// The same goes for the pin library (pin_library.json). MirroredArray gives the list and writes the file copy once.
+static NSArray *MirroredArray(NSString *key, NSString *oldKey, NSString *file) {
+    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+    NSArray *a = [ud arrayForKey:key] ?: (oldKey ? [ud arrayForKey:oldKey] : nil);
+    static NSMutableSet *mirrored;
+    if (!mirrored) mirrored = [NSMutableSet set];
+    if (a && ![mirrored containsObject:file]) {
+        [mirrored addObject:file];
+        if (!BFReadJsonFile(file)) BFWriteJsonFile(file, a);    // first run of 1.7.7: the file copy starts now
+    }
+    if (!a) {
+        id f = BFReadJsonFile(file);
+        if ([f isKindOfClass:[NSArray class]] && [f count]) {
+            a = f;
+            [ud setObject:a forKey:key];                     // and the NSUserDefaults copy is back
+            BFLog(@"%@: NSUserDefaults had none, so they came back from %@ (%lu)", key, file, (unsigned long)a.count);
+        }
+    }
+    return a;
+}
+
 static NSMutableArray<NSDictionary *> *LoadPatterns(void) {
     NSMutableArray *out = [NSMutableArray array];
-    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    for (id p in [ud arrayForKey:kPatternsKey] ?: [ud arrayForKey:@"BowlingFix.oilPatterns"])   // or saved before the rename
+    for (id p in MirroredArray(kPatternsKey, @"BowlingFix.oilPatterns", @"oil_patterns.json"))   // or saved before the rename
         if ([p isKindOfClass:[NSDictionary class]] && [p[@"id"] isKindOfClass:[NSString class]]) [out addObject:p];
     return out;
 }
-static void SavePatterns(NSArray *patterns) { [[NSUserDefaults standardUserDefaults] setObject:patterns forKey:kPatternsKey]; }
+static void SavePatterns(NSArray *patterns) {
+    [[NSUserDefaults standardUserDefaults] setObject:patterns forKey:kPatternsKey];
+    BFWriteJsonFile(@"oil_patterns.json", patterns);
+}
 static NSString *ActiveId(void) {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
     if ([ud objectForKey:kActiveKey]) return [ud stringForKey:kActiveKey];
@@ -1458,12 +1484,16 @@ static UIButton *TabButton(NSString *title, BOOL filled, id target, SEL action) 
 - (void)touchesCancelled:(NSSet<UITouch *> *)t withEvent:(UIEvent *)e { [self lift:e]; }
 @end
 
+// The Quick bar (the LOFT panel up to 1.7.7): on the right edge while you hold the ball in Practice. Which buttons it has
+// is chosen in the menu (gBF.quickItems); src/QuickBar.h says which of them can show now.
 @interface BFLoftHud : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, strong) UIView *box;
 @property (nonatomic, strong) BFTouchWatch *watch;
 @property (nonatomic) BOOL fingerDown;
 @property (nonatomic) CFTimeInterval fingerUpAt;
-@property (nonatomic, strong) UIButton *stats, *backup, *close;
+@property (nonatomic, strong) UIButton *stats, *backup, *close, *reoil, *wipe, *pins;   // the Quick bar's buttons (src/QuickBar.h)
+@property (nonatomic, strong) UIView *loftTitle;
+@property (nonatomic) CFTimeInterval reoilAt;   // "DONE" for a moment after Re-oil now
 @property (nonatomic) CFTimeInterval panAt;
 @property (nonatomic, strong) UIView *handle;      // "Swipe in from the right": the grip at the edge while it's tucked away
 @property (nonatomic) BOOL out;                    // ...swiped in (until swiped away, or the ball is thrown)
@@ -1503,13 +1533,17 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     self.backup.titleLabel.font = OFont(10, UIFontWeightHeavy);
     self.backup.layer.cornerRadius = 9;
     [self.backup addTarget:self action:@selector(backupTapped) forControlEvents:UIControlEventTouchUpInside];
+    self.reoil = [self quickButton:@selector(reoilTapped)];          // fresh oil now
+    self.wipe = [self quickButton:@selector(wipeTapped)];            // wipe the ball (and how oily it is)
+    self.pins = [self quickButton:@selector(pinsTapped)];            // pick pins for this shot
     [self syncStats];
     self.close = [UIButton buttonWithType:UIButtonTypeSystem];       // "Swipe in from the right": put it away
     [self.close setTitle:@"\u203A\u203A" forState:UIControlStateNormal];
     self.close.titleLabel.font = OFont(17, UIFontWeightHeavy);
     [self.close setTitleColor:ODim(0.55) forState:UIControlStateNormal];
     [self.close addTarget:self action:@selector(swipedAway) forControlEvents:UIControlEventTouchUpInside];
-    UIStackView *col = OStack(@[self.close, title, self.value, self.slider, self.stats, self.backup], UILayoutConstraintAxisVertical, 2);
+    self.loftTitle = title;
+    UIStackView *col = OStack(@[self.close, title, self.value, self.slider, self.stats, self.backup, self.reoil, self.wipe, self.pins], UILayoutConstraintAxisVertical, 3);
     col.translatesAutoresizingMaskIntoConstraints = NO;
     [box addSubview:col];
     [NSLayoutConstraint activateConstraints:@[
@@ -1517,6 +1551,9 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
         [self.slider.heightAnchor constraintEqualToConstant:170],
         [self.stats.heightAnchor constraintEqualToConstant:26],
         [self.backup.heightAnchor constraintEqualToConstant:26],
+        [self.reoil.heightAnchor constraintEqualToConstant:26],
+        [self.wipe.heightAnchor constraintEqualToConstant:26],
+        [self.pins.heightAnchor constraintEqualToConstant:26],
         [col.topAnchor constraintEqualToAnchor:box.topAnchor constant:8],
         [col.bottomAnchor constraintEqualToAnchor:box.bottomAnchor constant:-4],
         [col.leadingAnchor constraintEqualToAnchor:box.leadingAnchor constant:2],
@@ -1608,11 +1645,37 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     [self.backup setTitleColor:gBF.backupBall ? [UIColor colorWithWhite:0.08 alpha:1] : ODim(0.6) forState:UIControlStateNormal];
     self.backup.backgroundColor = gBF.backupBall ? OYellow() : ODim(0.10);
 }
+- (UIButton *)quickButton:(SEL)action {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    b.titleLabel.font = OFont(10, UIFontWeightHeavy);
+    b.titleLabel.numberOfLines = 2;
+    b.titleLabel.textAlignment = NSTextAlignmentCenter;
+    b.layer.cornerRadius = 9;
+    b.backgroundColor = ODim(0.14);
+    [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    return b;
+}
+// The action buttons' labels: Re-oil says DONE for a moment, Wipe shows how oily the ball is.
+- (void)syncActions {
+    BOOL done = CACurrentMediaTime() - self.reoilAt < 1.2;
+    [self.reoil setTitle:done ? @"DONE" : @"RE-OIL" forState:UIControlStateNormal];
+    self.reoil.backgroundColor = done ? OYellow() : ODim(0.14);
+    [self.reoil setTitleColor:done ? [UIColor colorWithWhite:0.08 alpha:1] : UIColor.whiteColor forState:UIControlStateNormal];
+    int pct = (int)lroundf(BFOilBallLevel() * 100);
+    [self.wipe setTitle:[NSString stringWithFormat:@"WIPE\n%d%%", pct] forState:UIControlStateNormal];
+    [self.wipe setTitleColor:pct > 0 ? UIColor.whiteColor : ODim(0.55) forState:UIControlStateNormal];
+    [self.pins setTitle:@"PINS" forState:UIControlStateNormal];
+}
+- (void)reoilTapped { BFReoilNow(); self.reoilAt = CACurrentMediaTime(); [self syncActions]; }
+- (void)wipeTapped { BFWipeBall(); [self syncActions]; }
+- (void)pinsTapped { BFMenuShowPinPickerOneShot(BFStandingMask()); [self tick]; }
 - (void)statsTapped { gBF.hideBallStats = !gBF.hideBallStats; BFSaveConfig(); [self syncStats]; }
 - (void)backupTapped { gBF.backupBall = !gBF.backupBall; BFSaveConfig(); [self syncStats]; }
 - (void)tick {
     UIWindow *w = OHostWindow();
-    BOOL show = w && BFLoftHudVisible() && !BFMenuVisible() && !BFMenuPickerVisible() && ![BFOilLibrary shared].showing && !sEditor && ![BFModeSheet shared].showing;
+    int items = BPQuickShown(gBF.quickItems, gBF.oilReal);
+    BOOL show = w && items && BFLoftHudVisible() && !BFMenuVisible() && !BFMenuPickerVisible() && ![BFOilLibrary shared].showing && !sEditor && ![BFModeSheet shared].showing;
     if (!show) { [self.box removeFromSuperview]; [self.handle removeFromSuperview]; self.out = NO; return; }
     if (!self.box) [self build];
     if (self.watch.view != w) {                     // watch the window's touches (see BFTouchWatch)
@@ -1657,6 +1720,14 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     }
     self.value.text = LoftText(gBF.loftFt);
     [self syncStats];
+    [self syncActions];
+    BOOL loft = (items & BP_QB_LOFT) != 0;             // each part only when it's chosen (and can show)
+    self.loftTitle.hidden = !loft; self.value.hidden = !loft; self.slider.hidden = !loft;
+    self.stats.hidden = !(items & BP_QB_STATS);
+    self.backup.hidden = !(items & BP_QB_BACKUP);
+    self.reoil.hidden = !(items & BP_QB_REOIL);
+    self.wipe.hidden = !(items & BP_QB_WIPE);
+    self.pins.hidden = !(items & BP_QB_PINS);
     self.close.hidden = !gBF.loftSwipe;
     // hidden while a finger is down on the game (a throw's swipe) and for a moment after: if it was a throw, the game
     // has left "holding the ball" by then and the panel stays away; if it was a tap, it comes back
@@ -2167,11 +2238,14 @@ static NSString *PinSrcFile(NSString *pid) { return [PinLibDir() stringByAppendi
 
 static NSMutableArray<NSDictionary *> *PinLibLoad(void) {
     NSMutableArray *out = [NSMutableArray array];
-    for (id e in [[NSUserDefaults standardUserDefaults] arrayForKey:kPinLibKey])
+    for (id e in MirroredArray(kPinLibKey, nil, @"pin_library.json"))
         if ([e isKindOfClass:[NSDictionary class]] && [e[@"id"] isKindOfClass:[NSString class]]) [out addObject:e];
     return out;
 }
-static void PinLibSave(NSArray *a) { [[NSUserDefaults standardUserDefaults] setObject:a forKey:kPinLibKey]; }
+static void PinLibSave(NSArray *a) {
+    [[NSUserDefaults standardUserDefaults] setObject:a forKey:kPinLibKey];
+    BFWriteJsonFile(@"pin_library.json", a);
+}
 static NSString *PinLastId(void) { return [[NSUserDefaults standardUserDefaults] stringForKey:kPinLastKey]; }
 static void PinSetLastId(NSString *pid) { [[NSUserDefaults standardUserDefaults] setObject:pid forKey:kPinLastKey]; }
 

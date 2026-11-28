@@ -1,7 +1,10 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "BFShared.h"
+#include "Trajectory.h"
 #import "Logo.h"
+#include "SpinInput.h"
+#include "QuickBar.h"
 #include <math.h>
 
 // The menu is plain UIKit drawn on top of the game. Nothing is on screen until you shake.
@@ -60,6 +63,16 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UILabel *spinLabel;
 @property (nonatomic, strong) UISwitch *loftSwipeSwitch, *backupSwitch;
 @property (nonatomic, strong) UISwitch *hideStatsSwitch, *loftHudSwitch, *rampsSwitch, *roRampsSwitch, *roStoolsSwitch, *roGatesSwitch;
+@property (nonatomic, strong) UISwitch *oilRealSwitch, *keepOilSwitch, *oilRingsSwitch, *wipeAutoSwitch;   // 1.7.7 realistic oil
+@property (nonatomic, strong) NSArray<UISwitch *> *quickSwitches;      // 1.7.8: the Quick bar's buttons (tag = BP_QB_* bit)
+@property (nonatomic, strong) UISegmentedControl *tabs;                // 1.7.8: Play / Oil / Look / Setup
+@property (nonatomic, strong) UISwitch *trajSwitch, *trajFadeSwitch, *notchSwitch;      // 1.7.9 trajectory line, replay notch
+@property (nonatomic, strong) UISlider *trajAlphaSlider, *trajWidthSlider, *trajLengthSlider;
+@property (nonatomic, strong) UILabel *trajAlphaLabel, *trajWidthLabel, *trajLengthLabel;
+@property (nonatomic, strong) NSArray<UIButton *> *trajSwatches;        // one per BP_TRAJ_* color (tag = the color)
+@property (nonatomic, strong) NSMutableArray<UIView *> *tabCards;      // every card, its tab in .tag (1000 + tab)
+@property (nonatomic, strong) UILabel *oilBallLabel;
+@property (nonatomic, strong) UIButton *oilWearButton;
 @property (nonatomic, strong) UISlider *loftSlider;
 @property (nonatomic, strong) UILabel *loftLabel, *rampsLabel;
 @property (nonatomic, strong) UIButton *arsSortButton;
@@ -461,6 +474,19 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     self.resumeButton = [self button:@"Turn BowlingPlus back on" filled:YES small:NO action:@selector(resumeTapped)];
     [stack addArrangedSubview:self.resumeButton];
 
+    // ---- tabs (1.7.8): Play, Oil, Look, Setup; each card belongs to one (card:tab:in:), the others hide
+    self.tabCards = [NSMutableArray array];
+    UISegmentedControl *tabs = [[UISegmentedControl alloc] initWithItems:@[ @"Play", @"Oil", @"Look", @"Setup" ]];
+    tabs.selectedSegmentTintColor = Accent();
+    tabs.backgroundColor = Dim(0.08);
+    [tabs setTitleTextAttributes:@{ NSForegroundColorAttributeName: Dim(0.75), NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold] } forState:UIControlStateNormal];
+    [tabs setTitleTextAttributes:@{ NSForegroundColorAttributeName: [UIColor colorWithWhite:0.08 alpha:1], NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightBold] } forState:UIControlStateSelected];
+    [tabs.heightAnchor constraintEqualToConstant:34].active = YES;
+    tabs.selectedSegmentIndex = gBF.menuTab >= 0 && gBF.menuTab <= 3 ? gBF.menuTab : 0;
+    [tabs addTarget:self action:@selector(tabChanged:) forControlEvents:UIControlEventValueChanged];
+    self.tabs = tabs;
+    [stack addArrangedSubview:tabs];
+
     // ---- Arsenal search (near the top so the keyboard never covers it)
     UITextField *f = [UITextField new];
     f.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Ball name, e.g. match up" attributes:@{ NSForegroundColorAttributeName: Dim(0.35) }];
@@ -492,9 +518,9 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     self.arsSortButton = [self button:@"" filled:NO small:YES action:@selector(arsSortTapped)];
     [self syncArsSortButton];
     self.hideStatsSwitch = [self switchOn:gBF.hideBallStats action:@selector(hideStatsChanged:)];
-    [stack addArrangedSubview:[self group:@"Arsenal" icon:@"\U0001F50E" key:@"search" open:YES cells:@[[self cell:searchCell],
+    [self card:[self group:@"Arsenal" icon:@"\U0001F50E" key:@"search" open:YES cells:@[[self cell:searchCell],
         [self cell:[self row:@"Arsenal order" help:@"Every time you open the Arsenal, your balls are sorted this way: by name, or by a stat (power, hook, length, RPM, condition), high to low or low to high. Works with the search too." control:self.arsSortButton]],
-        [self cell:[self row:@"Hide ball stats" help:@"Hides the ball's stats: the style name and the axis tilt, axis rotation and RPM arcs on the ball in your hand, and the stat arcs on the balls in the ball rack. The STATS button under the LOFT slider turns this on and off too. Looks only." control:self.hideStatsSwitch]]]]];
+        [self cell:[self row:@"Hide ball stats" help:@"Hides the ball's stats: the style name and the axis tilt, axis rotation and RPM arcs on the ball in your hand, and the stat arcs on the balls in the ball rack. The STATS button under the LOFT slider turns this on and off too. Looks only." control:self.hideStatsSwitch]]]] tab:0 in:stack];
 
     // ---- Practice fun
     self.speedLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
@@ -509,15 +535,17 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
                                     help:@"Multiplies the ball's speed right after you let go of it. 1x to 5x."];
 
     self.spinLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
+    self.spinLabel.userInteractionEnabled = YES;        // tap the number to type an exact rpm
+    [self.spinLabel addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(spinTyped)]];
     UISlider *spin = [UISlider new];
-    spin.minimumValue = 1;
+    spin.minimumValue = 0.5f;
     spin.maximumValue = BF_MAX_SPIN;
     spin.minimumTrackTintColor = Accent();
     [spin addTarget:self action:@selector(spinChanged:) forControlEvents:UIControlEventValueChanged];
     [spin addTarget:self action:@selector(speedDone:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
     self.spinSlider = spin;
     UIView *spinCell = [self sliderCell:@"Ball spin (RPM)" value:self.spinLabel reset:@selector(spinReset) slider:spin
-                                   help:@"Multiplies your throw's spin right after release (the game caps it near 600 rpm). 17x takes a 600 rpm throw to about 10,000. The extra revs also add grip on the lane, so the ball hooks more. Very fast spin can look slow or backwards on screen (like car wheels in videos)."];
+                                   help:@"Multiplies your throw's spin right after release (the game caps it near 600 rpm). Tap the number to type the rpm you want a full-spin throw to have (100 to 10,200; 300 is a slow stroker, 450 a typical tweener), or a multiplier like 1.5x. 17x takes a 600 rpm throw to about 10,000. More revs also add grip on the lane, so the ball hooks more; fewer revs, less. Very fast spin can look slow or backwards on screen (like car wheels in videos)."];
 
     self.loftLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
     UISlider *loft = [UISlider new];
@@ -530,9 +558,9 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIView *loftCell = [self sliderCell:@"Loft" value:self.loftLabel reset:@selector(loftReset) slider:loft
                                    help:@"Throws the ball out over the lane: it comes down this many feet past where it leaves your hand. Off is the game's own release. While you hold the ball, the LOFT slider on the right of the screen sets it too (double-tap it for Off). Kept until you change it."];
     self.loftHudSwitch = [self switchOn:gBF.loftHud action:@selector(loftHudChanged:)];
-    UIView *loftHudCell = [self cell:[self row:@"Loft slider on screen" help:@"Shows the LOFT slider on the right while you hold the ball in Practice, with the STATS button (shows or hides the ball's stats, as Hide ball stats does) and the BACKUP button (Backup ball) under it." control:self.loftHudSwitch]];
+    UIView *loftHudCell = [self cell:[self row:@"Quick bar" help:@"A bar on the right edge of the screen while you hold the ball in Practice, with the buttons you pick below: the LOFT slider, ball stats on or off, backup ball, Re-oil now (fresh oil), Wipe ball (shows how oily your ball is; with Realistic oil) and Pick pins (for this shot). It hides the moment you start a throw, like the game's own buttons." control:self.loftHudSwitch]];
     self.loftSwipeSwitch = [self switchOn:gBF.loftSwipe action:@selector(loftSwipeChanged:)];
-    UIView *loftSwipeCell = [self cell:[self row:@"Swipe in from the right" help:@"Keeps the LOFT panel tucked away at the right edge (a small grip shows where): swipe in from the right edge, or tap the grip, to bring it out, and swipe it back to the right to put it away. It also goes away when you throw." control:self.loftSwipeSwitch]];
+    UIView *loftSwipeCell = [self cell:[self row:@"Tuck it away" help:@"Keeps the Quick bar tucked away at the right edge (a small grip shows where): swipe in from the right edge, or tap the grip, to bring it out, and swipe it back to the right (or tap \u00BB) to put it away. It also goes away when you throw." control:self.loftSwipeSwitch]];
     self.backupSwitch = [self switchOn:gBF.backupBall action:@selector(backupChanged:)];
     UIView *backupCell = [self cell:[self row:@"Backup ball" help:@"Spins the ball the other way while you still throw with the same hand: a right-hander's ball hooks to the right, like a backup ball. The spin is mirrored the moment the ball leaves your hand; speed, line and RPM stay as thrown. Also the BACKUP button under the LOFT slider. Practice only." control:self.backupSwitch]];
     self.spareSwitch = [self switchOn:gBF.spareMode action:@selector(spareChanged:)];
@@ -543,8 +571,24 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIStackView *autoStack = [[UIStackView alloc] initWithArrangedSubviews:@[[self row:@"Auto-rack" help:@"Sets up the same pins every frame without asking. Tip: pick your pins once and tap Auto in the pin picker." control:self.autoSwitch], self.autoLabel]];
     autoStack.axis = UILayoutConstraintAxisVertical;
     autoStack.spacing = 6;
-    [stack addArrangedSubview:[self group:@"Practice fun" icon:@"\U0001F3AF" key:@"fun" open:YES
-                                    cells:@[speedCell, spinCell, loftCell, loftHudCell, loftSwipeCell, backupCell, spareCell, [self cell:autoStack]]]];
+    [self card:[self group:@"Practice fun" icon:@"\U0001F3AF" key:@"fun" open:YES
+                                    cells:@[speedCell, spinCell, loftCell, backupCell, spareCell, [self cell:autoStack]]] tab:0 in:stack];
+
+    // ---- Quick bar (1.7.8; the LOFT panel up to 1.7.7)
+    NSMutableArray *qbRows = [NSMutableArray array], *qbSwitches = [NSMutableArray array];
+    static const int kQbBits[6] = { BP_QB_LOFT, BP_QB_STATS, BP_QB_BACKUP, BP_QB_REOIL, BP_QB_WIPE, BP_QB_PINS };
+    for (int i = 0; i < 6; i++) {
+        UISwitch *sw = [self switchOn:(gBF.quickItems & kQbBits[i]) != 0 action:@selector(quickItemChanged:)];
+        sw.tag = kQbBits[i];
+        [qbSwitches addObject:sw];
+        [qbRows addObject:[self row:@(BPQuickName(kQbBits[i])) help:nil control:sw]];
+    }
+    self.quickSwitches = qbSwitches;
+    UILabel *qbHead = [self label:@"ON THE BAR (THINGS THAT WORK BEFORE A THROW)" size:11 weight:UIFontWeightBold color:Dim(0.5)];
+    UIStackView *qbStack = [[UIStackView alloc] initWithArrangedSubviews:[@[qbHead] arrayByAddingObjectsFromArray:qbRows]];
+    qbStack.axis = UILayoutConstraintAxisVertical;
+    qbStack.spacing = 6;
+    [self card:[self group:@"Quick bar" icon:@"\u26A1\uFE0F" key:@"quickbar" open:YES cells:@[loftHudCell, loftSwipeCell, [self cell:qbStack]]] tab:0 in:stack];
 
     // ---- Oil
     self.oilColorButton = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -562,13 +606,37 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIStackView *libStack = [[UIStackView alloc] initWithArrangedSubviews:@[[self button:@"\U0001F6E2  Custom oil patterns" filled:NO small:NO action:@selector(oilLibraryTapped)], self.oilLabel]];
     libStack.axis = UILayoutConstraintAxisVertical;
     libStack.spacing = 8;
-    [stack addArrangedSubview:[self group:@"Oil (practice)" icon:@"\U0001F6E2" key:@"oil" open:YES cells:@[
+    [self card:[self group:@"Oil (practice)" icon:@"\U0001F6E2" key:@"oil" open:YES cells:@[
         [self cell:[self row:@"Oil color" help:@"Pick the color the lane shows oil in, or keep the game's." control:self.oilColorButton]],
         [self cell:[self row:@"Show oil thickness" help:@"Stronger shading by oil thickness (darker = more oil) instead of the game's look. Looks only, the ball feels the same." control:self.oilThickSwitch]],
         [self cell:[self row:@"Show oil breakdown" help:@"Redraws the lane oil after every shot so you can watch it break down over the game." control:self.oilBreakSwitch]],
         [self cell:[self row:@"Fix oil display side" help:@"Shows breakdown and carrydown on the side of the lane your ball actually went (the game's own display has them mirrored)." control:self.oilMirrorSwitch]],
         [self cell:libStack],
-    ]]];
+    ]] tab:1 in:stack];
+
+    // ---- Realistic oil (1.7.7)
+    self.oilRealSwitch = [self switchOn:gBF.oilReal action:@selector(oilRealChanged:)];
+    self.keepOilSwitch = [self switchOn:gBF.keepOil action:@selector(keepOilChanged:)];
+    self.oilRingsSwitch = [self switchOn:gBF.oilRings action:@selector(oilRingsChanged:)];
+    self.wipeAutoSwitch = [self switchOn:gBF.wipeAuto action:@selector(wipeAutoChanged:)];
+    self.oilWearButton = [self button:@"Real" filled:NO small:YES action:@selector(oilWearTapped)];
+    self.oilBallLabel = [self label:@"" size:12 weight:UIFontWeightSemibold color:Accent()];
+    self.oilBallLabel.numberOfLines = 0;
+    UIStackView *ballStack = [[UIStackView alloc] initWithArrangedSubviews:@[
+        [self row:@"Ball type" help:@"Each ball is reactive, urethane or plastic, like the real ball it's based on (BowlingPlus looked them up). Reactive soaks up the most oil, so the track dries fastest; urethane takes less and carries more down the lane; plastic barely takes any and pushes what it takes down the lane. Tap to change the ball in your hand." control:[self button:@"Change" filled:NO small:YES action:@selector(oilBallTapped)]],
+        self.oilBallLabel]];
+    ballStack.axis = UILayoutConstraintAxisVertical;
+    ballStack.spacing = 6;
+    [self card:[self group:@"Realistic oil (practice)" icon:@"\U0001F4A7" key:@"oilReal" open:YES cells:@[
+        [self cell:[self row:@"Realistic oil" help:@"Your ball wears the oil like a real one: it picks oil up where it rolls and soaks it in, so over 3-4 games the track dries into your ball's curve (watch it with Show oil breakdown or Show oil thickness), and it carries oil down past the pattern. How fast depends on the ball's type (below), your speed (slower takes more) and your revs (more takes more, the RPM setting included). The game's own oil push is off while it's on. Practice only." control:self.oilRealSwitch]],
+        [self cell:[self row:@"Wear speed" help:@"Real is the real thing (3-4 games to see the track dry). Faster is 2x, Fastest 4x, to see it in one game." control:self.oilWearButton]],
+        [self cell:ballStack],
+        [self cell:[self row:@"Don't re-oil" help:@"A new game keeps the lane as you left it, worn track and all, for as long as you like: even after closing the app. Fresh oil only when you pick a different pattern or tap Re-oil now. With invisible oil, the hidden pattern stays too. Practice only." control:self.keepOilSwitch]],
+        [self cell:[self row:@"Re-oil the lane" help:@"Fresh oil now, for the pattern on the lane." control:[self button:@"Re-oil now" filled:NO small:YES action:@selector(reoilTapped)]]],
+        [self cell:[self row:@"Oil rings on the ball" help:@"The oil your ball picks up stays on it in rings that follow its spin and flare, like the stripes on a real ball when it comes back, and an oily ball slides a little more until the oil soaks in or you wipe it. Needs Realistic oil." control:self.oilRingsSwitch]],
+        [self cell:[self row:@"Wipe the ball" help:@"Wipes the oil off the ball in your hand, like a towel." control:[self button:@"Wipe" filled:NO small:YES action:@selector(wipeTapped)]]],
+        [self cell:[self row:@"Wipe after every throw" help:@"Your ball comes back clean every time." control:self.wipeAutoSwitch]],
+    ]] tab:1 in:stack];
 
     // ---- Game modes (1.7.2)
     self.noTapSwitch = [self switchOn:gBF.noTap9 action:@selector(noTapChanged:)];
@@ -585,11 +653,11 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
         self.rampsLabel]];
     rampsStack.axis = UILayoutConstraintAxisVertical;
     rampsStack.spacing = 6;
-    [stack addArrangedSubview:[self group:@"Game modes" icon:@"\U0001F3B2" key:@"modes" open:YES cells:@[
+    [self card:[self group:@"Game modes" icon:@"\U0001F3B2" key:@"modes" open:YES cells:@[
         [self cell:[self row:@"Invisible oil" help:@"Hides the oil and plays a random unlocked game pattern each game. Read the lane like the real thing." control:self.oilInvisSwitch]],
         [self cell:[self row:@"9-pin no-tap" help:@"9 or more on a full rack counts as a strike: when the first ball leaves one pin, BowlingPlus knocks it over before the game counts, so the game scores its own strike and moves to the next frame. Practice only." control:self.noTapSwitch]],
         [self cell:rampsStack],
-    ]]];
+    ]] tab:0 in:stack];
 
     // ---- Pin physics (1.7.0)
     self.pinPhysSwitch = [self switchOn:gBF.pinPhys action:@selector(pinPhysChanged:)];
@@ -612,7 +680,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     ppStack.spacing = 6;
     self.pinRateSwitch = [self switchOn:gBF.pinRate2x action:@selector(pinRateChanged:)];
     UIView *rateCell = [self cell:[self row:@"Double physics rate (experimental)" help:@"Runs the game's physics twice as often (every 3.75 ms instead of 7.5), so hits are worked out in smaller steps. In the model's Bowlscore test it raises strikes (the game's own pins 47% to 50%), so the recommended friction drops to 0.25 with it (44%); the 10 pin stays the most common leave. Unity doesn't let apps change this, so BowlingPlus changes the engine's own setting, checks the game sees it, and checks every throw that the ball moves at its real speed; if not, it switches itself off. Practice only, with Realistic pin physics on." control:self.pinRateSwitch]];
-    [stack addArrangedSubview:[self group:@"Pin physics" icon:@"\U0001F3B3" key:@"pinphys" open:YES cells:@[[self cell:ppStack], fricCell, rateCell]]];
+    [self card:[self group:@"Pin physics" icon:@"\U0001F3B3" key:@"pinphys" open:YES cells:@[[self cell:ppStack], fricCell, rateCell]] tab:2 in:stack];
 
     // ---- Fixes
     self.skinSwitch = [self switchOn:gBF.textureFix action:@selector(skinChanged:)];
@@ -622,16 +690,18 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     skinStack.spacing = 6;
     self.unstickSwitch = [self switchOn:gBF.unstick action:@selector(unstickChanged:)];
     self.ipv4Switch = [self switchOn:gBF.gameIPv4 action:@selector(ipv4Changed:)];
-    [stack addArrangedSubview:[self group:@"Fixes" icon:@"\U0001F6E0" key:@"fixes" open:YES cells:@[
+    self.notchSwitch = [self switchOn:gBF.replayNotch action:@selector(notchChanged:)];
+    [self card:[self group:@"Fixes" icon:@"\U0001F6E0" key:@"fixes" open:YES cells:@[
         [self cell:skinStack],
         [self cell:[self row:@"Fix connection" help:@"If loading sits on \"connecting\" for 30 s, shows the game's gray offline button. A loading circle stuck for 30 s gets hidden so you can try again." control:self.unstickSwitch]],
         [self cell:[self row:@"Game server over IPv4" help:@"The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4." control:self.ipv4Switch]],
-    ]]];
+        [self cell:[self row:@"Replay below the notch" help:@"In replays the scoreboard and Select shot sit at the very top of the screen, under the notch or Dynamic Island on newer iPhones. This moves them down just enough to see and tap all of it. iPhones without a notch (iPhone 8, SE) are left as they are." control:self.notchSwitch]],
+    ]] tab:3 in:stack];
 
     // ---- Pins & display
     self.fpsSwitch = [self switchOn:gBF.fps120 action:@selector(fpsChanged:)];
     self.fpsLabel = [self label:@"" size:12 weight:UIFontWeightRegular color:Dim(0.5)];
-    UIStackView *fpsStack = [[UIStackView alloc] initWithArrangedSubviews:@[[self row:@"120 FPS mode" help:@"Runs menus and gameplay at 120 FPS on 120 Hz screens: smoother, with faster touch response. The game normally uses 30 FPS menus / 60 FPS play. Uses more battery." control:self.fpsSwitch], self.fpsLabel]];
+    UIStackView *fpsStack = [[UIStackView alloc] initWithArrangedSubviews:@[[self row:@"High frame rate" help:@"Runs menus and gameplay at your screen's top refresh rate (120 Hz on ProMotion iPhones and iPads): smoother, with faster touch response. The game normally uses 30 FPS menus / 60 FPS play. Uses more battery." control:self.fpsSwitch], self.fpsLabel]];
     fpsStack.axis = UILayoutConstraintAxisVertical;
     fpsStack.spacing = 6;
     self.pinImageSwitch = [self switchOn:gBF.pinImage action:@selector(pinImageChanged:)];
@@ -648,7 +718,54 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
         [self button:@"\U0001F5BC  Choose picture\u2026" filled:NO small:YES action:@selector(bgTapped)], self.bgLabel]];
     bgStack.axis = UILayoutConstraintAxisVertical;
     bgStack.spacing = 8;
-    [stack addArrangedSubview:[self group:@"Pins & display" icon:@"\U0001F3A8" key:@"look" open:YES cells:@[[self cell:fpsStack], [self cell:pinStack], [self cell:bgStack]]]];
+    [self card:[self group:@"Pins & display" icon:@"\U0001F3A8" key:@"look" open:YES cells:@[[self cell:fpsStack], [self cell:pinStack], [self cell:bgStack]]] tab:2 in:stack];
+
+    // ---- Trajectory line (1.7.9)
+    self.trajSwitch = [self switchOn:gBF.trajCustom action:@selector(trajChanged:)];
+    self.trajFadeSwitch = [self switchOn:gBF.trajFade action:@selector(trajFadeChanged:)];
+    NSMutableArray<UIButton *> *swatches = [NSMutableArray array];
+    for (int i = 0; i < BP_TRAJ_COLORS; i++) {
+        BPTrajRGB rgb = BPTrajColor(i);
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+        b.tag = i;
+        b.backgroundColor = [UIColor colorWithRed:rgb.r / 255.0 green:rgb.g / 255.0 blue:rgb.b / 255.0 alpha:1];
+        b.layer.cornerRadius = 12;
+        b.accessibilityLabel = @(BPTrajColorName(i));
+        [b.widthAnchor constraintEqualToConstant:24].active = YES;      // 9 x 24 + 8 x 4 = 248 pt: fits an iPhone SE's card
+        [b.heightAnchor constraintEqualToConstant:24].active = YES;
+        [b addTarget:self action:@selector(trajColorTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [swatches addObject:b];
+    }
+    self.trajSwatches = swatches;
+    UIStackView *swatchRow = [self hstack:swatches spacing:4];
+    swatchRow.distribution = UIStackViewDistributionEqualSpacing;
+    UIStackView *colorStack = [[UIStackView alloc] initWithArrangedSubviews:@[[self row:@"Color" help:@"The line's color (the game's own are purple and light blue)." control:nil], swatchRow]];
+    colorStack.axis = UILayoutConstraintAxisVertical;
+    colorStack.spacing = 8;
+    UISlider *(^mkSlider)(float, float, SEL) = ^UISlider *(float lo, float hi, SEL changed) {
+        UISlider *s = [UISlider new];
+        s.minimumValue = lo;
+        s.maximumValue = hi;
+        s.minimumTrackTintColor = Accent();
+        [s addTarget:self action:changed forControlEvents:UIControlEventValueChanged];
+        [s addTarget:self action:@selector(speedDone:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
+        return s;
+    };
+    self.trajAlphaSlider = mkSlider(0.1f, 1.0f, @selector(trajAlphaChanged:));
+    self.trajWidthSlider = mkSlider(0.1f, 3.0f, @selector(trajWidthChanged:));
+    self.trajLengthSlider = mkSlider(0.25f, 1.0f, @selector(trajLengthChanged:));
+    self.trajAlphaLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
+    self.trajWidthLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
+    self.trajLengthLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
+    [self card:[self group:@"Trajectory line" icon:@"\U0001F3AF" key:@"traj" open:YES cells:@[
+        [self cell:[self row:@"Custom trajectory line" help:@"Draws the aim line the game shows before you throw your way: the color, how see-through and how wide it is, whether it fades toward the pins, and how far down the lane it goes (shorter, to aim at the arrows like a real bowler). Off: the game's own purple or light blue line. Looks only." control:self.trajSwitch]],
+        [self cell:colorStack],
+        [self sliderCell:@"Opacity" value:self.trajAlphaLabel reset:@selector(trajAlphaReset) slider:self.trajAlphaSlider help:@"100 % is solid; lower lets the lane show through."],
+        [self sliderCell:@"Width" value:self.trajWidthLabel reset:@selector(trajWidthReset) slider:self.trajWidthSlider help:@"0.25x looks as wide as the game's own line; go up for a bolder line."],
+        [self sliderCell:@"Length" value:self.trajLengthLabel reset:@selector(trajLengthReset) slider:self.trajLengthSlider help:@"How much of the line shows, from your release toward the pins."],
+        [self cell:[self row:@"Fade toward the pins" help:@"The line gets fainter the farther it goes." control:self.trajFadeSwitch]],
+    ]] tab:2 in:stack];
+    [self syncTraj];
 
     // ---- Help & diagnostics (folded by default)
     self.debugButton = [self button:@"Copy debug info" filled:NO small:NO action:@selector(copyDebugTapped)];
@@ -663,13 +780,13 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIStackView *diag = [[UIStackView alloc] initWithArrangedSubviews:@[self.debugButton, logRow, dh]];
     diag.axis = UILayoutConstraintAxisVertical;
     diag.spacing = 8;
-    [stack addArrangedSubview:[self group:@"Help & diagnostics" icon:@"\U0001FA7A" key:@"help" open:NO cells:@[[self cell:diag]]]];
+    [self card:[self group:@"Help & diagnostics" icon:@"\U0001FA7A" key:@"help" open:NO cells:@[[self cell:diag]]] tab:3 in:stack];
 
     // ---- Menu button (an alternative/addition to shaking)
     self.menuButtonSwitch = [self switchOn:gBF.menuButton action:@selector(menuButtonChanged:)];
-    [stack addArrangedSubview:[self group:@"Menu button" icon:@"\U0001F518" key:@"menubtn" open:NO cells:@[
+    [self card:[self group:@"Menu button" icon:@"\U0001F518" key:@"menubtn" open:NO cells:@[
         [self cell:[self row:@"On-screen menu button" help:@"A small round button you can tap to open the menu, instead of shaking. Press and drag it to move it; it remembers where you put it. Shake keeps working too." control:self.menuButtonSwitch]]
-    ]]];
+    ]] tab:3 in:stack];
 
     // ---- Back up my data
     UIButton *backup = [self button:@"\U0001F4E6  Back up my data" filled:YES small:NO action:@selector(backupTapped)];
@@ -680,7 +797,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIStackView *backupStack = [[UIStackView alloc] initWithArrangedSubviews:@[backup, bh]];
     backupStack.axis = UILayoutConstraintAxisVertical;
     backupStack.spacing = 8;
-    [stack addArrangedSubview:[self group:@"Backup" icon:@"\U0001F4BE" key:@"backup" open:NO cells:@[[self cell:backupStack]]]];
+    [self card:[self group:@"Backup" icon:@"\U0001F4BE" key:@"backup" open:NO cells:@[[self cell:backupStack]]] tab:3 in:stack];
 
     [stack addArrangedSubview:[self footer]];
 
@@ -860,7 +977,82 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 }
 - (void)oilColorTapped { [self hideMenu]; BFOilShowColorPicker(); }
 - (void)noTapChanged:(UISwitch *)s { gBF.noTap9 = s.on; BFSaveConfig(); }
+- (void)notchChanged:(UISwitch *)s { gBF.replayNotch = s.on; BFSaveConfig(); }
+- (void)trajChanged:(UISwitch *)s { gBF.trajCustom = s.on; BFSaveConfig(); }
+- (void)trajFadeChanged:(UISwitch *)s { gBF.trajFade = s.on; BFSaveConfig(); }
+- (void)trajColorTapped:(UIButton *)b {
+    gBF.trajColor = (int)b.tag;
+    if (!gBF.trajCustom) { gBF.trajCustom = true; self.trajSwitch.on = YES; }   // picking a color means you want it
+    BFSaveConfig();
+    [self syncTraj];
+}
+- (void)trajAlphaChanged:(UISlider *)s { gBF.trajAlpha = roundf(s.value * 20) / 20; [self syncTraj]; }        // 5 % steps
+- (void)trajWidthChanged:(UISlider *)s { gBF.trajWidth = roundf(s.value * 20) / 20; [self syncTraj]; }        // 0.05x steps
+- (void)trajLengthChanged:(UISlider *)s { gBF.trajLength = roundf(s.value * 20) / 20; [self syncTraj]; }      // 5 % steps
+- (void)trajAlphaReset { gBF.trajAlpha = 0.85f; BFSaveConfig(); [self syncTraj]; }
+- (void)trajWidthReset { gBF.trajWidth = BP_TRAJ_WIDTH_DEFAULT; BFSaveConfig(); [self syncTraj]; }
+- (void)trajLengthReset { gBF.trajLength = 1; BFSaveConfig(); [self syncTraj]; }
+// The trajectory card's switches, sliders (unless one is being dragged), values and the picked color's ring.
+- (void)syncTraj {
+    self.trajSwitch.on = gBF.trajCustom;
+    self.trajFadeSwitch.on = gBF.trajFade;
+    self.notchSwitch.on = gBF.replayNotch;
+    if (!self.trajAlphaSlider.isTracking) self.trajAlphaSlider.value = gBF.trajAlpha;
+    if (!self.trajWidthSlider.isTracking) self.trajWidthSlider.value = gBF.trajWidth;
+    if (!self.trajLengthSlider.isTracking) self.trajLengthSlider.value = gBF.trajLength;
+    self.trajAlphaLabel.text = [NSString stringWithFormat:@"%d %%", (int)lroundf(gBF.trajAlpha * 100)];
+    self.trajWidthLabel.text = [NSString stringWithFormat:@"%.2fx", gBF.trajWidth];
+    self.trajLengthLabel.text = [NSString stringWithFormat:@"%d %%", (int)lroundf(gBF.trajLength * 100)];
+    for (UIButton *b in self.trajSwatches) {
+        BOOL on = (int)b.tag == gBF.trajColor;
+        b.layer.borderWidth = on ? 3 : 1;
+        b.layer.borderColor = (on ? [UIColor whiteColor] : [UIColor colorWithWhite:1 alpha:0.25]).CGColor;
+    }
+}
 - (void)oilInvisChanged:(UISwitch *)s  { gBF.oilInvisible = s.on; BFSaveConfig(); [self refresh]; }
+// A card in one of the tabs (0 Play, 1 Oil, 2 Look, 3 Setup): added to the stack, shown only on its tab.
+- (void)card:(UIView *)card tab:(int)tab in:(UIStackView *)stack {
+    card.tag = 1000 + tab;
+    [self.tabCards addObject:card];
+    [stack addArrangedSubview:card];
+    card.hidden = tab != (self.tabs ? (int)self.tabs.selectedSegmentIndex : 0);
+}
+- (void)showTab:(int)tab {
+    for (UIView *c in self.tabCards) c.hidden = (int)c.tag - 1000 != tab;
+    [self.searchField resignFirstResponder];
+}
+- (void)tabChanged:(UISegmentedControl *)seg {
+    gBF.menuTab = (int)seg.selectedSegmentIndex;
+    BFSaveConfig();
+    [self showTab:gBF.menuTab];
+}
+- (void)quickItemChanged:(UISwitch *)s {
+    gBF.quickItems = s.on ? (gBF.quickItems | (int)s.tag) : (gBF.quickItems & ~(int)s.tag);
+    BFSaveConfig();
+}
+- (void)oilRealChanged:(UISwitch *)s { gBF.oilReal = s.on; BFSaveConfig(); [self refresh]; }
+- (void)keepOilChanged:(UISwitch *)s { gBF.keepOil = s.on; BFSaveConfig(); }
+- (void)oilRingsChanged:(UISwitch *)s { gBF.oilRings = s.on; BFSaveConfig(); }
+- (void)wipeAutoChanged:(UISwitch *)s { gBF.wipeAuto = s.on; BFSaveConfig(); }
+- (void)reoilTapped { BFReoilNow(); }
+- (void)wipeTapped { BFWipeBall(); }
+- (void)syncOilWearButton {
+    static NSString *const kWear[3] = { @"Real", @"Faster (2x)", @"Fastest (4x)" };
+    [self.oilWearButton setTitle:kWear[gBF.oilWearX >= 0 && gBF.oilWearX <= 2 ? gBF.oilWearX : 0] forState:UIControlStateNormal];
+}
+- (void)oilWearTapped {
+    BFShowChoices(@"Wear speed", @"How fast your ball wears the oil", @[ @"Real", @"Faster (2x)", @"Fastest (4x)" ], gBF.oilWearX, ^(NSInteger i) {
+        gBF.oilWearX = (int)i;
+        BFSaveConfig();
+        [self syncOilWearButton];
+    });
+}
+- (void)oilBallTapped {
+    BFShowChoices(@"Ball type", @"For the ball in your hand", @[ @"From its spec sheet", @"Reactive", @"Urethane", @"Plastic" ], -1, ^(NSInteger i) {
+        BFOilBallCoverSet((int)i - 1);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self refresh]; });
+    });
+}
 - (void)oilLibraryTapped { [self hideMenu]; BFOilShowLibrary(); }
 - (void)autoChanged:(UISwitch *)s  { gBF.spareAuto = s.on; BFSaveConfig(); [self refresh]; }
 
@@ -916,10 +1108,34 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     [self updateSpeedLabel];
     BFSaveConfig();
 }
-- (void)spinChanged:(UISlider *)s {            // 1x ... 17x in 0.5 steps
+- (void)spinChanged:(UISlider *)s {            // 0.5x ... 17x in 0.5 steps (typed values can sit between, see spinTyped)
     float m = roundf(s.value * 2.0f) / 2.0f;
-    gBF.spinMult = fminf(fmaxf(m, 1.0f), BF_MAX_SPIN);
+    gBF.spinMult = fminf(fmaxf(m, 0.5f), BF_MAX_SPIN);
     [self updateSpeedLabel];
+}
+// Tap the spin number: type the rpm a full-spin throw should have, or a multiplier (src/SpinInput.h reads it).
+- (void)spinTyped {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Ball spin"
+        message:@"The rpm for a full-spin throw (the game's top is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *f) {
+        f.placeholder = @"e.g. 450";
+        f.text = [NSString stringWithFormat:@"%d", BPSpinRpm(gBF.spinMult)];
+        f.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
+        f.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    __weak UIAlertController *wa = a;
+    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Set" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+        float m = 0;
+        if (!BPSpinFromText(wa.textFields.firstObject.text.UTF8String, &m)) return;   // not a number: nothing changes
+        gBF.spinMult = m;
+        self.spinSlider.value = fminf(fmaxf(m, 0.5f), BF_MAX_SPIN);
+        [self updateSpeedLabel];
+        BFSaveConfig();
+        BFLog(@"ball spin typed: %.3fx (%d rpm)", m, BPSpinRpm(m));
+    }]];
+    [TopController() presentViewController:a animated:YES completion:nil];
 }
 - (void)spinReset {
     gBF.spinMult = 1.0f;
@@ -928,7 +1144,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     BFSaveConfig();
 }
 - (void)updateSpeedLabel {
-    self.spinLabel.text = gBF.spinMult < 1.01f ? @"1x" : [NSString stringWithFormat:@"%.1fx (600 \u2192 %d)", gBF.spinMult, (int)lroundf(600 * gBF.spinMult)];
+    self.spinLabel.text = [NSString stringWithUTF8String:BPSpinLabel(gBF.spinMult).c_str()];
     float m = gBF.speedMult;
     self.speedLabel.text = [NSString stringWithFormat:@"%.1fx", m];
 }
@@ -962,6 +1178,9 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.ballLabel.hidden = ball.length == 0;
     self.arsenalLabel.text = BFArsenalLine();
     self.fpsLabel.text = BFFpsLine();
+    char ob[240];
+    BFOilBallText(ob, sizeof(ob));
+    self.oilBallLabel.text = ob[0] ? [@"In your hand: " stringByAppendingString:@(ob)] : @"Pick up a ball in Practice to see its type.";
     NSString *oil = BFOilStatusLine();
     self.oilLabel.text = oil;
     self.oilLabel.hidden = oil.length == 0;
@@ -992,6 +1211,11 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.oilMirrorSwitch.on = gBF.oilMirrorFix;
     self.oilBreakSwitch.on = gBF.oilBreakdown;
     self.oilInvisSwitch.on = gBF.oilInvisible;
+    for (UISwitch *q in self.quickSwitches) q.on = (gBF.quickItems & (int)q.tag) != 0;
+    if (self.tabs && self.tabs.selectedSegmentIndex != gBF.menuTab) { self.tabs.selectedSegmentIndex = gBF.menuTab; [self showTab:gBF.menuTab]; }
+    [self syncTraj];
+    self.oilRealSwitch.on = gBF.oilReal; self.keepOilSwitch.on = gBF.keepOil; self.oilRingsSwitch.on = gBF.oilRings; self.wipeAutoSwitch.on = gBF.wipeAuto;
+    [self syncOilWearButton];
     self.noTapSwitch.on = gBF.noTap9;
     self.rampsSwitch.on = gBF.rampsMode;
     self.roRampsSwitch.on = gBF.roRamps; self.roStoolsSwitch.on = gBF.roStools; self.roGatesSwitch.on = gBF.roGates;
@@ -1019,7 +1243,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.spareSwitch.on = gBF.spareMode;
     self.autoSwitch.on = gBF.spareAuto;
     self.speedSlider.value = fminf(fmaxf(gBF.speedMult, 1.0f), BF_MAX_SPEED);
-    self.spinSlider.value = fminf(fmaxf(gBF.spinMult, 1.0f), BF_MAX_SPIN);
+    self.spinSlider.value = fminf(fmaxf(gBF.spinMult, 0.5f), BF_MAX_SPIN);
     [self updateSpeedLabel];
 }
 

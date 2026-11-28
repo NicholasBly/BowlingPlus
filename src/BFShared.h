@@ -4,9 +4,10 @@
 #include <stdbool.h>
 
 #define BF_ALL_PINS ((uint16_t)0x3FF)
-#define BF_VERSION @"1.7.5"
+#define BF_VERSION @"1.8.0"
 #define BF_MAX_SPEED 5.0f
 #define BF_MAX_SPIN 17.0f          // 17 x the game's 600 rpm cap ~ 10,000 rpm
+#define BF_MIN_SPIN (100.0f / 600.0f)   // typed RPM can slow the spin down to 100 rpm (src/SpinInput.h)
 #define BF_MAX_LOFT 16             // loft slider top, in feet
 
 // Settings (saved in NSUserDefaults)
@@ -31,7 +32,6 @@ typedef struct {
     float    spinMult;     // ball spin (RPM) multiplier 1...17 (Practice only)
     bool     menuHelp;     // show every description in the shake menu (off: they stay hidden)
     bool     menuButton;   // show a draggable on-screen button to open the menu, as well as shake
-    bool     laneOther;    // Practice: bowl on the game's other lane (experimental, off by default)
     // (new fields go last: the initializers in Engine.mm / Engine.cpp are positional)
     bool     bgImage;      // the alley background uses the player's own picture (looks only)
     bool     bgTitle;      // ...and the room's name stays on it
@@ -40,7 +40,6 @@ typedef struct {
     bool     pinRate2x;    // ...and physics twice as often (experimental: writes the engine's fixed step)
     int      oilShowOrig;  // the game's SHOW_OIL_PATTERN while invisible oil keeps it at 0 in memory (0: not changed)
     bool     noTap9;       // game mode: 9-pin no-tap (9 or more on a full rack is a strike; Practice)
-    bool     realOil;      // Practice: the game's own patterns drawn from their Kegel files. Always false (BFLoadConfig): they keep the game's drawing, as online; custom patterns always use the real-life drawing
     bool     hideBallStats; // hide the ball stats, in your hand and on the ball rack (looks only, everywhere)
     bool     loftHud;      // Practice: the loft slider while you hold the ball (on by default, set in BFLoadConfig)
     float    loftFt;       // ...loft in feet, 0 = the game's own release (0...BF_MAX_LOFT)
@@ -51,6 +50,20 @@ typedef struct {
     bool     roRamps, roStools, roGates;   // ...which obstacles it uses (all on by default, set in BFLoadConfig)
     bool     backupBall;   // Practice: the ball's spin mirrored at release (hooks the other way)
     bool     loftSwipe;    // ...the LOFT slider hides at the right edge until swiped in
+    bool     oilReal;      // Practice: realistic oil (src/OilWear.h): the ball wears the lane by its cover, speed and revs
+    int      oilWearX;     // ...wear speed: 0 Real (x1), 1 Faster (x2), 2 Fastest (x4)
+    bool     keepOil;      // Practice: don't re-oil: a new game keeps the worn lane until you change patterns or re-oil
+    bool     oilRings;     // ...the oil the ball picks up shows as rings on it (on by default, set in BFLoadConfig)
+    bool     wipeAuto;     // ...the ball is wiped after every throw
+    int      quickItems;   // the Quick bar's buttons (src/QuickBar.h BP_QB_*; BP_QB_DEFAULT, set in BFLoadConfig)
+    int      menuTab;      // the menu's last tab: 0 Play, 1 Oil, 2 Look, 3 Setup
+    bool     trajCustom;   // custom trajectory line (src/Trajectory.h; looks only, everywhere)
+    int      trajColor;    // ...its color (BP_TRAJ_*)
+    float    trajAlpha;    // ...opacity 0.1-1 (0.85, set in BFLoadConfig)
+    float    trajWidth;    // ...width, times the game's 0.05 (0.1-3; 0.25, set in BFLoadConfig)
+    bool     trajFade;     // ...fades toward the pins
+    float    trajLength;   // ...how much of the line shows, 0.25-1 (1, set in BFLoadConfig)
+    bool     replayNotch;  // the replay's scoreboard and Select shot below a notch / Dynamic Island (on, set in BFLoadConfig)
 } BFConfig;
 
 // Live game status for the menu
@@ -66,6 +79,12 @@ extern "C" {
 #endif
 extern BFConfig gBF;
 extern BFStatus gBFStatus;
+#ifdef __cplusplus
+}
+#include "BPConfigStore.h"
+extern BPCfgState gBFCfg;   // where the settings came from, and whether saving is allowed yet (Engine.mm)
+extern "C" {
+#endif
 extern bool gBFSafeMode;   // crash guard tripped: BowlingPlus stays out of the way
 
 void BFMarkHealthy(void);   // the game reached the lane fine, reset the crash guard
@@ -76,6 +95,9 @@ void BFStart(void);
 void BFHandleShake(NSString *source);
 void BFLoadConfig(void);
 void BFSaveConfig(void);
+NSString *BFFilesDir(void);                      // Library/Application Support/BowlingPlus (Engine.mm)
+bool BFWriteJsonFile(NSString *name, id obj);     // ...a dictionary / array as JSON there, atomically
+id BFReadJsonFile(NSString *name);                // ...and back (nil if it isn't there)
 
 // Game.mm
 void BFEngineTick(void);
@@ -125,6 +147,15 @@ NSString *BFOilStatusLine(void);
 // OilUI.mm - custom oil pattern library
 void BFOilUIStart(void);
 void BFOilShowLibrary(void);
+
+void BFOilBallText(char *out, size_t n);          // Game: the ball in your hand and its type (realistic oil), for the menu
+void BFOilWearText(char *out, size_t n);          // Game: realistic oil / don't re-oil lines for Copy debug info
+void BFOilBallCoverSet(int cover);                // Game: the ball in your hand: -1 its spec sheet, 0 reactive, 1 urethane, 2 plastic
+void BFReoilNow(void);                            // Game: fresh oil on the lane (next safe moment)
+void BFWipeBall(void);                            // Game: wipe the oil off the ball in your hand
+float BFOilBallLevel(void);                       // Game: how oily the ball in your hand is, 0..1 (any thread)
+void BFTrajText(char *out, size_t n);             // Game: the 1.7.9 line for Copy debug info (trajectory line, replay notch)
+uint16_t BFStandingMask(void);                    // Game: the pins standing now (game thread)
 
 // Dns.mm
 void BFDnsHookStart(void);

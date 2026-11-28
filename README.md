@@ -12,15 +12,19 @@ Nothing shows up on screen until you **shake your phone**. Shake again (or tap o
 | Realistic pin physics | Sets the pins' friction so the game's strike rate on the bowling congress's Bowlscore test lands inside real pins' 42-44% (0.40, or 0.25 with the double physics rate: 44% in a PhysX copy of the game, which strikes 46.5% as it comes; see PIN_PHYSICS_STUDY.md). Counts first-ball strikes with it on and off | Practice only |
 | Ball speed | Slider from 1x to 5x | Practice only |
 | Loft | A LOFT slider on the right edge of the screen while you hold the ball (it gets out of the way as you swipe): 0 to 16 ft, kept until you change it. The ball comes down that far past your release, without bouncing. It can stay tucked at the edge until you swipe it in | Practice only |
+| Quick bar | A bar on the right edge while you hold the ball, with the buttons you pick in the menu: the LOFT slider, ball stats on or off, backup ball, Re-oil now, Wipe ball (shows how oily your ball is) and Pick pins (for this shot). It gets out of the way as you swipe, and can stay tucked at the edge until you swipe it in | Practice only |
 | Backup ball | The ball spins the other way while you throw with the same hand, so it hooks the other way (menu, or the BACKUP button under the LOFT slider) | Practice only |
-| Ball spin (RPM) | Slider from 1x to 17x: past the game's ~600 rpm cap, up to about 10,000 rpm, with the extra grip (hook) that much spin gives | Practice only |
+| Ball spin (RPM) | Slider from 0.5x to 17x, or tap the number and type the rpm you want (100 to 10,200: a 300 rpm stroker, a 450 rpm tweener, past the game's ~600 rpm cap up to about 10,000), with the grip (hook) that spin gives | Practice only |
+| Realistic oil | Your ball wears the lane like a real ball: it picks oil up where it rolls, soaks it in and carries some down the lane, by its type (reactive, urethane or plastic, from the real ball it's based on), your speed and your revs (the RPM setting included). Over 3-4 games the track dries into your ball's curve, like the colored oil on TV. Wear speed Real, 2x or 4x | Practice only |
+| Don't re-oil | A new game keeps the worn lane, for as long as you like (even after closing the app), until you pick a different pattern or tap Re-oil now | Practice only |
+| Oil rings on the ball | The oil your ball picks up shows on it in rings that follow its spin and flare, and an oily ball slides a little more until the oil soaks in or you wipe it (Wipe button, or wipe after every throw) | Practice only |
 | Spare shooting mode | Pick which pins are standing at the start of every frame, or auto-rack the same pins every frame | Practice only |
 | Tap the pin layout | Tap the top-right pin layout (holding the ball) or the little screen under the ball return (overhead view) to pick pins for just that one shot, without turning on Spare mode. The picker has an X to leave without changes | Practice only |
 | Arsenal search | Filter your Arsenal by ball name | Everywhere |
 | Arsenal order | Sort your Arsenal by name or by power, hook, length, RPM or condition, high to low or low to high, every time you open it | Everywhere |
 | Hide ball stats | Hides the stat circles on the ball in your hand and on the ball rack (menu, or the STATS button under the LOFT slider) | Everywhere (looks only) |
 | Skip tutorial | A button during the first-launch tutorial that runs the game's own skip, so you can log in right away | Tutorial only |
-| 120 FPS mode | Menus and gameplay at 120 FPS on 120 Hz screens (the game normally uses 30/60). Off by default | Everywhere |
+| High frame rate | Menus and gameplay at your screen's top refresh rate: 120 Hz on ProMotion iPhones, up to 144 Hz on Android (the game normally uses 30/60). Off by default | Everywhere |
 | Privacy popup, once | Accept the My.Games privacy page yourself one time. From then on it is hidden the moment it appears and its Sign up button is pressed for you, so you never see it again. Updated-terms pages are never pressed and are left for you to read | Startup |
 | Don't get stuck connecting | Shows the game's gray offline button after 30 s stuck connecting, and hides a loading circle that's been up 30 s. On by default | Everywhere |
 | Game server over IPv4 | The game always picks its servers' IPv6 addresses, which don't answer (hangs with NextDNS). Uses IPv4 instead. On by default | Everywhere |
@@ -71,7 +75,7 @@ Use an IPA that already has the tweak inside (see "Make a patched IPA" below), t
 
 ## How to use it
 
-- **Shake** to open the menu. It's grouped into cards (tap a card's title to fold it). Descriptions are hidden to keep it short: tap the **ⓘ** at the top to show them all, or tap a row's title to show just that one.
+- **Shake** to open the menu. It has four tabs (Play, Oil, Look, Setup) and remembers the last one; each tab is grouped into cards (tap a card's title to fold it). Descriptions are hidden to keep it short: tap the **ⓘ** at the top to show them all, or tap a row's title to show just that one.
 - **Arsenal search:** type part of a name (like `match up`) and tap **Search**. Open the Arsenal and only matching balls show up. **Clear** brings everything back.
 - **Ball speed:** drag the slider. The boost kicks in right after you let go of the ball. **Reset to 1x** turns it off.
 - **Ball spin (RPM):** same idea for spin. 17x takes a 600 rpm throw to about 10,000 rpm, and the extra revs add grip, so expect big hook.
@@ -81,7 +85,7 @@ Use an IPA that already has the tweak inside (see "Make a patched IPA" below), t
 - **Pick pins for one shot:** in Practice, tap the pin layout in the top right while you hold the ball, or the little screen under the ball return in the overhead view. The pin picker opens, starting from the pins that are standing now. Tap pins, hit **Rack 'em**, and they're set up right now. It only lasts until you throw: the next frame is a normal full rack unless Spare shooting mode is on. The **X** closes the picker without changing anything (this works in Spare mode too).
 - **Auto-rack:** in the pin picker, tap **Auto (every frame)** instead of Rack 'em. Those pins get set up every frame without asking. Shake for the menu and turn off **Auto-rack** to get the picker back.
 - **Skip tutorial:** on a fresh install, a **Skip tutorial** button shows at the top right during the tutorial. It uses the game's own skip, then you can log in.
-- **120 FPS mode:** shake for the menu, turn on **120 FPS mode** under Display & startup. The line under the switch tells you if it's working. It needs the patched IPA from this repo (it allows 120 Hz in Info.plist); a dylib-only install stays at 60 Hz.
+- **High frame rate:** shake for the menu, turn on **High frame rate** under Display & startup. The line under the switch tells you if it's working. It needs the patched IPA from this repo (it allows 120 Hz in Info.plist); a dylib-only install stays at 60 Hz.
   - Heads up: pins you removed count as already knocked down, so the scoreboard will look weird (clearing your pins can show up as a strike). Scores in this mode are just for fun.
 - Your settings are saved.
 
@@ -106,7 +110,7 @@ Everything is found by name while the game runs (no hard-coded memory addresses)
 
 ## Make a patched IPA (for Signulous)
 
-The iOS workflow makes it for you if you give it a direct link to the decrypted game IPA: the repository secret `GAME_IPA_URL`, or the `ipa_url` box when you start the workflow by hand. The artifact then has `BowlingPlus-<version>.ipa` too, already checked for the 120 Hz setting. Or make it yourself; you just need Python 3:
+The iOS workflow makes it for you if you give it a direct link to the decrypted game IPA: the repository secret `GAME_IPA_URL`, or the `ipa_url` box when you start the workflow by hand. The artifact then has `BowlingPlus-<version>.ipa` too, already checked for the 120 Hz setting. Add your device's UDID as the repository secret `SIGNULOUS_UDID` and each branch build also sends the IPA to Signulous, signed for your device and ready to install from the Signulous app. Or make it yourself; you just need Python 3:
 
 ```
 python3 tools/inject_ipa.py YourGame.ipa BowlingPlus.dylib BowlingPlus.ipa
@@ -129,6 +133,11 @@ Then sign/install `BowlingPlus.ipa`.
 
 Short version below. Full list in [CHANGELOG.md](CHANGELOG.md).
 
+- **1.8.0:** The release of 1.7.6-1.7.9 (below): realistic oil, oil rings and Don't re-oil, typed RPM, the custom trajectory line, the replay scoreboard below the notch, the Quick bar and menu tabs, settings that no longer reset.
+- **1.7.9:** A trajectory line drawn your way (color, opacity, width, length toward the pins, fade); in replays the scoreboard and Select shot come down from under the notch or Dynamic Island (iPhones without a notch are left alone; Android: the camera cut-out).
+- **1.7.8:** The Quick bar (the LOFT panel, renamed): pick its buttons (LOFT slider, ball stats, backup ball, Re-oil now, Wipe ball with how oily your ball is, Pick pins); the menu has tabs (Play, Oil, Look, Setup) and remembers the last one; builds on GitHub's newer Node 24 actions.
+- **1.7.7:** Realistic oil: your ball wears the lane like a real one, by its type (every ball looked up: reactive, urethane or plastic), speed and revs, so the track dries into your curve over 3-4 games and oil is carried down the lane; Don't re-oil keeps the worn lane across games (and after closing the app) until you change patterns or re-oil; oil rings on the ball (and an oily ball slides a little more until you wipe it); tap the RPM number to type the rev rate you want (100 to 10,200, under 600 too); settings no longer reset on launch; a code map for developers and AI agents (`CODEMAP.md`, `AGENTS.md`), and builds that only run once every check passes.
+- **1.7.6:** High frame rate uses the screen's top rate (144 Hz on Android phones that offer it); BowlingPlus's panels scroll at full refresh on Android; obstacles only change with a new rack (no more re-rolls by throwing off the lane); barstools bounce every ball off into the gutter, head-on too, and the sweeper's banner no longer draws over them; the ball leaves the hand where the game lets go of it; loft allows for the release height and lands without hopping; the menu button goes up to the top and slides round the Dynamic Island or camera cutout; fewer crowns on the barstool seats; lighter background work; builds can go straight to Signulous; a test plan and checks that run on every push (`TEST_PLAN.md`).
 - **1.7.5:** Ramps & obstacles mode (ramps, Brunswick pin barstools and gates, each can be switched off), a game mode button that restarts at frame 1, a loft slider (can tuck away at the edge), backup ball, Arsenal order, hide ball stats; the pin physics study corrected (the game's materials multiply), so the recommended pin friction is now 0.40 (0.25 with the double rate); real-life oil is automatic (custom patterns only).
 - **1.7.4:** Real-life oil can be turned off, so Practice can use the same oil as online play; a `Port/` folder for the game's team.
 - **1.7.2:** Game modes category (invisible oil, new 9-pin no-tap); double-rate replays play at normal speed; invisible oil no longer flashes up when you pick a ball.
@@ -188,6 +197,8 @@ Short version below. Full list in [CHANGELOG.md](CHANGELOG.md).
 | `patterns/README.md` | How to add a pattern from a Kegel data sheet |
 | `pins/` | Pin picture guides and templates (wrap and game layout), 3D checks, and `BowlingPlus-pin-preview.html` (preview your pin picture on a 3D pin on your PC) |
 | `tools/oil_verify/` | Checks the oil model against Kegel's PDF charts, cell by cell |
+| `CODEMAP.md` | How the code fits together and an index of every function (for developers and AI agents; kept current by a check) |
+| `AGENTS.md` | The rules for changing the code (for developers and AI agents) |
 | `PIN_TEXTURE_SYSTEM.md` | How the pin picture system works, in detail (for developers and AI agents) |
 | `src/Engine.mm` | Runs things every frame + saves settings |
 | `tools/inject_ipa.py` | Puts the dylib inside an IPA |

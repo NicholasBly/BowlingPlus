@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace bfdetail {
 Str VFmt(const char *fmt, ...) {
@@ -103,14 +104,17 @@ bool ReadFile(const Str &path, std::vector<uint8_t> &out) {
     uint8_t buf[65536];
     size_t n;
     while ((n = fread(buf, 1, sizeof(buf), f)) > 0) out.insert(out.end(), buf, buf + n);
+    bool ok = !ferror(f);                   // a read error (or a folder where the file should be) isn't an empty file
     fclose(f);
-    return true;
+    return ok;
 }
 bool WriteFile(const Str &path, const void *data, size_t n) {
     Str tmp = path + ".tmp";
     FILE *f = fopen(tmp.c_str(), "wb");
     if (!f) return false;
     bool ok = fwrite(data, 1, n, f) == n;
+    ok = fflush(f) == 0 && ok;
+    ok = fsync(fileno(f)) == 0 && ok;       // on disk before the rename: a power cut can't leave an empty file
     ok = fclose(f) == 0 && ok;
     if (ok) ok = rename(tmp.c_str(), path.c_str()) == 0;
     if (!ok) remove(tmp.c_str());

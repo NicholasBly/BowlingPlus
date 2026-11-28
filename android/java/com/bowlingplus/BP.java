@@ -196,9 +196,28 @@ public final class BP {
         Choreographer.getInstance().postFrameCallback(new Choreographer.FrameCallback() {
             public void doFrame(long frameTimeNanos) {
                 if (sTickPending.compareAndSet(false, true) && !postToGame(sTickJob)) sTickPending.set(false);
+                if (++sInsetFrames % 60 == 0) reportInsets();
                 Choreographer.getInstance().postFrameCallback(this);
             }
         });
+    }
+
+    // The replay's notch fix (1.7.9): the camera cut-out's safe top and the game's height, in dp, to the native side
+    // whenever they change (about once a second while the game runs). No cut-out, or the game not drawn under it: 0.
+    private static int sInsetFrames = 0;
+    private static String sInsetsSent = "";
+    static void reportInsets() {
+        try {
+            Activity act = activity;
+            View d = act == null ? null : act.getWindow().getDecorView();
+            if (d == null || d.getHeight() <= 0) return;
+            float density = d.getResources().getDisplayMetrics().density;
+            int top = 0;
+            android.view.WindowInsets ins = d.getRootWindowInsets();
+            if (ins != null && Build.VERSION.SDK_INT >= 28 && ins.getDisplayCutout() != null) top = ins.getDisplayCutout().getSafeInsetTop();
+            String v = Math.round(top / density) + "," + Math.round(d.getHeight() / density);
+            if (!v.equals(sInsetsSent)) { sInsetsSent = v; N.call("insets", v); }
+        } catch (Throwable ignored) {}
     }
 
     // Also used by the menu to make the game look at its queued actions on the very next frame.
@@ -351,42 +370,47 @@ public final class BP {
         }
     }
 
-    // ---- 120 FPS: ask the window for the display's fastest mode while it's on ----
+    // ---- High frame rate: ask the window for the display's fastest mode (120, 144 Hz...) while it's on, and while a
+    // BowlingPlus panel is open. The game caps itself to 30 FPS behind a panel (and to its own 30 FPS in its menus), and
+    // Unity's frame pacing then lets the screen drop to a slow refresh rate, so a panel scrolled at 30-60 Hz. The
+    // window asks for the fastest mode and its rate (public API only: the SDK has no public minimum refresh rate);
+    // on Android 15+ the panels also ask for a high frame rate themselves (UiKit.Overlay).
     static void applyFps() {
         try {
             Activity act = activity;
-            if (act == null) return;
+            if (act == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
             Window w = act.getWindow();
             WindowManager.LayoutParams lp = w.getAttributes();
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                int best = bestModeId(act);
-                if (Config.b("fps120", false) && best > 0) lp.preferredDisplayModeId = best;
-                else lp.preferredDisplayModeId = 0;
-                w.setAttributes(lp);
-            }
+            boolean want = Config.b("fps120", false) || UiKit.overlayOpen();
+            Display.Mode best = bestMode(act);
+            int id = want && best != null ? best.getModeId() : 0;
+            float hz = want && best != null ? best.getRefreshRate() : 0f;
+            if (lp.preferredDisplayModeId == id && lp.preferredRefreshRate == hz) return;
+            lp.preferredDisplayModeId = id;
+            lp.preferredRefreshRate = hz;
+            w.setAttributes(lp);
         } catch (Throwable ignored) {}
     }
 
-    static int bestModeId(Activity act) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return 0;
+    // the fastest mode at the screen's current resolution (120, 144 Hz...), or null before Android 6
+    static Display.Mode bestMode(Activity act) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null;
         Display d = displayOf(act);
-        if (d == null) return 0;
-        Display.Mode cur = d.getMode();
-        Display.Mode best = cur;
+        if (d == null) return null;
+        Display.Mode cur = d.getMode(), best = cur;
         for (Display.Mode m : d.getSupportedModes())
             if (m.getPhysicalWidth() == cur.getPhysicalWidth() && m.getPhysicalHeight() == cur.getPhysicalHeight()
                     && m.getRefreshRate() > best.getRefreshRate() + 0.5f) best = m;
-        return best.getRefreshRate() > cur.getRefreshRate() + 0.5f ? best.getModeId() : 0;
+        return best;
     }
 
+    // the top refresh rate this screen can run at its resolution: the frame rate High frame rate asks the game for
     static int maxHz(Activity act) {
         try {
+            Display.Mode m = bestMode(act);
+            if (m != null) return Math.round(m.getRefreshRate());
             Display d = displayOf(act);
-            if (d == null) return 60;
-            float max = d.getRefreshRate();
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
-                for (Display.Mode m : d.getSupportedModes()) max = Math.max(max, m.getRefreshRate());
-            return Math.round(max);
+            return d != null ? Math.round(d.getRefreshRate()) : 60;
         } catch (Throwable t) { return 60; }
     }
 

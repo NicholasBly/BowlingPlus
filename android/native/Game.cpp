@@ -449,14 +449,28 @@ static void NotReady() {
     gBFStatus.gameMode = gBFStatus.location = -1;
 }
 
-static Ref sCoreLoop;                   // MonoCoreLoop: the game's startup / menu state machine
+// A scene object that isn't there (no tutorial, no loading window once the game has started...) used to be searched
+// for every second or two for as long as the game ran, and each search scans the scene. Now each failed search waits
+// twice as long as the last before the next one (from `base` up to `cap` frames); a hit resets it.
+struct Seek { int next = 0, wait = 0; };
+static void *SeekFirst(Seek &k, Il2CppObject *type, int base, int cap) {
+    if (!type || sFrame < k.next) return nullptr;
+    void *o = FirstAlive(FindAll(type));
+    if (o) { k.wait = 0; return o; }
+    k.wait = k.wait ? (k.wait * 2 < cap ? k.wait * 2 : cap) : base;
+    k.next = sFrame + k.wait;
+    return nullptr;
+}
+
+static Ref sCoreLoop;
+static Seek sCoreLoopSeek;                   // MonoCoreLoop: the game's startup / menu state machine
 
 // The game's own main menu is up, so its startup (scene, data, login) is done. Exact name only: any other
 // state keeps the plain 4 s wait. (The game has many "...State" classes; this is the one seen on a device.)
 static bool AtMainMenu() {
     if (!N.tMonoCoreLoop || N.mcl_sm < 0 || N.sm_state < 0) return false;
     void *mcl = sCoreLoop.get();
-    if (!mcl && sFrame % 30 == 0) { mcl = FirstAlive(FindAll(N.tMonoCoreLoop)); sCoreLoop.set(mcl); }
+    if (!mcl) { mcl = SeekFirst(sCoreLoopSeek, N.tMonoCoreLoop, 30, 600); sCoreLoop.set(mcl); }
     void *sm = mcl ? At<void *>(mcl, N.mcl_sm) : nullptr;
     void *state = sm ? At<void *>(sm, N.sm_state) : nullptr;
     const char *name = state ? ClassName(ClassOf(state)) : nullptr;
@@ -1069,6 +1083,7 @@ static void PinImageRestore() {
     sPinMatCount = 0;
 }
 
+static Seek sInvDataSeek;                  // (InventaryData searches for the pin image, below)
 static void PinImageTick() {
     if (!sSettled || !N.M_getMainTex || !N.M_setMainTex || !N.R_getSharedMat) return;
     bool full = sFrame % 30 == 0;
@@ -1085,7 +1100,7 @@ static void PinImageTick() {
     }
     if (!full) return;
     void *inv = sInvData.get();                   // the pinsetter / pin deck / reflection / Arsenal pins
-    if (!inv && N.tInvData && sFrame % 120 == 0) { inv = FirstAlive(FindAll(N.tInvData)); sInvData.set(inv); }
+    if (!inv) { inv = SeekFirst(sInvDataSeek, N.tInvData, 120, 600); sInvData.set(inv); }
     if (inv) {
         if (N.inv_pinMat >= 0) PinImageOn(At<void *>(inv, N.inv_pinMat), tex);
         if (N.inv_mirrorMat >= 0) PinImageOn(At<void *>(inv, N.inv_mirrorMat), tex);
@@ -1172,6 +1187,7 @@ static void SpeedTick() {
 static bool sSpun = false;
 static int sSpunFrom = 0, sSpunTo = 0;
 static float sRpmFactorOrig = -1, sGrip = 1;
+static float sSpinGripNow = 1;          // the boost's grip for the ball rolling now (1 when none); OwGripTick writes it
 static Ref sSpinInv;
 
 static void *SpinInventary() {
@@ -1189,8 +1205,8 @@ static void SpinGripRestore() {
 }
 
 static void SpinTick() {
-    float mult = fminf(fmaxf(gBF.spinMult, 1.0f), BF_MAX_SPIN);
-    if (!gBFStatus.offline || mult < 1.01f || sLoc != LOC_THROWING) { sSpun = false; SpinGripRestore(); return; }
+    float mult = fminf(fmaxf(gBF.spinMult, BF_MIN_SPIN), BF_MAX_SPIN);   // typed RPM can be under 1x (src/SpinInput.h)
+    if (!gBFStatus.offline || fabsf(mult - 1.0f) < 0.01f || sLoc != LOC_THROWING) { sSpun = false; sSpinGripNow = 1; return; }
     if (sSpun || !N.RB_getAngVel || !N.RB_setAngVel || !N.RB_getVel) return;
     void *rb = BallBody();
     if (!rb || InvokeBool(N.RB_isKinematic, rb, nullptr, true)) return;
@@ -1221,10 +1237,7 @@ static void SpinTick() {
         if (maxOmega <= 0 && N.inv_maxRpm >= 0) maxOmega = At<float>(inv, N.inv_maxRpm) * 6.2831853f / 60.f;   // like get_BallMaxOmega
         if (maxOmega > 1) {
             sGrip = fmaxf(1.f, rad * mult / maxOmega);
-            if (sGrip > 1.001f) {
-                if (sRpmFactorOrig < 0) sRpmFactorOrig = At<float>(inv, N.inv_rpmFactor);
-                At<float>(inv, N.inv_rpmFactor) = sRpmFactorOrig * sGrip;
-            }
+            sSpinGripNow = sGrip;                 // written to rpmFactor by OwGripTick (with the oily-ball grip)
         }
     }
     sSpunFrom = (int)lroundf(rad * 60.f / 6.2831853f);
@@ -2054,6 +2067,7 @@ static void BgDebug(char *buf, size_t size) {
 // the pins (the banner less than 0.30 m above the lane; nothing is in front of it then), the banner's images draw
 // without the depth test: a copy of the UI material with unity_GUIZTestMode = Always (8). Raised, they go back to
 // the game's own material, so the banner can't show through anything above.
+static bool RoOnLane();                          // obstacles on the lane (Ramps & obstacles, below)
 static Ref sTopMat;
 static Ref sTopImg[6];
 static int sTopCount = 0, sTopOn = -1, sTopSets = 0;
@@ -2076,6 +2090,11 @@ static void BannerTopFind(void *logo, void *bar) {
 
 static void BannerTopTick() {
     if (!sSettled) return;
+    // The sweeper's banner only moves around a throw (the sweep, the pinsetter after it): every frame then, and
+    // for 10 s after; a few times a second the rest of the time.
+    static int lastPlay = -100000;
+    if (sLoc == LOC_THROWING || sLoc == LOC_ON_PINDECK) lastPlay = sFrame;
+    if (sFrame - lastPlay > 600 && sFrame % 10 != 0) return;
     void *panel = sBannerPanel.get();
     if (!Alive(panel) || sBannerLogoOff < 0x10) return;
     ExtraResolve();
@@ -2085,7 +2104,10 @@ static void BannerTopTick() {
     Il2CppObject *pb = ok && tr ? Invoke(X.tr_getPos, tr, nullptr, &ok) : nullptr;
     if (!ok || !pb) return;
     float height = ((BFVec3 *)Unbox(pb))->z;                // world up is +Z
-    int want = height < 0.30f ? 1 : 0;
+    // Not while there are obstacles on the lane: a barstool, its pin or a gate stands in front of the banner, and
+    // without the depth test the banner was drawn over them (1.7.6; giving the obstacles a later render queue didn't
+    // help). The bar's frame may then cut the banner's ends again, as before 1.6.9, in that mode only.
+    int want = height < 0.30f && !RoOnLane() ? 1 : 0;
     if (want == sTopOn && sFrame % 120 != 0) return;
     if (!sTopCount || sFrame % 120 == 0) {
         void *logo = At<void *>(panel, sBannerLogoOff);
@@ -2757,6 +2779,7 @@ static void InHandFallbackTick() {           // every frame, so a wrong skin nev
 // The game's own "tutorial completed" flag is the reliable part.
 // ---------------------------------------------------------------------------
 static Ref sTutorial;
+static Seek sTutorialSeek;
 static bool sInTutorial = false, sSkipRequested = false, sSkipDone = false;
 
 void BFRequestSkipTutorial(void) { sSkipRequested = true; }
@@ -2779,7 +2802,7 @@ static void TutorialTick() {
     if (!N.Tutorial || !N.TM_IsInTutorial) return;
     if (!sSkipRequested && sFrame % 30 != 0) return;
     void *tm = sTutorial.get();
-    if (!tm && !sSkipDone && sFrame % 60 == 0) { tm = FirstAlive(FindAll(N.tTutorial)); sTutorial.set(tm); }
+    if (!tm && !sSkipDone) { tm = SeekFirst(sTutorialSeek, N.tTutorial, 60, 600); sTutorial.set(tm); }
     bool in = sSettled && tm && !sSkipDone && InvokeBool(N.TM_IsInTutorial, tm, nullptr, false);
     if (in && N.CSM_TutorialDone && InvokeBool(N.CSM_TutorialDone, nullptr, nullptr, false)) in = false;
     if (sSkipRequested) {
@@ -2812,6 +2835,7 @@ static void TutorialTick() {
 //  - privacy SDK silent for 20 s while no privacy page is on screen -> mark the wait done, which
 //    is what happens when the SDK can't reach its server.
 // ---------------------------------------------------------------------------
+static Seek sLoadingWndSeek;
 static Ref sLoadingWnd;   // (sCoreLoop is declared before UpdateState, which uses it)
 static double sGdprWaitSince = 0, sConnectingSince = 0;
 static int sUnstuckCount = 0;
@@ -2829,7 +2853,7 @@ static void StuckTick() {
     // 1) startup wait for the privacy SDK
     if (!sSettled && N.MonoCoreLoop && N.InitState && N.mcl_sm >= 0 && N.sm_state >= 0 && N.is_gdpr >= 0) {
         void *mcl = sCoreLoop.get();
-        if (!mcl && sFrame % 60 == 0) { mcl = FirstAlive(FindAll(N.tMonoCoreLoop)); sCoreLoop.set(mcl); }
+        if (!mcl) { mcl = SeekFirst(sCoreLoopSeek, N.tMonoCoreLoop, 30, 600); sCoreLoop.set(mcl); }
         void *sm = mcl ? At<void *>(mcl, N.mcl_sm) : nullptr;
         void *state = sm ? At<void *>(sm, N.sm_state) : nullptr;
         bool waiting = state && ClassOf(state) == N.InitState && !At<bool>(state, N.is_gdpr);
@@ -2846,7 +2870,7 @@ static void StuckTick() {
     // 2) loading screen stuck on "connecting"
     if (!N.LoadingWindow || !N.LW_Switch || N.lw_offline < 0) return;
     void *lw = sLoadingWnd.get();
-    if (!lw && sFrame % 60 == 0) { lw = FirstAlive(FindAll(N.tLoadingWindow)); sLoadingWnd.set(lw); }
+    if (!lw) { lw = SeekFirst(sLoadingWndSeek, N.tLoadingWindow, 60, 600); sLoadingWnd.set(lw); }
     bool stuck = lw && (SectionActive(lw, N.lw_conn) || SectionActive(lw, N.lw_noConn)) &&
                  !SectionActive(lw, N.lw_offline) && !SectionActive(lw, N.lw_login) && !SectionActive(lw, N.lw_online);
     if (!stuck) { sConnectingSince = 0; return; }
@@ -2962,13 +2986,15 @@ static void GameLoggerTick() {   // more game output for the first 2 minutes
 }
 
 static void DiagTick() {
-    if (sFrame % 30 != 0) return;
+    // twice a second while the game starts (the startup log); once the game is up, every 2 s is enough to log
+    // a connection change
+    if (sFrame % (sHealthy && !BFMenuVisible() ? 120 : 30) != 0) return;
     GameLoggerTick();
     // where startup is
     Str core = "-";
     bool pastInit = sSettled;
     void *mcl = sCoreLoop.get();
-    if (!mcl && N.tMonoCoreLoop && sFrame % 60 == 0) { mcl = FirstAlive(FindAll(N.tMonoCoreLoop)); sCoreLoop.set(mcl); }
+    if (!mcl) { mcl = SeekFirst(sCoreLoopSeek, N.tMonoCoreLoop, 30, 600); sCoreLoop.set(mcl); }
     void *sm = (mcl && N.mcl_sm >= 0) ? At<void *>(mcl, N.mcl_sm) : nullptr;
     void *state = (sm && N.sm_state >= 0) ? At<void *>(sm, N.sm_state) : nullptr;
     if (state) {
@@ -2977,7 +3003,7 @@ static void DiagTick() {
         else pastInit = true;
     }
     void *lw = sLoadingWnd.get();
-    if (!lw && N.tLoadingWindow && sFrame % 60 == 0) { lw = FirstAlive(FindAll(N.tLoadingWindow)); sLoadingWnd.set(lw); }
+    if (!lw) { lw = SeekFirst(sLoadingWndSeek, N.tLoadingWindow, 60, 600); sLoadingWnd.set(lw); }
     Str load = "-";
     if (lw) {
         pastInit = true;
@@ -3057,6 +3083,13 @@ static void SetTargetFps(int v) {
     Invoke(N.App_setFps, nullptr, a);
 }
 
+// High frame rate mode's target: the screen's top refresh rate at its resolution (BP.java: 120, 144 Hz...), or 120
+// if that isn't known or the screen is a 60 Hz one (the mode then just asks for more than it can show)
+static int HighFps() {
+    int hz = BFScreenMaxHz();
+    return hz >= 90 && hz <= 240 ? hz : 120;
+}
+
 // While a BowlingPlus panel (the menu, the oil library, the editor...) is open, the lane behind it is dimmed
 // and not being played, but the game would keep drawing it at 60 or 120 FPS. That load shares the phone's GPU
 // with the panel's own scrolling, which then stutters. So while a panel is open the game is capped to the
@@ -3078,7 +3111,7 @@ static void OverlayFpsTick() {
             if (change) BFLog("panel open: game capped to 30 FPS (was %d)", cur);
         }
     } else if (sOverlayRestoreFps > 0) {
-        int back = (gBF.fps120 && sFpsApplied) ? 120 : sOverlayRestoreFps;
+        int back = (gBF.fps120 && sFpsApplied) ? HighFps() : sOverlayRestoreFps;
         SetTargetFps(back);
         BFLog("panel closed: game back to %d FPS", back);
         sOverlayRestoreFps = -1;
@@ -3095,13 +3128,14 @@ static void FpsTick() {
         if (!sFpsApplied) {
             StaticRead(sGameFpsF, &sOrigGameFps);
             StaticRead(sMenuFpsF, &sOrigMenuFps);
-            int v = 120;
+            int v = HighFps();
             StaticWrite(sGameFpsF, &v);
             StaticWrite(sMenuFpsF, &v);
             sFpsApplied = true;
-            BFLog("120 FPS: frame rate table menu %d / game %d -> 120", sOrigMenuFps, sOrigGameFps);
+            BFLog("high frame rate: frame rate table menu %d / game %d -> %d", sOrigMenuFps, sOrigGameFps, v);
         }
-        if (sOverlayRestoreFps < 0 && InvokeInt(N.App_getFps, nullptr, nullptr, 120) != 120) SetTargetFps(120);   // (not while a panel has it capped)
+        int hi = HighFps();
+        if (sOverlayRestoreFps < 0 && InvokeInt(N.App_getFps, nullptr, nullptr, hi) != hi) SetTargetFps(hi);   // (not while a panel has it capped)
     } else if (sFpsApplied) {
         int game = sOrigGameFps > 0 ? sOrigGameFps : 60, menu = sOrigMenuFps > 0 ? sOrigMenuFps : 30;
         StaticWrite(sGameFpsF, &game);
@@ -3109,16 +3143,16 @@ static void FpsTick() {
         SetTargetFps(game);   // the game sets its own value again at the next screen change
         sFpsApplied = false;
         if (sOverlayRestoreFps >= 0) sOverlayRestoreFps = game;   // a panel has it capped: closing it restores the normal rate, not 120
-        BFLog("120 FPS: off, frame rate table back to %d / %d", menu, game);
+        BFLog("high frame rate: off, frame rate table back to %d / %d", menu, game);
     }
 }
 
 Str BFFpsLine(void) {
     // iOS also needed CADisableMinimumFrameDurationOnPhone in Info.plist; Android has no such switch, but the
-    // screen must offer a 120 Hz mode (BP.java asks the window for the fastest one while this is on)
+    // screen must offer a fast mode (BP.java asks the window for the fastest one while this is on)
     long screenMax = BFScreenMaxHz();
-    if (screenMax > 0 && screenMax < 119) return Fmt("This screen tops out at %ld Hz.", screenMax);
-    if (!gBF.fps120) return "Off: the game's normal 30 FPS menus / 60 FPS gameplay.";
+    if (screenMax > 0 && screenMax < 90) return Fmt("This screen tops out at %ld Hz.", screenMax);
+    if (!gBF.fps120) return Fmt("Off: the game's normal 30 FPS menus / 60 FPS gameplay (this screen can do %ld Hz).", screenMax);
     if (!sFpsApplied) return "On: applies once the lane has loaded.";
     int cur = N.App_getFps ? InvokeInt(N.App_getFps, nullptr, nullptr, -1) : -1;
     return Fmt("On: game asks for %d FPS (screen max %ld Hz).", cur, screenMax);
@@ -3338,12 +3372,13 @@ static bool GridOf(void *arr, OilGrid &g) {      // float[,]: bounds at +0x10, d
 }
 
 static Ref sOilGen, sOilData;
+static Seek sOilGenSeek;
 static FieldInfo *sGpSel, *sGpMapW, *sGpMapH, *sDrPattern, *sDrUnits, *sOgColor, *sPmData;
 static int sOdOils = -2, sOdMatrix = -2, sOdSource = -2, sOdSrcAsset = -2, sOdName = -2, sOdId = -2, sOdDist = -2, sOdVol = -2;
 
 static void *OilGenerator() {
     void *g = sOilGen.get();
-    if (!g && N.tOilGen && sFrame % 60 == 0) { g = FirstAlive(FindAll(N.tOilGen)); sOilGen.set(g); }
+    if (!g) { g = SeekFirst(sOilGenSeek, N.tOilGen, 60, 300); sOilGen.set(g); }
     return g;
 }
 
@@ -3428,10 +3463,11 @@ static void OilPrewarmStep() {
 // The shot replay draws the recorded oil into its own texture (ReplayerInterfaceManager.manageOilOnLane,
 // field oilTexture), made on Clamp, so it needs the same treatment.
 static Ref sReplayer;
+static Seek sReplayerSeek;
 static void ReplayOilTick() {
     if (!N.tReplayer || N.ri_oilTex < 0) return;
     void *r = sReplayer.get();
-    if (!r && sFrame % 60 == 0) { r = FirstAlive(FindAll(N.tReplayer)); sReplayer.set(r); }
+    if (!r) { r = SeekFirst(sReplayerSeek, N.tReplayer, 60, 300); sReplayer.set(r); }
     if (r) SetOilWrap(At<void *>(r, N.ri_oilTex));
 }
 
@@ -3557,7 +3593,7 @@ static void OilMirrorTick() {
         if (N.OG_updateColor) Invoke(N.OG_updateColor, gen, nullptr);
         sHueShown = -1;
     } else if (gBF.oilHue >= 0) sHueShown = gBF.oilHue;
-    ReplayOilTick();
+    if (sLoc == LOC_REPLAYER || full) ReplayOilTick();   // its texture only matters in the replayer
     if (full) OilPrewarmStep();
 }
 
@@ -3659,7 +3695,7 @@ static void OilInvisibleTick() {
     if (!safe || !gen || !N.OG_reloadRedraw) return;
     int sel = OilSelected();
     bool clean = LiveIsClean(CurrentOilDesc());
-    bool newGame = sOilWasDirty && clean;
+    bool newGame = sOilWasDirty && clean && !gBF.keepOil;   // Don't re-oil keeps the hidden pattern too
     sOilWasDirty = !clean;
     if (sel == sInvisCur && !newGame) return;
     if (sel != sInvisCur) sInvisOrig = sel;        // the pattern the game / lobby set
@@ -3682,7 +3718,6 @@ static ObjRef sCustomTarget;
 static int sCustomTargetIdx = -1;               // its list position (the picture cache's key)
 static Json sLastKegel;                           // what the engine computed for the custom pattern (oil report)
 static Str sOilReportSource;
-static int sBuiltinPatched = 0;                   // how many of the game's own patterns are drawn from their Kegel files right now
 static int sLastKegelBase = -1;
 static std::vector<float> sCustomBackup;
 static Str sCustomNote;
@@ -4093,7 +4128,9 @@ static Str KegelSelfCheck(int index) {
     return Fmt("self-check vs game's own drawing of pattern %d: max diff %.3f, %zu of %zu cells differ", index + 1, worst, bad, n);
 }
 
+static void KeepOilReleaseFor(void *desc);   // 1.7.7 block: Don't re-oil's clean grid goes back before custom oil changes a pattern
 static void RestoreCustom() {
+    KeepOilReleaseFor(sCustomTarget.get());
     void *d = sCustomTarget.get();
     OilGrid src, live;
     if (d && sOdSource >= 0 && GridOf(At<void *>(d, sOdSource), src) && (size_t)src.w * src.h == sCustomBackup.size()) {
@@ -4136,6 +4173,8 @@ static void OilCustomTick() {
         sCustomAppliedId = pid.empty() ? Str("?") : pid;      // don't retry every tick
         return;
     }
+    KeepOilReleaseFor(cur);                       // the source grid must be the pattern's own, not Don't re-oil's worn one
+    if (!GridOf(At<void *>(cur, sOdSource), src)) return;
     sCustomBackup.assign(src.data, src.data + (size_t)src.w * src.h);
     memcpy(src.data, grid.fl->data(), sizeof(float) * grid.fl->size());    // a new game copies this clean grid back, so it stays
     memcpy(live.data, grid.fl->data(), sizeof(float) * grid.fl->size());
@@ -4147,17 +4186,10 @@ static void OilCustomTick() {
     BFLog("custom oil: \"%s\" is on the lane", sCustomPattern["name"].str());
 }
 
-// ---- 4b) the game's own patterns, drawn like real life (Practice) ----
-// The game builds its 48 patterns with its simplified Kegel engine (whole-foot rows, reverse oil doubling,
-// no film on boards the oil head never crossed, left and right mirrored). Each pattern still carries its
-// real Kegel file (OilDescription._source, a TextAsset), so in Practice the lane's oil grids are replaced by
-// the Kegel-accurate drawing of that file: exact distances on the lane's quarter-foot rows, microliters,
-// the brushed film, and Kegel's left on the bowler's left. All 48 are swapped at once (so the pattern
-// carousel shows them right away), the originals are kept, and everything is put back the moment you're not
-// in Practice (online matches, tournaments, the tutorial always get the game's own oil).
+// ---- 4b) the game's own patterns as Kegel steps (the editor's "Start from") ----
+// The game builds its 48 patterns with its simplified Kegel engine, but each still carries its real Kegel file
+// (OilDescription._source, a TextAsset). The pattern editor can start a custom pattern from one of them.
 static std::map<int, Json> sBuiltinSpec;      // null = its file couldn't be read
-static struct BuiltinState { void *desc = nullptr; bool applied = false; std::vector<float> backup; } sBI[64];
-static uint64_t sBuiltinRedraw = 0;               // patterns whose lane picture still needs redrawing
 static int sBuiltinFails = 0;
 
 static const Json *BuiltinSpec(int idx, void *desc) {
@@ -4193,77 +4225,6 @@ Json BFOilBuiltinSpec(int idx) {                  // for the editor's "Start fro
     void *d = OilDescAt(idx);
     const Json *s = d ? BuiltinSpec(idx, d) : nullptr;
     return s ? *s : Json();
-}
-
-static void BuiltinRestoreAll() {
-    if (!sBuiltinPatched) { for (int i = 0; i < 64; i++) sBI[i] = BuiltinState(); return; }
-    if (!sCustomAppliedId.empty()) RestoreCustom();   // a custom pattern may sit on top of one of them: back to the patched first
-    ListView lv;
-    bool haveList = OilList(lv);
-    for (int i = 0; i < 64; i++) {
-        if (!sBI[i].applied) continue;
-        if (haveList && i < lv.size && lv.items[i] == sBI[i].desc && sOdSource >= 0 && sOdMatrix >= 0) {
-            void *d = lv.items[i];
-            OilGrid src, live;
-            if (GridOf(At<void *>(d, sOdSource), src) && (size_t)src.w * src.h == sBI[i].backup.size()) {
-                memcpy(src.data, sBI[i].backup.data(), sizeof(float) * sBI[i].backup.size());
-                if (GridOf(At<void *>(d, sOdMatrix), live) && live.w == src.w && live.h == src.h)
-                    memcpy(live.data, src.data, sizeof(float) * sBI[i].backup.size());
-                sBuiltinRedraw |= 1ull << i;
-            }
-        }
-        sBI[i] = BuiltinState();
-    }
-    sBuiltinPatched = 0;
-    BFLog("the game's own oil patterns are back");
-}
-
-static void BuiltinApplyAll() {
-    ListView lv;
-    if (!OilList(lv)) return;
-    int n = lv.size < 64 ? lv.size : 64, added = 0;
-    for (int i = 0; i < n; i++) {
-        void *d = lv.items[i];
-        if (!d) continue;
-        if (sBI[i].applied && sBI[i].desc == d) continue;
-        if (sBI[i].applied) sBI[i] = BuiltinState();                 // the list changed under us
-        if (!sCustomAppliedId.empty() && i == sCustomTargetIdx) continue;     // a custom pattern is on this one right now
-        OilDescOffsets(d);
-        if (sOdSource < 0 || sOdMatrix < 0) return;
-        const Json *spec = BuiltinSpec(i, d);
-        if (!spec) continue;
-        OilGrid src, live;
-        if (!GridOf(At<void *>(d, sOdSource), src) || !GridOf(At<void *>(d, sOdMatrix), live) || src.w != live.w || src.h != live.h) continue;
-        Json r = KegelDrawPattern(&(*spec)["fwd"], &(*spec)["rev"], (*spec)["drop"].i(), true, true, (*spec)["feet"].i(), true);
-        const Json &grid = r["grid"];
-        if (r["w"].i() != src.w || r["h"].i() != src.h || !grid.fl || grid.fl->size() != (size_t)src.w * src.h) continue;
-        sBI[i].backup.assign(src.data, src.data + (size_t)src.w * src.h);
-        memcpy(src.data, grid.fl->data(), sizeof(float) * grid.fl->size());   // a new game copies this clean grid back, so it stays
-        memcpy(live.data, grid.fl->data(), sizeof(float) * grid.fl->size());
-        sBI[i].desc = d;
-        sBI[i].applied = true;
-        sBuiltinRedraw |= 1ull << i;
-        added++;
-    }
-    int total = 0;
-    for (int i = 0; i < 64; i++) total += sBI[i].applied;
-    sBuiltinPatched = total;
-    if (added) BFLog("Practice: %d of the game's oil patterns are now drawn from their Kegel files (%d couldn't be read)", total, sBuiltinFails);
-}
-
-static void BuiltinRedrawStep() {                 // lane pictures: the selected pattern first, then a few per call
-    if (!sBuiltinRedraw) return;
-    int budget = 6, cur = OilSelected() - 1;
-    if (cur >= 0 && cur < 64 && ((sBuiltinRedraw >> cur) & 1)) { sBuiltinRedraw &= ~(1ull << cur); ReloadOilIndex(cur); budget--; }
-    for (int i = 0; i < 64 && budget > 0; i++)
-        if ((sBuiltinRedraw >> i) & 1) { sBuiltinRedraw &= ~(1ull << i); ReloadOilIndex(i); budget--; }
-}
-
-static void OilBuiltinTick() {
-    bool want = InPracticeOil() && gBF.realOil;    // realOil is false: the game's own patterns keep the game's drawing, as online
-    if (!want) { if (sBuiltinPatched) BuiltinRestoreAll(); }
-    else if (sFrame % 15 == 0 || !sBuiltinPatched) BuiltinApplyAll();
-    if (sFrame % 3 == 0) BuiltinRedrawStep();
 }
 
 // ---- 5) show oil thickness (display only) ----
@@ -4358,15 +4319,6 @@ static Str OilReport(bool live) {
     Str s;
     Json r = sLastKegel;
     sOilReportSource = !sCustomAppliedId.empty() ? "custom pattern, Kegel-accurate model" : "";
-    if (sCustomAppliedId.empty() && live && sBuiltinPatched) {   // the game's own pattern, drawn from its Kegel file
-        int idx = OilSelected() - 1;
-        void *dd = CurrentOilDesc();
-        const Json *spec = (dd && idx >= 0) ? BuiltinSpec(idx, dd) : nullptr;
-        if (spec) {
-            r = KegelDrawPattern(&(*spec)["fwd"], &(*spec)["rev"], (*spec)["drop"].i(), true, true, (*spec)["feet"].i(), true);
-            sOilReportSource = Fmt("game pattern \"%s\" from its Kegel file, Kegel-accurate model (%d of 48 patterns patched)", (*spec)["name"].str(), sBuiltinPatched);
-        }
-    }
     int w = r["w"].i(), h = r["h"].i();
     const float *eg = r["grid"].fl ? r["grid"].fl->data() : nullptr;
     OilGrid lane = {};
@@ -4402,76 +4354,6 @@ static Str OilReport(bool live) {
 
 void BFOilApplyHue(void) {                         // called by the color picker: the next frame shows it
     if (gBF.oilHue >= 0) sHueShown = gBF.oilHue;
-}
-
-#define LANE_LOG_GAVEUP "other lane: the game keeps moving you back, stopped trying (turn the switch off and on to retry)"
-#define LANE_LOG_MOVE "other lane: asked the game to move from lane %d to %d (now %d)"
-// ---- bowl on the other lane (experimental, Practice) ----
-// The game has two lanes: RoadChanger.shiftBy = { 0, -1.837 } and the static RoadChanger.currentLane says
-// which one you're on (device, 1.6.3: lane 1). Dragging your shoes at the ball rack moves you over, but the
-// game snaps back when you let go. This asks the game's own RoadChanger.shiftToLaneNumber(int) for the
-// other lane while you're at the ball rack. "Home" is the lane the game picks by itself; turning the
-// setting off goes back there. If the game keeps moving you back, it stops after 5 tries and says so.
-static Il2CppClass *sRoadClass = nullptr;
-static const MethodInfo *sRoadShift = nullptr;
-static FieldInfo *sRoadCur = nullptr;
-static bool sRoadLooked = false, sLaneWas = false, sLaneGaveUp = false;
-static bool sLaneMoved = false;   // BowlingPlus put you on the lane you're on now
-static Ref sRoad;
-static int sLaneHome = -1, sLaneTarget = -1, sLaneTries = 0, sLaneReverts = 0, sLaneLastTry = -100000;
-
-static int LaneNow() {
-    if (!sRoadCur) return -1;
-    int v = -1;
-    StaticRead(sRoadCur, &v);
-    return v;
-}
-
-// 1.6.5: switched off. On a device (1.6.4) the game moved you straight back every time (5 of 5) and the
-// other lane has no pins, oil or lights in Practice: it isn't set up there. Making it playable needs the
-// game's code read (what RoadChanger.toActivate0/1, getCurrentLaneGame and SwitchLaneDrag.OnEndDrag do),
-// which needs a disassembler. The code stays for that; the menu switch is gone, and a saved "on" from
-// 1.6.4 does nothing.
-static const bool kLaneSwitchEnabled = false;
-
-static void LaneTick() {
-    if (!kLaneSwitchEnabled) return;
-    if (sFrame % 30 != 0 || !sSettled) return;
-    if (!sRoadLooked) {
-        sRoadLooked = true;
-        sRoadClass = FindClass("", "RoadChanger");
-        if (sRoadClass) {
-            sRoadShift = FindMethod(sRoadClass, "shiftToLaneNumber", 1, "System.Int32");
-            char tn[64];
-            if (FieldTypeName(sRoadClass, "currentLane", tn, sizeof(tn)) && !strcmp(tn, "System.Int32") && FieldOffset(sRoadClass, "currentLane") < 0x10)
-                sRoadCur = StaticField(sRoadClass, "currentLane");
-        }
-    }
-    if (!sRoadClass || !sRoadShift || !sRoadCur) return;
-    bool want = gBF.laneOther && InPractice();
-    if (want != sLaneWas) { sLaneWas = want; sLaneTries = sLaneReverts = 0; sLaneGaveUp = false; sLaneTarget = -1; }
-    int cur = LaneNow();
-    if (cur < 0 || cur > 1) return;
-    if (!sLaneMoved) sLaneHome = cur;      // until BowlingPlus moves you, your lane is the game's own choice
-    if (!InPractice()) return;
-    int target = gBF.laneOther ? 1 - sLaneHome : sLaneHome;
-    if (cur == target) { if (!gBF.laneOther) sLaneMoved = false; return; }   // back home: the game's again
-    if (sLaneGaveUp) return;
-    if (sLaneTarget == target && sFrame - sLaneLastTry < 240) return;       // give the last move time
-    if (sLaneTarget == target && sLaneTries > 0) sLaneReverts++;            // we moved, and it's back
-    if (sLaneReverts >= 5) {
-        if (!sLaneGaveUp) { sLaneGaveUp = true; BFLog(LANE_LOG_GAVEUP); }
-        return;
-    }
-    if (sLoc != LOC_BALL_RETURNER && sLoc != LOC_UPPER_SCREEN) return;      // only between shots, at the rack
-    void *road = sRoad.get();
-    if (!road) { road = FirstAlive(FindAll(TypeOf(sRoadClass))); sRoad.set(road); }
-    if (!road) return;
-    void *a[] = { &target };
-    Invoke(sRoadShift, road, a);
-    sLaneTarget = target; sLaneTries++; sLaneLastTry = sFrame;
-    if (gBF.laneOther) sLaneMoved = true;
-    BFLog(LANE_LOG_MOVE, cur, target, LaneNow());
 }
 
 #define BP175_LOG "%s"
@@ -4611,12 +4493,21 @@ static bool sLaneRef = false;
 static int sLoftThrows = 0, sDampHits = 0;
 static float sLoftLastVz = 0;
 
+// The head pin is only taken from a full rack (all ten up, as the pinsetter set them), and once known it may only move
+// a few cm unless three readings in a row agree on a new place (another lane). While obstacles are on the lane it
+// doesn't change at all: they were placed from it, and the throw checks use it. Before 1.7.6 a head pin left standing
+// but pushed aside by a first ball moved the lane reference, so the obstacles were looked for where they weren't
+// drawn and a ball could roll through a barstool.
+static int sLaneMoveVotes = 0;
+static int sRoParts = 0;                       // (the obstacles' pieces on the lane; see Ramps & obstacles below)
 static void LaneRefTick() {                      // where this lane is (the head pin, standing on its spot)
-    if (sFrame % 30 != 0 || !sSettled || sLoc == LOC_THROWING) return;
+    if (sFrame % 30 != 0 || !sSettled || sLoc == LOC_THROWING || sLoc == LOC_ON_PINDECK) return;
+    if (sLaneRef && sRoParts > 0) return;          // obstacles on the lane were placed from it: it stays until they go
     void *rpt = sRPT.get();
     if (!rpt || N.rpt_kegsUp < 0) return;
     Il2CppArray *up = At<Il2CppArray *>(rpt, N.rpt_kegsUp);
-    if (!up || Len(up) < 1 || !((bool *)Data(up))[0]) return;
+    if (!up || Len(up) < 10) return;
+    for (int i = 0; i < 10; i++) if (!((bool *)Data(up))[i]) return;   // a full rack only
     Il2CppArray *kegs = TurnKegels();
     if (!kegs || Len(kegs) < 1) return;
     void *go = Elem(kegs, 0);
@@ -4626,6 +4517,11 @@ static void LaneRefTick() {                      // where this lane is (the head
     if (!ok || !pb) return;
     BFVec3 p = *(BFVec3 *)Unbox(pb);
     if (p.z < -0.05f || p.z > 0.05f) return;      // not on its spot
+    if (sLaneRef && (fabsf(p.x - sLaneX) > 0.03f || fabsf(p.y - sHeadY) > 0.03f)) {
+        if (++sLaneMoveVotes < 3) return;         // a moved pin, or really another lane: wait for it to repeat
+        Bp175Log("lane reference moved from (%.3f, %.3f) to (%.3f, %.3f)", sLaneX, sHeadY, p.x, p.y);
+    }
+    sLaneMoveVotes = 0;
     sLaneX = p.x;
     sHeadY = p.y;
     sFoulY = p.y - 18.263f;                       // Constants: the head pin is 18.263 m from the foul line
@@ -4633,10 +4529,31 @@ static void LaneRefTick() {                      // where this lane is (the head
     sLaneRef = true;
 }
 
+static float sDampPrevVz = 0;
+static int sLoftCapped = 0;
+static float sLoftLastH0 = 0;
+
 static void DampStart(double seconds) {
     double until = BP175_CLOCK + seconds;
     if (until > sDampUntil) sDampUntil = until;
     sDampAir = false;
+    sDampPrevVz = 0;
+}
+
+// The upward speed for a loft of ft feet, the ball let go at vh m/s (along the lane) h0 m above where it rolls (its
+// centre's height on the lane). It must come down d past here: with z(t) = h0 + vz t - g t^2 / 2 = 0 at t = d / vh,
+// vz = g d / (2 vh) - h0 vh / d. (Up to 1.7.5 the h0 term was missing, so a ball let go above the lane flew further than
+// asked, most at small lofts.) The flight's top is held to 1 m above the lane (a slow ball asked for a long loft would go
+// up 1.5 m or more): such a ball comes down short of the setting (capped). A ball let go high with a tiny loft is aimed
+// down, but gently (no faster than 1 m/s).
+static float LoftVz(float ft, float vh, float h0, bool &capped) {
+    const float g = 9.81f;
+    float d = fminf(ft, (float)BF_MAX_LOFT) * 0.3048f;
+    float vz = g * d / (2.0f * vh) - h0 * vh / d;
+    float top = sqrtf(2.0f * g * fmaxf(1.0f - h0, 0.0f));
+    capped = vz > top;
+    if (capped) vz = top;
+    return fmaxf(vz, -1.0f);
 }
 
 static void LoftTick() {
@@ -4651,15 +4568,19 @@ static void LoftTick() {
     float vh = sqrtf(v.x * v.x + v.y * v.y);
     if (vh < 1.0f) return;                        // not launched yet
     sLoftDone = true;
-    float d = fminf(ft, (float)BF_MAX_LOFT) * 0.3048f;
-    float vz = 9.81f * d / (2.0f * vh);
-    v.z = fmaxf(v.z, 0.0f) + vz;
+    BFVec3 p;
+    float h0 = sLaneRef && BpBallPos(p) ? fminf(fmaxf(p.z - (sLaneZ + 0.108f), 0.0f), 1.0f) : 0.0f;
+    bool capped = false;
+    float vz = LoftVz(ft, vh, h0, capped);
+    if (capped) sLoftCapped++;
+    v.z = vz;
     void *a[] = { &v };
     Invoke(N.RB_setVel, rb, a);
     sLoftThrows++;
     sLoftLastVz = vz;
+    sLoftLastH0 = h0;
     DampStart(4.0);
-    Bp175Log("loft %.1f ft: +%.2f m/s up at %.1f m/s", ft, vz, vh);
+    Bp175Log("loft %.1f ft: %.2f m/s up at %.1f m/s, let go %.2f m above the lane%s", ft, vz, vh, h0, capped ? " (held to a 1 m high flight)" : "");
 }
 
 bool BFLoftHudVisible(void) {                    // the loft slider: holding the ball in Practice
@@ -4783,7 +4704,6 @@ static bool GmRestartGame() {
 
 static const int kRoMaxParts = 180;                // up to 2 barstools of 40 pieces (room for more)
 static Ref sRoPart[kRoMaxParts];
-static int sRoParts = 0;
 static int sRoKind = 0, sRoLayout = -1, sRoLastLayout = -1, sRoLastStool = -1, sRoLastGate = -1;   // kind 1 ramps, 2 stools, 3 gates
 static bool sRoMoving = false;
 static double sRoMoveT0 = 0;
@@ -4795,10 +4715,11 @@ static int sRoHits = 0, sRoMisses = 0, sRoStoolHits = 0, sRoBuilds = 0, sRoFails
 enum { RO_RAMP = 0, RO_BAND, RO_TOP, RO_CHROME, RO_PIN, RO_GATE, RO_MATS };
 static Ref sRoMat[RO_MATS];                        // ramp, seat side, seat top, chrome, the stool's pin
 static uintptr_t sRoTex[RO_MATS] = { 0, 0, 0, 0, 0, 0 };
-static int sRoStoolPins = 0, sRoBounces = 0, sRoLateGutters = 0;
+static int sRoStoolPins = 0, sRoBounces = 0, sRoLateGutters = 0, sRoPassed = 0;
+static float sRoStoolMin = 9;                      // this throw: the ball's closest pass to a barstool's middle
 static bool sRoStoolHit = false, sRoLateDone = false, sRoGateHit = false;
-static double sRoGateT = 0;
-static float sRoGateV = 0;
+static double sRoGateT = 0, sRoStoolT = 0;
+static float sRoGateV = 0, sRoStoolV = 0;
 static int sRoGateHits = 0;
 static Il2CppClass *sRoGO = nullptr, *sRoRenderer = nullptr, *sRoCollider = nullptr, *sRoBox = nullptr;
 static const MethodInfo *sRoCreate = nullptr, *sRoSetPos = nullptr, *sRoSetRot = nullptr, *sRoSetScale = nullptr, *sRoSetLayer = nullptr,
@@ -5300,11 +5221,14 @@ static bool RoStoolBounce(const BFVec3 &p, int i) {
     float R = kStoolReach, cx = bx, cy = by;
     float fx = ax - sx, fy = ay - sy, dx = bx - ax, dy = by - ay;
     float qa = dx * dx + dy * dy, qb = 2 * (fx * dx + fy * dy), qc = fx * fx + fy * fy - R * R;
-    if (qc <= 0) {                                  // already inside at the last frame: push straight out
-        float d = sqrtf(fx * fx + fy * fy);
-        if (d < 1e-4f) { fx = bx - ax; fy = 0.01f; d = sqrtf(fx * fx + fy * fy); }
-        if (d < 1e-4f) { fx = 1; fy = 0; d = 1; }
-        cx = sx + fx / d * R; cy = sy + fy / d * R;
+    float db = sqrtf((bx - sx) * (bx - sx) + (by - sy) * (by - sy));
+    bool inside = db < R - 0.01f;                   // the ball's centre is in the stool's reach right now
+    if (qc <= 0) {                                  // already inside at the last frame: push out from where it is now
+        if (!inside) return false;                  // ...and it's on its way out
+        float ox = bx - sx, oy = by - sy;
+        if (db < 1e-4f) { ox = dx; oy = dy; db = sqrtf(ox * ox + oy * oy); }
+        if (db < 1e-4f) { ox = 1; oy = 0; db = 1; }
+        cx = sx + ox / db * R; cy = sy + oy / db * R;
     } else if (qa > 1e-8f) {                        // first touch along the frame's path
         float disc = qb * qb - 4 * qa * qc;
         float t = disc > 0 ? (-qb - sqrtf(disc)) / (2 * qa) : 1;
@@ -5315,27 +5239,52 @@ static bool RoStoolBounce(const BFVec3 &p, int i) {
     if (nl < 1e-4f) return false;
     nx /= nl; ny /= nl;
     float vn = v.x * nx + v.y * ny;
-    if (vn >= 0) return false;                      // moving away from it already
+    if (vn >= 0 && !inside) return false;           // moving away from it already
     float speed = sqrtf(v.x * v.x + v.y * v.y);
     if (speed < 0.3f) return false;
-    // reflect: restitution 0.45 along the normal, some friction along the leg
+    // reflect: restitution 0.45 along the normal, some friction along the leg (a ball found already inside and
+    // leaving is just put back outside, going the way it was)
     float e = 0.45f;
     float tx = v.x - vn * nx, ty = v.y - vn * ny;
-    float vx = 0.85f * tx - e * vn * nx, vy = 0.85f * ty - e * vn * ny;
-    float side = fabsf(nx) > 0.05f ? (nx > 0 ? 1.0f : -1.0f) : (cx - sx >= 0 ? 1.0f : -1.0f);
-    if (fabsf(nx) <= 0.05f && fabsf(cx - sx) < 0.01f) side = (RoRand() & 1) ? 1.0f : -1.0f;
+    float vx = vn < 0 ? 0.85f * tx - e * vn * nx : v.x, vy = vn < 0 ? 0.85f * ty - e * vn * ny : v.y;
+    // Off to the side the contact points to. Met head-on, to the nearer gutter (a coin toss for a stool in the middle):
+    // the stools of a pair stand at the same distance, and a ball sent across the lane toward the other one bounced
+    // between the two.
+    float side = fabsf(nx) > 0.05f ? (nx > 0 ? 1.0f : -1.0f) : fabsf(sx) > 0.02f ? (sx > 0 ? 1.0f : -1.0f) : (RoRand() & 1) ? 1.0f : -1.0f;
+    if (sRoStoolHit) {                              // a second stool in one throw: straight into the gutter
+        sRoDecided = true;
+        RoToGutter(p, "hit a second barstool", sRoStoolV);
+        sRoBounces++;
+        return true;
+    }
     float out = 0.8f * speed;                       // what's left after the knock
-    vy = fmaxf(vy, 0.35f * speed);                  // never back up the lane
     float pinsY = sLaneRef ? sHeadY - sFoulY : 18.263f;
     float left = fmaxf(pinsY - 0.9f - cy, 0.3f);
     float dist = 0.53f - side * cx + 0.05f;         // to just over the gutter's edge
-    float need = 1.2f * dist / (left / vy);
-    if (side * vx < need) vx = side * fmaxf(need, fabsf(vx));
-    vx = side * fabsf(vx);
-    if (sqrtf(vx * vx + vy * vy) > out) {
-        if (fabsf(vx) < out * 0.94f) vy = fmaxf(sqrtf(out * out - vx * vx), 0.34f * out);
-        else { vx = side * out * 0.94f; vy = out * 0.34f; }
-    }
+    // Off to the side: fast enough to reach the gutter before the pins, and at least as fast as what bounced back off
+    // the stool's front. Down the lane as it bounced, but never back into the stool (vx nx + vy ny >= 0 for a contact on
+    // its front) and never back up the lane more steeply than one in two: a ball that meets a stool head-on bounces back
+    // a little and off to the side, into the gutter, then down it (RoStoolsTick). 1.7.5 and 1.7.6's second build kept a
+    // third of the speed going forward whatever the contact, so a ball that met a stool nearly head-on went into it again
+    // every frame, slower each time, until it was too slow to bounce and rolled through; and one sent across the lane
+    // from the inside of a pair bounced between the two (tools/tests/stools found both). The speed left is then taken
+    // off evenly, so the direction stays.
+    float need = 1.2f * dist / (left / fmaxf(vy, 0.35f * speed));
+    float back = -e * vn * fabsf(ny);
+    vx = side * fmaxf(fmaxf(need, fabsf(vx)), back);
+    float vyMax = ny < -1e-3f ? vx * nx / -ny : 2.0f * fabsf(vx), vyMin = -0.5f * fabsf(vx);
+    vy = fmaxf(fminf(vy, vyMax), vyMin);
+    // Sent across the lane toward another stool (the inside of a pair side by side), it goes behind it (as far down the
+    // lane as it may) or in front of it (as far back) if one of those is clear all the way to the gutter.
+    auto clear = [&](float wy) {
+        float t = dist / fmaxf(fabsf(vx), 1e-3f), ex = cx + vx * t, ey = cy + wy * t;
+        for (int j = 0; j < L.n; j++)
+            if (j != i && SegDist2(cx, cy, ex, ey, L.s[j].x, L.s[j].y) < (kStoolReach + 0.01f) * (kStoolReach + 0.01f)) return false;
+        return true;
+    };
+    if (!clear(vy)) { if (clear(vyMax)) vy = vyMax; else if (clear(vyMin)) vy = vyMin; }
+    float sp = sqrtf(vx * vx + vy * vy);
+    if (sp > out) { vx *= out / sp; vy *= out / sp; }
     BFVec3 to = { sLaneX + cx, sFoulY + cy, p.z };
     BFVec3 nv = { vx, vy, v.z };
     if (sRoRbSetPos) { void *pa[] = { &to }; Invoke(sRoRbSetPos, rb, pa); }
@@ -5351,11 +5300,51 @@ static bool RoStoolBounce(const BFVec3 &p, int i) {
             Invoke(N.RB_setAngVel, rb, wa);
         }
     }
-    if (!sRoStoolHit) sRoStoolHits++;
+    if (!sRoStoolHit) { sRoStoolHits++; sRoStoolT = BP175_CLOCK; sRoStoolV = fmaxf(0.5f * speed, 3.0f); }
     sRoStoolHit = true;
     sRoBounces++;
     Bp175Log("ramps: bounced off barstool %d (%.2f, %.2f) -> (%.2f, %.2f), 0 for this shot", i + 1, v.x, v.y, vx, vy);
     return true;
+}
+
+// the throw among barstools, each frame (p: the ball; lx, ly, lz: the same against the lane's centre, foul line and
+// surface). The stools are looked at before the gutter: a fast ball at a low frame rate can cross a stool's reach and
+// the lane's edge in one frame (up to 1.7.6's second build it was then just taken as in the gutter, through the leg).
+// After a stool, once the ball is over the gutter (or 2.5 s on, wherever it is), it goes down the gutter like after
+// a gate: a ball sent along the stool's edge to the side has little speed down the lane.
+static void RoStoolsTick(const BFVec3 &p, float lx, float ly, float lz) {
+    const BPStoolLayout &L = kStoolLayouts[sRoLayout];
+    float lastY = 0;
+    float ax = sRoPrev.x - sLaneX, ay = sRoPrev.y - sFoulY;
+    bool gutter = ly > 0.3f && fabsf(lx) > 0.58f;
+    int bounces = sRoBounces;
+    for (int i = 0; i < L.n; i++) {
+        lastY = fmaxf(lastY, L.s[i].y);
+        float d2 = SegDist2(ax, ay, lx, ly, L.s[i].x, L.s[i].y);
+        if (lz < 0.70f && d2 < sRoStoolMin * sRoStoolMin) sRoStoolMin = sqrtf(d2);
+        if (lz < 0.70f && d2 < kStoolReach * kStoolReach && RoStoolBounce(p, i)) break;
+    }
+    if (sRoBounces != bounces) return;             // just bounced: it's back on the lane at the stool
+    if (sRoStoolHit && (fabsf(lx) > 0.56f || BP175_CLOCK - sRoStoolT > 2.5)) {
+        sRoDecided = true;
+        RoToGutter(p, "hit a barstool", sRoStoolV);
+        return;
+    }
+    if (gutter) { sRoDecided = true; return; }     // in a gutter already: 0 anyway
+    if (!sRoStoolHit && ly > lastY + 0.5f) {                              // cleared them
+        sRoDecided = true;
+        if (sRoStoolMin < kStoolReach - 0.03f) {   // shouldn't happen: it came that close and wasn't bounced
+            sRoPassed++;
+            Bp175Log("ramps: the ball came within %.2f m of a barstool's middle without a bounce", sRoStoolMin);
+        }
+    }
+    // after a barstool the shot is 0: a ball that is somehow still on the lane near the pins goes in the gutter
+    float pinsY = sLaneRef ? sHeadY - sFoulY : 18.263f;
+    if (sRoStoolHit && !sRoDecided && ly > pinsY - 1.2f) {
+        sRoDecided = true;
+        sRoLateGutters++;
+        RoToGutter(p, "still on the lane after a barstool");
+    }
 }
 
 static void RoSnapStart();
@@ -5393,17 +5382,22 @@ static bool RoGateBounce(const BFVec3 &p, float cx, float face, int i) {
     return true;
 }
 
+static void RoPinsStart();                       // (the last frame's pins, below)
+
 static void RoThrowTick() {
     BFVec3 p;
     if (!BpBallPos(p)) return;
     if (!sRoThrow) {
         void *rb = BallBody();
         BFVec3 v;
-        if (!rb || !BpBallVel(rb, v) || v.x * v.x + v.y * v.y < 1.0f) return;   // not launched yet
+        // let go: off the hand (not kinematic) and moving. Up to 1.7.6's second build a ball still in the hand
+        // swinging faster than 1 m/s counted, and the damper below then worked on the swing (see DampTick).
+        if (!rb || InvokeBool(N.RB_isKinematic, rb, nullptr, true) || !BpBallVel(rb, v) || v.x * v.x + v.y * v.y < 1.0f) return;
         sRoThrow = true; sRoThrew = true; sRoDecided = false; sRoHit = false; sRoAirEarly = false; sRoPrev = p;
-        sRoStoolHit = false; sRoLateDone = false; sRoGateHit = false;
+        sRoStoolHit = false; sRoLateDone = false; sRoGateHit = false; sRoStoolMin = 9;
         DampStart(8.0);
         RoSnapStart();
+        RoPinsStart();
     }
     RoSnapSample(p);
     if (sRoGateHit && !sRoDecided) {               // bounced off a gate: once it's over the gutter, down the gutter
@@ -5416,7 +5410,9 @@ static void RoThrowTick() {
     }
     if (sRoDecided || sRoKind == 0 || sRoLayout < 0) { sRoPrev = p; return; }
     float lx = p.x - sLaneX, ly = p.y - sFoulY, lz = p.z - sLaneZ;
-    if (fabsf(lx) > 0.53f) { sRoDecided = true; sRoPrev = p; return; }      // in a gutter already: 0 anyway
+    // in a gutter already: 0 anyway (past the foul line, the ball's centre 5 cm past the lane's edge: it's going in);
+    // barstools look first (RoStoolsTick)
+    if (sRoKind != 2 && ly > 0.3f && fabsf(lx) > 0.58f) { sRoDecided = true; sRoPrev = p; return; }
     if (sRoKind == 1) {
         const BPRampLayout &L = kRampLayouts[sRoLayout];
         float lastBack = 0, firstY0 = 1e9f;
@@ -5465,24 +5461,7 @@ static void RoThrowTick() {
             }
         }
         if (!sRoGateHit && ly > G.y + 0.5f) sRoDecided = true;           // through the opening
-    } else {
-        const BPStoolLayout &L = kStoolLayouts[sRoLayout];
-        float lastY = 0;
-        float ax = sRoPrev.x - sLaneX, ay = sRoPrev.y - sFoulY;
-        for (int i = 0; i < L.n; i++) {
-            lastY = fmaxf(lastY, L.s[i].y);
-            if (lz < 0.70f && SegDist2(ax, ay, lx, ly, L.s[i].x, L.s[i].y) < kStoolReach * kStoolReach &&
-                RoStoolBounce(p, i)) break;
-        }
-        if (!sRoStoolHit && ly > lastY + 0.5f) sRoDecided = true;         // cleared them
-        // after a barstool the shot is 0: a ball that is somehow still on the lane near the pins goes in the gutter
-        float pinsY = sLaneRef ? sHeadY - sFoulY : 18.263f;
-        if (sRoStoolHit && !sRoDecided && ly > pinsY - 1.2f) {
-            sRoDecided = true;
-            sRoLateGutters++;
-            RoToGutter(p, "still on the lane after a barstool");
-        }
-    }
+    } else RoStoolsTick(p, lx, ly, lz);
     sRoPrev = p;
 }
 
@@ -5706,32 +5685,186 @@ static void RoReplayDone() {                      // out of the replayer: the ra
     else RoClear(nullptr);
 }
 
+// A ball that was in the air came down and bounced since the last look: going up now and coming down then (a bounce
+// at 60 looks a second can already be 2 cm up when it's seen, so the height alone missed some, and the ball hopped), or
+// going up fast just above the lane. Up to 10 cm above its rolling height (h); DampTick then puts it back on the lane
+// with no upward speed.
+static bool DampBounced(bool air, float vz, float prevVz, float h) {
+    return air && vz > 0.05f && h < 0.10f && (prevVz < -0.4f || (h < 0.02f && vz > 0.25f));
+}
+
 static void DampTick() {
     if (sLoc != LOC_THROWING && sLoc != LOC_ON_PINDECK) { sDampUntil = 0; return; }
     if (BP175_CLOCK > sDampUntil || !N.RB_getVel || !N.RB_setVel) return;
     BFVec3 p, v;
     void *rb = BallBody();
-    if (!rb || !BpBallPos(p) || !BpBallVel(rb, v)) return;
+    if (!rb || !BpBallPos(p)) return;
+    // Only a ball off the hand. In the hand it's kinematic and the animation moves it: 1.7.6's second build caught the
+    // swing coming up near the lane as a "bounce" and moved the ball (the hand let go of it in the wrong place, and the
+    // replay recorded it there for a frame).
+    if (InvokeBool(N.RB_isKinematic, rb, nullptr, true)) { sDampAir = false; sDampPrevVz = 0; return; }
+    if (!BpBallVel(rb, v)) return;
     float rest = sLaneZ + 0.108f;
     if (sLaneRef && p.y > sHeadY - 0.7f) return;  // the pins: leave the ball alone
     if (fabsf(p.x - sLaneX) > 0.55f) return;      // in a gutter
     if (RoOnRamp(p)) return;                      // climbing a ramp
     if (p.z > rest + 0.03f) sDampAir = true;
-    if (sDampAir && p.z < rest + 0.02f && v.z > 0.25f) {
+    bool bounced = DampBounced(sDampAir, v.z, sDampPrevVz, p.z - rest);
+    sDampPrevVz = v.z;
+    if (bounced) {
         v.z = 0;
         void *a[] = { &v };
         Invoke(N.RB_setVel, rb, a);
+        static const MethodInfo *setPos = nullptr;
+        if (!setPos && N.Rigidbody) setPos = XM(N.Rigidbody, "set_position", 1, "UnityEngine.Vector3");
+        // (2 mm above its rolling height: a ball pushed into the lane would be thrown out of it, the game lets the
+        // engine push it out at any speed)
+        if (setPos && p.z > rest + 0.008f) { BFVec3 q = { p.x, p.y, rest + 0.002f }; void *pa[] = { &q }; Invoke(setPos, rb, pa); }
         sDampHits++;
+        sDampPrevVz = 0;
     }
 }
 
-static bool RoFullRack() {
+static bool RoOnLane() { return sRoParts > 0; }
+static uint16_t RoPinsUp();
+
+static bool RoFullRack() { return RoPinsUp() == 0x3FF; }
+
+static uint16_t RoPinsUp() {                       // the pins up for this rack (_kegsUp), bit i for pin i + 1
     void *rpt = sRPT.get();
-    if (!rpt || N.rpt_kegsUp < 0) return false;
+    if (!rpt || N.rpt_kegsUp < 0) return 0;
     Il2CppArray *up = At<Il2CppArray *>(rpt, N.rpt_kegsUp);
-    if (!up || Len(up) < 10) return false;
-    for (int i = 0; i < 10; i++) if (!((bool *)Data(up))[i]) return false;
-    return true;
+    if (!up || Len(up) < 10) return 0;
+    uint16_t m = 0;
+    for (int i = 0; i < 10; i++) if (((bool *)Data(up))[i]) m |= (uint16_t)(1u << i);
+    return m;
+}
+
+static bool RoPinState(int i, BFVec3 &pos, float &lean) {   // where kegel i is now, and how far it leans (degrees)
+    Il2CppArray *k = TurnKegels();
+    void *go = k && (size_t)i < Len(k) ? Elem(k, i) : nullptr;
+    bool ok = false;
+    void *tr = Alive(go) ? (void *)Invoke(N.GO_getTransform, go, nullptr, &ok) : nullptr;
+    Il2CppObject *pb = ok && tr && X.tr_getPos ? Invoke(X.tr_getPos, tr, nullptr, &ok) : nullptr;
+    if (!ok || !pb) return false;
+    pos = *(BFVec3 *)Unbox(pb);
+    lean = TurnPinLean(i);
+    return lean >= 0;
+}
+
+// A new layout only for a new rack: the game's next frame (or a new game), or, in the last frame, the full rack the
+// pinsetter sets after a strike or a spare. A full rack after a throw isn't enough: a shot the game takes back (a ball
+// thrown off the lane onto the next one) and a first ball that knocks nothing down leave all ten standing too, and
+// up to 1.7.6's second build each of those re-rolled the layout, so a bad one could be thrown away at will. The rack a
+// layout was made for is the game, its frame, and, in the last frame, whether a full rack was set again since: pins
+// seen down (in _kegsUp, or knocked over during a throw, RoPinsTick) and then all ten up. A layout taken off the lane
+// by something else (a new scene) comes back the same while it's the same rack, even with pins down (it used to stay
+// away until the next full rack).
+static ObjRef sRoRackGame;
+static int sRoRackFrame = -1, sRoKept = 0, sRoPinKnocks = 0;
+static bool sRoRackLast = false, sRoSawDown = false, sRoReset = false;
+static RoShot sRoKeep = { 0, -1, false, 0, 0, 0 };
+
+static bool RoKindOn(int kind) {
+    bool r = gBF.roRamps, s = gBF.roStools, g = gBF.roGates;
+    if (!r && !s && !g) return true;
+    return kind == 1 ? r : kind == 2 ? s : kind == 3 ? g : false;
+}
+
+// What to do at a calm moment. parts: obstacles on the lane; full: all ten pins up; threw: a ball thrown since they
+// were made; info: the game's frame could be read; same: the same game and frame as when they were made; reset: a
+// full rack set again since; restore: the layout made for this rack can be put back (its kind still picked in the
+// menu); holding: the next ball is in the hand. A rack is only taken as the same one once the next ball is picked up:
+// before that the game may not have moved on to its next frame yet.
+enum { RACK_WAIT = 0, RACK_TRACK, RACK_KEEP, RACK_RESTORE, RACK_NEW };
+static int RoRackDecide(bool parts, bool full, bool threw, bool info, bool same, bool reset, bool restore, bool holding) {
+    if (!parts) {
+        if (same && !reset && restore) return RACK_RESTORE;   // the same rack, pins down or not
+        return full ? RACK_NEW : RACK_WAIT;
+    }
+    if (!full) return RACK_WAIT;
+    if (!threw) return info ? RACK_TRACK : RACK_WAIT;   // no throw since it was made: the game catching up
+    if (!same || reset) return RACK_NEW;
+    return holding ? RACK_KEEP : RACK_WAIT;
+}
+
+// The last frame's pins during a throw. After a strike the game racks all ten again directly (VERIFIED_NOTES 5a), so
+// _kegsUp never shows them down: the pins themselves are watched instead. A pin that stood when the ball was let go
+// and now leans more than 30 degrees, or has moved 5 cm along or across the lane, or dropped 5 cm, was knocked. Only
+// until 2 s after the ball reaches the pins (8 s after it's let go at most): what the pinsetter does with them after
+// that isn't a knock.
+static BFVec3 sRoPinAt[10];
+static uint16_t sRoPinWatch = 0;
+static double sRoPinT0 = 0, sRoPinAtPins = 0;
+
+static void RoPinsStart() {                        // the ball is let go
+    sRoPinWatch = 0;
+    sRoPinT0 = BP175_CLOCK;
+    sRoPinAtPins = 0;
+    if (!sRoRackLast) return;
+    uint16_t up = RoPinsUp();
+    for (int i = 0; i < 10; i++) {
+        float lean;
+        if (up >> i & 1 && RoPinState(i, sRoPinAt[i], lean)) sRoPinWatch |= (uint16_t)(1u << i);
+    }
+}
+
+static void RoPinsTick() {                         // during the throw, every 5 frames
+    if (!sRoPinWatch || sFrame % 5 != 0) return;
+    double now = BP175_CLOCK;
+    BFVec3 b;
+    if (!sRoPinAtPins && BpBallPos(b) && b.y > sHeadY - 0.2f) sRoPinAtPins = now;
+    if ((sRoPinAtPins && now - sRoPinAtPins > 2.0) || now - sRoPinT0 > 8.0) { sRoPinWatch = 0; return; }
+    for (int i = 0; i < 10; i++) {
+        if (!(sRoPinWatch >> i & 1)) continue;
+        BFVec3 p;
+        float lean;
+        if (!RoPinState(i, p, lean)) continue;
+        float dx = p.x - sRoPinAt[i].x, dy = p.y - sRoPinAt[i].y;
+        if (lean > 30.0f || dx * dx + dy * dy > 0.05f * 0.05f || p.z < sRoPinAt[i].z - 0.05f) {
+            sRoSawDown = true;
+            sRoPinKnocks++;
+            sRoPinWatch = 0;
+            return;
+        }
+    }
+}
+
+static void RoFallTick() {                         // every 5 frames outside the replayer
+    if (sFrame % 5 != 0) return;
+    if (!RoFullRack()) sRoSawDown = true;
+    else if (sRoSawDown) sRoReset = true;
+}
+
+static void RoRackTick() {
+    // once the rack is surely done: holding the ball, or a second and a half after the throw at the rack or the top screen
+    bool calm = sLoc == LOC_START_POS || ((sLoc == LOC_BALL_RETURNER || sLoc == LOC_UPPER_SCREEN) && sFrame - sRoLastThrowFrame > 90);
+    if (!calm || sFrame % 15 != 0 || !sLaneRef) return;
+    bool full = RoFullRack();
+    if (!full && sRoParts) return;
+    void *g = GmGame();
+    int cur = -1, count = 10;
+    bool end = false;
+    bool info = GmGameInfo(g, cur, count, end);
+    bool same = info && g == sRoRackGame.get() && cur == sRoRackFrame;
+    switch (RoRackDecide(sRoParts > 0, full, sRoThrew, info, same, sRoReset, sRoKeep.kind && RoKindOn(sRoKeep.kind), sLoc == LOC_START_POS)) {
+    case RACK_WAIT: return;
+    case RACK_TRACK: sRoRackGame.set(g); sRoRackFrame = cur; sRoRackLast = cur >= count - 1; return;
+    case RACK_KEEP: sRoThrew = false; sRoKept++; return;
+    case RACK_RESTORE:
+        sRoLive = sRoKeep;
+        sRoShowing = -1;
+        if (RoBuildShot(sRoKeep, true)) { sRoThrew = false; sRoKept++; }
+        return;
+    default:
+        if (!RoBuild(info && cur >= count - 1)) return;
+        sRoThrew = false;
+        sRoSawDown = sRoReset = false;
+        sRoKeep = sRoLive;
+        sRoRackGame.set(info ? g : nullptr);
+        sRoRackFrame = info ? cur : -1;
+        sRoRackLast = info && cur >= count - 1;
+    }
 }
 
 static void RampsTick() {
@@ -5745,19 +5878,12 @@ static void RampsTick() {
     if (sRoParts && !sRoPart[0].get()) { sRoParts = 0; sRoKind = 0; sRoLayout = -1; sRoThrew = true; }   // a new scene took them
     if (sLoc == LOC_REPLAYER) { RoReplayTick(); return; }   // replays show the shot's own layout
     RoReplayDone();
-    if (sLoc == LOC_THROWING || sLoc == LOC_ON_PINDECK) { sRoLastThrowFrame = sFrame; RoMoveTick(); RoThrowTick(); return; }
+    RoFallTick();
+    if (sLoc == LOC_THROWING || sLoc == LOC_ON_PINDECK) { sRoLastThrowFrame = sFrame; RoMoveTick(); RoThrowTick(); RoPinsTick(); return; }
     sRoThrow = false;
     RoSnapKeyTick();
     RoMoveTick();
-    // a new layout for every new rack: all ten pins up after a throw, once the rack is surely done (holding the ball,
-    // or a second and a half after the throw at the rack or the top screen)
-    bool calm = sLoc == LOC_START_POS || ((sLoc == LOC_BALL_RETURNER || sLoc == LOC_UPPER_SCREEN) && sFrame - sRoLastThrowFrame > 90);
-    if (calm && sFrame % 15 == 0 && (sRoThrew || !sRoParts) && RoFullRack() && sLaneRef) {
-        int cur = 0, count = 10;
-        bool end = false;
-        bool last = GmGameInfo(GmGame(), cur, count, end) && cur >= count - 1;
-        if (RoBuild(last)) sRoThrew = false;
-    }
+    RoRackTick();
 }
 
 static void RampsScoreTick() {                    // the best game in this mode, frame 1 to the end
@@ -5850,24 +5976,1055 @@ static void Bp175Tick() {                         // after SpeedTick and SpinTic
 }
 
 static void Bp175Debug(char *buf, size_t size) {
-    snprintf(buf, size, "1.7.5: stats hidden=%d (%d panels, %d searches) | loft %.1f ft hud=%d throws=%d last vz %.2f damped %d | lane x %.3f foul %.3f z %.4f ref=%d"
-                        " | mode %d restarts %d (%s) | ramps on=%d kind %d layout %d moving %d parts %d oiled %d builds %d fails %d (%s) hits %d misses %d stools %d bounces %d late %d stool pins %d best %d last %d clean %d | replays: shots kept %d showing %d matched %d unknown %d | gates hit %d | kinds r%d s%d g%d | backup ball %d throws %d last spin (%.1f, %.1f, %.1f) | loft swipe %d",
-             sBsCount > 0 ? 1 : 0, sBsCount, sBsSearches, gBF.loftFt, gBF.loftHud ? 1 : 0, sLoftThrows, sLoftLastVz, sDampHits, sLaneX, sFoulY, sLaneZ, sLaneRef ? 1 : 0,
-             BFGameModeNow(), sGmRestarts, sGmWhy, gBF.rampsMode ? 1 : 0, sRoKind, sRoLayout, sRoMoving ? 1 : 0, sRoParts, sRoOiled, sRoBuilds, sRoFails, sRoWhy,
+    snprintf(buf, size, "1.7.5: stats hidden=%d (%d panels, %d searches) | loft %.1f ft hud=%d throws=%d last vz %.2f h0 %.2f capped %d damped %d | lane x %.3f foul %.3f z %.4f ref=%d"
+                        " | mode %d restarts %d (%s) | ramps on=%d kind %d layout %d moving %d parts %d oiled %d builds %d same rack %d (frame %d, last-frame pins knocked %d) fails %d (%s) hits %d misses %d stools %d bounces %d late %d stool pins %d best %d last %d clean %d | replays: shots kept %d showing %d matched %d unknown %d | gates hit %d | stool passes %d | kinds r%d s%d g%d | backup ball %d throws %d last spin (%.1f, %.1f, %.1f) | loft swipe %d",
+             sBsCount > 0 ? 1 : 0, sBsCount, sBsSearches, gBF.loftFt, gBF.loftHud ? 1 : 0, sLoftThrows, sLoftLastVz, sLoftLastH0, sLoftCapped, sDampHits, sLaneX, sFoulY, sLaneZ, sLaneRef ? 1 : 0,
+             BFGameModeNow(), sGmRestarts, sGmWhy, gBF.rampsMode ? 1 : 0, sRoKind, sRoLayout, sRoMoving ? 1 : 0, sRoParts, sRoOiled, sRoBuilds, sRoKept, sRoRackFrame + 1, sRoPinKnocks, sRoFails, sRoWhy,
              sRoHits, sRoMisses, sRoStoolHits, sRoBounces, sRoLateGutters, sRoStoolPins, gBF.rampsBest, sRoLastScore, sRoClean ? 1 : 0,
-             sRoSnapsMade, sRoShowing, sRoReplayMatches, sRoReplayUnknown, sRoGateHits, gBF.roRamps ? 1 : 0, gBF.roStools ? 1 : 0, gBF.roGates ? 1 : 0,
+             sRoSnapsMade, sRoShowing, sRoReplayMatches, sRoReplayUnknown, sRoGateHits, sRoPassed, gBF.roRamps ? 1 : 0, gBF.roStools ? 1 : 0, gBF.roGates ? 1 : 0,
              gBF.backupBall ? 1 : 0, sBkThrows, sBkLast.x, sBkLast.y, sBkLast.z, gBF.loftSwipe ? 1 : 0);
 }
+
+// ---- platform bits for the 1.7.7 block below (Android)
+#define OW_LOG "%s"
+static std::string OwBallName(void *item) { return ItemName(item); }
+static std::string OwCustomKey() { return sCustomAppliedId; }
+static std::string OwFilePath(const char *name) { return BFDataDir() + "/" + name; }
+static double OwClock() { return BFNow(); }
+static std::string OwStr(void *s) { return Text(s); }
+
+// ---- 1.7.7: realistic oil, don't re-oil, oil rings ----
+// (shared by src/Game.mm and android/native/Game.cpp; OW_LOG, OwBallName, OwCustomKey, OwFilePath, OwClock and OwStr are set
+// just above this block.) Practice only. The model is src/OilWear.h (tools/tests/oil), the ball types
+// src/BallCovers.h (tools/tests/balls), the decisions below are checked by tools/tests/keepoil.
+//  - Realistic oil (gBF.oilReal): every frame of a throw, the ball's contact walks the current pattern's live grid
+//    (OilMatrix) through ow::Step, by the ball's cover, speed and spin; the game's own push (displacement_percent)
+//    is 0 meanwhile and put back after. The lane's drawing is refreshed after each shot.
+//  - Each ball (by item id) keeps the oil on its surface between throws; an oily ball grips a little less. The one
+//    writer of InventaryData.rpmFactor is OwGripTick (the RPM boost's grip times the oily-ball grip).
+//  - Don't re-oil (gBF.keepOil): after each shot the worn live grid is copied into the pattern's _sourceOilMatrix
+//    (its clean grid kept here first), so the game's new-game reset puts the worn lane back. A different pattern,
+//    Re-oil now, switching it off or leaving Practice puts the clean grid back. The worn lane is also saved to
+//    kept_oil.bin and comes back the next time Practice opens with the same pattern.
+#include "OilWear.h"
+#include "BallCovers.h"
+#include "TinyPng.h"
+#include <atomic>
+#include <map>
+#include <mutex>
+#include <string>
+#include <vector>
+
+static void OwLog(const char *fmt, ...) {
+    char buf[300];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    BFLog(OW_LOG, (const char *)buf);
+}
+
+// ---- keep-oil decisions (begin)
+// Pure decisions (tools/tests/keepoil cuts this part out and runs it).
+enum { KEEP_NONE = 0, KEEP_SAVE = 1, KEEP_REOIL = 2, KEEP_RELEASE = 3 };
+struct KeepIn { bool on = false, practice = false, haveBackup = false, keyChanged = false, shotEnded = false, reoil = false; };
+// What Don't re-oil does this frame: keep the worn lane (SAVE), fresh oil (REOIL), or put the clean grid back (RELEASE).
+static int KeepOilDecide(const KeepIn &k) {
+    if (!k.practice || !k.on) return k.haveBackup ? KEEP_RELEASE : KEEP_NONE;   // leaving Practice / switched off
+    if (k.haveBackup && k.keyChanged) return KEEP_RELEASE;                     // a different pattern
+    if (k.reoil) return KEEP_REOIL;
+    if (k.shotEnded) return KEEP_SAVE;
+    return KEEP_NONE;
+}
+// The game's own oil push (displacement_percent) is 0 only while realistic oil runs in Practice (its replays included).
+static bool OwDispZero(bool oilReal, bool practice) { return oilReal && practice; }
+// InventaryData.rpmFactor's one writer multiplies these: the RPM boost's grip and the oily-ball grip, each while active.
+static float OwGripWant(bool spinActive, float spinGrip, bool ringActive, float ringGrip) {
+    return (spinActive ? spinGrip : 1.0f) * (ringActive ? ringGrip : 1.0f);
+}
+// ---- keep-oil decisions (end)
+
+static const float kOwWearScale[3] = { 1.0f, 2.0f, 4.0f };   // Wear speed: Real, Faster, Fastest
+static const float kOwBallRadius = 0.1085f;
+
+// ---- the game's pieces: its oil push, the lane's size (found by name; fallbacks are the scene's lane)
+static FieldInfo *sOwDisp = nullptr;
+static int sOwResolved = 0;                 // 0 not yet, 1 done
+static float sOwDispOrig = -1;              // the game's value while BowlingPlus holds it at 0
+static char sOwDispWhere[120] = "not looked up yet";
+static float sOwLaneW = 1.054f, sOwLaneL = 18.288f;
+static char sOwLaneFrom[120] = "the scene's lane (fallback)";
+
+// A static float field of k by one of `names`, if it holds a value in [lo, hi].
+static FieldInfo *OwStaticFloat(Il2CppClass *k, const char *const *names, float lo, float hi, float *out, const char **used) {
+    if (!k) return nullptr;
+    for (int i = 0; names[i]; i++) {
+        char tn[64] = "";
+        if (FieldTypeName(k, names[i], tn, sizeof(tn)) && strcmp(tn, "System.Single") != 0) continue;
+        FieldInfo *f = StaticField(k, names[i]);
+        if (!f) continue;
+        float v = -1;
+        StaticRead(f, &v);
+        if (v >= lo && v <= hi) { *out = v; *used = names[i]; return f; }
+    }
+    return nullptr;
+}
+
+static void OwResolve() {
+    if (sOwResolved) return;
+    sOwResolved = 1;
+    static const char *const kDisp[] = { "displacement_percent", nullptr };
+    static const char *const kOwners[] = { "BallSoundManager", "OilMapGenerator", "OilHeightToFriction", "GameParams", "RunPsycsTest", nullptr };
+    for (int i = 0; kOwners[i] && !sOwDisp; i++) {
+        float v = 0;
+        const char *used = nullptr;
+        sOwDisp = OwStaticFloat(FindClass("", kOwners[i]), kDisp, 0.0f, 1.0f, &v, &used);
+        if (sOwDisp) snprintf(sOwDispWhere, sizeof(sOwDispWhere), "%s.displacement_percent (the game's %.2f)", kOwners[i], v);
+    }
+    if (!sOwDisp) snprintf(sOwDispWhere, sizeof(sOwDispWhere), "displacement_percent not found: the game's own push stays on too");
+    static const char *const kW[] = { "LANE_WIDTH", "laneWidth", "ROAD_WIDTH", "roadWidth", "LANE_W", "TRACK_WIDTH", nullptr };
+    static const char *const kL[] = { "LANE_LENGTH", "laneLength", "ROAD_LENGTH", "roadLength", "LANE_L", "TRACK_LENGTH", nullptr };
+    float w = 0, l = 0;
+    const char *uw = nullptr, *ul = nullptr;
+    if (OwStaticFloat(N.GameParams, kW, 0.9f, 1.2f, &w, &uw)) sOwLaneW = w;
+    if (OwStaticFloat(N.GameParams, kL, 17.0f, 19.5f, &l, &ul)) sOwLaneL = l;
+    snprintf(sOwLaneFrom, sizeof(sOwLaneFrom), "width %.3f (%s), length %.3f (%s)", sOwLaneW, uw ? uw : "fallback", sOwLaneL, ul ? ul : "fallback");
+    OwLog("realistic oil: %s; lane %s", sOwDispWhere, sOwLaneFrom);
+}
+
+// Holds the game's oil push at 0 while realistic oil runs, and puts its value back the moment it doesn't.
+static void OwDispTick() {
+    bool zero = OwDispZero(gBF.oilReal, InPracticeOil());
+    if (zero) OwResolve();
+    if (!sOwDisp) return;
+    float cur = 0;
+    StaticRead(sOwDisp, &cur);
+    if (zero) {
+        if (sOwDispOrig < 0) { sOwDispOrig = cur; OwLog("realistic oil: the game's oil push (%.2f) is off", cur); }
+        if (cur != 0) { float z = 0; StaticWrite(sOwDisp, &z); }
+    } else if (sOwDispOrig >= 0) {
+        StaticWrite(sOwDisp, &sOwDispOrig);
+        OwLog("realistic oil: the game's oil push is back (%.2f)", sOwDispOrig);
+        sOwDispOrig = -1;
+    }
+}
+
+// The current pattern's live grid.
+static bool OwLiveGrid(OilGrid &g) {
+    void *d = CurrentOilDesc();
+    if (!d) return false;
+    OilDescOffsets(d);
+    return sOdMatrix >= 0 && GridOf(At<void *>(d, sOdMatrix), g);
+}
+
+// ---- each ball's oil, and its type
+struct OwBall { ow::BallOil oil; int cover = BP_REACTIVE, how = BP_HOW_DEFAULT; bool known = false; std::string name; };
+static std::map<int, OwBall> sOwBalls;      // by item id; the oil on each ball stays with it when you switch
+static std::map<std::string, int> sOwYours; // ball name -> the type you set (ball_covers.txt)
+static bool sOwYoursLoaded = false;
+static std::atomic<int> sOwCoverAsk{ -2 };  // from the menu (any thread): -1 back to its spec sheet, 0..2 a type
+static std::atomic<bool> sOwWipeAsk{ false };
+static std::atomic<float> sOwBallLevel{ 0 };   // the oiliest stripe on the ball in your hand, 0..1 of a ring's capacity
+enum { OW_HOW_YOURS = 3 };
+static int sOwCurBallId = -1;               // the item id of the ball in your hand
+static int sRgVersion = 0;                  // the oil on a ball changed between throws: the ring picture is redrawn
+
+static void OwYoursLoad() {
+    if (sOwYoursLoaded) return;
+    sOwYoursLoaded = true;
+    FILE *f = fopen(OwFilePath("ball_covers.txt").c_str(), "r");
+    if (!f) return;
+    char line[256];
+    while (fgets(line, sizeof(line), f)) {                  // "cover<TAB>ball name"
+        char *tab = strchr(line, '\t');
+        if (!tab) continue;
+        std::string name(tab + 1);
+        while (!name.empty() && (name.back() == '\n' || name.back() == '\r')) name.pop_back();
+        int c = atoi(line);
+        if (!name.empty() && c >= 0 && c <= 2) sOwYours[name] = c;
+    }
+    fclose(f);
+}
+static void OwYoursSave() {
+    std::string path = OwFilePath("ball_covers.txt"), tmp = path + ".tmp";
+    FILE *f = fopen(tmp.c_str(), "w");
+    if (!f) return;
+    for (auto &kv : sOwYours) fprintf(f, "%d\t%s\n", kv.second, kv.first.c_str());
+    fclose(f);
+    rename(tmp.c_str(), path.c_str());
+}
+
+static OwBall *OwCurrentBall() {
+    void *item = ReadStaticObj(N.inv_currentBall, N.InvHelper, "_currentBall");
+    if (!item) return nullptr;
+    int id = N.item_itemId >= 0 ? At<int>(item, N.item_itemId) : 0;
+    sOwCurBallId = id;
+    auto it = sOwBalls.find(id);
+    if (it == sOwBalls.end()) {
+        if (sOwBalls.size() >= 16) sOwBalls.erase(sOwBalls.begin());
+        it = sOwBalls.emplace(id, OwBall()).first;
+        ow::BallOilClear(it->second.oil);
+    }
+    OwBall &b = it->second;
+    if (!b.known) {
+        b.name = OwBallName(item);
+        if (!b.name.empty()) {                              // the store data may not be ready yet: try again later
+            OwYoursLoad();
+            auto y = sOwYours.find(b.name);
+            if (y != sOwYours.end()) { b.cover = y->second; b.how = OW_HOW_YOURS; }
+            else b.cover = BPBallCover(b.name.c_str(), &b.how);
+            b.known = true;
+            OwLog("ball oil: %s is %s (%s)", b.name.c_str(), BPCoverName(b.cover), b.how == OW_HOW_YOURS ? "set by you" : BPCoverHow(b.how));
+        }
+    }
+    return &b;
+}
+
+// Menu requests, done here on the game's thread.
+static void OwAsks(OwBall *b) {
+    if (!b) return;
+    if (sOwWipeAsk.exchange(false)) { ow::BallOilClear(b->oil); sRgVersion++; sOwBallLevel = 0; OwLog("ball oil: %s wiped", b->name.c_str()); }
+    int ask = sOwCoverAsk.exchange(-2);
+    if (ask != -2 && !b->name.empty()) {
+        OwYoursLoad();
+        if (ask < 0) { sOwYours.erase(b->name); b->cover = BPBallCover(b->name.c_str(), &b->how); }
+        else { sOwYours[b->name] = ask; b->cover = ask; b->how = OW_HOW_YOURS; }
+        OwYoursSave();
+        sRgVersion++;
+        OwLog("ball oil: %s set to %s", b->name.c_str(), BPCoverName(b->cover));
+    }
+}
+
+// ---- the ball, as the model needs it (relative to the lane: x from its centre, y from the foul line, z above it)
+static bool OwBallFrame(ow::Frame &f) {
+    void *rb = BallBody();
+    if (!rb || !N.RB_getAngVel || InvokeBool(N.RB_isKinematic, rb, nullptr, true)) return false;   // still in the hand
+    BFVec3 p, v;
+    if (!BpBallPos(p) || !BpBallVel(rb, v)) return false;
+    bool ok = false;
+    Il2CppObject *bw = Invoke(N.RB_getAngVel, rb, nullptr, &ok);
+    if (!ok || !bw) return false;
+    BFVec3 w = *(BFVec3 *)Unbox(bw);
+    void *rpt = sRPT.get();
+    void *go = (rpt && N.rpt_sphere >= 0) ? At<void *>(rpt, N.rpt_sphere) : nullptr;
+    void *tr = (Alive(go) && N.GO_getTransform) ? (void *)Invoke(N.GO_getTransform, go, nullptr, &ok) : nullptr;
+    Il2CppObject *bq = (ok && tr && N.Tr_getRot) ? Invoke(N.Tr_getRot, tr, nullptr, &ok) : nullptr;
+    if (!ok || !bq) return false;
+    const float *q = (const float *)Unbox(bq);
+    float lx = sLaneRef ? sLaneX : 0, ly = sLaneRef ? sFoulY : 0, lz = sLaneRef ? sLaneZ : 0;
+    f.pos[0] = p.x - lx; f.pos[1] = p.y - ly; f.pos[2] = p.z - lz;
+    f.vel[0] = v.x; f.vel[1] = v.y; f.vel[2] = v.z;
+    f.omega[0] = w.x; f.omega[1] = w.y; f.omega[2] = w.z;
+    for (int i = 0; i < 4; i++) f.rot[i] = q[i];
+    f.radius = kOwBallRadius;
+    f.dt = 0;
+    return true;
+}
+
+// ---- realistic oil, each frame
+static ow::Frame sOwPrev;
+static bool sOwHavePrev = false, sOwThrowing = false, sOwShotEnded = false;
+static double sOwPrevT = 0;
+static int sOwPrevLoc = -1;
+static float sOwGripNow = 1;
+static bool sOwGripActive = false;
+static ow::Totals sOwThrow;                 // this throw so far
+static int sOwThrows = 0, sOwWornFrames = 0, sOwNoGrid = 0;
+static char sOwLastThrow[200] = "no throw yet";
+static OwBall *sOwBall = nullptr;           // the ball in your hand (updated every frame in Practice)
+
+static void OwWearTick() {
+    int prevLoc = sOwPrevLoc;
+    sOwPrevLoc = sLoc;
+    sOwShotEnded = (prevLoc == LOC_THROWING || prevLoc == LOC_ON_PINDECK || prevLoc == LOC_REPLAYER) &&
+                   (sLoc == LOC_START_POS || sLoc == LOC_BALL_RETURNER || sLoc == LOC_UPPER_SCREEN);
+    sOwGripActive = false;
+    if (!BpPractice()) { sOwHavePrev = false; sOwBall = nullptr; return; }
+    double now = OwClock();
+    sOwBall = OwCurrentBall();
+    OwAsks(sOwBall);
+    if (!gBF.oilReal || !sOwBall) { sOwHavePrev = false; return; }
+    OwBall *b = sOwBall;
+    ow::Frame f;
+    if (sLoc == LOC_THROWING && OwBallFrame(f)) {
+        if (!sOwThrowing) { sOwThrowing = true; sOwThrow = ow::Totals(); }
+        OilGrid g;
+        if (sOwHavePrev && OwLiveGrid(g)) {
+            sOwPrev.dt = (float)(now - sOwPrevT);
+            ow::Lane lane = { g.data, g.w, g.h, sOwLaneW, sOwLaneL };
+            ow::Totals t = ow::Step(lane, b->oil, b->cover, kOwWearScale[gBF.oilWearX >= 0 && gBF.oilWearX <= 2 ? gBF.oilWearX : 0], sOwPrev, f);
+            sOwThrow.picked += t.picked; sOwThrow.absorbed += t.absorbed; sOwThrow.laid += t.laid; sOwThrow.steps += t.steps;
+            if (t.steps) sOwWornFrames++;
+        } else if (sOwHavePrev) sOwNoGrid++;
+        sOwPrev = f;
+        sOwPrevT = now;
+        sOwHavePrev = true;
+        sOwGripActive = true;
+        sOwGripNow = b->oil.grip;
+    } else sOwHavePrev = false;
+    if (sOwShotEnded && sOwThrowing) {
+        sOwThrowing = false;
+        ow::BetweenThrows(b->oil, b->cover);
+        if (gBF.wipeAuto) ow::BallOilClear(b->oil);
+        sRgVersion++;
+        sOwThrows++;
+        snprintf(sOwLastThrow, sizeof(sOwLastThrow), "last throw: picked up %.1f, soaked in %.1f, laid down %.1f (%d steps), on the ball now %.1f, grip x%.2f",
+                 sOwThrow.picked, sOwThrow.absorbed, sOwThrow.laid, sOwThrow.steps, ow::BallSum(b->oil), b->oil.grip);
+        OwLog("realistic oil: %s", sOwLastThrow);
+        if (!gBF.oilInvisible && !gBF.oilBreakdown) {        // show the wear (Show oil breakdown redraws on its own)
+            void *gen = OilGenerator();
+            if (gen && N.OG_reloadCurrent) Invoke(N.OG_reloadCurrent, gen, nullptr);
+        }
+    }
+}
+
+// The one writer of InventaryData.rpmFactor: the RPM boost's grip (SpinTick's sSpinGripNow) times the oily-ball grip.
+static void OwGripTick() {
+    bool throwing = gBFStatus.offline && sLoc == LOC_THROWING;
+    float want = throwing ? OwGripWant(sSpinGripNow > 1.001f, sSpinGripNow, sOwGripActive && gBF.oilReal, sOwGripNow) : 1.0f;
+    void *inv = SpinInventary();
+    if (!inv || N.inv_rpmFactor < 0) return;
+    if (fabsf(want - 1.0f) > 0.001f) {
+        if (sRpmFactorOrig < 0) sRpmFactorOrig = At<float>(inv, N.inv_rpmFactor);
+        At<float>(inv, N.inv_rpmFactor) = sRpmFactorOrig * want;
+    } else if (sRpmFactorOrig >= 0) SpinGripRestore();
+}
+
+// ---- oil rings on the ball you see: a see-through sphere a little bigger than the ball, its child (so it spins with it),
+// wearing the ring picture (ow::RingTexture, as a PNG through the game's own LoadImage), redrawn after each throw, on a
+// wipe and when you switch balls. Which see-through shader the game has and which object draws the ball are found at
+// runtime (Copy debug info: "rings:"); without them the rings still work (the grip), they just aren't drawn.
+static Ref sRgObj, sRgMat, sRgParent, sRgShader;
+static GCHandle sRgTex = 0;
+static const MethodInfo *sRgShFind = nullptr, *sRgMatSh = nullptr, *sRgSetParent = nullptr, *sRgLocPos = nullptr, *sRgLocRot = nullptr,
+                        *sRgBounds = nullptr, *sRgLossy = nullptr;
+static bool sRgLooked = false;
+static char sRgWhy[140] = "not tried yet";
+static int sRgDrawn = 0, sRgMade = 0;
+static int sRgDrawnVersion = -1;            // the ring picture last drawn (sRgVersion)
+static int sRgDrawnBall = -1;
+
+static bool RgResolve() {
+    if (sRgLooked) return sRgShader.get() && sRgMatSh && sRgSetParent;
+    sRgLooked = true;
+    if (!RoResolve() || !N.Texture2D || !N.T2D_ctor || !N.LoadImage || !N.Byte) { snprintf(sRgWhy, sizeof(sRgWhy), "Unity pieces missing (primitives or textures)"); return false; }
+    Il2CppClass *sh = FindClass("UnityEngine", "Shader"), *tr = FindClass("UnityEngine", "Transform");
+    sRgShFind = XM(sh, "Find", 1, "System.String");
+    sRgMatSh = XM(X.Material, ".ctor", 1, "UnityEngine.Shader");
+    sRgSetParent = XM(tr, "SetParent", 2, "UnityEngine.Transform", "System.Boolean");
+    sRgLocPos = XM(tr, "set_localPosition", 1, "UnityEngine.Vector3");
+    sRgLocRot = XM(tr, "set_localRotation", 1, "UnityEngine.Quaternion");
+    sRgBounds = XM(sRoRenderer, "get_bounds", 0);
+    sRgLossy = XM(tr, "get_lossyScale", 0);
+    static const char *const kShaders[] = { "Sprites/Default", "UI/Default", "Legacy Shaders/Transparent/Diffuse", "Mobile/Particles/Alpha Blended",
+                                            "Particles/Alpha Blended", "Transparent/Diffuse", nullptr };
+    for (int i = 0; kShaders[i] && sRgShFind; i++) {
+        void *a[] = { NewString(kShaders[i]) };
+        void *s = (void *)Invoke(sRgShFind, nullptr, a);
+        if (Alive(s)) { sRgShader.set(s); snprintf(sRgWhy, sizeof(sRgWhy), "shader %s", kShaders[i]); break; }
+    }
+    if (!sRgShader.get()) snprintf(sRgWhy, sizeof(sRgWhy), "%s", !sRgShFind ? "Shader.Find isn't in the game" : "no see-through shader found");
+    else if (!sRgMatSh || !sRgSetParent) snprintf(sRgWhy, sizeof(sRgWhy), "a Unity method is missing (%s)", !sRgMatSh ? "Material(Shader)" : "Transform.SetParent");
+    OwLog("oil rings: %s", sRgWhy);
+    return sRgShader.get() && sRgMatSh && sRgSetParent;
+}
+
+static void *RgTransform(void *go) {
+    bool ok = false;
+    void *tr = (Alive(go) && N.GO_getTransform) ? (void *)Invoke(N.GO_getTransform, go, nullptr, &ok) : nullptr;
+    return ok ? tr : nullptr;
+}
+
+// The ball you see: the one in your hand (sphere_render) when it's showing, else the rolling ball.
+static void *RgBallGo() {
+    void *rpt = sRPT.get();
+    if (!rpt) return nullptr;
+    void *vis = N.rpt_sphereRender >= 0 ? At<void *>(rpt, N.rpt_sphereRender) : nullptr;
+    void *phys = N.rpt_sphere >= 0 ? At<void *>(rpt, N.rpt_sphere) : nullptr;
+    bool visOn = Alive(vis) && X.go_activeSelf && InvokeBool(X.go_activeSelf, vis, nullptr, false) && GetCompInChildren(vis, N.tRenderer);
+    if (visOn && sLoc != LOC_THROWING && sLoc != LOC_ON_PINDECK) return vis;
+    if (Alive(phys) && GetCompInChildren(phys, N.tRenderer)) return phys;
+    return visOn ? vis : nullptr;
+}
+
+static void RgDestroy() {
+    void *o = sRgObj.get();
+    if (o && X.obj_destroy) { void *a[] = { o }; Invoke(X.obj_destroy, nullptr, a); }
+    sRgObj.set(nullptr);
+    sRgParent.set(nullptr);
+}
+
+static void *RgTexture(const OwBall &b) {
+    static unsigned char px[128 * 64 * 4];
+    ow::RingTexture(b.oil, b.cover, px, 128, 64);
+    std::vector<uint8_t> png = BPPngRGBA(px, 128, 64);
+    Il2CppObject *tex = NewObject(N.Texture2D);
+    int w = 2, h = 2;
+    bool ok = false;
+    void *ca[] = { &w, &h };
+    if (tex) Invoke(N.T2D_ctor, tex, ca, &ok);
+    Il2CppArray *bytes = ok ? NewArray(N.Byte, png.size()) : nullptr;
+    if (!bytes) return nullptr;
+    memcpy(Data(bytes), png.data(), png.size());
+    void *la[] = { tex, bytes };
+    if (!InvokeBool(N.LoadImage, nullptr, la, false)) return nullptr;
+    DontUnload(tex);
+    void *old = sRgTex ? Target(sRgTex) : nullptr;
+    if (sRgTex) Release(sRgTex);
+    sRgTex = Keep(tex);
+    if (Alive(old) && X.obj_destroy) { void *a[] = { old }; Invoke(X.obj_destroy, nullptr, a); }
+    return tex;
+}
+
+// The overlay sphere under ballGo: made once per ball object, centred on it and a hair bigger.
+static void *RgEnsure(void *ballGo) {
+    void *o = sRgObj.get();
+    if (o && sRgParent.get() == ballGo) return o;
+    RgDestroy();
+    int type = 0;                                         // PrimitiveType.Sphere
+    void *a[] = { &type };
+    void *go = (void *)Invoke(sRoCreate, nullptr, a);
+    if (!Alive(go)) return nullptr;
+    if (sRoSetName) { void *na[] = { NewString("BowlingPlus oil rings") }; Invoke(sRoSetName, go, na); }
+    void *col = sRoCollider ? GetComp(go, TypeOf(sRoCollider)) : nullptr;
+    if (col && sRoColEnable) { bool off = false; void *ca[] = { &off }; Invoke(sRoColEnable, col, ca); }
+    void *mat = sRgMat.get();
+    if (!mat) {
+        mat = NewObject(X.Material);
+        bool ok = false;
+        void *ma[] = { sRgShader.get() };
+        if (mat) Invoke(sRgMatSh, mat, ma, &ok);
+        if (!ok) { snprintf(sRgWhy, sizeof(sRgWhy), "couldn't make the material"); return nullptr; }
+        DontUnload(mat);
+        sRgMat.set(mat);
+    }
+    void *r = GetComp(go, N.tRenderer);
+    if (r) { void *ra[] = { mat }; Invoke(sRoSetMat, r, ra); }
+    void *tr = RgTransform(go), *ptr = RgTransform(ballGo);
+    if (!tr || !ptr) { void *da[] = { go }; if (X.obj_destroy) Invoke(X.obj_destroy, nullptr, da); return nullptr; }
+    bool worldStays = false;
+    void *pa[] = { ptr, &worldStays };
+    Invoke(sRgSetParent, tr, pa);
+    BFVec3 zero = { 0, 0, 0 };
+    void *za[] = { &zero };
+    if (sRgLocPos) Invoke(sRgLocPos, tr, za);
+    BPQuat id = { 0, 0, 0, 1 };
+    void *qa[] = { &id };
+    if (sRgLocRot) Invoke(sRgLocRot, tr, qa);
+    float d = 0.216f, sc = 1;                             // the ball's size (its renderer's bounds) over its scale
+    void *br = GetCompInChildren(ballGo, N.tRenderer);
+    bool ok = false;
+    Il2CppObject *bb = (br && sRgBounds) ? Invoke(sRgBounds, br, nullptr, &ok) : nullptr;
+    if (ok && bb) {
+        const float *e = (const float *)Unbox(bb);         // Bounds: centre, extents (world)
+        float m = 2 * fmaxf(e[3], fmaxf(e[4], e[5]));
+        if (m > 0.1f && m < 0.4f) {
+            d = m;
+            BFVec3 c = { e[0], e[1], e[2] };               // centred on the ball's mesh, wherever its object's origin is
+            void *ca[] = { &c };
+            if (sRoSetPos) Invoke(sRoSetPos, tr, ca);
+        }
+    }
+    Il2CppObject *ls = sRgLossy ? Invoke(sRgLossy, ptr, nullptr, &ok) : nullptr;
+    if (ok && ls) { float s0 = ((const float *)Unbox(ls))[0]; if (s0 > 1e-4f) sc = s0; }
+    float k = d * 1.012f / sc;
+    BFVec3 scale = { k, k, k };
+    void *sa[] = { &scale };
+    Invoke(sRoSetScale, tr, sa);
+    if (sRoSetLayer && N.GO_layer) { int layer = InvokeInt(N.GO_layer, ballGo, nullptr, 0); void *la[] = { &layer }; Invoke(sRoSetLayer, go, la); }
+    sRgObj.set(go);
+    sRgParent.set(ballGo);
+    sRgMade++;                                             // (the shared material already wears the picture)
+    return go;
+}
+
+static void OwRingsTick() {
+    bool want = gBF.oilReal && gBF.oilRings && BpPractice() && sOwBall && ow::BallSum(sOwBall->oil) > 0.5;
+    if (!want) {
+        void *o = sRgObj.get();
+        if (o && X.go_setActive) { bool off = false; void *a[] = { &off }; Invoke(X.go_setActive, o, a); }
+        if (!BpPractice()) RgDestroy();                    // nothing of BowlingPlus's stays outside Practice
+        return;
+    }
+    if (sFrame % 6 != 0 || !RgResolve()) return;
+    void *ballGo = RgBallGo();
+    if (!ballGo) return;
+    void *o = RgEnsure(ballGo);
+    if (!o) return;
+    if (X.go_setActive) { bool on = true; void *a[] = { &on }; Invoke(X.go_setActive, o, a); }
+    if (sRgDrawnVersion == sRgVersion && sRgDrawnBall == sOwCurBallId) return;
+    void *mat = sRgMat.get();
+    void *tex = mat ? RgTexture(*sOwBall) : nullptr;
+    if (!tex || !X.mat_setTex) return;
+    void *ta[] = { tex };
+    Invoke(X.mat_setTex, mat, ta);
+    sRgDrawnVersion = sRgVersion;
+    sRgDrawnBall = sOwCurBallId;
+    sRgDrawn++;
+}
+
+// ---- don't re-oil
+static std::vector<float> sKeepClean;       // the pattern's clean grid while its worn grid sits in _sourceOilMatrix
+static ObjRef sKeepDesc;                    // ...the pattern (OilDescription) it belongs to
+static std::string sKeepKey;                // ...and which pattern that was ("OIL_SELECTED|custom pattern id")
+static std::atomic<bool> sKeepReoilAsk{ false };
+static std::string sKeepFileTried;          // kept_oil.bin was looked at for this pattern this session
+static int sKeepShots = 0, sKeepReoils = 0, sKeepReleases = 0, sKeepRestored = 0;
+
+static std::string KeepKeyNow() {
+    char b[24];
+    snprintf(b, sizeof(b), "%d|", OilSelected());
+    return std::string(b) + OwCustomKey();
+}
+static bool KeepGrids(void *d, OilGrid &src, OilGrid &live) {
+    if (!d) return false;
+    OilDescOffsets(d);
+    return sOdSource >= 0 && sOdMatrix >= 0 && GridOf(At<void *>(d, sOdSource), src) && GridOf(At<void *>(d, sOdMatrix), live) &&
+           src.w == live.w && src.h == live.h;
+}
+static void KeepRedraw() {
+    int idx = OilSelected() - 1;
+    if (idx >= 0) ReloadOilIndex(idx);
+    void *gen = OilGenerator();
+    if (gen && N.OG_reloadCurrent && !gBF.oilInvisible) Invoke(N.OG_reloadCurrent, gen, nullptr);
+}
+// The clean grid back into its pattern's _sourceOilMatrix (and the live grid too with fresh).
+static void KeepRelease(bool fresh, bool forgetFile) {
+    void *d = sKeepDesc.get();
+    OilGrid src, live;
+    if (d && !sKeepClean.empty() && KeepGrids(d, src, live) && (size_t)src.w * src.h == sKeepClean.size()) {
+        memcpy(src.data, sKeepClean.data(), sizeof(float) * sKeepClean.size());
+        if (fresh) memcpy(live.data, src.data, sizeof(float) * sKeepClean.size());
+    }
+    sKeepClean.clear();
+    sKeepDesc.set(nullptr);
+    sKeepKey.clear();
+    if (forgetFile) remove(OwFilePath("kept_oil.bin").c_str());
+}
+// Custom oil calls this before it changes a pattern's grids, so it never takes the worn grid for the original.
+static void KeepOilReleaseFor(void *desc) {
+    if (sKeepClean.empty() || (desc && desc != sKeepDesc.get())) return;
+    KeepRelease(false, false);
+    sKeepReleases++;
+    OwLog("don't re-oil: the clean oil is back before custom oil changes the pattern");
+}
+
+// kept_oil.bin: "BPKO" 1, the pattern key, the grid's size, its values.
+static void KeepWriteFile(const std::string &key, const OilGrid &g) {
+    std::string path = OwFilePath("kept_oil.bin"), tmp = path + ".tmp";
+    FILE *f = fopen(tmp.c_str(), "wb");
+    if (!f) return;
+    int head[4] = { 0x4F4B5042, 1, (int)key.size(), 0 };
+    int wh[2] = { g.w, g.h };
+    bool ok = fwrite(head, sizeof(head), 1, f) == 1 && fwrite(key.data(), 1, key.size(), f) == key.size() &&
+              fwrite(wh, sizeof(wh), 1, f) == 1 && fwrite(g.data, sizeof(float), (size_t)g.w * g.h, f) == (size_t)g.w * g.h;
+    ok = fclose(f) == 0 && ok;
+    if (ok) rename(tmp.c_str(), path.c_str());
+    else remove(tmp.c_str());
+}
+static bool KeepReadFile(std::string &key, std::vector<float> &grid, int &w, int &h) {
+    FILE *f = fopen(OwFilePath("kept_oil.bin").c_str(), "rb");
+    if (!f) return false;
+    int head[4] = { 0 }, wh[2] = { 0 };
+    bool ok = fread(head, sizeof(head), 1, f) == 1 && head[0] == 0x4F4B5042 && head[1] == 1 && head[2] >= 0 && head[2] < 4096;
+    if (ok) { key.resize(head[2]); ok = fread(&key[0], 1, key.size(), f) == key.size() && fread(wh, sizeof(wh), 1, f) == 1; }
+    ok = ok && wh[0] > 0 && wh[1] > 0 && wh[0] <= 4096 && wh[1] <= 65536;
+    if (ok) { grid.resize((size_t)wh[0] * wh[1]); ok = fread(grid.data(), sizeof(float), grid.size(), f) == grid.size(); }
+    fclose(f);
+    w = wh[0]; h = wh[1];
+    return ok;
+}
+
+// After a shot: the worn grid becomes the pattern's clean grid (the game's new-game reset then puts it back).
+static void KeepSave(void *d, const std::string &key) {
+    OilGrid src, live;
+    if (!KeepGrids(d, src, live)) return;
+    size_t n = (size_t)src.w * src.h;
+    if (sKeepClean.empty()) {
+        sKeepClean.assign(src.data, src.data + n);
+        sKeepDesc.set(d);
+        sKeepKey = key;
+        OwLog("don't re-oil: keeping this lane's oil from now on");
+    }
+    memcpy(src.data, live.data, sizeof(float) * n);
+    sKeepShots++;
+    KeepWriteFile(key, live);
+}
+
+// Practice opened with the same pattern as last time: the worn lane comes back from kept_oil.bin.
+static void KeepTryFile(void *d, const std::string &key) {
+    if (sKeepFileTried == key) return;
+    sKeepFileTried = key;
+    std::string fk;
+    std::vector<float> grid;
+    int w = 0, h = 0;
+    OilGrid src, live;
+    if (!KeepReadFile(fk, grid, w, h) || fk != key || !KeepGrids(d, src, live) || src.w != w || src.h != h) return;
+    for (float &v : grid) if (!(v >= 0)) v = 0; else if (v > 99.99f) v = 99.99f;
+    sKeepClean.assign(src.data, src.data + grid.size());
+    sKeepDesc.set(d);
+    sKeepKey = key;
+    memcpy(src.data, grid.data(), sizeof(float) * grid.size());
+    memcpy(live.data, grid.data(), sizeof(float) * grid.size());
+    sKeepRestored++;
+    KeepRedraw();
+    OwLog("don't re-oil: the lane's oil from last time is back");
+}
+
+static void KeepOilTick() {
+    bool practice = InPracticeOil();
+    bool safe = sLoc == LOC_START_POS || sLoc == LOC_BALL_RETURNER || sLoc == LOC_UPPER_SCREEN;
+    std::string key = KeepKeyNow();
+    KeepIn in;
+    in.on = gBF.keepOil;
+    in.practice = practice;
+    in.haveBackup = !sKeepClean.empty();
+    in.keyChanged = in.haveBackup && key != sKeepKey;
+    in.shotEnded = sOwShotEnded;
+    in.reoil = safe && sKeepReoilAsk.load();
+    void *d = CurrentOilDesc();
+    switch (KeepOilDecide(in)) {
+    case KEEP_SAVE: KeepSave(d, key); break;
+    case KEEP_REOIL: {
+        sKeepReoilAsk = false;
+        if (!sKeepClean.empty()) KeepRelease(true, true);
+        else {
+            OilGrid src, live;
+            if (KeepGrids(d, src, live)) memcpy(live.data, src.data, sizeof(float) * (size_t)src.w * src.h);
+            remove(OwFilePath("kept_oil.bin").c_str());
+        }
+        sKeepReoils++;
+        KeepRedraw();
+        OwLog("don't re-oil: fresh oil");
+        break;
+    }
+    case KEEP_RELEASE:
+        KeepRelease(false, practice);                       // leaving Practice keeps the file for next time
+        sKeepReleases++;
+        OwLog("don't re-oil: the clean oil is back (%s)", !practice ? "left Practice" : !gBF.keepOil ? "switched off" : "a different pattern");
+        break;
+    default: break;
+    }
+    if (sKeepReoilAsk.load() && safe && practice && !gBF.keepOil) {   // Re-oil now with Don't re-oil off: fresh oil anyway
+        sKeepReoilAsk = false;
+        OilGrid src, live;
+        if (KeepGrids(d, src, live)) memcpy(live.data, src.data, sizeof(float) * (size_t)src.w * src.h);
+        sKeepReoils++;
+        KeepRedraw();
+    }
+    if (gBF.keepOil && practice && safe && sKeepClean.empty() && d) KeepTryFile(d, key);
+}
+
+// ---- text for the menu and Copy debug info (built here, read from any thread)
+static std::mutex sOwTextLock;
+static std::string sOwBallText, sOwDebugText;
+
+static void OwTextTick() {
+    if (sFrame % 15 != 0) return;
+    float lvl = 0;
+    if (sOwBall && gBF.oilReal) {
+        float cap = ow::Params(sOwBall->cover).capacity, mx = 0;
+        for (int i = 0; i < ow::RING_CELLS; i++) mx = fmaxf(mx, sOwBall->oil.ring[i]);
+        lvl = cap > 0 ? fminf(1.0f, mx / cap) : 0;
+    }
+    sOwBallLevel = lvl;
+    std::string ball;
+    if (sOwBall && !sOwBall->name.empty()) {
+        char b[220];
+        snprintf(b, sizeof(b), "%s: %s (%s)%s", sOwBall->name.c_str(), BPCoverName(sOwBall->cover),
+                 sOwBall->how == OW_HOW_YOURS ? "set by you" : BPCoverHow(sOwBall->how),
+                 ow::BallSum(sOwBall->oil) > 0.5 ? ", oil on it" : "");
+        ball = b;
+    }
+    char d[1100];
+    snprintf(d, sizeof(d),
+             "1.7.7 realistic oil: on=%d wear x%.0f throws=%d frames=%d noGrid=%d | %s | push: %s, held at 0=%d | lane %s\n"
+             "1.7.7 don't re-oil: on=%d kept=%d shots=%d reoils=%d releases=%d restored=%d key=%s | rings=%d (%s, made %d, drawn %d) wipeAuto=%d balls=%d grip x%.2f",
+             gBF.oilReal, kOwWearScale[gBF.oilWearX >= 0 && gBF.oilWearX <= 2 ? gBF.oilWearX : 0], sOwThrows, sOwWornFrames, sOwNoGrid,
+             sOwLastThrow, sOwDispWhere, sOwDispOrig >= 0, sOwLaneFrom,
+             gBF.keepOil, !sKeepClean.empty(), sKeepShots, sKeepReoils, sKeepReleases, sKeepRestored, sKeepKey.c_str(),
+             gBF.oilRings, sRgWhy, sRgMade, sRgDrawn, gBF.wipeAuto, (int)sOwBalls.size(), sOwGripNow);
+    std::lock_guard<std::mutex> g(sOwTextLock);
+    sOwBallText = ball;
+    sOwDebugText = d;
+}
+
+static void Bp177Tick() {                          // after SpinTick and Bp175Tick
+    OwDispTick();
+    OwWearTick();
+    KeepOilTick();
+    OwGripTick();
+    OwRingsTick();
+    OwTextTick();
+}
+
+// Every ball in the store with its type (Copy debug info's "balls:" lines; paste them into a file for
+// tools/dev/balls/list_balls.py). Read on the game's thread.
+static std::string OwBallsList() {
+    ListView lv;
+    void *list = ShopItemsList();
+    if (!list || N.shop_name < 0 || !ReadList(list, lv)) return "balls: the store isn't loaded yet\n";
+    std::string out;
+    int n = 0, counts[3] = { 0, 0, 0 }, unlisted = 0;
+    OwYoursLoad();
+    for (int i = 0; i < lv.size; i++) {
+        void *it = lv.items[i];
+        if (!it || TexcOff(it) < 0) continue;                // balls are the store entries with a texc field
+        std::string name = OwStr(At<void *>(it, N.shop_name));
+        if (name.empty()) continue;
+        int how = BP_HOW_DEFAULT, c;
+        auto y = sOwYours.find(name);
+        if (y != sOwYours.end()) { c = y->second; how = OW_HOW_YOURS; }
+        else c = BPBallCover(name.c_str(), &how);
+        counts[c]++;
+        if (how == BP_HOW_DEFAULT) unlisted++;
+        out += "balls: " + name + "\t" + BPCoverName(c) + "\t" + (how == OW_HOW_YOURS ? "set by you" : BPCoverHow(how)) + "\n";
+        n++;
+    }
+    char head[160];
+    snprintf(head, sizeof(head), "balls in the store: %d (%d reactive, %d urethane, %d plastic; %d not in the table)\n", n, counts[0], counts[1], counts[2], unlisted);
+    return head + out;
+}
+
+// ---- for the menus (any thread)
+void BFOilBallText(char *out, size_t n) { std::lock_guard<std::mutex> g(sOwTextLock); snprintf(out, n, "%s", sOwBallText.c_str()); }
+void BFOilWearText(char *out, size_t n) { std::lock_guard<std::mutex> g(sOwTextLock); snprintf(out, n, "%s", sOwDebugText.c_str()); }
+void BFOilBallCoverSet(int cover) { sOwCoverAsk = cover < 0 ? -1 : cover > 2 ? 2 : cover; }
+void BFReoilNow(void) { sKeepReoilAsk = true; }
+void BFWipeBall(void) { sOwWipeAsk = true; }
+float BFOilBallLevel(void) { return sOwBallLevel.load(); }
 
 static void OilTick() {
     OilBreakdownTick();                           // every frame (it watches for the end of a shot)
     OilMirrorTick();                              // every frame (cheap texture check), full pass every 30
-    if (sSettled && N.ok) OilBuiltinTick();       // every frame: leaving Practice must put the game's oil back at once
     if (sFrame % 30 != 0) return;
     OilThicknessTick();
     OilInvisibleTick();
     OilCustomTick();
 }
+
+// ---- platform bits for the 1.7.9 block below (Android): the camera cut-out's safe top and the screen's height in dp,
+// sent by the Java side (BP.reportInsets) through Jni.cpp "insets"; 0 without a cut-out (or when the game doesn't
+// draw under it)
+static std::atomic<float> sNtTopDp{ 0 }, sNtHeightDp{ 0 };
+void BFSetTopInset(float top, float height) { sNtTopDp = top; sNtHeightDp = height; }
+static bool NtTopInset(float *top, float *height) {
+    *top = sNtTopDp.load();
+    *height = sNtHeightDp.load();
+    return *height > 0;
+}
+
+// ---- 1.7.9: custom trajectory line, replay below the notch ----
+// (shared by src/Game.mm and android/native/Game.cpp; NtTopInset is set just above this block.) Looks only, so they run
+// everywhere (online too). The numbers are src/Trajectory.h (tools/tests/traj).
+//  - Custom trajectory line (gBF.trajCustom): the game draws its aim line with two LineRenderers under TrajectoryHolder
+//    (_ballThrow: release to pins, _ballRunUp: the run-up), in one of its two looks (_data: the purple "Simple" material
+//    0.02 wide, the light blue "Star" 0.05). From the game's code (decompiled, 1.907): SetupNormalTrajectory sets a
+//    look with set_material + set_startWidth / set_endWidth on both lines, ClearNormalTrajectory hides them with
+//    set_material(null), the Show... calls only set points; there are no getters for width, points or texture mode,
+//    the lines tile their picture once per meter, and the line materials draw at render queue 3100 (after the oil
+//    overlay, 3000). So: while it's on, whenever a line wears the game's look (BPTrajDecide) it gets a material of ours
+//    (Mobile/Particles/Alpha Blended, queue 3100) with a BPTrajPixels picture (color, opacity; on the throw line also
+//    fade and length, tiled 1/18.3 so it spans the lane) and our width (start and end); a line the game hid stays
+//    hidden; switching off puts back the game's material and its width from _data.
+//  - Replay below the notch (gBF.replayNotch): in the replayer, the top of Panel/Main/Canvas (the scoreboard and
+//    Select shot) and of Panel/Fullscreen/Table_main (the fullscreen scoreboard) comes down by the top safe area, but
+//    only when that's taller than a status bar (BPNotchFraction; an iPhone 8 is left alone). Off: put back as it was.
+#include "Trajectory.h"
+
+static Il2CppClass *sTjHolderK = nullptr, *sTjLineK = nullptr;
+static const MethodInfo *sTjGetMat = nullptr, *sTjSetMat = nullptr, *sTjSetW0 = nullptr, *sTjSetW1 = nullptr, *sTjShFind = nullptr,
+                        *sTjMatSh = nullptr, *sTjQueue = nullptr, *sTjSetVec = nullptr;
+static int sTjOff[2] = { -1, -1 };          // TrajectoryHolder._ballThrow, _ballRunUp
+static int sTjDataOff = -1;                 // TrajectoryHolder._data: TrajectoryData[] { int Type; float Width; Material }
+static bool sTjLooked = false;
+static char sTjWhy[160] = "not tried yet";
+static Ref sTjHolder, sTjShader, sTjMat[2];
+static GCHandle sTjTex[2] = { 0, 0 };
+static Seek sTjSeek;
+struct TjLine { Ref gameMat; BPTrajLineState st; };
+static TjLine sTjLine[2];                   // 0 the throw line, 1 the run-up line
+static int sTjDrawn = -1;                   // the look the textures were made for (TjLook)
+static int sTjPut = 0, sTjBack = 0, sTjHidden = 0;   // times our material went on / the game's went back / the game hid a line
+static int sTjFails = 0;                    // looks that couldn't be made (it stops trying after a few)
+
+// The Unity pieces the game still has (it has no line getters at all; Renderer.set_sharedMaterial is gone too).
+static bool TjResolve() {
+    if (sTjLooked) return sTjShader.get() && sTjSetMat && sTjGetMat && sTjOff[0] >= 0 && sTjMatSh;
+    sTjLooked = true;
+    ExtraResolve();
+    sTjHolderK = FindClass("", "TrajectoryHolder");
+    sTjLineK = FindClass("UnityEngine", "LineRenderer");
+    Il2CppClass *rend = FindClass("UnityEngine", "Renderer"), *sh = FindClass("UnityEngine", "Shader");
+    if (sTjHolderK) {
+        sTjOff[0] = FieldOffset(sTjHolderK, "_ballThrow");
+        sTjOff[1] = FieldOffset(sTjHolderK, "_ballRunUp");
+        sTjDataOff = FieldOffset(sTjHolderK, "_data");
+    }
+    sTjGetMat = XM(rend, "get_sharedMaterial", 0);
+    if (!sTjGetMat) sTjGetMat = N.R_getSharedMat;
+    sTjSetMat = XM(rend, "set_sharedMaterial", 1, "UnityEngine.Material");
+    if (!sTjSetMat) sTjSetMat = XM(rend, "set_material", 1, "UnityEngine.Material");   // (it assigns; it doesn't copy)
+    sTjSetW0 = XM(sTjLineK, "set_startWidth", 1, "System.Single");
+    sTjSetW1 = XM(sTjLineK, "set_endWidth", 1, "System.Single");
+    sTjShFind = XM(sh, "Find", 1, "System.String");
+    sTjMatSh = XM(X.Material, ".ctor", 1, "UnityEngine.Shader");
+    sTjQueue = XM(X.Material, "set_renderQueue", 1, "System.Int32");
+    sTjSetVec = XM(X.Material, "SetVector", 2, "System.String");
+    if (!sTjHolderK || sTjOff[0] < 0) snprintf(sTjWhy, sizeof(sTjWhy), "no TrajectoryHolder._ballThrow in the game");
+    else if (!sTjGetMat || !sTjSetMat || !sTjMatSh || !N.Texture2D || !N.T2D_ctor || !N.LoadImage || !N.Byte || !X.mat_setTex)
+        snprintf(sTjWhy, sizeof(sTjWhy), "missing:%s%s%s%s%s%s%s%s", sTjGetMat ? "" : " get_sharedMaterial", sTjSetMat ? "" : " set_material",
+                 sTjMatSh ? "" : " Material(Shader)", N.Texture2D ? "" : " Texture2D", N.T2D_ctor ? "" : " Texture2D()",
+                 N.LoadImage ? "" : " LoadImage", N.Byte ? "" : " Byte", X.mat_setTex ? "" : " set_mainTexture");
+    else {
+        static const char *const kShaders[] = { "Mobile/Particles/Alpha Blended", "Particles/Alpha Blended", "Sprites/Default", "UI/Default", nullptr };
+        for (int i = 0; kShaders[i] && sTjShFind; i++) {
+            void *a[] = { NewString(kShaders[i]) };
+            void *s = (void *)Invoke(sTjShFind, nullptr, a);
+            if (Alive(s)) {
+                sTjShader.set(s);
+                snprintf(sTjWhy, sizeof(sTjWhy), "shader %s, queue %s, width %s, tiling %s", kShaders[i], sTjQueue ? "3100" : "(no setter)",
+                         sTjSetW0 && sTjSetW1 ? "start/end" : "(no setter)", sTjSetVec ? "yes" : "(no setter)");
+                break;
+            }
+        }
+        if (!sTjShader.get()) snprintf(sTjWhy, sizeof(sTjWhy), "no see-through shader found");
+    }
+    OwLog("trajectory line: %s", sTjWhy);
+    return sTjShader.get() && sTjSetMat && sTjGetMat && sTjOff[0] >= 0 && sTjMatSh;
+}
+
+// What the textures show: the settings that change the picture, in one number.
+static int TjLook() {
+    return gBF.trajColor + 16 * (int)lroundf(gBF.trajAlpha * 100) + 2048 * (gBF.trajFade ? 1 : 0) + 4096 * (int)lroundf(gBF.trajLength * 100);
+}
+
+// A texture from RGBA pixels (as a PNG through the game's own LoadImage), clamped at its ends.
+static void *TjTexture(const unsigned char *px, int w, int h) {
+    std::vector<uint8_t> png = BPPngRGBA(px, w, h);
+    Il2CppObject *tex = NewObject(N.Texture2D);
+    static const MethodInfo *noMips = XM(N.Texture2D, ".ctor", 4, "System.Int32", "System.Int32", nullptr, "System.Boolean");
+    int a = 2, b = 2, rgba32 = 4;
+    bool ok = false, mips = false;
+    void *na[] = { &a, &b, &rgba32, &mips };              // no mipmaps where the game has that constructor: far down the
+    if (tex && noMips) Invoke(noMips, tex, na, &ok);      // lane a thin line would otherwise blur into the boards
+    void *ca[] = { &a, &b };
+    if (tex && !ok) Invoke(N.T2D_ctor, tex, ca, &ok);
+    Il2CppArray *bytes = ok ? NewArray(N.Byte, png.size()) : nullptr;
+    if (!bytes) return nullptr;
+    memcpy(Data(bytes), png.data(), png.size());
+    void *la[] = { tex, bytes };
+    if (!InvokeBool(N.LoadImage, nullptr, la, false)) return nullptr;
+    DontUnload(tex);
+    if (N.T_setWrap) { int clamp = 1; void *wa[] = { &clamp }; Invoke(N.T_setWrap, tex, wa); }   // past its end: its last column
+    return tex;
+}
+
+// Our two materials (made once: queue 3100; the throw line's picture spans the lane) wearing the current look.
+static bool TjMakeLook() {
+    static unsigned char px[128 * 16 * 4];
+    for (int i = 0; i < 2; i++) {
+        if (i == 0) BPTrajPixels(gBF.trajColor, gBF.trajAlpha, gBF.trajFade, gBF.trajLength, px, 128, 16);
+        else BPTrajPixels(gBF.trajColor, gBF.trajAlpha, false, 1.0f, px, 128, 16);
+        void *mat = sTjMat[i].get();
+        if (!mat) {
+            mat = NewObject(X.Material);
+            bool ok = false;
+            void *ma[] = { sTjShader.get() };
+            if (mat) Invoke(sTjMatSh, mat, ma, &ok);
+            if (!ok) { snprintf(sTjWhy, sizeof(sTjWhy), "couldn't make the line's material"); return false; }
+            DontUnload(mat);
+            if (sTjQueue) { int q = BP_TRAJ_QUEUE; void *qa[] = { &q }; Invoke(sTjQueue, mat, qa); }
+            if (i == 0 && sTjSetVec) {                    // _MainTex_ST: x tiling, y tiling, x offset, y offset
+                float st[4] = { BPTrajTileX(0), 1, 0, 0 };
+                void *va[] = { NewString("_MainTex_ST"), st };
+                Invoke(sTjSetVec, mat, va);
+            }
+            sTjMat[i].set(mat);
+        }
+        void *tex = TjTexture(px, 128, 16);
+        if (!tex) { snprintf(sTjWhy, sizeof(sTjWhy), "couldn't make the line's texture"); return false; }
+        void *ta[] = { tex };
+        Invoke(X.mat_setTex, mat, ta);
+        void *old = sTjTex[i] ? Target(sTjTex[i]) : nullptr;
+        if (sTjTex[i]) Release(sTjTex[i]);
+        sTjTex[i] = Keep(tex);
+        if (Alive(old) && old != tex && X.obj_destroy) { void *da[] = { old }; Invoke(X.obj_destroy, nullptr, da); }
+    }
+    sTjDrawn = TjLook();
+    return true;
+}
+
+// A line's width: start and end (the game's own way; it has no multiplier setter).
+static void TjWidth(void *lr, float w) {
+    void *a[] = { &w };
+    if (sTjSetW0) Invoke(sTjSetW0, lr, a);
+    if (sTjSetW1) Invoke(sTjSetW1, lr, a);
+}
+
+// The game's width for one of its materials, from TrajectoryHolder._data; -1 if it isn't there.
+static float TjGameWidth(void *holder, void *mat) {
+    Il2CppArray *arr = sTjDataOff >= 0 ? At<Il2CppArray *>(holder, sTjDataOff) : nullptr;
+    if (!arr || !mat) return -1;
+    int n = (int)Len(arr);
+    if (n > 8) n = 8;
+    const void *mats[8];
+    float widths[8];
+    const uint8_t *e = (const uint8_t *)Data(arr);
+    for (int k = 0; k < n; k++) {                        // TrajectoryData: Type at 0, Width at 4, Material at 8 (16 bytes)
+        widths[k] = *(const float *)(e + 16 * k + 4);
+        mats[k] = *(void *const *)(e + 16 * k + 8);
+    }
+    return BPTrajWidthFor(mats, widths, n, mat);
+}
+
+// One line while it's on: BPTrajDecide on what it wears now, then do what it says.
+static void TjApply(int i, void *lr) {
+    TjLine &L = sTjLine[i];
+    void *mat = sTjMat[i].get();
+    if (!mat) return;
+    bool ok = false;
+    void *cur = (void *)Invoke(sTjGetMat, lr, nullptr, &ok);
+    if (!ok) return;
+    bool hadOurs = L.st.ours;
+    BPTrajPlan p = BPTrajDecide(L.st, !Alive(cur), cur == mat, BPTrajWidth(gBF.trajWidth));
+    if (hadOurs && !L.st.ours) sTjHidden++;
+    if (p.noteGame) L.gameMat.set(cur);
+    if (p.putOurs) { void *a[] = { mat }; Invoke(sTjSetMat, lr, a); sTjPut++; }
+    if (p.writeWidth) TjWidth(lr, L.st.ourWidth);
+}
+
+// Switching off: the game's material and its width back on a line wearing ours (a hidden line stays hidden).
+static void TjRestore(int i, void *lr, void *holder) {
+    TjLine &L = sTjLine[i];
+    bool ok = false;
+    void *cur = (void *)Invoke(sTjGetMat, lr, nullptr, &ok);
+    void *g = L.gameMat.get();
+    if (ok && cur && cur == sTjMat[i].get() && g) {
+        void *a[] = { g };
+        Invoke(sTjSetMat, lr, a);
+        float w = TjGameWidth(holder, g);
+        if (w > 0) TjWidth(lr, w);
+        sTjBack++;
+    }
+    L.gameMat.set(nullptr);
+    L.st = BPTrajLineState();
+}
+
+// Custom trajectory line: our look on the game's two aim lines while it's on, the game's back when it's switched off.
+static void TrajTick() {
+    bool want = gBF.trajCustom && sSettled;
+    if (!want && !sTjLine[0].gameMat.get() && !sTjLine[1].gameMat.get()) return;
+    if (!TjResolve()) return;
+    void *h = sTjHolder.get();
+    if (!h) {
+        for (TjLine &L : sTjLine) { L.gameMat.set(nullptr); L.st = BPTrajLineState(); }
+        if (!want) return;                                // the lines went with their holder
+        h = SeekFirst(sTjSeek, TypeOf(sTjHolderK), 30, 900);
+        if (!h) return;
+        sTjHolder.set(h);
+    }
+    if (want && sTjDrawn != TjLook()) {               // a new look (a slider being dragged: every 6th frame)
+        if (sTjFails > 3 || sFrame % 6 != 0) return;
+        if (!TjMakeLook()) { sTjFails++; return; }
+    }
+    for (int i = 0; i < 2; i++) {
+        if (sTjOff[i] < 0) continue;
+        void *lr = At<void *>(h, sTjOff[i]);
+        if (!Alive(lr)) continue;
+        if (want) TjApply(i, lr);
+        else TjRestore(i, lr, h);
+    }
+}
+
+// ---- replay below the notch
+static const MethodInfo *sNtGoFind = nullptr, *sNtGetPos = nullptr, *sNtSetPos = nullptr, *sNtGetSize = nullptr, *sNtSetSize = nullptr,
+                        *sNtGetPivot = nullptr, *sNtGetRect = nullptr;
+static bool sNtLooked = false;
+struct NtSpot { const char *path; bool have; float pos, size, wantPos, wantSize; };
+static NtSpot sNtSpot[2] = { { "Main/Canvas", false, 0, 0, 0, 0 }, { "Fullscreen/Table_main", false, 0, 0, 0, 0 } };
+static float sNtInset = 0, sNtScreen = 0, sNtShift = 0;   // last read: top safe area, screen height (pt / dp), the move (canvas units)
+static int sNtMoved = 0, sNtFound = 0;
+
+// GameObject.Find and the RectTransform accessors.
+static bool NtResolve() {
+    if (sNtLooked) return sNtGoFind && sNtGetPos && sNtSetPos && sNtGetSize && sNtSetSize && sNtGetPivot && sNtGetRect && X.tr_find && N.GO_getTransform;
+    sNtLooked = true;
+    ExtraResolve();
+    Il2CppClass *rt = FindClass("UnityEngine", "RectTransform");
+    sNtGoFind = XM(X.GameObject, "Find", 1, "System.String");
+    sNtGetPos = XM(rt, "get_anchoredPosition", 0);
+    sNtSetPos = XM(rt, "set_anchoredPosition", 1, "UnityEngine.Vector2");
+    sNtGetSize = XM(rt, "get_sizeDelta", 0);
+    sNtSetSize = XM(rt, "set_sizeDelta", 1, "UnityEngine.Vector2");
+    sNtGetPivot = XM(rt, "get_pivot", 0);
+    sNtGetRect = XM(rt, "get_rect", 0);
+    bool ok = sNtGoFind && sNtGetPos && sNtSetPos && sNtGetSize && sNtSetSize && sNtGetPivot && sNtGetRect && X.tr_find && N.GO_getTransform;
+    if (!ok) OwLog("replay notch: a Unity method is missing (GameObject.Find or RectTransform)");
+    return ok;
+}
+
+// n floats from a getter that returns a struct (Vector2: 2, Rect: 4).
+static bool NtFloats(const MethodInfo *m, void *o, float *out, int n) {
+    bool ok = false;
+    Il2CppObject *b = Invoke(m, o, nullptr, &ok);
+    if (!ok || !b) return false;
+    memcpy(out, Unbox(b), sizeof(float) * n);
+    return true;
+}
+
+// Replay below the notch: brings the replayer's top bar down below a notch / Dynamic Island, and back when it's off.
+static void NotchTick() {
+    if (sLoc != LOC_REPLAYER || !sSettled || sFrame % 10 != 0 || !NtResolve()) return;
+    float frac = 0;
+    if (gBF.replayNotch && NtTopInset(&sNtInset, &sNtScreen)) frac = BPNotchFraction(sNtInset, sNtScreen);
+    if (frac <= 0 && !sNtSpot[0].have && !sNtSpot[1].have) { sNtShift = 0; return; }
+    void *fa[] = { NewString("GUI/Replayer/Canvas/Panel") };
+    void *go = (void *)Invoke(sNtGoFind, nullptr, fa);
+    bool ok = false;
+    void *panel = Alive(go) ? (void *)Invoke(N.GO_getTransform, go, nullptr, &ok) : nullptr;
+    float r[4];
+    if (!ok || !Alive(panel) || !NtFloats(sNtGetRect, panel, r, 4) || r[3] <= 1) return;
+    sNtShift = BPNotchShift(frac, r[3]);
+    for (int i = 0; i < 2; i++) {
+        NtSpot &s = sNtSpot[i];
+        void *ta[] = { NewString(s.path) };
+        void *t = (void *)Invoke(X.tr_find, panel, ta);
+        float p[2], z[2], pv[2];
+        if (!Alive(t) || !NtFloats(sNtGetPos, t, p, 2) || !NtFloats(sNtGetSize, t, z, 2) || !NtFloats(sNtGetPivot, t, pv, 2)) continue;
+        sNtFound |= 1 << i;
+        if (!s.have) {
+            if (sNtShift <= 0) continue;
+            s.pos = p[1]; s.size = z[1]; s.have = true;
+        } else if (fabsf(p[1] - s.wantPos) > 0.5f || fabsf(z[1] - s.wantSize) > 0.5f) {
+            s.pos = p[1]; s.size = z[1];                  // set again by the game (or a new copy of the screen): its own values now
+        }
+        float wp = s.pos, ws = s.size;
+        BPNotchApply(sNtShift, pv[1], &wp, &ws);
+        s.wantPos = wp; s.wantSize = ws;
+        if (fabsf(p[1] - wp) > 0.01f || fabsf(z[1] - ws) > 0.01f) {
+            BFVec2 np = { p[0], wp }, nz = { z[0], ws };
+            void *za[] = { &nz }, *pa[] = { &np };
+            Invoke(sNtSetSize, t, za);
+            Invoke(sNtSetPos, t, pa);
+            if (sNtShift > 0) sNtMoved++;
+        }
+        if (sNtShift <= 0) s.have = false;
+    }
+}
+
+static void Bp179Tick() {                          // after Bp177Tick
+    TrajTick();
+    NotchTick();
+}
+
+// Copy debug info's 1.7.9 line (the game's thread).
+void BFTrajText(char *out, size_t n) {
+    snprintf(out, n, "1.7.9 trajectory: on=%d (%s) holder=%d lines ours=%d/%d put=%d hidden by the game=%d back=%d | replay notch: on=%d inset %.0f of %.0f, shift %.1f, found %d, moved %d",
+             gBF.trajCustom, sTjWhy, sTjHolder.get() != nullptr, sTjLine[0].st.ours, sTjLine[1].st.ours, sTjPut, sTjHidden, sTjBack,
+             gBF.replayNotch, sNtInset, sNtScreen, sNtShift, sNtFound, sNtMoved);
+}
+// ---- 1.7.9 block (end)
 
 // ---- for the pattern library UI ----
 bool BFOilReady(void) { ListView lv; return N.ok && sSettled && OilList(lv); }
@@ -5957,6 +7114,7 @@ static uint16_t StandingMask() {
     for (size_t i = 0; i < 10 && i < n; i++) if (k[i]) m |= (uint16_t)(1u << i);
     return m ? m : BF_ALL_PINS;
 }
+uint16_t BFStandingMask(void) { return StandingMask(); }   // for the Quick bar's Pick pins (game thread)
 
 static bool ScreenWH(float &w, float &h) {
     if (!N.Scr_w || !N.Scr_h) return false;
@@ -6125,13 +7283,14 @@ void BFEngineTick(void) {
             SpeedTick();
             SpinTick();
             Bp175Tick();
+            Bp177Tick();
+            Bp179Tick();
             SpareTick();
             CurrentBallTick();
             SkinDataTick();
             SkinRefreshTick();
             InHandFallbackTick();
             ArsenalTick();
-            LaneTick();
         } catch (...) {
             BFLog("C++ exception in tick");
         }
@@ -6220,31 +7379,9 @@ static void FieldText(void *obj, Il2CppClass *k, const char *name, char *out, si
 }
 
 static void LaneDebug(char *buf, size_t size) {
-    static Il2CppClass *road = nullptr, *drag = nullptr, *dm = nullptr;
-    static bool looked = false;
-    if (!looked) { looked = true; road = FindClass("", "RoadChanger"); drag = FindClass("", "SwitchLaneDrag"); dm = FindClass("", "DragManager"); }
-    size_t used = 0;
-    auto add = [&](const char *t) { size_t l = strlen(t); if (used + l + 1 < size) { memcpy(buf + used, t, l); used += l; buf[used] = 0; } };
-    buf[0] = 0;
     char tmp[160];
-    Il2CppArray *roads = road ? FindAll(TypeOf(road)) : nullptr;
-    void *r = FirstAlive(roads);
-    snprintf(tmp, sizeof(tmp), "lanes: RoadChanger %s x%d", road ? "class ok" : "class missing", (int)Len(roads)); add(tmp);
-    static const char *rf[] = { "currentLane", "laneNum", "oneLane", "shiftBy", "currentShift" };
-    for (const char *f : rf) { FieldText(r, road, f, tmp, sizeof(tmp)); add(tmp); }
-    // the function the shoe drag ends in: does it take an int, as expected?
-    const MethodInfo *shift = road ? FindMethod(road, "shiftToLaneNumber", 1, "System.Int32") : nullptr;
-    snprintf(tmp, sizeof(tmp), " shiftToLaneNumber(int)=%s", shift ? "yes" : (road && FindMethod(road, "shiftToLaneNumber", 1) ? "other-type" : "no")); add(tmp);
-    Il2CppArray *drags = drag ? FindAll(TypeOf(drag)) : nullptr;
-    snprintf(tmp, sizeof(tmp), " | SwitchLaneDrag %s x%d active", drag ? "class ok" : "class missing", (int)Len(drags)); add(tmp);
-    void *d = dm ? FirstAlive(FindAll(TypeOf(dm))) : nullptr;
-    add(" | DragManager");
-    FieldText(d, dm, "firstLaneLeft", tmp, sizeof(tmp)); add(tmp);
-    FieldText(d, dm, "secondLaneRight", tmp, sizeof(tmp)); add(tmp);
-    snprintf(tmp, sizeof(tmp), " | other lane: on=%d home=%d now=%d tries=%d reverts=%d%s", gBF.laneOther ? 1 : 0, sLaneHome, LaneNow(), sLaneTries, sLaneReverts, sLaneGaveUp ? " GAVE UP" : ""); add(tmp);
-    add(" | InventaryData");                        // which pin system the game uses
-    FieldText(sInvData.get(), N.InvData, "UsePinHolder", tmp, sizeof(tmp)); add(tmp);
-    snprintf(tmp, sizeof(tmp), " | oil far edge rows=%d scale=%.4f", sSizeYRows, sSizeYScale); add(tmp);
+    FieldText(sInvData.get(), N.InvData, "UsePinHolder", tmp, sizeof(tmp));   // which pin system the game uses
+    snprintf(buf, size, "lane: InventaryData%s | oil far edge rows=%d scale=%.4f", tmp, sSizeYRows, sSizeYScale);
 }
 
 Str BFDebugInfo(void) {
@@ -6252,6 +7389,9 @@ Str BFDebugInfo(void) {
     s += Fmt("BowlingPlus v%s (%s) | %s\n", BF_VERSION, BF_PLATFORM_VERSION, BFDeviceLine());
     s += Fmt("engine=%d settled=%d safe=%d mode=%d loc=%d offline=%d tutorial=%d frame=%d\n",
         gBFStatus.engineReady, sSettled, gBFSafeMode, sMode, sLoc, gBFStatus.offline, sInTutorial, sFrame);
+    s += BPCfgLine(gBFCfg, true, false) + "\n";
+    { char ow[1000]; BFOilWearText(ow, sizeof(ow)); if (ow[0]) s += Str(ow) + "\n"; }
+    { char tj[400]; BFTrajText(tj, sizeof(tj)); s += Str(tj) + "\n"; }
     s += Fmt("cfg: skin=%d pinPhys=%d pinFric=%.2f speed=%.1f spare=%d auto=%d mask=0x%03x fps120=%d\n",
         gBF.textureFix, gBF.pinPhys, PinFriction(), gBF.speedMult, gBF.spareMode, gBF.spareAuto, gBF.lastPinMask, gBF.fps120);
     s += Fmt("%s | skinKind=%d\n", !sBallLine.empty() ? sBallLine : Str("no current ball"), (int)sCurSkin);
@@ -6289,7 +7429,7 @@ Str BFDebugInfo(void) {
     {
         void *inv = SpinInventary();
         s += Fmt("pin tap: %s\n", sTapNote);
-        s += Fmt("spin boost: x%.1f last %d -> %d rpm grip x%.2f | rpmFactor=%.3f maxOmega=%.1f\n", gBF.spinMult, sSpunFrom, sSpunTo, sGrip,
+        s += Fmt("spin boost: x%.2f last %d -> %d rpm grip x%.2f | rpmFactor=%.3f maxOmega=%.1f\n", gBF.spinMult, sSpunFrom, sSpunTo, sGrip,
             (inv && N.inv_rpmFactor >= 0) ? At<float>(inv, N.inv_rpmFactor) : -1.f, (inv && N.inv_maxOmega >= 0) ? At<float>(inv, N.inv_maxOmega) : -1.f);
     }
     void *holder = sHolders[0].get();
@@ -6302,5 +7442,6 @@ Str BFDebugInfo(void) {
                     N.RB_getAngDamp ? InvokeFloat(N.RB_getAngDamp, rb, -1) : -1.f, lv.size);
     }
     { char lanes[1024]; LaneDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; TurnDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; BgDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; PinPhysDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; RateDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; NoTapDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; Bp175Debug(lanes, sizeof(lanes)); s += lanes; s += "\n"; ArsSortDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; }
+    s += OwBallsList();                           // every ball and its type (realistic oil)
     return s;
 }

@@ -9,6 +9,12 @@
 #   * as the repository secret GAME_IPA_URL (Settings > Secrets and variables > Actions), or
 #   * in the ipa_url box when you start it by hand (Actions > Build BowlingPlus > Run workflow).
 # Without one, it still builds and uploads the dylib + .deb, so you see whether the code compiles.
+#
+# Signulous: with the repository secret SIGNULOUS_UDID (your device's UDID), every branch build that makes the IPA
+# also sends it to Signulous, which signs it for that device: it then shows up in the Signulous app to install
+# (tools/signulous_upload.py, the same upload GlowRedux uses). Tag pushes don't upload (they build a commit a branch
+# push already built), and a newer push to the same branch cancels a build still running. A Signulous problem
+# doesn't fail the build: the IPA is still in the artifact.
 name: Build BowlingPlus
 
 on:
@@ -17,21 +23,43 @@ on:
       - "android/**"
       - ".github/workflows/build-android.yml"
       - "**.md"
+      - "Port/**"
   workflow_dispatch:
     inputs:
       ipa_url:
         description: "Direct link to the decrypted game .ipa (overrides the GAME_IPA_URL secret)"
         required: false
         type: string
+      display_name:
+        description: "App name on Signulous and the home screen (blank = the game's own name)"
+        required: false
+        type: string
+      game_report:
+        description: "Also print the game report into the log (tools/dev/game_report.py: classes, scene objects, line materials)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # Every check (TEST_PLAN.md part 1) runs first; the build only starts if they all pass.
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   build:
+    needs: checks
     runs-on: macos-latest
+    env:
+      # Mapped here so a step can check it (the secrets context isn't allowed in `if:`, env is)
+      SIGNULOUS_UDID: ${{ secrets.SIGNULOUS_UDID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install tools
         run: brew install ldid make xz
@@ -76,7 +104,85 @@ jobs:
           PY
           ls -la out
 
-      - uses: actions/upload-artifact@v4
+      - name: Game report (names for BowlingPlus work)
+        # Only when asked for (run the workflow by hand with "game report" ticked). Classes, scene objects and line
+        # materials of the game the workflow downloaded (tools/dev/game_report.py), printed into the log between the
+        # GAME REPORT lines (`gh run view --log` reads it) and uploaded as the small "game-report" artifact. Non-fatal.
+        if: ${{ github.event.inputs.game_report == 'true' && hashFiles('out/*.ipa') != '' }}
+        continue-on-error: true
+        run: |
+          python3 -m pip install --quiet --break-system-packages UnityPy || echo "::warning::UnityPy didn't install: classes only"
+          python3 tools/dev/game_report.py "$RUNNER_TEMP/game.ipa" out/game-report.txt || true   # (macOS has no `timeout`; the script keeps to its own time budget)
+          ls -la out/game-report.txt && { echo "===== GAME REPORT BEGIN"; cat out/game-report.txt; echo "===== GAME REPORT END"; } || true
+
+      - name: Game code (how the game drives its objects)
+        # With the game report: Il2CppDumper (net6 release) names the game's methods, then tools/dev/disasm_report.py
+        # disassembles the classes below with every call named and lists their callers (GAME CODE lines), and
+        # tools/dev/verify_names.py checks every game name BowlingPlus looks up against the game (GAME NAMES). Non-fatal.
+        if: ${{ github.event.inputs.game_report == 'true' && hashFiles('out/*.ipa') != '' }}
+        continue-on-error: true
+        env:
+          DOTNET_ROLL_FORWARD: Major
+          CLASSES: "TrajectoryHolder"
+        run: |
+          set -x
+          python3 -m pip install --quiet --break-system-packages capstone numpy || true
+          dotnet --info >/dev/null 2>&1 || brew install --cask dotnet-sdk || true
+          D="$RUNNER_TEMP/dump"; mkdir -p "$D/out"
+          curl -fsSL -o "$D/dumper.zip" https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-net6-v6.7.46.zip
+          (cd "$D" && unzip -q dumper.zip -d dumper)
+          python3 - "$D/dumper/config.json" <<'PY'
+          import json, sys
+          p = sys.argv[1]; c = json.load(open(p)); c['RequireAnyKey'] = False; c['GenerateDummyDll'] = False
+          json.dump(c, open(p, 'w'))
+          PY
+          unzip -q -o "$RUNNER_TEMP/game.ipa" 'Payload/*/Frameworks/UnityFramework.framework/UnityFramework' 'Payload/*/Data/Managed/Metadata/global-metadata.dat' -d "$D/ipa"
+          UF="$(ls "$D"/ipa/Payload/*/Frameworks/UnityFramework.framework/UnityFramework)"; MD="$(ls "$D"/ipa/Payload/*/Data/Managed/Metadata/global-metadata.dat)"
+          dotnet "$D/dumper/Il2CppDumper.dll" "$UF" "$MD" "$D/out" < /dev/null | tail -20
+          ls -la "$D/out"
+          python3 tools/dev/disasm_report.py "$UF" "$D/out/script.json" "$D/out/dump.cs" out/game-code.txt $CLASSES
+          { echo "===== GAME CODE BEGIN"; cat out/game-code.txt; echo "===== GAME CODE END"; } || true
+          python3 tools/dev/verify_names.py "$D/out/dump.cs" src/Game.mm src/Engine.mm src/OilUI.mm android/native/Game.cpp android/native/Engine.cpp > out/game-names.txt || true
+          { echo "===== GAME NAMES BEGIN"; cat out/game-names.txt; echo "===== GAME NAMES END"; } || true
+
+      - uses: actions/upload-artifact@v6
+        if: ${{ github.event.inputs.game_report == 'true' && hashFiles('out/game-report.txt') != '' }}
+        with:
+          name: game-report
+          path: out/game-report.txt
+
+      - name: Upload to Signulous
+        id: signulous
+        # Only with the SIGNULOUS_UDID secret, only when the IPA was made, never for a tag. Signs the app for your
+        # device; it then appears in the Signulous app. Non-fatal: the IPA is still in the artifact below.
+        if: ${{ env.SIGNULOUS_UDID != '' && !startsWith(github.ref, 'refs/tags/') }}
+        continue-on-error: true
+        env:
+          INPUT_NAME: ${{ github.event.inputs.display_name }}
+        run: |
+          set -euo pipefail
+          IPA="$(ls out/*.ipa 2>/dev/null | head -n 1 || true)"
+          if [ -z "$IPA" ]; then
+            echo "::notice::No IPA in this build (no game link), so nothing to send to Signulous."
+            exit 0
+          fi
+          # the game's own name, version and bundle ID, so Signulous installs it as the game
+          eval "$(python3 -I - "$IPA" <<'PY'
+          import plistlib, re, shlex, sys, zipfile
+          z = zipfile.ZipFile(sys.argv[1])
+          n = next(x for x in z.namelist() if re.fullmatch(r'Payload/[^/]+\.app/Info\.plist', x))
+          p = plistlib.loads(z.read(n))
+          for k, v in (('APP_NAME', p.get('CFBundleDisplayName') or p.get('CFBundleName') or 'Bowling'),
+                       ('APP_VERSION', p.get('CFBundleShortVersionString', '1.0')),
+                       ('APP_BUNDLE', p['CFBundleIdentifier'])):
+              print('%s=%s' % (k, shlex.quote(str(v))))
+          PY
+          )"
+          echo "BowlingPlus $(sed -n 's/^Version: //p' control) on ${APP_NAME} ${APP_VERSION} (${APP_BUNDLE})"
+          python3 -I tools/signulous_upload.py --ipa "$IPA" --name "${INPUT_NAME:-$APP_NAME}" \
+            --version "$APP_VERSION" --bundle "$APP_BUNDLE" --push
+
+      - uses: actions/upload-artifact@v6
         with:
           name: BowlingPlus
           path: out/

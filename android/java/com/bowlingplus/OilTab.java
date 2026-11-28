@@ -20,8 +20,9 @@ import org.json.JSONObject;
 
 // The tabs on the practice pattern screen (BFOilTab in OilUI.mm): "Custom oil" at the top of the screen and, under
 // it, the game mode button (1.7.5), shown only while the game's practice oil-pattern picker (the "PracticeOil"
-// window) is open. Also the LOFT slider on the right edge while you hold the ball in Practice (BFLoftHud), with the
-// STATS and BACKUP buttons, tucked away at the edge until swiped in when "Swipe in from the right" is on.
+// window) is open. Also the Quick bar (the LOFT panel up to 1.7.7; iOS: OilUI.mm BFLoftHud) on the right edge while you
+// hold the ball in Practice: the buttons chosen in the menu (quickItems; src/QuickBar.h says which can show), tucked
+// away at the edge until swiped in when "Tuck it away" (loftSwipe) is on.
 //
 // Asking the game what's on screen has to happen on Unity's thread, and N.call blocks until Unity answers, so a
 // background thread does the asking and only the views themselves are touched on the UI thread.
@@ -30,7 +31,9 @@ final class OilTab {
     private static LinearLayout loftBox;
     private static LoftSlider loftSlider;
     private static TextView loftValue;
-    private static Button statsBtn, backupBtn;
+    private static Button statsBtn, backupBtn, reoilBtn, wipeBtn, pinsBtn;   // the Quick bar's buttons
+    private static TextView loftTitle;
+    private static long reoilAt;                   // "DONE" for a moment after Re-oil now
     private static TextView closeBtn;
     private static Grip grip;                // "Swipe in from the right": the strip at the edge while the panel is tucked away
     private static boolean loftOut;          // ...swiped in (until swiped away, or the ball is thrown)
@@ -45,13 +48,15 @@ final class OilTab {
     static void start() {
         if (poller != null) return;
         poller = new Thread(() -> {
+            boolean busy = true;
             for (;;) {
                 try {
-                    Thread.sleep(250);
+                    Thread.sleep(busy ? 250 : 600);              // a slower look when nothing of ours can be on screen
                     if (BP.activity == null) continue;
                     String r = N.call("hud");
                     if (r == null || r.length() < 2) continue;   // Unity didn't answer in time (loading, paused): keep what we know
                     final boolean l = r.charAt(0) == '1', h = r.charAt(1) == '1';
+                    busy = l || h || (r.length() > 2 && r.charAt(2) == '1');   // the pattern screen, the ball in hand, Practice
                     BP.UI.post(() -> { lobby = l; holding = h; update(); });
                 } catch (InterruptedException e) {
                     return;
@@ -171,6 +176,7 @@ final class OilTab {
             loftBox.addView(closeBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(a, 22)));
             TextView title = UiKit.label(a, "LOFT", 11, UiKit.YELLOW, true);
             title.setGravity(Gravity.CENTER);
+            loftTitle = title;
             loftValue = UiKit.label(a, "", 13, Color.WHITE, true);
             loftValue.setGravity(Gravity.CENTER);
             loftSlider = new LoftSlider(a);
@@ -198,9 +204,29 @@ final class OilTab {
             bp.leftMargin = bp.rightMargin = UiKit.dp(a, 4);
             bp.topMargin = UiKit.dp(a, 3);
             loftBox.addView(backupBtn, bp);
+            reoilBtn = quickButton(a, v -> { N.call("reoil", ""); reoilAt = android.os.SystemClock.uptimeMillis(); syncStats(); });
+            wipeBtn = quickButton(a, v -> { N.call("wipe", ""); syncStats(); });
+            pinsBtn = quickButton(a, v -> Menu.IO.execute(() -> {   // the standing pins come from the game's thread
+                String m = N.call("standing");
+                int mask = BF.ALL_PINS;
+                try { if (m != null && !m.isEmpty()) mask = Integer.parseInt(m.trim()); } catch (Throwable ignored) {}
+                final int fm = mask;
+                BP.UI.post(() -> Menu.showPicker(a, fm, true));
+            }));
             grip = new Grip(a);
         }
         syncStats();
+        int items = quickShown();
+        if (items == 0) { removeLoft(); loftOut = false; return; }       // nothing chosen can show: no bar
+        boolean loft = (items & 1) != 0;                                // BP_QB_* (src/QuickBar.h)
+        loftTitle.setVisibility(loft ? View.VISIBLE : View.GONE);
+        loftValue.setVisibility(loft ? View.VISIBLE : View.GONE);
+        loftSlider.setVisibility(loft ? View.VISIBLE : View.GONE);
+        statsBtn.setVisibility((items & 2) != 0 ? View.VISIBLE : View.GONE);
+        backupBtn.setVisibility((items & 4) != 0 ? View.VISIBLE : View.GONE);
+        reoilBtn.setVisibility((items & 8) != 0 ? View.VISIBLE : View.GONE);
+        wipeBtn.setVisibility((items & 16) != 0 ? View.VISIBLE : View.GONE);
+        pinsBtn.setVisibility((items & 32) != 0 ? View.VISIBLE : View.GONE);
         double ft = Math.max(0, Math.min(BF.MAX_LOFT, Config.d("loftFt", 0)));
         if (!loftSlider.touching && Math.abs(loftSlider.value - ft) > 0.01) { loftSlider.value = ft; loftSlider.invalidate(); }
         loftValue.setText(loftText(loftSlider.touching ? loftSlider.value : ft));
@@ -354,6 +380,38 @@ final class OilTab {
         backupBtn.setText(bk ? "BACKUP\nON" : "BACKUP\nOFF");
         backupBtn.setTextColor(bk ? Color.rgb(20, 20, 20) : UiKit.dim(0.6f));
         backupBtn.setBackground(UiKit.round(bk ? UiKit.YELLOW : UiKit.dim(0.10f), 9, backupBtn.getContext()));
+        if (reoilBtn == null) return;
+        boolean done = android.os.SystemClock.uptimeMillis() - reoilAt < 1200;   // Re-oil says DONE for a moment
+        reoilBtn.setText(done ? "DONE" : "RE-OIL");
+        reoilBtn.setTextColor(done ? Color.rgb(20, 20, 20) : Color.WHITE);
+        reoilBtn.setBackground(UiKit.round(done ? UiKit.YELLOW : UiKit.dim(0.14f), 9, reoilBtn.getContext()));
+        String lvl = N.call("ballLevel");                                       // Wipe shows how oily the ball is
+        int pct = 0;
+        try { if (lvl != null) pct = Integer.parseInt(lvl.trim()); } catch (Throwable ignored) {}
+        wipeBtn.setText("WIPE\n" + pct + "%");
+        wipeBtn.setTextColor(pct > 0 ? Color.WHITE : UiKit.dim(0.55f));
+        wipeBtn.setBackground(UiKit.round(UiKit.dim(0.14f), 9, wipeBtn.getContext()));
+        pinsBtn.setText("PINS");
+        pinsBtn.setTextColor(Color.WHITE);
+        pinsBtn.setBackground(UiKit.round(UiKit.dim(0.14f), 9, pinsBtn.getContext()));
+    }
+
+    // which Quick bar buttons can show now (the native side asks src/QuickBar.h, so both platforms agree)
+    private static int quickShown() {
+        try { String m = N.call("quickShown"); return m == null ? 0 : Integer.parseInt(m.trim()); } catch (Throwable t) { return 0; }
+    }
+
+    private static Button quickButton(Activity a, View.OnClickListener click) {
+        Button b = UiKit.button(a, "", false, true);
+        b.setTextSize(9);
+        b.setPadding(0, 0, 0, 0);
+        b.setMinHeight(0); b.setMinimumHeight(0); b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setOnClickListener(click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(a, 30));
+        lp.leftMargin = lp.rightMargin = UiKit.dp(a, 4);
+        lp.topMargin = UiKit.dp(a, 3);
+        loftBox.addView(b, lp);
+        return b;
     }
 
     private static void removeLoft() {
