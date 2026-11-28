@@ -24,8 +24,14 @@ on:
       - ".github/workflows/build-android.yml"
       - "**.md"
       - "Port/**"
+  release:
+    types: [published]     # publishing a GitHub release builds it and attaches its files
   workflow_dispatch:
     inputs:
+      release_tag:
+        description: "Attach the files to this existing GitHub release (its tag, e.g. 1.8.0; blank = don't)"
+        required: false
+        type: string
       ipa_url:
         description: "Direct link to the decrypted game .ipa (overrides the GAME_IPA_URL secret)"
         required: false
@@ -55,6 +61,8 @@ jobs:
   build:
     needs: checks
     runs-on: macos-latest
+    permissions:
+      contents: write      # only to attach files to a release
     env:
       # Mapped here so a step can check it (the secrets context isn't allowed in `if:`, env is)
       SIGNULOUS_UDID: ${{ secrets.SIGNULOUS_UDID }}
@@ -186,3 +194,19 @@ jobs:
         with:
           name: BowlingPlus
           path: out/
+
+      - name: Attach to the GitHub release
+        # On a published release (or a run by hand with "release tag"): the app and the tweak's files, named for players:
+        # BowlingPlus-<version>.ipa and BowlingPlus-<version>-iOS.zip (BowlingPlus.dylib and the .deb, for injecting
+        # yourself or a jailbroken phone).
+        if: ${{ github.event_name == 'release' || github.event.inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.release_tag }}
+        run: |
+          VER=$(grep '^Version:' control | cut -d' ' -f2)
+          mkdir -p rel
+          cp "out/BowlingPlus-$VER.ipa" "rel/BowlingPlus-$VER.ipa"
+          (cd out && zip -q "../rel/BowlingPlus-$VER-iOS.zip" BowlingPlus.dylib *.deb)
+          ls -la rel
+          gh release upload "$TAG" rel/* --clobber --repo "$GITHUB_REPOSITORY"
