@@ -729,15 +729,15 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
         b.tag = i;
         b.backgroundColor = [UIColor colorWithRed:rgb.r / 255.0 green:rgb.g / 255.0 blue:rgb.b / 255.0 alpha:1];
-        b.layer.cornerRadius = 13;
+        b.layer.cornerRadius = 12;
         b.accessibilityLabel = @(BPTrajColorName(i));
-        [b.widthAnchor constraintEqualToConstant:26].active = YES;
-        [b.heightAnchor constraintEqualToConstant:26].active = YES;
+        [b.widthAnchor constraintEqualToConstant:24].active = YES;      // 9 x 24 + 8 x 4 = 248 pt: fits an iPhone SE's card
+        [b.heightAnchor constraintEqualToConstant:24].active = YES;
         [b addTarget:self action:@selector(trajColorTapped:) forControlEvents:UIControlEventTouchUpInside];
         [swatches addObject:b];
     }
     self.trajSwatches = swatches;
-    UIStackView *swatchRow = [self hstack:swatches spacing:6];
+    UIStackView *swatchRow = [self hstack:swatches spacing:4];
     swatchRow.distribution = UIStackViewDistributionEqualSpacing;
     UIStackView *colorStack = [[UIStackView alloc] initWithArrangedSubviews:@[[self row:@"Color" help:@"The line's color (the game's own are purple and light blue)." control:nil], swatchRow]];
     colorStack.axis = UILayoutConstraintAxisVertical;

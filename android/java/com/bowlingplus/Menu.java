@@ -372,8 +372,8 @@ public final class Menu {
                 if (!Config.b("trajCustom", false)) { Config.set("trajCustom", true); syncSwitches(overlay); }   // picking a color means you want it
                 syncTraj();
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(UiKit.dp(c, 26), UiKit.dp(c, 26));
-            lp.rightMargin = UiKit.dp(c, 6);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(UiKit.dp(c, 24), UiKit.dp(c, 24));   // 9 x 29 dp: fits a 320 dp card
+            lp.rightMargin = UiKit.dp(c, 5);
             swatchRow.addView(sw, lp);
             trajSwatches.add(sw);
             trajRgb.add(rgb);
@@ -815,7 +815,7 @@ public final class Menu {
         int pick = Config.i("trajColor", 0);
         for (int i = 0; i < trajSwatches.size(); i++) {
             boolean on = i == pick;
-            trajSwatches.get(i).setBackground(UiKit.roundStroke(trajRgb.get(i), 13, on ? Color.WHITE : Color.argb(64, 255, 255, 255), on ? 3 : 1, act));
+            trajSwatches.get(i).setBackground(UiKit.roundStroke(trajRgb.get(i), 12, on ? Color.WHITE : Color.argb(64, 255, 255, 255), on ? 3 : 1, act));
         }
     }
 

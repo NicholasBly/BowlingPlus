@@ -21,8 +21,13 @@ Every change to BowlingFix, newest first.
 ### Changed
 - The build workflows use `actions/upload-artifact@v6` (Node 24; v5 still ran on Node 20).
 
-### Not tested on a device when this was written
-The trajectory line and the replay's notch fix. Checked without a device: both platforms compile (iOS with Theos and the iPhoneOS 16.5 SDK, Android native with the host check, the Android Java against API 35); every check in `tools/tests/run_all.sh` passes. The game's objects, materials and their numbers come from the game's own files (1.907).
+### Changed after the device tests
+- **Trajectory line: 0.25x is the default width** (the slider now goes from 0.1x to 3x). The game's own line pictures are mostly see-through round a thin core, while ours is solid, so 0.25x is what looks as wide as the game's line.
+- The color dots are a little smaller (24 pt / dp), so the row of nine fits the card on the narrowest phones (iPhone SE).
+
+### Checked
+- **Every game name BowlingPlus looks up checked against the game itself**: `tools/dev/verify_names.py` reads each FindClass / Meth / XM / FieldOffset / Off / StaticField in the iOS, Android and Engine code (755 lookups) and looks for it in Il2CppDumper's dump of the game (1.907, built in the iOS workflow's "game report"). 745 are in the game; the 10 that aren't (the same 5 on both platforms: `Rigidbody.get_maxAngularVelocity`, `Camera.get_allCameras`, `Collider.get_bounds`, `RenderTexture.Release`, `Renderer.set_sharedMaterial`) are stripped from the game, and each is checked before use with a fallback (no spin cap, the main camera, one fewer tap target for the pin picker, the texture destroyed anyway, `set_material`).
+- Tested on a device (iPhone 17 Pro, iOS 27.2): the trajectory line (color, width, length, fade, on top of the oil in every camera position) and the replay's scoreboard below the Dynamic Island.
 
 ## [1.7.8] - 2026-11-28
 
