@@ -30,6 +30,7 @@
 #include "PinPresets.h"
 #include "SpinInput.h"
 #include "QuickBar.h"
+#include "Trajectory.h"
 #include "PinPreview.h"
 #include "PinGuide.h"
 #include "Logo.h"
@@ -354,6 +355,16 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "reoil") { BFReoilNow(); return nullptr; }                                // done on the next game frame
     if (cmd == "wipe") { BFWipeBall(); return nullptr; }
     if (cmd == "quickShown") return NewJStr(env, Fmt("%d", BPQuickShown(gBF.quickItems, gBF.oilReal)));   // the Quick bar (src/QuickBar.h)
+    if (cmd == "trajColors") {   // the trajectory line's colors (src/Trajectory.h): "r,g,b,Name;..."
+        Str s;
+        for (int i = 0; i < BP_TRAJ_COLORS; i++) { BPTrajRGB c = BPTrajColor(i); s += Fmt("%d,%d,%d,%s;", c.r, c.g, c.b, BPTrajColorName(i)); }
+        return NewJStr(env, s);
+    }
+    if (cmd == "insets") {       // "top,height" in dp (BP.reportInsets): the replay's notch fix
+        float top = 0, h = 0;
+        if (sscanf(arg.c_str(), "%f,%f", &top, &h) == 2) BFSetTopInset(top, h);
+        return nullptr;
+    }
     if (cmd == "ballLevel") return NewJStr(env, Fmt("%d", (int)lroundf(BFOilBallLevel() * 100)));     // how oily the ball is, %
     if (cmd == "spinLabel") return NewJStr(env, BPSpinLabel((float)atof(arg.c_str())));
     if (cmd == "set") {          // "key=value"

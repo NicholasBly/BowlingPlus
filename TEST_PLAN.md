@@ -25,6 +25,7 @@ against the SDK's own android.jar).
 | `tools/tests/keepoil/run.py` | Don't re-oil, the oil push and the grip owner: the live `KeepOilDecide`, `OwDispZero` and `OwGripWant` cut from `Game.cpp`: the worn lane kept after every shot and across new games, fresh oil for a different pattern or Re-oil now, the clean oil back when switched off or leaving Practice; the game's push at 0 only with realistic oil in Practice; the RPM grip and the oily-ball grip multiplied, each only while active. |
 | `tools/tests/rings/run.py` | Oil rings: the ring picture (`ow::RingTexture`) clear for a clean ball, an oily ring shown all the way round with no seam; the PNG writer (`src/TinyPng.h`) decoded by Python's zlib to exactly the picture. |
 | `tools/tests/quickbar/run.py` | The Quick bar (`src/QuickBar.h`): the default buttons for someone coming from 1.7.7, Wipe only with Realistic oil, no bar when nothing chosen can show, bits from a newer version ignored, every button named. |
+| `tools/tests/traj/run.py` | The trajectory line and the replay's notch fix (`src/Trajectory.h`): each color, opacity, soft edges, fade and length in the line's picture; width 0.25x-3x of the game's 0.05; no move for an iPhone 8 (20 pt) or no inset, the notch / Dynamic Island share of the screen (never over 12 %), and the top edge coming down with the bottom staying for any pivot. |
 | `tools/dev/pinsim/run.py` | Pin turns: 41 checks against a lane that racks like the game's decoded `UpdatePinPositions`. |
 | `tools/tests/rack/run.py` | Obstacles: a new layout only for a new rack. Whole games through a fake game whose `_kegsUp` behaves like the real one (written only when it racks; after a strike all ten up directly): strikes, open frames, redos (a ball off the lane), gutters, the 10th frame (strike, spare, gutter, open), a pinsetter that moves the pins late, scene changes, a kind switched off, restarts, the game's frame number moving late, and the frame fields not found. Mutation-checked: the rule up to 1.7.6's second build fails 6 of its checks. |
 | `tools/tests/stools/run.py` | Barstools: 187,488 throws over every stool layout (30-144 Hz, 4-10.5 m/s, straight and hooking both ways, 31 aims across each stool) with a fake ball the engine moves by its velocity: every ball that comes within reach is bounced, never goes on into the stool, never heads back up the lane more steeply than 1 in 2 or more than 1 m, never speeds up, and ends in the gutter before the pins; a ball that stays clear is never bounced. Against the second 1.7.6 test build's code it finds 1,251 balls rolling through a stool and 132 crossing one into the gutter. |
@@ -83,6 +84,23 @@ debug info** right after it.
 1. The FPS counter shows the screen's top rate (the line under the switch says what the phone reports). iOS needs
    the patched IPA (`plist120=1`).
 2. Android: open the menu and scroll: smooth at the top rate, with High frame rate on and off.
+
+### Trajectory line and replay notch (1.7.9)
+1. **The game's line first.** Custom trajectory line off: the line is the game's own (purple or light blue, as picked
+   in the game's settings), in Practice and online.
+2. **Your line.** Turn it on (Look tab, Trajectory line), pick a color: the aim line changes right away. Drag Opacity,
+   Width and Length: the line follows while you drag (it may lag a few frames). Length 50 %: the line stops about
+   half way to the pins (not half way back from them: if it does, the line's direction was read wrong; debug info's
+   `reversed=` says which way it was read). Fade on: it gets fainter toward the pins. Debug info's `1.7.9 trajectory:` line: `shader
+   Mobile/Particles/Alpha Blended`, `holder=1`, `lines ours=1/1`.
+3. **The game putting its own back.** With it on, change the trajectory in the game's own settings (the other look),
+   start a new game, go online and back: still your line. Turn it off: the game's look you picked is back, as wide as
+   before.
+4. **Replay below the notch.** On a notch / Dynamic Island iPhone, watch a replay: the scoreboard and Select shot sit
+   just under the notch, all of it visible; tap a frame and Select shot. Fullscreen replay: the scoreboard is below the
+   notch too. Switch it off (Setup, Fixes) and open a replay: the bar is back at the very top. On an iPhone 8 / SE:
+   nothing moves (debug info: `inset 20 of 667` or `inset 0`, `shift 0.0`). Android with a camera cut-out: same as a
+   notch iPhone; without one: nothing moves.
 
 ### Quick bar and menu tabs (1.7.8)
 1. **Tabs.** The menu opens on the tab you left it on (close it on Oil, reopen: Oil). Every card shows on exactly one

@@ -34,6 +34,11 @@ on:
         description: "App name on Signulous and the home screen (blank = the game's own name)"
         required: false
         type: string
+      game_report:
+        description: "Also print the game report into the log (tools/dev/game_report.py: classes, scene objects, line materials)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -99,6 +104,23 @@ jobs:
           PY
           ls -la out
 
+      - name: Game report (names for BowlingPlus work)
+        # Only when asked for (run the workflow by hand with "game report" ticked). Classes, scene objects and line
+        # materials of the game the workflow downloaded (tools/dev/game_report.py), printed into the log between the
+        # GAME REPORT lines (`gh run view --log` reads it) and uploaded as the small "game-report" artifact. Non-fatal.
+        if: ${{ github.event.inputs.game_report == 'true' && hashFiles('out/*.ipa') != '' }}
+        continue-on-error: true
+        run: |
+          python3 -m pip install --quiet --break-system-packages UnityPy || echo "::warning::UnityPy didn't install: classes only"
+          python3 tools/dev/game_report.py "$RUNNER_TEMP/game.ipa" out/game-report.txt || true   # (macOS has no `timeout`; the script keeps to its own time budget)
+          ls -la out/game-report.txt && { echo "===== GAME REPORT BEGIN"; cat out/game-report.txt; echo "===== GAME REPORT END"; } || true
+
+      - uses: actions/upload-artifact@v6
+        if: ${{ github.event.inputs.game_report == 'true' && hashFiles('out/game-report.txt') != '' }}
+        with:
+          name: game-report
+          path: out/game-report.txt
+
       - name: Upload to Signulous
         id: signulous
         # Only with the SIGNULOUS_UDID secret, only when the IPA was made, never for a tag. Signs the app for your
@@ -130,7 +152,7 @@ jobs:
           python3 -I tools/signulous_upload.py --ipa "$IPA" --name "${INPUT_NAME:-$APP_NAME}" \
             --version "$APP_VERSION" --bundle "$APP_BUNDLE" --push
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: BowlingPlus
           path: out/

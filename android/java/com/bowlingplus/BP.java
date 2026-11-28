@@ -196,9 +196,28 @@ public final class BP {
         Choreographer.getInstance().postFrameCallback(new Choreographer.FrameCallback() {
             public void doFrame(long frameTimeNanos) {
                 if (sTickPending.compareAndSet(false, true) && !postToGame(sTickJob)) sTickPending.set(false);
+                if (++sInsetFrames % 60 == 0) reportInsets();
                 Choreographer.getInstance().postFrameCallback(this);
             }
         });
+    }
+
+    // The replay's notch fix (1.7.9): the camera cut-out's safe top and the game's height, in dp, to the native side
+    // whenever they change (about once a second while the game runs). No cut-out, or the game not drawn under it: 0.
+    private static int sInsetFrames = 0;
+    private static String sInsetsSent = "";
+    static void reportInsets() {
+        try {
+            Activity act = activity;
+            View d = act == null ? null : act.getWindow().getDecorView();
+            if (d == null || d.getHeight() <= 0) return;
+            float density = d.getResources().getDisplayMetrics().density;
+            int top = 0;
+            android.view.WindowInsets ins = d.getRootWindowInsets();
+            if (ins != null && Build.VERSION.SDK_INT >= 28 && ins.getDisplayCutout() != null) top = ins.getDisplayCutout().getSafeInsetTop();
+            String v = Math.round(top / density) + "," + Math.round(d.getHeight() / density);
+            if (!v.equals(sInsetsSent)) { sInsetsSent = v; N.call("insets", v); }
+        } catch (Throwable ignored) {}
     }
 
     // Also used by the menu to make the game look at its queued actions on the very next frame.

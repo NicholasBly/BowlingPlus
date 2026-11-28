@@ -2,6 +2,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import "BFShared.h"
 #import "BPConfigStore.h"
+#include "Trajectory.h"
 #include <math.h>
 
 BFConfig gBF = { true, true, 1.0f, false, BF_ALL_PINS, false, false, false, false, true, true, true, false, false, false, -1.0f, false, 1.0f, false };
@@ -80,6 +81,10 @@ void BFLoadConfig(void) {
     gBF.loftHud = true;
     gBF.oilRings = true;
     gBF.quickItems = 31;   // BP_QB_DEFAULT
+    gBF.trajAlpha = 0.85f;
+    gBF.trajWidth = 1;
+    gBF.trajLength = 1;
+    gBF.replayNotch = true;
     gBF.roRamps = gBF.roStools = gBF.roGates = true;
     NSString *file = [BFFilesDir() stringByAppendingPathComponent:@"config.json"];
     NSString *bak = [BFFilesDir() stringByAppendingPathComponent:@"config.bak.json"];
@@ -161,6 +166,13 @@ void BFLoadConfig(void) {
     if (d[@"wipeAuto"]) gBF.wipeAuto = [d[@"wipeAuto"] boolValue];
     if (d[@"quickItems"]) gBF.quickItems = [d[@"quickItems"] intValue];
     if (d[@"menuTab"]) gBF.menuTab = [d[@"menuTab"] intValue];
+    if (d[@"trajCustom"]) gBF.trajCustom = [d[@"trajCustom"] boolValue];
+    if (d[@"trajColor"]) gBF.trajColor = [d[@"trajColor"] intValue];
+    if (d[@"trajAlpha"]) gBF.trajAlpha = [d[@"trajAlpha"] floatValue];
+    if (d[@"trajWidth"]) gBF.trajWidth = [d[@"trajWidth"] floatValue];
+    if (d[@"trajFade"]) gBF.trajFade = [d[@"trajFade"] boolValue];
+    if (d[@"trajLength"]) gBF.trajLength = [d[@"trajLength"] floatValue];
+    if (d[@"replayNotch"]) gBF.replayNotch = [d[@"replayNotch"] boolValue];
     if (d[@"privacyOK"]) gBF.privacyOK = [d[@"privacyOK"] boolValue];
     else if ([d[@"privacy"] boolValue]) gBF.privacyOK = true;     // auto-accept was on: you had accepted before
     if (isnan(gBF.speedMult) || gBF.speedMult < 1.f) gBF.speedMult = 1.f;
@@ -176,6 +188,7 @@ void BFLoadConfig(void) {
     if (gBF.oilWearX < 0 || gBF.oilWearX > 2) gBF.oilWearX = 0;
     gBF.quickItems &= 63;
     if (gBF.menuTab < 0 || gBF.menuTab > 3) gBF.menuTab = 0;
+    BPTrajClampCfg(&gBF.trajColor, &gBF.trajAlpha, &gBF.trajWidth, &gBF.trajLength);
 }
 
 void BFSaveConfig(void) {
@@ -191,7 +204,8 @@ void BFSaveConfig(void) {
                          @"oilMirror": @(gBF.oilMirrorFix), @"oilBreak": @(gBF.oilBreakdown), @"oilInvis": @(gBF.oilInvisible), @"oilThick2": @(gBF.oilThickness), @"oilHue": @(gBF.oilHue), @"pinImage": @(gBF.pinImage), @"bgImage": @(gBF.bgImage), @"bgTitle": @(gBF.bgTitle), @"pinPhys": @(gBF.pinPhys), @"pinFric": @(gBF.pinFric), @"pinRate2x": @(gBF.pinRate2x), @"oilShowOrig": @(gBF.oilShowOrig), @"noTap9": @(gBF.noTap9),
                          @"hideBallStats": @(gBF.hideBallStats), @"loftHud": @(gBF.loftHud), @"loftFt": @(gBF.loftFt), @"arsSort": @(gBF.arsSort), @"arsDesc": @(gBF.arsDesc), @"rampsMode": @(gBF.rampsMode), @"rampsBest": @(gBF.rampsBest), @"roRamps": @(gBF.roRamps), @"roStools": @(gBF.roStools), @"roGates": @(gBF.roGates), @"backupBall": @(gBF.backupBall), @"loftSwipe": @(gBF.loftSwipe),
                          @"oilReal": @(gBF.oilReal), @"oilWearX": @(gBF.oilWearX), @"keepOil": @(gBF.keepOil), @"oilRings": @(gBF.oilRings), @"wipeAuto": @(gBF.wipeAuto),
-                         @"quickItems": @(gBF.quickItems), @"menuTab": @(gBF.menuTab), @"pinFricV2": @1 };
+                         @"quickItems": @(gBF.quickItems), @"menuTab": @(gBF.menuTab),
+                         @"trajCustom": @(gBF.trajCustom), @"trajColor": @(gBF.trajColor), @"trajAlpha": @(gBF.trajAlpha), @"trajWidth": @(gBF.trajWidth), @"trajFade": @(gBF.trajFade), @"trajLength": @(gBF.trajLength), @"replayNotch": @(gBF.replayNotch), @"pinFricV2": @1 };
     [[NSUserDefaults standardUserDefaults] setObject:d forKey:kCfgKey];   // kept too, so 1.7.6 and older still read them
     if (BFWriteJsonFile(@"config.json", d)) gBFCfg.saves++;
     else gBFCfg.writeFails++;

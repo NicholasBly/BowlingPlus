@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "BFShared.h"
+#include "Trajectory.h"
 #import "Logo.h"
 #include "SpinInput.h"
 #include "QuickBar.h"
@@ -65,6 +66,10 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UISwitch *oilRealSwitch, *keepOilSwitch, *oilRingsSwitch, *wipeAutoSwitch;   // 1.7.7 realistic oil
 @property (nonatomic, strong) NSArray<UISwitch *> *quickSwitches;      // 1.7.8: the Quick bar's buttons (tag = BP_QB_* bit)
 @property (nonatomic, strong) UISegmentedControl *tabs;                // 1.7.8: Play / Oil / Look / Setup
+@property (nonatomic, strong) UISwitch *trajSwitch, *trajFadeSwitch, *notchSwitch;      // 1.7.9 trajectory line, replay notch
+@property (nonatomic, strong) UISlider *trajAlphaSlider, *trajWidthSlider, *trajLengthSlider;
+@property (nonatomic, strong) UILabel *trajAlphaLabel, *trajWidthLabel, *trajLengthLabel;
+@property (nonatomic, strong) NSArray<UIButton *> *trajSwatches;        // one per BP_TRAJ_* color (tag = the color)
 @property (nonatomic, strong) NSMutableArray<UIView *> *tabCards;      // every card, its tab in .tag (1000 + tab)
 @property (nonatomic, strong) UILabel *oilBallLabel;
 @property (nonatomic, strong) UIButton *oilWearButton;
@@ -685,10 +690,12 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     skinStack.spacing = 6;
     self.unstickSwitch = [self switchOn:gBF.unstick action:@selector(unstickChanged:)];
     self.ipv4Switch = [self switchOn:gBF.gameIPv4 action:@selector(ipv4Changed:)];
+    self.notchSwitch = [self switchOn:gBF.replayNotch action:@selector(notchChanged:)];
     [self card:[self group:@"Fixes" icon:@"\U0001F6E0" key:@"fixes" open:YES cells:@[
         [self cell:skinStack],
         [self cell:[self row:@"Fix connection" help:@"If loading sits on \"connecting\" for 30 s, shows the game's gray offline button. A loading circle stuck for 30 s gets hidden so you can try again." control:self.unstickSwitch]],
         [self cell:[self row:@"Game server over IPv4" help:@"The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4." control:self.ipv4Switch]],
+        [self cell:[self row:@"Replay below the notch" help:@"In replays the scoreboard and Select shot sit at the very top of the screen, under the notch or Dynamic Island on newer iPhones. This moves them down just enough to see and tap all of it. iPhones without a notch (iPhone 8, SE) are left as they are." control:self.notchSwitch]],
     ]] tab:3 in:stack];
 
     // ---- Pins & display
@@ -712,6 +719,53 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     bgStack.axis = UILayoutConstraintAxisVertical;
     bgStack.spacing = 8;
     [self card:[self group:@"Pins & display" icon:@"\U0001F3A8" key:@"look" open:YES cells:@[[self cell:fpsStack], [self cell:pinStack], [self cell:bgStack]]] tab:2 in:stack];
+
+    // ---- Trajectory line (1.7.9)
+    self.trajSwitch = [self switchOn:gBF.trajCustom action:@selector(trajChanged:)];
+    self.trajFadeSwitch = [self switchOn:gBF.trajFade action:@selector(trajFadeChanged:)];
+    NSMutableArray<UIButton *> *swatches = [NSMutableArray array];
+    for (int i = 0; i < BP_TRAJ_COLORS; i++) {
+        BPTrajRGB rgb = BPTrajColor(i);
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+        b.tag = i;
+        b.backgroundColor = [UIColor colorWithRed:rgb.r / 255.0 green:rgb.g / 255.0 blue:rgb.b / 255.0 alpha:1];
+        b.layer.cornerRadius = 13;
+        b.accessibilityLabel = @(BPTrajColorName(i));
+        [b.widthAnchor constraintEqualToConstant:26].active = YES;
+        [b.heightAnchor constraintEqualToConstant:26].active = YES;
+        [b addTarget:self action:@selector(trajColorTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [swatches addObject:b];
+    }
+    self.trajSwatches = swatches;
+    UIStackView *swatchRow = [self hstack:swatches spacing:6];
+    swatchRow.distribution = UIStackViewDistributionEqualSpacing;
+    UIStackView *colorStack = [[UIStackView alloc] initWithArrangedSubviews:@[[self row:@"Color" help:@"The line's color (the game's own are purple and light blue)." control:nil], swatchRow]];
+    colorStack.axis = UILayoutConstraintAxisVertical;
+    colorStack.spacing = 8;
+    UISlider *(^mkSlider)(float, float, SEL) = ^UISlider *(float lo, float hi, SEL changed) {
+        UISlider *s = [UISlider new];
+        s.minimumValue = lo;
+        s.maximumValue = hi;
+        s.minimumTrackTintColor = Accent();
+        [s addTarget:self action:changed forControlEvents:UIControlEventValueChanged];
+        [s addTarget:self action:@selector(speedDone:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
+        return s;
+    };
+    self.trajAlphaSlider = mkSlider(0.1f, 1.0f, @selector(trajAlphaChanged:));
+    self.trajWidthSlider = mkSlider(0.25f, 3.0f, @selector(trajWidthChanged:));
+    self.trajLengthSlider = mkSlider(0.25f, 1.0f, @selector(trajLengthChanged:));
+    self.trajAlphaLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
+    self.trajWidthLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
+    self.trajLengthLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
+    [self card:[self group:@"Trajectory line" icon:@"\U0001F3AF" key:@"traj" open:YES cells:@[
+        [self cell:[self row:@"Custom trajectory line" help:@"Draws the aim line the game shows before you throw your way: the color, how see-through and how wide it is, whether it fades toward the pins, and how far down the lane it goes (shorter, to aim at the arrows like a real bowler). Off: the game's own purple or light blue line. Looks only." control:self.trajSwitch]],
+        [self cell:colorStack],
+        [self sliderCell:@"Opacity" value:self.trajAlphaLabel reset:@selector(trajAlphaReset) slider:self.trajAlphaSlider help:@"100 % is solid; lower lets the lane show through."],
+        [self sliderCell:@"Width" value:self.trajWidthLabel reset:@selector(trajWidthReset) slider:self.trajWidthSlider help:@"1x is as wide as the game's light blue line (the purple one is 0.4x)."],
+        [self sliderCell:@"Length" value:self.trajLengthLabel reset:@selector(trajLengthReset) slider:self.trajLengthSlider help:@"How much of the line shows, from your release toward the pins."],
+        [self cell:[self row:@"Fade toward the pins" help:@"The line gets fainter the farther it goes." control:self.trajFadeSwitch]],
+    ]] tab:2 in:stack];
+    [self syncTraj];
 
     // ---- Help & diagnostics (folded by default)
     self.debugButton = [self button:@"Copy debug info" filled:NO small:NO action:@selector(copyDebugTapped)];
@@ -923,6 +977,38 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 }
 - (void)oilColorTapped { [self hideMenu]; BFOilShowColorPicker(); }
 - (void)noTapChanged:(UISwitch *)s { gBF.noTap9 = s.on; BFSaveConfig(); }
+- (void)notchChanged:(UISwitch *)s { gBF.replayNotch = s.on; BFSaveConfig(); }
+- (void)trajChanged:(UISwitch *)s { gBF.trajCustom = s.on; BFSaveConfig(); }
+- (void)trajFadeChanged:(UISwitch *)s { gBF.trajFade = s.on; BFSaveConfig(); }
+- (void)trajColorTapped:(UIButton *)b {
+    gBF.trajColor = (int)b.tag;
+    if (!gBF.trajCustom) { gBF.trajCustom = true; self.trajSwitch.on = YES; }   // picking a color means you want it
+    BFSaveConfig();
+    [self syncTraj];
+}
+- (void)trajAlphaChanged:(UISlider *)s { gBF.trajAlpha = roundf(s.value * 20) / 20; [self syncTraj]; }        // 5 % steps
+- (void)trajWidthChanged:(UISlider *)s { gBF.trajWidth = roundf(s.value * 20) / 20; [self syncTraj]; }        // 0.05x steps
+- (void)trajLengthChanged:(UISlider *)s { gBF.trajLength = roundf(s.value * 20) / 20; [self syncTraj]; }      // 5 % steps
+- (void)trajAlphaReset { gBF.trajAlpha = 0.85f; BFSaveConfig(); [self syncTraj]; }
+- (void)trajWidthReset { gBF.trajWidth = 1; BFSaveConfig(); [self syncTraj]; }
+- (void)trajLengthReset { gBF.trajLength = 1; BFSaveConfig(); [self syncTraj]; }
+// The trajectory card's switches, sliders (unless one is being dragged), values and the picked color's ring.
+- (void)syncTraj {
+    self.trajSwitch.on = gBF.trajCustom;
+    self.trajFadeSwitch.on = gBF.trajFade;
+    self.notchSwitch.on = gBF.replayNotch;
+    if (!self.trajAlphaSlider.isTracking) self.trajAlphaSlider.value = gBF.trajAlpha;
+    if (!self.trajWidthSlider.isTracking) self.trajWidthSlider.value = gBF.trajWidth;
+    if (!self.trajLengthSlider.isTracking) self.trajLengthSlider.value = gBF.trajLength;
+    self.trajAlphaLabel.text = [NSString stringWithFormat:@"%d %%", (int)lroundf(gBF.trajAlpha * 100)];
+    self.trajWidthLabel.text = [NSString stringWithFormat:@"%.2fx", gBF.trajWidth];
+    self.trajLengthLabel.text = [NSString stringWithFormat:@"%d %%", (int)lroundf(gBF.trajLength * 100)];
+    for (UIButton *b in self.trajSwatches) {
+        BOOL on = (int)b.tag == gBF.trajColor;
+        b.layer.borderWidth = on ? 3 : 1;
+        b.layer.borderColor = (on ? [UIColor whiteColor] : [UIColor colorWithWhite:1 alpha:0.25]).CGColor;
+    }
+}
 - (void)oilInvisChanged:(UISwitch *)s  { gBF.oilInvisible = s.on; BFSaveConfig(); [self refresh]; }
 // A card in one of the tabs (0 Play, 1 Oil, 2 Look, 3 Setup): added to the stack, shown only on its tab.
 - (void)card:(UIView *)card tab:(int)tab in:(UIStackView *)stack {
@@ -1127,6 +1213,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.oilInvisSwitch.on = gBF.oilInvisible;
     for (UISwitch *q in self.quickSwitches) q.on = (gBF.quickItems & (int)q.tag) != 0;
     if (self.tabs && self.tabs.selectedSegmentIndex != gBF.menuTab) { self.tabs.selectedSegmentIndex = gBF.menuTab; [self showTab:gBF.menuTab]; }
+    [self syncTraj];
     self.oilRealSwitch.on = gBF.oilReal; self.keepOilSwitch.on = gBF.keepOil; self.oilRingsSwitch.on = gBF.oilRings; self.wipeAutoSwitch.on = gBF.wipeAuto;
     [self syncOilWearButton];
     self.noTapSwitch.on = gBF.noTap9;

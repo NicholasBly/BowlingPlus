@@ -15,6 +15,7 @@ ios, android = read('src/Game.mm'), read('android/native/Game.cpp')
 SHARED = [
     ('// ---- 1.7.5: ball stats off, loft, game modes, ramps & obstacles ----', '// ---- platform bits for the 1.7.7 block below'),
     ('// ---- 1.7.7: realistic oil, don\'t re-oil, oil rings ----', 'static void OilTick() {'),
+    ('// ---- 1.7.9: custom trajectory line, replay below the notch ----', '// ---- 1.7.9 block (end)'),
     ('// ---- Arsenal order (1.7.5)', '// Arsenal search'),
     ('// ---- pins keep their turn (Practice) ----', '// ---- your own pin image'),
     ("// ---- engine methods for the two parts below", "// ---- the sweeper's banner stays in front of the bar"),

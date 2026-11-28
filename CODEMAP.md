@@ -44,7 +44,7 @@ Looks-only features (skins, pin pictures, the background, oil display fixes) run
 | `src/Log.mm` | The event log, console capture, network monitor and connection test ("Copy log"). |
 | `src/Backup.mm` | Zips the game's sandbox for the user's own records. |
 | `src/BPTexture.mm` | A drawn Match Up BP skin, used only if no real one can be found. |
-| `src/*.h` (plain C/C++) | Shared with Android and the host tests: `KegelParse.h` (pattern files), `PinWrap.h` / `PinPreview.h` / `PinMesh.h` / `PinMask.h` / `PinGuide.h` / `PinPresets.h` (pin pictures), `RampLayouts.h` (obstacle layouts and their textures), `Logo.h`. |
+| `src/*.h` (plain C/C++) | Shared with Android and the host tests: `KegelParse.h` (pattern files), `PinWrap.h` / `PinPreview.h` / `PinMesh.h` / `PinMask.h` / `PinGuide.h` / `PinPresets.h` (pin pictures), `RampLayouts.h` (obstacle layouts and their textures), `Logo.h`, `Trajectory.h` (the trajectory line's look, the replay's notch shift). |
 | `android/native/` | The Android port of the native side: `Jni.cpp` (start-up, the command bridge `N.call`, running menu actions on Unity's thread), `Engine.cpp`, `Game.cpp`, `Il2Cpp.cpp`, `Log.cpp`, `Dns.cpp`, `Platform.cpp` (files, JSON, strings), `BPTexture.cpp`. |
 | `android/java/com/bowlingplus/` | The Android UI: `BP.java` (start-up, tick scheduling, shake, taps), `Menu.java`, `Oil.java` / `OilTab.java` / `Editor.java` / `Kegel.java` (oil), `Pins.java`, `Bg.java`, `MenuButton.java` / `ButtonSpot.java`, `Privacy.java`, `FbLogin.java`, `Backup.java`, `Pickers.java`, `Qr.java`, `UiKit.java`, `Config.java` (a UI-side mirror of the native settings), `N.java` (the JNI bridge), `BF.java` (shared constants). |
 | `tools/` | `inject_ipa.py` (makes the IPA), `signulous_upload.py`, `oil_verify/`, `dev/` (game-binary checks, the PhysX pin lab, generators), `tests/` (the checks), `codemap/` (this map). |
@@ -97,7 +97,8 @@ work this frame, most check every few frames):
    (mode restarts, `RampsScoreTick`), then `Bp177Tick` (1.7.7) -> `OwDispTick` (the game's oil push held at 0
    for realistic oil), `OwWearTick` (realistic oil: the ball wears the live grid every frame of a throw),
    `KeepOilTick` (Don't re-oil), `OwGripTick` (the one writer of `rpmFactor`), `OwRingsTick` (the oil rings drawn on
-   the ball), `OwTextTick` (menu and debug text).
+   the ball), `OwTextTick` (menu and debug text), then `Bp179Tick` (1.7.9) -> `TrajTick` (custom trajectory line),
+   `NotchTick` (replay below the notch).
 6. `SpareTick` (spare mode), `CurrentBallTick`, `SkinDataTick`, `SkinRefreshTick`, `InHandFallbackTick` (Match Up
    skins), `ArsenalTick` (search and order).
 
@@ -181,6 +182,26 @@ the game, what it undoes.
   your hand), PINS (the one-shot pin picker from `BFStandingMask`). `loftHud` is its on/off and `loftSwipe` its
   tuck-away (keys kept from 1.7.7). Android asks the native side through `N.call("quickShown")`, `"ballLevel"` and
   `"standing"` (the last on the game's thread).
+- **Trajectory line** (1.7.9, looks only, everywhere): `TrajTick` in the shared block "1.7.9: custom trajectory
+  line, replay below the notch". The game aims with two LineRenderers under `TrajectoryHolder` (`_ballThrow`:
+  release to pins, `_ballRunUp`), wearing one of its two looks from `_data` (the purple "Simple" material,
+  Mobile/Particles/Multiply, 0.02 wide; the light blue "Star", Mobile/Particles/Alpha Blended, 0.05, tiled). With
+  `trajCustom` on, `TjApply` notes the game's material, width and texture mode and puts on ours (`TjMakeLook`: a
+  Mobile/Particles/Alpha Blended material with a `BPTrajPixels` texture: `trajColor`, `trajAlpha`, and on the throw
+  line `trajFade` and `trajLength`, drawn mirrored (`BPTrajMirror`) when `TjReversed` sees its points run from the
+  pins back), width `BPTrajWidth(trajWidth)`, texture stretched once along the line; the game
+  putting its own back is noted again and replaced; off: `TjRestore` puts back the last ones. The numbers live in
+  `src/Trajectory.h` (`BP_TRAJ_*` colors, `BPTrajClampCfg` used by both engines); Android's menu gets the palette
+  from `N.call("trajColors")`. Debug info line: `BFTrajText`.
+- **Replay below the notch** (1.7.9, `replayNotch`, on by default): `NotchTick`, only in the replayer
+  (`LOC_REPLAYER`). The top bar is `GUI/Replayer/Canvas/Panel/Main/Canvas` (scoreboard `Table_main` and the Select
+  shot row `Scene/Select`, both anchored to the top) and `Panel/Fullscreen/Table_main` (the fullscreen scoreboard);
+  their top edge comes down by `BPNotchShift(BPNotchFraction(top inset, screen height), the panel's height)`,
+  `BPNotchApply` keeping the bottom edge. `BPNotchFraction` is 0 for a top inset of 24 or less (an iPhone 8: 20 pt or
+  none). The inset comes from `NtTopInset`: iOS the key window's `safeAreaInsets.top` in points; Android the camera
+  cut-out's safe top in dp, sent by `BP.reportInsets` (once a second, on change) through `N.call("insets")` to
+  `BFSetTopInset`. The game's own values are kept per spot (re-read if the game sets them again) and put back when it's
+  switched off.
 - **Menu tabs** (1.7.8): Play, Oil, Look, Setup over the existing cards (`card:tab:in:` in `Menu.mm`, `card(tab, view)`
   in `Menu.java`); the last tab is `menuTab`.
 - **Looks**: `BgTick` (alley background: `BFBgImagePath`, `BFBgShowSheet`, `BFBgStatus`), `BannerTopTick` /
@@ -226,6 +247,8 @@ the game, what it undoes.
 | `GameParams.OIL_SELECTED` | The game; `OilInvisibleTick` (random pattern) and puts yours back. |
 | `RunPsycsTest._kegsUp` | The game; `SpareTick` / `ApplyPinMask`. |
 | The engine's `Random.Range` pointer | `PinTurnTick` only. |
+| The trajectory LineRenderers' material, width and texture mode | The game; `TrajTick` (`TjApply` / `TjRestore`) only while `trajCustom` is on or being undone. |
+| The replayer top bar's `anchoredPosition` / `sizeDelta` (`Main/Canvas`, `Fullscreen/Table_main`) | The game; `NotchTick` only. |
 
 ## 8. How to...
 
@@ -239,6 +262,9 @@ the game, what it undoes.
   `SHARED` in `tools/tests/static_checks.py`.
 - **Add a check**: a folder under `tools/tests/` with `run.py` (cut the live function with `function()`, compile
   with `build_and_run`), then a `run` line in `tools/tests/run_all.sh` and a row in `TEST_PLAN.md`.
+- **Look up the game's own names** (classes, fields, scene objects and their UI layout, line materials):
+  `tools/dev/game_report.py` on the game IPA, or run the iOS build workflow by hand with "game report" ticked and
+  read the report from the log (`gh run view <id> --log`, between the GAME REPORT lines).
 - **After any change**: `python3 tools/codemap/gen.py`, then `sh tools/tests/run_all.sh`.
 
 <!-- BEGIN GENERATED (tools/codemap/gen.py) -->
@@ -299,6 +325,13 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `wipeAuto` | `wipeAuto` | ...the ball is wiped after every throw |
 | `quickItems` | `quickItems` | the Quick bar's buttons (src/QuickBar.h BP_QB_*; BP_QB_DEFAULT, set in BFLoadConfig) |
 | `menuTab` | `menuTab` | the menu's last tab: 0 Play, 1 Oil, 2 Look, 3 Setup |
+| `trajCustom` | `trajCustom` | custom trajectory line (src/Trajectory.h; looks only, everywhere) |
+| `trajColor` | `trajColor` | ...its color (BP_TRAJ_*) |
+| `trajAlpha` | `trajAlpha` | ...opacity 0.1-1 (0.85, set in BFLoadConfig) |
+| `trajWidth` | `trajWidth` | ...width, times the game's 0.05 (0.25-3; 1, set in BFLoadConfig) |
+| `trajFade` | `trajFade` | ...fades toward the pins |
+| `trajLength` | `trajLength` | ...how much of the line shows, 0.25-1 (1, set in BFLoadConfig) |
+| `replayNotch` | `replayNotch` | the replay's scoreboard and Select shot below a notch / Dynamic Island (on, set in BFLoadConfig) |
 | `pinFricV2` | `(marker)` | - |
 
 ### Per-frame ticks (who calls each)
@@ -315,6 +348,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `BgTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `Bp175Tick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `Bp177Tick` | `android/native/Game.cpp` | `BFEngineTick` |
+| `Bp179Tick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `CurrentBallTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `DampTick` | `android/native/Game.cpp` | `Bp175Tick` |
 | `DiagTick` | `android/native/Game.cpp` | `BFEngineTick` |
@@ -326,6 +360,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `LaneRefTick` | `android/native/Game.cpp` | `Bp175Tick` |
 | `LoftTick` | `android/native/Game.cpp` | `Bp175Tick` |
 | `NoTapTick` | `android/native/Game.cpp` | `BFEngineTick` |
+| `NotchTick` | `android/native/Game.cpp` | `Bp179Tick` |
 | `OilBreakdownTick` | `android/native/Game.cpp` | `OilTick` |
 | `OilCustomTick` | `android/native/Game.cpp` | `OilTick` |
 | `OilInvisibleTick` | `android/native/Game.cpp` | `OilTick` |
@@ -362,6 +397,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `SpinnerTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `StuckTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `SweeperBannerTick` | `android/native/Game.cpp` | `PinTurnTick` |
+| `TrajTick` | `android/native/Game.cpp` | `Bp179Tick` |
 | `TutorialTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `ArsenalTick` | `src/Game.mm` | `BFEngineTick` |
 | `BFEngineTick` | `src/Game.mm` | `tick:` |
@@ -372,6 +408,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `BgTick` | `src/Game.mm` | `BFEngineTick` |
 | `Bp175Tick` | `src/Game.mm` | `BFEngineTick` |
 | `Bp177Tick` | `src/Game.mm` | `BFEngineTick` |
+| `Bp179Tick` | `src/Game.mm` | `BFEngineTick` |
 | `CurrentBallTick` | `src/Game.mm` | `BFEngineTick` |
 | `DampTick` | `src/Game.mm` | `Bp175Tick` |
 | `DiagTick` | `src/Game.mm` | `BFEngineTick` |
@@ -383,6 +420,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `LaneRefTick` | `src/Game.mm` | `Bp175Tick` |
 | `LoftTick` | `src/Game.mm` | `Bp175Tick` |
 | `NoTapTick` | `src/Game.mm` | `BFEngineTick` |
+| `NotchTick` | `src/Game.mm` | `Bp179Tick` |
 | `OilBreakdownTick` | `src/Game.mm` | `OilTick` |
 | `OilCustomTick` | `src/Game.mm` | `OilTick` |
 | `OilInvisibleTick` | `src/Game.mm` | `OilTick` |
@@ -418,6 +456,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `SpinnerTick` | `src/Game.mm` | `BFEngineTick` |
 | `StuckTick` | `src/Game.mm` | `BFEngineTick` |
 | `SweeperBannerTick` | `src/Game.mm` | `PinTurnTick` |
+| `TrajTick` | `src/Game.mm` | `Bp179Tick` |
 | `TutorialTick` | `src/Game.mm` | `BFEngineTick` |
 | `PrivacyTick` | `src/Privacy.mm` | `BFPrivacyStart` |
 
@@ -488,7 +527,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void BFEngineStart(void)` | - |
 | `void BFStart(void)` | - |
 
-#### `src/Game.mm` (346)
+#### `src/Game.mm` (362)
 
 | Function | What it does |
 |---|---|
@@ -860,6 +899,23 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFWipeBall(void)` | - |
 | `float BFOilBallLevel(void)` | - |
 | `static void OilTick()` | - |
+| `static bool NtTopInset(float *top, float *height)` | ---- platform bits for the 1.7.9 block below (iOS): the top safe area and the screen's height, in points (read every 2 s; on an iPhone 8... |
+| **1.7.9: custom trajectory line, replay below the notch** | |
+| `static bool TjResolve()` | The Unity pieces |
+| `static float TjFloat(const MethodInfo *m, void *o)` | A float / int property getter through Invoke (-1 when it can't be read). |
+| `static int TjInt(const MethodInfo *m, void *o)` | - |
+| `static int TjLook()` | What the textures show: the settings that change the picture, in one number. |
+| `static int TjReversed(void *lr)` | Which way the line's points run (world space; the lane's +y is toward the pins): 1 from the pins back, 0 from the bowler out, -1 can't te... |
+| `static void *TjTexture(const unsigned char *px, int w, int h)` | A texture from RGBA pixels (as a PNG through the game's own LoadImage), clamped at its ends. |
+| `static bool TjMakeLook()` | Our two materials (made once) wearing the current look; the old textures are destroyed. |
+| `static void TjApply(int i, void *lr)` | Our material, width and stretched texture on line i; whatever the game had put on it is noted first. |
+| `static void TjRestore(int i, void *lr)` | The game's own material, width and texture mode back on line i. |
+| `static void TrajTick()` | Custom trajectory line: our look on the game's two aim lines while it's on, the game's back when it's switched off. |
+| `static bool NtResolve()` | GameObject.Find and the RectTransform accessors. |
+| `static bool NtFloats(const MethodInfo *m, void *o, float *out, int n)` | n floats from a getter that returns a struct (Vector2: 2, Rect: 4). |
+| `static void NotchTick()` | Replay below the notch: brings the replayer's top bar down below a notch / Dynamic Island, and back when it's off. |
+| `static void Bp179Tick()` | after Bp177Tick |
+| `void BFTrajText(char *out, size_t n)` | Copy debug info's 1.7.9 line (the game's thread). |
 | **for the pattern library UI** | |
 | `bool BFOilReady(void)` | - |
 | `NSArray<NSDictionary *> *BFOilBuiltins(void)` | - |
@@ -952,7 +1008,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (128)
+#### `src/Menu.mm` (139)
 
 | Function | What it does |
 |---|---|
@@ -1022,6 +1078,17 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)bgChanged:(UISwitch *)s` | - |
 | `- (void)oilColorTapped` | - |
 | `- (void)noTapChanged:(UISwitch *)s` | - |
+| `- (void)notchChanged:(UISwitch *)s` | - |
+| `- (void)trajChanged:(UISwitch *)s` | - |
+| `- (void)trajFadeChanged:(UISwitch *)s` | - |
+| `- (void)trajColorTapped:(UIButton *)b` | - |
+| `- (void)trajAlphaChanged:(UISlider *)s` | - |
+| `- (void)trajWidthChanged:(UISlider *)s` | - |
+| `- (void)trajLengthChanged:(UISlider *)s` | - |
+| `- (void)trajAlphaReset` | - |
+| `- (void)trajWidthReset` | - |
+| `- (void)trajLengthReset` | - |
+| `- (void)syncTraj` | The trajectory card's switches, sliders (unless one is being dragged), values and the picked color's ring. |
 | `- (void)oilInvisChanged:(UISwitch *)s` | - |
 | `- (void)card:(UIView *)card tab:(int)tab in:(UIStackView *)stack` | A card in one of the tabs (0 Play, 1 Oil, 2 Look, 3 Setup): added to the stack, shown only on its tab. |
 | `- (void)showTab:(int)tab` | - |
@@ -1410,6 +1477,20 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline void BPPngChunk(std::vector<uint8_t> &o, const char *type, const std::vector<uint8_t> &data)` | - |
 | `inline std::vector<uint8_t> BPPngRGBA(const uint8_t *rgba, int w, int h)` | rgba: w * h * 4 bytes, the top row first. |
 
+#### `src/Trajectory.h` (9)
+
+| Function | What it does |
+|---|---|
+| `inline BPTrajRGB BPTrajColor(int i)` | - |
+| `inline const char *BPTrajColorName(int i)` | The menu's names, in the same order; nullptr past the last one. |
+| `inline void BPTrajPixels(int color, float alpha, bool fade, float length, unsigned char *px, int w, int h)` | The line's texture, w x h RGBA (rows of w pixels; x runs along the line, start to pins, as the LineRenderer stretches it; y across it, so... |
+| `inline void BPTrajMirror(unsigned char *px, int w, int h)` | The same picture left to right, for a line whose points run from the pins back toward the bowler. |
+| `inline float BPTrajWidth(float scale)` | The line's world width for a menu scale (1 = the game's own 0.05), held to 0.25x..3x. |
+| `inline void BPTrajClampCfg(int *color, float *alpha, float *width, float *length)` | The trajectory settings held in range (Engine.mm / Engine.cpp, after loading and after every change): a color out of range is the first o... |
+| `inline float BPNotchFraction(float insetTop, float screenHeight)` | How much of the screen's height the replay's top bar moves down: the top safe area (points on iOS, dp on Android) over the screen's heigh... |
+| `inline float BPNotchShift(float fraction, float canvasHeight)` | That fraction in the canvas's own units (the height of the canvas the bar is drawn on). |
+| `inline void BPNotchApply(float shift, float pivotY, float *posY, float *sizeY)` | Bring the top edge of a RectTransform stretched to its parent's height down by shift, its bottom edge staying where it is (Unity: offsetM... |
+
 ### Android native (`android/native/`)
 
 #### `android/native/BPTexture.cpp` (7)
@@ -1458,7 +1539,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (346)
+#### `android/native/Game.cpp` (363)
 
 | Function | What it does |
 |---|---|
@@ -1831,6 +1912,24 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFWipeBall(void)` | - |
 | `float BFOilBallLevel(void)` | - |
 | `static void OilTick()` | - |
+| `void BFSetTopInset(float top, float height)` | - |
+| `static bool NtTopInset(float *top, float *height)` | - |
+| **1.7.9: custom trajectory line, replay below the notch** | |
+| `static bool TjResolve()` | The Unity pieces |
+| `static float TjFloat(const MethodInfo *m, void *o)` | A float / int property getter through Invoke (-1 when it can't be read). |
+| `static int TjInt(const MethodInfo *m, void *o)` | - |
+| `static int TjLook()` | What the textures show: the settings that change the picture, in one number. |
+| `static int TjReversed(void *lr)` | Which way the line's points run (world space; the lane's +y is toward the pins): 1 from the pins back, 0 from the bowler out, -1 can't te... |
+| `static void *TjTexture(const unsigned char *px, int w, int h)` | A texture from RGBA pixels (as a PNG through the game's own LoadImage), clamped at its ends. |
+| `static bool TjMakeLook()` | Our two materials (made once) wearing the current look; the old textures are destroyed. |
+| `static void TjApply(int i, void *lr)` | Our material, width and stretched texture on line i; whatever the game had put on it is noted first. |
+| `static void TjRestore(int i, void *lr)` | The game's own material, width and texture mode back on line i. |
+| `static void TrajTick()` | Custom trajectory line: our look on the game's two aim lines while it's on, the game's back when it's switched off. |
+| `static bool NtResolve()` | GameObject.Find and the RectTransform accessors. |
+| `static bool NtFloats(const MethodInfo *m, void *o, float *out, int n)` | n floats from a getter that returns a struct (Vector2: 2, Rect: 4). |
+| `static void NotchTick()` | Replay below the notch: brings the replayer's top bar down below a notch / Dynamic Island, and back when it's off. |
+| `static void Bp179Tick()` | after Bp177Tick |
+| `void BFTrajText(char *out, size_t n)` | Copy debug info's 1.7.9 line (the game's thread). |
 | **for the pattern library UI** | |
 | `bool BFOilReady(void)` | - |
 | `Json BFOilBuiltins(void)` | - |
@@ -2009,7 +2108,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int compareVersions(String a, String b)` | GitHub's latest-release tag vs ours |
 | `private static int parse(String s) { try { return Integer.parseInt(s.replaceAll("[^0-9]", "")); } catch (Th...` | - |
 
-#### `android/java/com/bowlingplus/BP.java` (30)
+#### `android/java/com/bowlingplus/BP.java` (31)
 
 | Function | What it does |
 |---|---|
@@ -2024,6 +2123,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `private static boolean isGameActivity(Activity act)` | - |
 | **per-frame tick (iOS: a CADisplayLink on the main thread Unity uses)** | |
 | `static void startTick()` | - |
+| `static void reportInsets()` | - |
 | `static boolean postToGame(Runnable job)` | Also used by the menu to make the game look at its queued actions on the very next frame. |
 | `public static void poke()` | Make the game run the menu's queued actions on its very next frame. |
 | `private static void resolveUnityPlayer()` | - |
@@ -2173,7 +2273,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int u16(byte[] b, int o) { return (b[o] & 0xff) \| (b[o + 1] & 0xff) << 8; }` | - |
 | `static long u32(byte[] b, int o) { return (b[o] & 0xffL) \| (b[o + 1] & 0xffL) << 8 \| (b[o + 2] & 0xffL) <...` | - |
 
-#### `android/java/com/bowlingplus/Menu.java` (58)
+#### `android/java/com/bowlingplus/Menu.java` (59)
 
 | Function | What it does |
 |---|---|
@@ -2218,6 +2318,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int curTab() { int t = Config.i("menuTab", 0); return t < 0 \|\| t > 3 ? 0 : t; }` | - |
 | `static void showTab(int tab)` | - |
 | `static void updateSpeedLabels()` | - |
+| `static void syncTraj()` | The trajectory card's sliders, values and the picked color's ring. |
 | `static void syncColorButton()` | - |
 | `static void toggleHelp()` | - |
 | `static void syncHelpButton()` | - |

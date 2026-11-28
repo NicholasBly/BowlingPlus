@@ -1,0 +1,56 @@
+// Trajectory line and replay notch (tools/tests/traj/run.py): src/Trajectory.h, shared by both platforms.
+#include "Trajectory.h"
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+static int gChecks = 0, gBad = 0;
+static void Check(bool ok, const char *what) {
+    gChecks++;
+    if (!ok) gBad++;
+    printf("  %s %s\n", ok ? "ok  " : "FAIL", what);
+}
+
+int main() {
+    static unsigned char px[64 * 16 * 4];
+    auto A = [&](int x, int y) { return (int)px[(y * 64 + x) * 4 + 3]; };
+    BPTrajPixels(BP_TRAJ_RED, 1.0f, false, 1.0f, px, 64, 16);
+    int mid = (8 * 64) * 4;
+    Check(px[mid] == 230 && px[mid + 1] == 57 && px[mid + 2] == 70 && A(0, 8) == 255 && A(63, 8) == 255, "solid red, fully opaque down the middle, end to end");
+    Check(A(10, 0) < 40 && A(10, 15) < 40 && A(10, 4) > A(10, 0) && A(10, 7) == 255, "soft edges across the line (like the game's own), full in the middle");
+    BPTrajPixels(BP_TRAJ_CYAN, 0.5f, false, 1.0f, px, 64, 16);
+    Check(A(0, 8) == 128 && A(63, 7) == 128, "opacity 50 % all along the line");
+    BPTrajPixels(BP_TRAJ_WHITE, 1.0f, true, 1.0f, px, 64, 16);
+    Check(A(0, 8) == 255 && A(63, 8) < 60 && A(32, 8) < A(0, 8) && A(32, 8) > A(63, 8), "fade: opaque at the start, faint at the pins, in between in the middle");
+    BPTrajPixels(BP_TRAJ_GREEN, 1.0f, false, 0.5f, px, 64, 16);
+    Check(A(16, 8) == 255 && A(40, 8) == 0 && A(63, 8) == 0 && A(31, 8) > 0, "length 50 %: the first half shows, the rest is clear");
+    BPTrajPixels(BP_TRAJ_GREEN, 1.0f, true, 0.5f, px, 64, 16);
+    Check(A(0, 8) == 255 && A(28, 8) < 128 && A(28, 8) > 0 && A(40, 8) == 0, "fade over a short line ends where the line ends");
+    BPTrajPixels(BP_TRAJ_WHITE, 1.0f, true, 0.5f, px, 64, 16);
+    BPTrajMirror(px, 64, 16);
+    Check(A(63, 8) == 255 && A(63, 0) < 40 && A(10, 8) == 0 && A(35, 8) < 128, "a line drawn from the pins back: the picture mirrored (opaque at its far end, the clear part first)");
+    BPTrajPixels(99, 2.0f, false, 7.0f, px, 64, 16);
+    Check(A(0, 8) == 255 && A(63, 8) == 255, "an unknown color, opacity over 1 or length over 1 is held in range");
+    bool named = true;
+    for (int i = 0; i < BP_TRAJ_COLORS; i++) named &= BPTrajColorName(i) && strlen(BPTrajColorName(i)) > 0;
+    Check(named && BPTrajColorName(BP_TRAJ_COLORS) == nullptr, "every color has a name");
+    Check(fabsf(BPTrajWidth(1) - 0.05f) < 1e-6f && fabsf(BPTrajWidth(2) - 0.10f) < 1e-6f, "width: 1x is the game's 0.05, 2x is 0.10");
+    Check(fabsf(BPTrajWidth(0.01f) - 0.0125f) < 1e-6f && fabsf(BPTrajWidth(9) - 0.15f) < 1e-6f && fabsf(BPTrajWidth(NAN) - 0.05f) < 1e-6f, "width held to 0.25x-3x (and 1x for nonsense)");
+    printf("replay below the notch:\n");
+    Check(BPNotchFraction(20, 667) == 0 && BPNotchFraction(0, 667) == 0, "iPhone 8 (20 pt status bar, or none): left alone");
+    Check(fabsf(BPNotchFraction(47, 844) - 47.f / 844) < 1e-6f, "notch iPhone (47 pt of 844): moved by that share of the screen");
+    Check(fabsf(BPNotchFraction(62, 874) - 62.f / 874) < 1e-6f, "Dynamic Island iPhone (62 pt of 874): moved by that share");
+    Check(BPNotchFraction(400, 874) <= 0.12f + 1e-6f && BPNotchFraction(50, 0) == 0, "never more than 12 % of the screen; no screen height, no move");
+    Check(fabsf(BPNotchShift(0.06f, 1334) - 80.04f) < 0.01f && BPNotchShift(0, 1334) == 0, "the shift in the canvas's own units");
+    float pos = 0, size = 0;
+    BPNotchApply(80, 0.5f, &pos, &size);
+    Check(fabsf(size + 80) < 1e-4f && fabsf(pos + 40) < 1e-4f, "a stretched panel (pivot in the middle): 80 off its top, its bottom stays");
+    pos = -10; size = 103;
+    BPNotchApply(80, 1.0f, &pos, &size);
+    Check(fabsf(size - 23) < 1e-4f && fabsf(pos + 90) < 1e-4f, "pivot at the top: the pivot moves down with the top edge");
+    pos = 5; size = 0;
+    BPNotchApply(80, 0.0f, &pos, &size);
+    Check(fabsf(size + 80) < 1e-4f && fabsf(pos - 5) < 1e-4f, "pivot at the bottom: the position stays, only the top comes down");
+    printf("trajectory: %d/%d passed\n", gChecks - gBad, gChecks);
+    return gBad ? 1 : 0;
+}

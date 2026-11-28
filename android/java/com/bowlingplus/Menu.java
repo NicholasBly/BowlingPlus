@@ -48,6 +48,10 @@ public final class Menu {
     static SeekBar speedSlider, spinSlider;
     static EditText searchField;
     static Button helpButton, oilColorButton;
+    static SeekBar trajAlphaSlider, trajWidthSlider, trajLengthSlider;   // 1.7.9 trajectory line
+    static TextView trajAlphaLabel, trajWidthLabel, trajLengthLabel;
+    static final java.util.ArrayList<View> trajSwatches = new java.util.ArrayList<>();
+    static final java.util.ArrayList<Integer> trajRgb = new java.util.ArrayList<>();
     static String updateUrl;
     static final android.os.Handler refresh = new android.os.Handler(android.os.Looper.getMainLooper());
 
@@ -315,7 +319,8 @@ public final class Menu {
         stack.addView(card(3, group(c, "\uD83D\uDEE0", "Fixes", "fixes", true, new View[]{
                 cell(c, skinStack),
                 cell(c, rowView(c, "Fix connection", "If loading sits on \"connecting\" for 30 s, shows the game's gray offline button. A loading circle stuck for 30 s gets hidden so you can try again.", toggle(c, "unstick", null))),
-                cell(c, rowView(c, "Game server over IPv4", "The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4.", toggle(c, "ipv4", null))) })));
+                cell(c, rowView(c, "Game server over IPv4", "The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4.", toggle(c, "ipv4", null))),
+                cell(c, rowView(c, "Replay below the notch", "In replays the scoreboard and Select shot sit at the very top of the screen, under the camera cut-out on many phones. This moves them down just enough to see and tap all of it. Phones without a cut-out (or where the game isn't drawn under it) are left as they are.", toggle(c, "replayNotch", null))) })));
 
         // ---- Pins & display
         fpsLabel = UiKit.label(c, "", 12, UiKit.dim(0.5f), false);
@@ -349,6 +354,50 @@ public final class Menu {
         bgStack.addView(rowView(c, "Alley background", "Puts your own picture behind the lanes instead of the room's (Orange Tenpin Bowl...): from Photos or Files, filled, fitted, stretched or tiled. Looks only.", bgSwitch));
         bgStack.addView(bgChoose, mt(c, 8)); bgStack.addView(bgLabel, mt(c, 8));
         stack.addView(card(2, group(c, "\uD83C\uDFA8", "Pins & display", "look", true, new View[]{ cell(c, fpsStack), cell(c, pinStack), cell(c, bgStack) })));
+
+        // ---- Trajectory line (1.7.9)
+        trajSwatches.clear();
+        trajRgb.clear();
+        LinearLayout swatchRow = UiKit.row(c, true);
+        String[] colors = N.call("trajColors").split(";");
+        for (int i = 0; i < colors.length; i++) {
+            String[] f = colors[i].split(",");
+            if (f.length < 4) continue;
+            final int idx = i;
+            int rgb = Color.rgb(Integer.parseInt(f[0]), Integer.parseInt(f[1]), Integer.parseInt(f[2]));
+            View sw = new View(c);
+            sw.setContentDescription(f[3]);
+            sw.setOnClickListener(v -> {
+                Config.set("trajColor", (double) idx);
+                if (!Config.b("trajCustom", false)) { Config.set("trajCustom", true); syncSwitches(overlay); }   // picking a color means you want it
+                syncTraj();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(UiKit.dp(c, 26), UiKit.dp(c, 26));
+            lp.rightMargin = UiKit.dp(c, 6);
+            swatchRow.addView(sw, lp);
+            trajSwatches.add(sw);
+            trajRgb.add(rgb);
+        }
+        LinearLayout colorStack = UiKit.row(c, false);
+        colorStack.addView(rowView(c, "Color", "The line's color (the game's own are purple and light blue).", null));
+        colorStack.addView(swatchRow, mt(c, 8));
+        trajAlphaLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
+        trajWidthLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
+        trajLengthLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
+        trajAlphaSlider = slider(c, 18);                                // 10..100 % in 5 % steps
+        trajAlphaSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("trajAlpha", 0.10 + trajAlphaSlider.getProgress() * 0.05); syncTraj(); }));
+        trajWidthSlider = slider(c, 55);                                // 0.25x..3x in 0.05x steps
+        trajWidthSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("trajWidth", 0.25 + trajWidthSlider.getProgress() * 0.05); syncTraj(); }));
+        trajLengthSlider = slider(c, 15);                               // 25..100 % in 5 % steps
+        trajLengthSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("trajLength", 0.25 + trajLengthSlider.getProgress() * 0.05); syncTraj(); }));
+        stack.addView(card(2, group(c, "\uD83C\uDFAF", "Trajectory line", "traj", true, new View[]{
+                cell(c, rowView(c, "Custom trajectory line", "Draws the aim line the game shows before you throw your way: the color, how see-through and how wide it is, whether it fades toward the pins, and how far down the lane it goes (shorter, to aim at the arrows like a real bowler). Off: the game's own purple or light blue line. Looks only.", toggle(c, "trajCustom", null))),
+                cell(c, colorStack),
+                sliderCell(c, "Opacity", trajAlphaLabel, trajAlphaSlider, "100 % is solid; lower lets the lane show through.", () -> { Config.set("trajAlpha", 0.85); syncTraj(); }),
+                sliderCell(c, "Width", trajWidthLabel, trajWidthSlider, "1x is as wide as the game's light blue line (the purple one is 0.4x).", () -> { Config.set("trajWidth", 1.0); syncTraj(); }),
+                sliderCell(c, "Length", trajLengthLabel, trajLengthSlider, "How much of the line shows, from your release toward the pins.", () -> { Config.set("trajLength", 1.0); syncTraj(); }),
+                cell(c, rowView(c, "Fade toward the pins", "The line gets fainter the farther it goes.", toggle(c, "trajFade", null))) })));
+        syncTraj();
 
         // ---- Help & diagnostics
         Button debug = UiKit.button(c, "Copy debug info", false, false);
@@ -584,6 +633,7 @@ public final class Menu {
         syncPinFric();
         syncArsSortButton();
         syncColorButton();
+        syncTraj();
     }
 
     static void syncSwitches(View v) {
@@ -750,6 +800,23 @@ public final class Menu {
             spinLabel.setText(l != null ? l : String.format("%.2fx", spin));
         }
         if (speedLabel != null) speedLabel.setText(String.format("%.1fx", speed));
+    }
+
+    // The trajectory card's sliders, values and the picked color's ring.
+    static void syncTraj() {
+        if (trajAlphaSlider == null || act == null) return;
+        double a = Config.d("trajAlpha", 0.85), w = Config.d("trajWidth", 1), l = Config.d("trajLength", 1);
+        trajAlphaSlider.setProgress((int) Math.round((a - 0.10) / 0.05));
+        trajWidthSlider.setProgress((int) Math.round((w - 0.25) / 0.05));
+        trajLengthSlider.setProgress((int) Math.round((l - 0.25) / 0.05));
+        trajAlphaLabel.setText(Math.round(a * 100) + " %");
+        trajWidthLabel.setText(String.format(java.util.Locale.US, "%.2fx", w));
+        trajLengthLabel.setText(Math.round(l * 100) + " %");
+        int pick = Config.i("trajColor", 0);
+        for (int i = 0; i < trajSwatches.size(); i++) {
+            boolean on = i == pick;
+            trajSwatches.get(i).setBackground(UiKit.roundStroke(trajRgb.get(i), 13, on ? Color.WHITE : Color.argb(64, 255, 255, 255), on ? 3 : 1, act));
+        }
     }
 
     static void syncColorButton() {

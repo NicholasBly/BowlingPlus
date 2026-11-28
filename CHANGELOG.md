@@ -2,6 +2,19 @@
 
 Every change to BowlingFix, newest first.
 
+## [1.7.9] - 2026-11-28
+
+### Added
+- **Trajectory line** (its own card on the Look tab). The aim line the game shows before a throw (purple or light blue, the two looks you can pick in the game's settings) can be drawn your way: **Color** (red, orange, yellow, green, cyan, blue, purple, pink, white), **Opacity** (10-100 %), **Width** (0.25x-3x, 1x as wide as the game's light blue line), **Length** (how far toward the pins it goes, 25-100 %: shorter to aim at the arrows like a real bowler) and **Fade toward the pins**. Off: the game's own line, exactly as it was. Looks only, so it works everywhere. How it's done: the game draws the line with two LineRenderers under `TrajectoryHolder`; with it on they get a material of ours (the game's own Mobile/Particles/Alpha Blended shader) wearing a picture drawn from your settings, stretched once along the line (`src/Trajectory.h`, checked by `tools/tests/traj`). When the game puts its own look back (you change the trajectory in its settings, a new game) it's replaced again; switching it off puts the game's back.
+- **Replay below the notch** (Setup tab, Fixes; on). In replays the scoreboard and Select shot sit at the very top of the screen, under the notch or Dynamic Island on newer iPhones. They now come down by the height of the top safe area so all of it can be seen and tapped (the fullscreen scoreboard too). Only when that area is taller than a status bar: an iPhone 8 or SE (20 pt) is left exactly as it was. Android does the same with the camera cut-out, when the game is drawn under it (phones without one are left alone). Switching it off puts the bar back where the game had it.
+- `tools/dev/game_report.py`: lists the game's classes and fields (from its IL2CPP metadata), its scene and prefab objects with their UI positions, and its line renderers and their materials, shaders and textures (from the IPA's Unity files, with UnityPy). It's how the trajectory line and the replay's top bar were found. The build can print it into its log (run the build workflow by hand with "game report" ticked).
+
+### Changed
+- The build workflows use `actions/upload-artifact@v6` (Node 24; v5 still ran on Node 20).
+
+### Not tested on a device when this was written
+The trajectory line and the replay's notch fix. Checked without a device: both platforms compile (iOS with Theos and the iPhoneOS 16.5 SDK, Android native with the host check, the Android Java against API 35); every check in `tools/tests/run_all.sh` passes. The game's objects, materials and their numbers come from the game's own files (1.907).
+
 ## [1.7.8] - 2026-11-28
 
 ### Added

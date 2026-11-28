@@ -6661,6 +6661,343 @@ static void OilTick() {
     OilCustomTick();
 }
 
+// ---- platform bits for the 1.7.9 block below (iOS): the top safe area and the screen's height, in points (read
+// every 2 s; on an iPhone 8 the top is 20 or 0, on a notch / Dynamic Island iPhone 44-62)
+static bool NtTopInset(float *top, float *height) {
+    static double at = -10;
+    static float t = 0, h = 0;
+    double now = CFAbsoluteTimeGetCurrent();
+    if (now - at > 2) {
+        at = now;
+        UIWindow *w = nil;
+        for (UIWindow *x in [UIApplication sharedApplication].windows) if (x.isKeyWindow) { w = x; break; }
+        if (!w) w = [UIApplication sharedApplication].windows.firstObject;
+        if (w) { t = (float)w.safeAreaInsets.top; h = (float)w.bounds.size.height; }
+    }
+    *top = t;
+    *height = h;
+    return h > 0;
+}
+
+// ---- 1.7.9: custom trajectory line, replay below the notch ----
+// (shared by src/Game.mm and android/native/Game.cpp; NtTopInset is set just above this block.) Looks only, so they run
+// everywhere (online too). The numbers are src/Trajectory.h (tools/tests/traj).
+//  - Custom trajectory line (gBF.trajCustom): the game draws its aim line with two LineRenderers under TrajectoryHolder
+//    (_ballThrow: release to pins, _ballRunUp: the run-up), in one of its two looks (_data: the purple "Simple" material
+//    0.02 wide, the light blue "Star" 0.05). With it on they wear a material of ours instead (the game's own
+//    Mobile/Particles/Alpha Blended shader) with a texture from BPTrajPixels: the color and opacity, on the throw line
+//    also the fade and the length; width BPTrajWidth, the texture stretched once along the line. Whenever the game puts
+//    its own material back (or a new width) that's noted and replaced; switching it off puts back the last ones.
+//  - Replay below the notch (gBF.replayNotch): in the replayer, the top of Panel/Main/Canvas (the scoreboard and
+//    Select shot) and of Panel/Fullscreen/Table_main (the fullscreen scoreboard) comes down by the top safe area, but
+//    only when that's taller than a status bar (BPNotchFraction; an iPhone 8 is left alone). Off: put back as it was.
+#include "Trajectory.h"
+
+static Il2CppClass *sTjHolderK = nullptr, *sTjLineK = nullptr;
+static const MethodInfo *sTjGetMat = nullptr, *sTjSetMat = nullptr, *sTjGetW = nullptr, *sTjSetW = nullptr, *sTjGetMode = nullptr,
+                        *sTjSetMode = nullptr, *sTjShFind = nullptr, *sTjMatSh = nullptr;
+static int sTjOff[2] = { -1, -1 };          // TrajectoryHolder._ballThrow, _ballRunUp
+static bool sTjLooked = false;
+static char sTjWhy[120] = "not tried yet";
+static Ref sTjHolder, sTjShader, sTjMat[2];
+static GCHandle sTjTex[2] = { 0, 0 };
+static Seek sTjSeek;
+struct TjLine { Ref gameMat; float gameWidth = -1, ourWidth = -1; int gameMode = -1; bool ours = false; };
+static TjLine sTjLine[2];                   // 0 the throw line, 1 the run-up line
+static int sTjDrawn = -1;                   // the look the textures were made for (TjLook)
+static int sTjPut = 0, sTjBack = 0;         // times our material went on / the game's went back
+static int sTjFails = 0;                    // looks that couldn't be made (it stops trying after a few)
+static int sTjRev = 0;                      // the throw line's points run from the pins back (lane: +y to the pins): picture mirrored
+static const MethodInfo *sTjCount = nullptr, *sTjPos = nullptr;
+
+// The Unity pieces: TrajectoryHolder's two lines, Renderer / LineRenderer accessors, a see-through shader.
+static bool TjResolve() {
+    if (sTjLooked) return sTjShader.get() && sTjSetMat && sTjGetMat && sTjOff[0] >= 0 && sTjMatSh;
+    sTjLooked = true;
+    ExtraResolve();
+    sTjHolderK = FindClass("", "TrajectoryHolder");
+    sTjLineK = FindClass("UnityEngine", "LineRenderer");
+    Il2CppClass *rend = FindClass("UnityEngine", "Renderer"), *sh = FindClass("UnityEngine", "Shader");
+    if (sTjHolderK) { sTjOff[0] = FieldOffset(sTjHolderK, "_ballThrow"); sTjOff[1] = FieldOffset(sTjHolderK, "_ballRunUp"); }
+    sTjGetMat = XM(rend, "get_sharedMaterial", 0);
+    sTjSetMat = XM(rend, "set_sharedMaterial", 1, "UnityEngine.Material");
+    sTjGetW = XM(sTjLineK, "get_widthMultiplier", 0);
+    sTjSetW = XM(sTjLineK, "set_widthMultiplier", 1, "System.Single");
+    sTjGetMode = XM(sTjLineK, "get_textureMode", 0);
+    sTjSetMode = XM(sTjLineK, "set_textureMode", 1);
+    sTjCount = XM(sTjLineK, "get_positionCount", 0);
+    sTjPos = XM(sTjLineK, "GetPosition", 1, "System.Int32");
+    sTjShFind = XM(sh, "Find", 1, "System.String");
+    sTjMatSh = XM(X.Material, ".ctor", 1, "UnityEngine.Shader");
+    if (!sTjHolderK || sTjOff[0] < 0) snprintf(sTjWhy, sizeof(sTjWhy), "no TrajectoryHolder._ballThrow in the game");
+    else if (!sTjGetMat || !sTjSetMat || !sTjMatSh || !N.Texture2D || !N.T2D_ctor || !N.LoadImage || !N.Byte || !X.mat_setTex)
+        snprintf(sTjWhy, sizeof(sTjWhy), "a Unity method is missing (materials or textures)");
+    else {
+        static const char *const kShaders[] = { "Mobile/Particles/Alpha Blended", "Particles/Alpha Blended", "Sprites/Default", "UI/Default", nullptr };
+        for (int i = 0; kShaders[i] && sTjShFind; i++) {
+            void *a[] = { NewString(kShaders[i]) };
+            void *s = (void *)Invoke(sTjShFind, nullptr, a);
+            if (Alive(s)) { sTjShader.set(s); snprintf(sTjWhy, sizeof(sTjWhy), "shader %s", kShaders[i]); break; }
+        }
+        if (!sTjShader.get()) snprintf(sTjWhy, sizeof(sTjWhy), "no see-through shader found");
+    }
+    OwLog("trajectory line: %s", sTjWhy);
+    return sTjShader.get() && sTjSetMat && sTjGetMat && sTjOff[0] >= 0 && sTjMatSh;
+}
+
+// A float / int property getter through Invoke (-1 when it can't be read).
+static float TjFloat(const MethodInfo *m, void *o) {
+    bool ok = false;
+    Il2CppObject *b = m ? Invoke(m, o, nullptr, &ok) : nullptr;
+    return (ok && b) ? *(const float *)Unbox(b) : -1.0f;
+}
+static int TjInt(const MethodInfo *m, void *o) {
+    bool ok = false;
+    Il2CppObject *b = m ? Invoke(m, o, nullptr, &ok) : nullptr;
+    return (ok && b) ? *(const int *)Unbox(b) : -1;
+}
+
+// What the textures show: the settings that change the picture, in one number.
+static int TjLook() {
+    return gBF.trajColor + 16 * (int)lroundf(gBF.trajAlpha * 100) + 2048 * (gBF.trajFade ? 1 : 0) + 4096 * (int)lroundf(gBF.trajLength * 100) +
+           (sTjRev ? 1 << 22 : 0);
+}
+
+// Which way the line's points run (world space; the lane's +y is toward the pins): 1 from the pins back, 0 from the
+// bowler out, -1 can't tell (fewer than two points, or no accessor).
+static int TjReversed(void *lr) {
+    int n = TjInt(sTjCount, lr);
+    if (n < 2 || !sTjPos) return -1;
+    BFVec3 p[2];
+    for (int k = 0; k < 2; k++) {
+        int idx = k ? n - 1 : 0;
+        bool ok = false;
+        void *a[] = { &idx };
+        Il2CppObject *b = Invoke(sTjPos, lr, a, &ok);
+        if (!ok || !b) return -1;
+        p[k] = *(const BFVec3 *)Unbox(b);
+    }
+    if (fabsf(p[1].y - p[0].y) < 0.05f) return -1;
+    return p[0].y > p[1].y ? 1 : 0;
+}
+
+// A texture from RGBA pixels (as a PNG through the game's own LoadImage), clamped at its ends.
+static void *TjTexture(const unsigned char *px, int w, int h) {
+    std::vector<uint8_t> png = BPPngRGBA(px, w, h);
+    Il2CppObject *tex = NewObject(N.Texture2D);
+    int a = 2, b = 2;
+    bool ok = false;
+    void *ca[] = { &a, &b };
+    if (tex) Invoke(N.T2D_ctor, tex, ca, &ok);
+    Il2CppArray *bytes = ok ? NewArray(N.Byte, png.size()) : nullptr;
+    if (!bytes) return nullptr;
+    memcpy(Data(bytes), png.data(), png.size());
+    void *la[] = { tex, bytes };
+    if (!InvokeBool(N.LoadImage, nullptr, la, false)) return nullptr;
+    DontUnload(tex);
+    if (N.T_setWrap) { int clamp = 1; void *wa[] = { &clamp }; Invoke(N.T_setWrap, tex, wa); }
+    return tex;
+}
+
+// Our two materials (made once) wearing the current look; the old textures are destroyed.
+static bool TjMakeLook() {
+    static unsigned char px[128 * 16 * 4];
+    for (int i = 0; i < 2; i++) {
+        if (i == 0) {
+            BPTrajPixels(gBF.trajColor, gBF.trajAlpha, gBF.trajFade, gBF.trajLength, px, 128, 16);
+            if (sTjRev) BPTrajMirror(px, 128, 16);
+        } else BPTrajPixels(gBF.trajColor, gBF.trajAlpha, false, 1.0f, px, 128, 16);
+        void *mat = sTjMat[i].get();
+        if (!mat) {
+            mat = NewObject(X.Material);
+            bool ok = false;
+            void *ma[] = { sTjShader.get() };
+            if (mat) Invoke(sTjMatSh, mat, ma, &ok);
+            if (!ok) { snprintf(sTjWhy, sizeof(sTjWhy), "couldn't make the line's material"); return false; }
+            DontUnload(mat);
+            sTjMat[i].set(mat);
+        }
+        void *tex = TjTexture(px, 128, 16);
+        if (!tex) { snprintf(sTjWhy, sizeof(sTjWhy), "couldn't make the line's texture"); return false; }
+        void *ta[] = { tex };
+        Invoke(X.mat_setTex, mat, ta);
+        void *old = sTjTex[i] ? Target(sTjTex[i]) : nullptr;
+        if (sTjTex[i]) Release(sTjTex[i]);
+        sTjTex[i] = Keep(tex);
+        if (Alive(old) && old != tex && X.obj_destroy) { void *da[] = { old }; Invoke(X.obj_destroy, nullptr, da); }
+    }
+    sTjDrawn = TjLook();
+    return true;
+}
+
+// Our material, width and stretched texture on line i; whatever the game had put on it is noted first.
+static void TjApply(int i, void *lr) {
+    TjLine &L = sTjLine[i];
+    void *mat = sTjMat[i].get();
+    if (!mat) return;
+    bool ok = false;
+    void *cur = (void *)Invoke(sTjGetMat, lr, nullptr, &ok);
+    if (!ok) return;
+    float w = BPTrajWidth(gBF.trajWidth), cw = TjFloat(sTjGetW, lr);
+    int mode = TjInt(sTjGetMode, lr);
+    if (cur != mat) {                                     // the game's own look (to start with, or put back by the game)
+        L.gameMat.set(Alive(cur) ? cur : nullptr);
+        L.gameWidth = cw;
+        L.gameMode = mode;
+        void *a[] = { mat };
+        Invoke(sTjSetMat, lr, a);
+        L.ours = true;
+        sTjPut++;
+    } else if (cw >= 0 && fabsf(cw - L.ourWidth) > 1e-5f) {
+        L.gameWidth = cw;                                 // the game changed the width alone
+    }
+    if (sTjSetW && cw >= 0 && fabsf(cw - w) > 1e-5f) { void *a[] = { &w }; Invoke(sTjSetW, lr, a); }
+    L.ourWidth = w;
+    if (sTjSetMode && mode > 0) {                         // LineTextureMode.Stretch: once along the line (the game tiles)
+        if (cur == mat) L.gameMode = mode;
+        int stretch = 0;
+        void *a[] = { &stretch };
+        Invoke(sTjSetMode, lr, a);
+    }
+}
+
+// The game's own material, width and texture mode back on line i.
+static void TjRestore(int i, void *lr) {
+    TjLine &L = sTjLine[i];
+    if (!L.ours) return;
+    bool ok = false;
+    void *cur = (void *)Invoke(sTjGetMat, lr, nullptr, &ok);
+    void *g = L.gameMat.get();
+    if (ok && cur == sTjMat[i].get() && g) { void *a[] = { g }; Invoke(sTjSetMat, lr, a); }
+    if (sTjSetW && L.gameWidth >= 0) { float w = L.gameWidth; void *a[] = { &w }; Invoke(sTjSetW, lr, a); }
+    if (sTjSetMode && L.gameMode >= 0) { int m = L.gameMode; void *a[] = { &m }; Invoke(sTjSetMode, lr, a); }
+    L.gameMat.set(nullptr);
+    L.gameWidth = L.ourWidth = -1;
+    L.gameMode = -1;
+    L.ours = false;
+    sTjBack++;
+}
+
+// Custom trajectory line: our look on the game's two aim lines while it's on, the game's back when it's switched off.
+static void TrajTick() {
+    bool want = gBF.trajCustom && sSettled;
+    if (!want && !sTjLine[0].ours && !sTjLine[1].ours) return;
+    if (!TjResolve()) return;
+    void *h = sTjHolder.get();
+    if (!h) {
+        for (TjLine &L : sTjLine) { L.gameMat.set(nullptr); L.ours = false; L.gameWidth = L.ourWidth = -1; L.gameMode = -1; }
+        if (!want) return;                                // the lines went with their holder
+        h = SeekFirst(sTjSeek, TypeOf(sTjHolderK), 30, 900);
+        if (!h) return;
+        sTjHolder.set(h);
+    }
+    if (want && sFrame % 15 == 0 && sTjOff[0] >= 0) {   // which way the throw line runs (its fade and length start at you)
+        void *lr0 = At<void *>(h, sTjOff[0]);
+        int rev = Alive(lr0) ? TjReversed(lr0) : -1;
+        if (rev >= 0) sTjRev = rev;
+    }
+    if (want && sTjDrawn != TjLook()) {               // a new look (a slider being dragged: every 6th frame)
+        if (sTjFails > 3 || sFrame % 6 != 0) return;
+        if (!TjMakeLook()) { sTjFails++; return; }
+    }
+    for (int i = 0; i < 2; i++) {
+        if (sTjOff[i] < 0) continue;
+        void *lr = At<void *>(h, sTjOff[i]);
+        if (!Alive(lr)) continue;
+        if (want) TjApply(i, lr);
+        else TjRestore(i, lr);
+    }
+}
+
+// ---- replay below the notch
+static const MethodInfo *sNtGoFind = nullptr, *sNtGetPos = nullptr, *sNtSetPos = nullptr, *sNtGetSize = nullptr, *sNtSetSize = nullptr,
+                        *sNtGetPivot = nullptr, *sNtGetRect = nullptr;
+static bool sNtLooked = false;
+struct NtSpot { const char *path; bool have; float pos, size, wantPos, wantSize; };
+static NtSpot sNtSpot[2] = { { "Main/Canvas", false, 0, 0, 0, 0 }, { "Fullscreen/Table_main", false, 0, 0, 0, 0 } };
+static float sNtInset = 0, sNtScreen = 0, sNtShift = 0;   // last read: top safe area, screen height (pt / dp), the move (canvas units)
+static int sNtMoved = 0, sNtFound = 0;
+
+// GameObject.Find and the RectTransform accessors.
+static bool NtResolve() {
+    if (sNtLooked) return sNtGoFind && sNtGetPos && sNtSetPos && sNtGetSize && sNtSetSize && sNtGetPivot && sNtGetRect && X.tr_find && N.GO_getTransform;
+    sNtLooked = true;
+    ExtraResolve();
+    Il2CppClass *rt = FindClass("UnityEngine", "RectTransform");
+    sNtGoFind = XM(X.GameObject, "Find", 1, "System.String");
+    sNtGetPos = XM(rt, "get_anchoredPosition", 0);
+    sNtSetPos = XM(rt, "set_anchoredPosition", 1, "UnityEngine.Vector2");
+    sNtGetSize = XM(rt, "get_sizeDelta", 0);
+    sNtSetSize = XM(rt, "set_sizeDelta", 1, "UnityEngine.Vector2");
+    sNtGetPivot = XM(rt, "get_pivot", 0);
+    sNtGetRect = XM(rt, "get_rect", 0);
+    bool ok = sNtGoFind && sNtGetPos && sNtSetPos && sNtGetSize && sNtSetSize && sNtGetPivot && sNtGetRect && X.tr_find && N.GO_getTransform;
+    if (!ok) OwLog("replay notch: a Unity method is missing (GameObject.Find or RectTransform)");
+    return ok;
+}
+
+// n floats from a getter that returns a struct (Vector2: 2, Rect: 4).
+static bool NtFloats(const MethodInfo *m, void *o, float *out, int n) {
+    bool ok = false;
+    Il2CppObject *b = Invoke(m, o, nullptr, &ok);
+    if (!ok || !b) return false;
+    memcpy(out, Unbox(b), sizeof(float) * n);
+    return true;
+}
+
+// Replay below the notch: brings the replayer's top bar down below a notch / Dynamic Island, and back when it's off.
+static void NotchTick() {
+    if (sLoc != LOC_REPLAYER || !sSettled || sFrame % 10 != 0 || !NtResolve()) return;
+    float frac = 0;
+    if (gBF.replayNotch && NtTopInset(&sNtInset, &sNtScreen)) frac = BPNotchFraction(sNtInset, sNtScreen);
+    if (frac <= 0 && !sNtSpot[0].have && !sNtSpot[1].have) { sNtShift = 0; return; }
+    void *fa[] = { NewString("GUI/Replayer/Canvas/Panel") };
+    void *go = (void *)Invoke(sNtGoFind, nullptr, fa);
+    bool ok = false;
+    void *panel = Alive(go) ? (void *)Invoke(N.GO_getTransform, go, nullptr, &ok) : nullptr;
+    float r[4];
+    if (!ok || !Alive(panel) || !NtFloats(sNtGetRect, panel, r, 4) || r[3] <= 1) return;
+    sNtShift = BPNotchShift(frac, r[3]);
+    for (int i = 0; i < 2; i++) {
+        NtSpot &s = sNtSpot[i];
+        void *ta[] = { NewString(s.path) };
+        void *t = (void *)Invoke(X.tr_find, panel, ta);
+        float p[2], z[2], pv[2];
+        if (!Alive(t) || !NtFloats(sNtGetPos, t, p, 2) || !NtFloats(sNtGetSize, t, z, 2) || !NtFloats(sNtGetPivot, t, pv, 2)) continue;
+        sNtFound |= 1 << i;
+        if (!s.have) {
+            if (sNtShift <= 0) continue;
+            s.pos = p[1]; s.size = z[1]; s.have = true;
+        } else if (fabsf(p[1] - s.wantPos) > 0.5f || fabsf(z[1] - s.wantSize) > 0.5f) {
+            s.pos = p[1]; s.size = z[1];                  // set again by the game (or a new copy of the screen): its own values now
+        }
+        float wp = s.pos, ws = s.size;
+        BPNotchApply(sNtShift, pv[1], &wp, &ws);
+        s.wantPos = wp; s.wantSize = ws;
+        if (fabsf(p[1] - wp) > 0.01f || fabsf(z[1] - ws) > 0.01f) {
+            BFVec2 np = { p[0], wp }, nz = { z[0], ws };
+            void *za[] = { &nz }, *pa[] = { &np };
+            Invoke(sNtSetSize, t, za);
+            Invoke(sNtSetPos, t, pa);
+            if (sNtShift > 0) sNtMoved++;
+        }
+        if (sNtShift <= 0) s.have = false;
+    }
+}
+
+static void Bp179Tick() {                          // after Bp177Tick
+    TrajTick();
+    NotchTick();
+}
+
+// Copy debug info's 1.7.9 line (the game's thread).
+void BFTrajText(char *out, size_t n) {
+    snprintf(out, n, "1.7.9 trajectory: on=%d (%s) holder=%d lines ours=%d/%d put=%d back=%d reversed=%d | replay notch: on=%d inset %.0f of %.0f, shift %.1f, found %d, moved %d",
+             gBF.trajCustom, sTjWhy, sTjHolder.get() != nullptr, sTjLine[0].ours, sTjLine[1].ours, sTjPut, sTjBack, sTjRev,
+             gBF.replayNotch, sNtInset, sNtScreen, sNtShift, sNtFound, sNtMoved);
+}
+// ---- 1.7.9 block (end)
+
 // ---- for the pattern library UI ----
 bool BFOilReady(void) { ListView lv; return N.ok && sSettled && OilList(lv); }
 
@@ -6935,6 +7272,7 @@ void BFEngineTick(void) {
             SpinTick();
             Bp175Tick();
             Bp177Tick();
+            Bp179Tick();
             SpareTick();
             CurrentBallTick();
             SkinDataTick();
@@ -7047,6 +7385,7 @@ NSString *BFDebugInfo(void) {
     [s appendFormat:@"%s\n", BPCfgLine(gBFCfg, [UIApplication sharedApplication].applicationState != UIApplicationStateBackground,
                                         ![UIApplication sharedApplication].protectedDataAvailable).c_str()];
     { char ow[1000]; BFOilWearText(ow, sizeof(ow)); if (ow[0]) [s appendFormat:@"%s\n", ow]; }
+    { char tj[400]; BFTrajText(tj, sizeof(tj)); [s appendFormat:@"%s\n", tj]; }
     [s appendFormat:@"cfg: skin=%d pinPhys=%d pinFric=%.2f speed=%.1f spare=%d auto=%d mask=0x%03x fps120=%d\n",
         gBF.textureFix, gBF.pinPhys, PinFriction(), gBF.speedMult, gBF.spareMode, gBF.spareAuto, gBF.lastPinMask, gBF.fps120];
     [s appendFormat:@"%@ | skinKind=%d\n", sBallLine.length ? sBallLine : @"no current ball", sCurSkin];

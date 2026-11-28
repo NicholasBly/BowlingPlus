@@ -2,6 +2,7 @@
 // Java (BP.java posts a job to Unity's main thread every screen refresh; see Jni.cpp), the Android
 // equivalent of the iOS CADisplayLink on the main thread Unity also runs on.
 #include "BFShared.h"
+#include "Trajectory.h"
 #include <android/log.h>
 #include <math.h>
 #include <mutex>
@@ -65,6 +66,7 @@ Json BFConfigJson(void) {
     d.set("arsSort", gBF.arsSort); d.set("arsDesc", Json::Bool_(gBF.arsDesc)); d.set("rampsMode", Json::Bool_(gBF.rampsMode)); d.set("rampsBest", gBF.rampsBest);
     d.set("roRamps", Json::Bool_(gBF.roRamps)); d.set("roStools", Json::Bool_(gBF.roStools)); d.set("roGates", Json::Bool_(gBF.roGates)); d.set("backupBall", Json::Bool_(gBF.backupBall)); d.set("loftSwipe", Json::Bool_(gBF.loftSwipe));
     d.set("oilReal", Json::Bool_(gBF.oilReal)); d.set("oilWearX", gBF.oilWearX); d.set("keepOil", Json::Bool_(gBF.keepOil)); d.set("oilRings", Json::Bool_(gBF.oilRings)); d.set("wipeAuto", Json::Bool_(gBF.wipeAuto)); d.set("quickItems", gBF.quickItems); d.set("menuTab", gBF.menuTab);
+    d.set("trajCustom", Json::Bool_(gBF.trajCustom)); d.set("trajColor", gBF.trajColor); d.set("trajAlpha", gBF.trajAlpha); d.set("trajWidth", gBF.trajWidth); d.set("trajFade", Json::Bool_(gBF.trajFade)); d.set("trajLength", gBF.trajLength); d.set("replayNotch", Json::Bool_(gBF.replayNotch));
     d.set("pinFricV2", 1);
     return d;
 }
@@ -83,6 +85,7 @@ static void Clamp() {
     if (gBF.oilWearX < 0 || gBF.oilWearX > 2) gBF.oilWearX = 0;
     gBF.quickItems &= 63;
     if (gBF.menuTab < 0 || gBF.menuTab > 3) gBF.menuTab = 0;
+    BPTrajClampCfg(&gBF.trajColor, &gBF.trajAlpha, &gBF.trajWidth, &gBF.trajLength);
 }
 
 bool BFConfigSet(const Str &k, double v) {
@@ -135,6 +138,13 @@ bool BFConfigSet(const Str &k, double v) {
     else if (k == "wipeAuto") gBF.wipeAuto = on;
     else if (k == "quickItems") gBF.quickItems = (int)v;
     else if (k == "menuTab") gBF.menuTab = (int)v;
+    else if (k == "trajCustom") gBF.trajCustom = on;
+    else if (k == "trajColor") gBF.trajColor = (int)v;
+    else if (k == "trajAlpha") gBF.trajAlpha = (float)v;
+    else if (k == "trajWidth") gBF.trajWidth = (float)v;
+    else if (k == "trajFade") gBF.trajFade = on;
+    else if (k == "trajLength") gBF.trajLength = (float)v;
+    else if (k == "replayNotch") gBF.replayNotch = on;
     else if (k == "pinFricV2") {}                  // marker: pinFric 0 means recommended (1.7.5)
     else return false;
     Clamp();
@@ -161,6 +171,10 @@ void BFLoadConfig(void) {
     gBF.loftHud = true;
     gBF.oilRings = true;
     gBF.quickItems = 31;   // BP_QB_DEFAULT
+    gBF.trajAlpha = 0.85f;
+    gBF.trajWidth = 1;
+    gBF.trajLength = 1;
+    gBF.replayNotch = true;
     gBF.roRamps = gBF.roStools = gBF.roGates = true;
     Str file = sDataDir + "/config.json", bak = sDataDir + "/config.bak.json";
     Json f, b;
