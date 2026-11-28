@@ -127,6 +127,13 @@ int main() {
     BFConfigSet("spin", 0.01);
     Check(fabsf(gBF.spinMult - BF_MIN_SPIN) < 1e-6f, "spin is held at BF_MIN_SPIN (100 rpm)");
 
+    Fresh();
+    BFLoadConfig();
+    Check(gBF.quickItems == 31 && gBF.menuTab == 0, "1.7.8: no saved quickItems / menuTab: the Quick bar's default buttons, the Play tab");
+    BFConfigSet("quickItems", 0xFFFF);
+    BFConfigSet("menuTab", 9);
+    Check(gBF.quickItems == 63 && gBF.menuTab == 0, "quickItems keeps only the six known buttons; a menuTab out of range opens Play");
+
     system(("rm -rf /tmp/bp_cfg_check_" + std::to_string(getpid()) + "_*").c_str());
     printf("settings store: %d/%d passed\n", gChecks - gBad, gChecks);
     return gBad ? 1 : 0;

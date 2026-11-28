@@ -29,6 +29,7 @@
 #include "PinWrap.h"
 #include "PinPresets.h"
 #include "SpinInput.h"
+#include "QuickBar.h"
 #include "PinPreview.h"
 #include "PinGuide.h"
 #include "Logo.h"
@@ -297,6 +298,7 @@ static bool GameCmd(const Str &cmd, const Str &arg, Str &out) {
         return true;
     }
     if (cmd == "mode") { BFGameModeSelect(atoi(arg.c_str())); out = Fmt("%d", BFGameModeNow()); return true; }   // game mode: set + restart
+    if (cmd == "standing") { out = Fmt("%d", (int)BFStandingMask()); return true; }   // the Quick bar's Pick pins
     if (cmd == "spare") { BFApplySpareSelection((uint16_t)atoi(arg.c_str())); return true; }
     if (cmd == "spareNow") { BFApplySpareSelectionNow((uint16_t)atoi(arg.c_str())); return true; }
     if (cmd == "spareDismissed") { BFSpareDismissed(); return true; }
@@ -351,6 +353,8 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "coverSet") { BFOilBallCoverSet(atoi(arg.c_str())); return nullptr; }   // realistic oil: thread-safe asks,
     if (cmd == "reoil") { BFReoilNow(); return nullptr; }                                // done on the next game frame
     if (cmd == "wipe") { BFWipeBall(); return nullptr; }
+    if (cmd == "quickShown") return NewJStr(env, Fmt("%d", BPQuickShown(gBF.quickItems, gBF.oilReal)));   // the Quick bar (src/QuickBar.h)
+    if (cmd == "ballLevel") return NewJStr(env, Fmt("%d", (int)lroundf(BFOilBallLevel() * 100)));     // how oily the ball is, %
     if (cmd == "spinLabel") return NewJStr(env, BPSpinLabel((float)atof(arg.c_str())));
     if (cmd == "set") {          // "key=value"
         size_t eq = arg.find('=');

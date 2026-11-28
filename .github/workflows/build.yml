@@ -54,7 +54,7 @@ jobs:
       # Mapped here so a step can check it (the secrets context isn't allowed in `if:`, env is)
       SIGNULOUS_UDID: ${{ secrets.SIGNULOUS_UDID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install tools
         run: brew install ldid make xz
@@ -130,7 +130,7 @@ jobs:
           python3 -I tools/signulous_upload.py --ipa "$IPA" --name "${INPUT_NAME:-$APP_NAME}" \
             --version "$APP_VERSION" --bundle "$APP_BUNDLE" --push
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: BowlingPlus
           path: out/

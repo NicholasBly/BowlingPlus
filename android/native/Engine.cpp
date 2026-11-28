@@ -64,7 +64,7 @@ Json BFConfigJson(void) {
     d.set("hideBallStats", Json::Bool_(gBF.hideBallStats)); d.set("loftHud", Json::Bool_(gBF.loftHud)); d.set("loftFt", gBF.loftFt);
     d.set("arsSort", gBF.arsSort); d.set("arsDesc", Json::Bool_(gBF.arsDesc)); d.set("rampsMode", Json::Bool_(gBF.rampsMode)); d.set("rampsBest", gBF.rampsBest);
     d.set("roRamps", Json::Bool_(gBF.roRamps)); d.set("roStools", Json::Bool_(gBF.roStools)); d.set("roGates", Json::Bool_(gBF.roGates)); d.set("backupBall", Json::Bool_(gBF.backupBall)); d.set("loftSwipe", Json::Bool_(gBF.loftSwipe));
-    d.set("oilReal", Json::Bool_(gBF.oilReal)); d.set("oilWearX", gBF.oilWearX); d.set("keepOil", Json::Bool_(gBF.keepOil)); d.set("oilRings", Json::Bool_(gBF.oilRings)); d.set("wipeAuto", Json::Bool_(gBF.wipeAuto));
+    d.set("oilReal", Json::Bool_(gBF.oilReal)); d.set("oilWearX", gBF.oilWearX); d.set("keepOil", Json::Bool_(gBF.keepOil)); d.set("oilRings", Json::Bool_(gBF.oilRings)); d.set("wipeAuto", Json::Bool_(gBF.wipeAuto)); d.set("quickItems", gBF.quickItems); d.set("menuTab", gBF.menuTab);
     d.set("pinFricV2", 1);
     return d;
 }
@@ -81,6 +81,8 @@ static void Clamp() {
     if (gBF.loftFt > BF_MAX_LOFT) gBF.loftFt = BF_MAX_LOFT;
     if (gBF.arsSort < 0 || gBF.arsSort > 6) gBF.arsSort = 0;
     if (gBF.oilWearX < 0 || gBF.oilWearX > 2) gBF.oilWearX = 0;
+    gBF.quickItems &= 63;
+    if (gBF.menuTab < 0 || gBF.menuTab > 3) gBF.menuTab = 0;
 }
 
 bool BFConfigSet(const Str &k, double v) {
@@ -131,6 +133,8 @@ bool BFConfigSet(const Str &k, double v) {
     else if (k == "keepOil") gBF.keepOil = on;
     else if (k == "oilRings") gBF.oilRings = on;
     else if (k == "wipeAuto") gBF.wipeAuto = on;
+    else if (k == "quickItems") gBF.quickItems = (int)v;
+    else if (k == "menuTab") gBF.menuTab = (int)v;
     else if (k == "pinFricV2") {}                  // marker: pinFric 0 means recommended (1.7.5)
     else return false;
     Clamp();
@@ -156,6 +160,7 @@ static int ReadCandidate(const Str &path, Json &out, Str &text) {
 void BFLoadConfig(void) {
     gBF.loftHud = true;
     gBF.oilRings = true;
+    gBF.quickItems = 31;   // BP_QB_DEFAULT
     gBF.roRamps = gBF.roStools = gBF.roGates = true;
     Str file = sDataDir + "/config.json", bak = sDataDir + "/config.bak.json";
     Json f, b;

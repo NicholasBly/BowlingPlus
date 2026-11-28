@@ -23,6 +23,7 @@ run "realistic oil model (lane wear, ball oil, grip)" python3 tools/tests/oil/ru
 run "ball types (reactive / urethane / plastic)" python3 tools/tests/balls/run.py
 run "don't re-oil, the oil push, the grip owner (live decisions)" python3 tools/tests/keepoil/run.py
 run "oil rings picture + PNG writer" python3 tools/tests/rings/run.py
+run "Quick bar (which buttons show)" python3 tools/tests/quickbar/run.py
 run "pin turns (pinsim)" python3 tools/dev/pinsim/run.py
 run "obstacle racks (a new layout only for a new rack)" python3 tools/tests/rack/run.py
 run "barstools (bounce, never through, into the gutter)" python3 tools/tests/stools/run.py

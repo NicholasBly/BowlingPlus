@@ -173,6 +173,16 @@ the game, what it undoes.
   `BFReoilNow`, `BFWipeBall`; `BFOilWearText` is Copy debug info's "1.7.7" lines, followed by every store ball and
   its type ("balls:", for `tools/dev/balls/list_balls.py`). Settings: `oilReal`, `oilWearX`, `keepOil`, `oilRings`,
   `wipeAuto`. `tools/dev/oilwear/render.py` draws the model's lane after 0-4 games.
+- **Quick bar** (1.7.8; the LOFT panel up to 1.7.7): the panel on the right edge while you hold the ball in Practice
+  (`BFLoftHudVisible`), drawn by `BFLoftHud` in `src/OilUI.mm` and `updateLoft` in `OilTab.java`. Its buttons are
+  chosen in the menu (`quickItems`, `src/QuickBar.h` `BP_QB_*`); `BPQuickShown` says which can show now (Wipe only with
+  Realistic oil; none: no bar). Buttons: the LOFT slider, STATS (`hideBallStats`), BACKUP (`backupBall`), RE-OIL
+  (`BFReoilNow`, "DONE" for a moment), WIPE (`BFWipeBall`, shows `BFOilBallLevel`: the oiliest stripe on the ball in
+  your hand), PINS (the one-shot pin picker from `BFStandingMask`). `loftHud` is its on/off and `loftSwipe` its
+  tuck-away (keys kept from 1.7.7). Android asks the native side through `N.call("quickShown")`, `"ballLevel"` and
+  `"standing"` (the last on the game's thread).
+- **Menu tabs** (1.7.8): Play, Oil, Look, Setup over the existing cards (`card:tab:in:` in `Menu.mm`, `card(tab, view)`
+  in `Menu.java`); the last tab is `menuTab`.
 - **Looks**: `BgTick` (alley background: `BFBgImagePath`, `BFBgShowSheet`, `BFBgStatus`), `BannerTopTick` /
   `SweeperBannerTick` (the sweeper's banner), `BallStatsTick` (hide ball stats), `FpsTick` (`BFFpsLine`,
   `BFScreenMaxHz` on Android).
@@ -287,6 +297,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `keepOil` | `keepOil` | Practice: don't re-oil: a new game keeps the worn lane until you change patterns or re-oil |
 | `oilRings` | `oilRings` | ...the oil the ball picks up shows as rings on it (on by default, set in BFLoadConfig) |
 | `wipeAuto` | `wipeAuto` | ...the ball is wiped after every throw |
+| `quickItems` | `quickItems` | the Quick bar's buttons (src/QuickBar.h BP_QB_*; BP_QB_DEFAULT, set in BFLoadConfig) |
+| `menuTab` | `menuTab` | the menu's last tab: 0 Play, 1 Oil, 2 Look, 3 Setup |
 | `pinFricV2` | `(marker)` | - |
 
 ### Per-frame ticks (who calls each)
@@ -476,7 +488,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void BFEngineStart(void)` | - |
 | `void BFStart(void)` | - |
 
-#### `src/Game.mm` (344)
+#### `src/Game.mm` (346)
 
 | Function | What it does |
 |---|---|
@@ -846,6 +858,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFOilBallCoverSet(int cover)` | - |
 | `void BFReoilNow(void)` | - |
 | `void BFWipeBall(void)` | - |
+| `float BFOilBallLevel(void)` | - |
 | `static void OilTick()` | - |
 | **for the pattern library UI** | |
 | `bool BFOilReady(void)` | - |
@@ -857,6 +870,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `NSString *BFOilStatusLine(void)` | - |
 | **tap the game's pin layouts to pick pins (Practice)** | |
 | `static uint16_t StandingMask()` | - |
+| `uint16_t BFStandingMask(void)` | - |
 | `static bool ScreenWH(float &w, float &h)` | - |
 | `static bool ProjectPoint(void *cam, Vec3 p, float &x, float &y)` | world -> screen pixels (y up); false when behind the camera |
 | `static void *WorldCameraFor(int layer)` | the enabled camera that draws this layer to the screen, highest depth |
@@ -938,7 +952,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (124)
+#### `src/Menu.mm` (128)
 
 | Function | What it does |
 |---|---|
@@ -1009,6 +1023,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)oilColorTapped` | - |
 | `- (void)noTapChanged:(UISwitch *)s` | - |
 | `- (void)oilInvisChanged:(UISwitch *)s` | - |
+| `- (void)card:(UIView *)card tab:(int)tab in:(UIStackView *)stack` | A card in one of the tabs (0 Play, 1 Oil, 2 Look, 3 Setup): added to the stack, shown only on its tab. |
+| `- (void)showTab:(int)tab` | - |
+| `- (void)tabChanged:(UISegmentedControl *)seg` | - |
+| `- (void)quickItemChanged:(UISwitch *)s` | - |
 | `- (void)oilRealChanged:(UISwitch *)s` | - |
 | `- (void)keepOilChanged:(UISwitch *)s` | - |
 | `- (void)oilRingsChanged:(UISwitch *)s` | - |
@@ -1092,7 +1110,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static NSArray *B(int a, int b, int loads, int speed, double ft)` | - |
 | `NSArray<NSDictionary *> *BFOilCollection(void)` | - |
 
-#### `src/OilUI.mm` (203)
+#### `src/OilUI.mm` (208)
 
 | Function | What it does |
 |---|---|
@@ -1208,6 +1226,11 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)boxPan:(UIPanGestureRecognizer *)g` | - |
 | `- (void)swipedAway` | - |
 | `- (void)syncStats` | - |
+| `- (UIButton *)quickButton:(SEL)action` | - |
+| `- (void)syncActions` | The action buttons' labels |
+| `- (void)reoilTapped` | - |
+| `- (void)wipeTapped` | - |
+| `- (void)pinsTapped` | - |
 | `- (void)statsTapped` | - |
 | `- (void)backupTapped` | - |
 | `- (void)tick` | - |
@@ -1355,6 +1378,13 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void PrivacyTick(void)` | - |
 | `void BFPrivacyStart(void)` | - |
 
+#### `src/QuickBar.h` (2)
+
+| Function | What it does |
+|---|---|
+| `inline int BPQuickShown(int chosen, bool oilReal)` | The chosen buttons that can show now: unknown bits dropped, Wipe only while Realistic oil is on (there's no oil on the ball without it).... |
+| `inline const char *BPQuickName(int bit)` | The name of one button (for the menu); nullptr for an unknown one. |
+
 #### `src/Shake.mm` (3)
 
 | Function | What it does |
@@ -1428,7 +1458,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (344)
+#### `android/native/Game.cpp` (346)
 
 | Function | What it does |
 |---|---|
@@ -1799,6 +1829,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFOilBallCoverSet(int cover)` | - |
 | `void BFReoilNow(void)` | - |
 | `void BFWipeBall(void)` | - |
+| `float BFOilBallLevel(void)` | - |
 | `static void OilTick()` | - |
 | **for the pattern library UI** | |
 | `bool BFOilReady(void)` | - |
@@ -1809,6 +1840,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `Str BFOilStatusLine(void)` | - |
 | **tap the game's pin layouts to pick pins (Practice)** | |
 | `static uint16_t StandingMask()` | - |
+| `uint16_t BFStandingMask(void)` | - |
 | `static bool ScreenWH(float &w, float &h)` | - |
 | `static bool ProjectPoint(void *cam, Vec3 p, float &x, float &y)` | world -> screen pixels (y up); false when behind the camera |
 | `static void *WorldCameraFor(int layer)` | the enabled camera that draws this layer to the screen, highest depth |
@@ -2141,7 +2173,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int u16(byte[] b, int o) { return (b[o] & 0xff) \| (b[o + 1] & 0xff) << 8; }` | - |
 | `static long u32(byte[] b, int o) { return (b[o] & 0xffL) \| (b[o + 1] & 0xffL) << 8 \| (b[o + 2] & 0xffL) <...` | - |
 
-#### `android/java/com/bowlingplus/Menu.java` (55)
+#### `android/java/com/bowlingplus/Menu.java` (58)
 
 | Function | What it does |
 |---|---|
@@ -2182,6 +2214,9 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void syncWearButton()` | - |
 | `static void pickWear(Context c)` | - |
 | `static void pickCover(Context c)` | - |
+| `static View card(int tab, View v)` | a card in one of the tabs (0 Play, 1 Oil, 2 Look, 3 Setup): shown only on its tab |
+| `static int curTab() { int t = Config.i("menuTab", 0); return t < 0 \|\| t > 3 ? 0 : t; }` | - |
+| `static void showTab(int tab)` | - |
 | `static void updateSpeedLabels()` | - |
 | `static void syncColorButton()` | - |
 | `static void toggleHelp()` | - |
@@ -2283,7 +2318,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void copyToClip(String s) { ((android.content.ClipboardManager) act.getSystemService(Context.CLIPBOA...` | - |
 | `static String stripExt(String f) { if (f == null) return "Kegel pattern"; int d = f.lastIndexOf('.'); retur...` | - |
 
-#### `android/java/com/bowlingplus/OilTab.java` (26)
+#### `android/java/com/bowlingplus/OilTab.java` (28)
 
 | Function | What it does |
 |---|---|
@@ -2307,6 +2342,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `private static boolean inside(View v, float x, float y)` | - |
 | `static void touchUp()` | - |
 | `private static void syncStats()` | - |
+| `private static int quickShown()` | which Quick bar buttons can show now (the native side asks src/QuickBar.h, so both platforms agree) |
+| `private static Button quickButton(Activity a, View.OnClickListener click)` | - |
 | `private static void removeLoft()` | - |
 | `LoftSlider(Context c) { super(c); }` | - |
 | `private float top() { return UiKit.dp(getContext(), 14); }` | - |

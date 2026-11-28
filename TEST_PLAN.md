@@ -24,6 +24,7 @@ against the SDK's own android.jar).
 | `tools/tests/balls/run.py` | Ball types (`src/BallCovers.h`): the urethane and plastic lines by name, the look-alikes that are reactive (Rubicon UC2, Honey Badger, Match Up, "Icon", "Mixer"), names written differently, unknown balls reactive by default. |
 | `tools/tests/keepoil/run.py` | Don't re-oil, the oil push and the grip owner: the live `KeepOilDecide`, `OwDispZero` and `OwGripWant` cut from `Game.cpp`: the worn lane kept after every shot and across new games, fresh oil for a different pattern or Re-oil now, the clean oil back when switched off or leaving Practice; the game's push at 0 only with realistic oil in Practice; the RPM grip and the oily-ball grip multiplied, each only while active. |
 | `tools/tests/rings/run.py` | Oil rings: the ring picture (`ow::RingTexture`) clear for a clean ball, an oily ring shown all the way round with no seam; the PNG writer (`src/TinyPng.h`) decoded by Python's zlib to exactly the picture. |
+| `tools/tests/quickbar/run.py` | The Quick bar (`src/QuickBar.h`): the default buttons for someone coming from 1.7.7, Wipe only with Realistic oil, no bar when nothing chosen can show, bits from a newer version ignored, every button named. |
 | `tools/dev/pinsim/run.py` | Pin turns: 41 checks against a lane that racks like the game's decoded `UpdatePinPositions`. |
 | `tools/tests/rack/run.py` | Obstacles: a new layout only for a new rack. Whole games through a fake game whose `_kegsUp` behaves like the real one (written only when it racks; after a strike all ten up directly): strikes, open frames, redos (a ball off the lane), gutters, the 10th frame (strike, spare, gutter, open), a pinsetter that moves the pins late, scene changes, a kind switched off, restarts, the game's frame number moving late, and the frame fields not found. Mutation-checked: the rule up to 1.7.6's second build fails 6 of its checks. |
 | `tools/tests/stools/run.py` | Barstools: 187,488 throws over every stool layout (30-144 Hz, 4-10.5 m/s, straight and hooking both ways, 31 aims across each stool) with a fake ball the engine moves by its velocity: every ball that comes within reach is bounced, never goes on into the stool, never heads back up the lane more steeply than 1 in 2 or more than 1 m, never speeds up, and ends in the gutter before the pins; a ball that stays clear is never bounced. Against the second 1.7.6 test build's code it finds 1,251 balls rolling through a stool and 132 crossing one into the gutter. |
@@ -82,6 +83,18 @@ debug info** right after it.
 1. The FPS counter shows the screen's top rate (the line under the switch says what the phone reports). iOS needs
    the patched IPA (`plist120=1`).
 2. Android: open the menu and scroll: smooth at the top rate, with High frame rate on and off.
+
+### Quick bar and menu tabs (1.7.8)
+1. **Tabs.** The menu opens on the tab you left it on (close it on Oil, reopen: Oil). Every card shows on exactly one
+   tab: Play (Arsenal, Practice fun, Quick bar, Game modes), Oil (Oil, Realistic oil), Look (Pin physics, Pins &
+   display), Setup (Fixes, Help & diagnostics, Menu button, Account & login on Android, Backup). The Arsenal search
+   still works from Play.
+2. **Quick bar buttons.** Coming from 1.7.7 it shows LOFT, STATS, BACKUP, RE-OIL and WIPE. Switch each off in the
+   Quick bar card: it goes from the bar at once. Pick pins on: PINS opens the pin picker for this shot, starting
+   from the pins standing. Everything off: no bar (and no grip at the edge).
+3. **Re-oil / Wipe.** RE-OIL says DONE for a moment and the lane gets fresh oil. With Realistic oil on, WIPE shows a
+   percentage that grows over a few throws and drops to 0 % when tapped; with Realistic oil off, WIPE isn't there.
+4. **Tuck it away** works as before (swipe in, » to put it away), with the extra buttons.
 
 ### Realistic oil, Don't re-oil, oil rings (Practice; Realistic oil card)
 1. **Settings stick.** Change a few settings, close the game from the app switcher, reopen: they're all there. Restart

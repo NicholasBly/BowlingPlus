@@ -79,6 +79,7 @@ static int CfgCandidate(NSString *path, NSDictionary **out, NSData **raw) {
 void BFLoadConfig(void) {
     gBF.loftHud = true;
     gBF.oilRings = true;
+    gBF.quickItems = 31;   // BP_QB_DEFAULT
     gBF.roRamps = gBF.roStools = gBF.roGates = true;
     NSString *file = [BFFilesDir() stringByAppendingPathComponent:@"config.json"];
     NSString *bak = [BFFilesDir() stringByAppendingPathComponent:@"config.bak.json"];
@@ -158,6 +159,8 @@ void BFLoadConfig(void) {
     if (d[@"keepOil"])  gBF.keepOil = [d[@"keepOil"] boolValue];
     if (d[@"oilRings"]) gBF.oilRings = [d[@"oilRings"] boolValue];
     if (d[@"wipeAuto"]) gBF.wipeAuto = [d[@"wipeAuto"] boolValue];
+    if (d[@"quickItems"]) gBF.quickItems = [d[@"quickItems"] intValue];
+    if (d[@"menuTab"]) gBF.menuTab = [d[@"menuTab"] intValue];
     if (d[@"privacyOK"]) gBF.privacyOK = [d[@"privacyOK"] boolValue];
     else if ([d[@"privacy"] boolValue]) gBF.privacyOK = true;     // auto-accept was on: you had accepted before
     if (isnan(gBF.speedMult) || gBF.speedMult < 1.f) gBF.speedMult = 1.f;
@@ -171,6 +174,8 @@ void BFLoadConfig(void) {
     if (gBF.loftFt > BF_MAX_LOFT) gBF.loftFt = BF_MAX_LOFT;
     if (gBF.arsSort < 0 || gBF.arsSort > 6) gBF.arsSort = 0;
     if (gBF.oilWearX < 0 || gBF.oilWearX > 2) gBF.oilWearX = 0;
+    gBF.quickItems &= 63;
+    if (gBF.menuTab < 0 || gBF.menuTab > 3) gBF.menuTab = 0;
 }
 
 void BFSaveConfig(void) {
@@ -185,7 +190,8 @@ void BFSaveConfig(void) {
                          @"unstick": @(gBF.unstick), @"ipv4": @(gBF.gameIPv4),
                          @"oilMirror": @(gBF.oilMirrorFix), @"oilBreak": @(gBF.oilBreakdown), @"oilInvis": @(gBF.oilInvisible), @"oilThick2": @(gBF.oilThickness), @"oilHue": @(gBF.oilHue), @"pinImage": @(gBF.pinImage), @"bgImage": @(gBF.bgImage), @"bgTitle": @(gBF.bgTitle), @"pinPhys": @(gBF.pinPhys), @"pinFric": @(gBF.pinFric), @"pinRate2x": @(gBF.pinRate2x), @"oilShowOrig": @(gBF.oilShowOrig), @"noTap9": @(gBF.noTap9),
                          @"hideBallStats": @(gBF.hideBallStats), @"loftHud": @(gBF.loftHud), @"loftFt": @(gBF.loftFt), @"arsSort": @(gBF.arsSort), @"arsDesc": @(gBF.arsDesc), @"rampsMode": @(gBF.rampsMode), @"rampsBest": @(gBF.rampsBest), @"roRamps": @(gBF.roRamps), @"roStools": @(gBF.roStools), @"roGates": @(gBF.roGates), @"backupBall": @(gBF.backupBall), @"loftSwipe": @(gBF.loftSwipe),
-                         @"oilReal": @(gBF.oilReal), @"oilWearX": @(gBF.oilWearX), @"keepOil": @(gBF.keepOil), @"oilRings": @(gBF.oilRings), @"wipeAuto": @(gBF.wipeAuto), @"pinFricV2": @1 };
+                         @"oilReal": @(gBF.oilReal), @"oilWearX": @(gBF.oilWearX), @"keepOil": @(gBF.keepOil), @"oilRings": @(gBF.oilRings), @"wipeAuto": @(gBF.wipeAuto),
+                         @"quickItems": @(gBF.quickItems), @"menuTab": @(gBF.menuTab), @"pinFricV2": @1 };
     [[NSUserDefaults standardUserDefaults] setObject:d forKey:kCfgKey];   // kept too, so 1.7.6 and older still read them
     if (BFWriteJsonFile(@"config.json", d)) gBFCfg.saves++;
     else gBFCfg.writeFails++;

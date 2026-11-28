@@ -4,7 +4,7 @@
 #include <stdbool.h>
 
 #define BF_ALL_PINS ((uint16_t)0x3FF)
-#define BF_VERSION @"1.7.7"
+#define BF_VERSION @"1.7.8"
 #define BF_MAX_SPEED 5.0f
 #define BF_MAX_SPIN 17.0f          // 17 x the game's 600 rpm cap ~ 10,000 rpm
 #define BF_MIN_SPIN (100.0f / 600.0f)   // typed RPM can slow the spin down to 100 rpm (src/SpinInput.h)
@@ -55,6 +55,8 @@ typedef struct {
     bool     keepOil;      // Practice: don't re-oil: a new game keeps the worn lane until you change patterns or re-oil
     bool     oilRings;     // ...the oil the ball picks up shows as rings on it (on by default, set in BFLoadConfig)
     bool     wipeAuto;     // ...the ball is wiped after every throw
+    int      quickItems;   // the Quick bar's buttons (src/QuickBar.h BP_QB_*; BP_QB_DEFAULT, set in BFLoadConfig)
+    int      menuTab;      // the menu's last tab: 0 Play, 1 Oil, 2 Look, 3 Setup
 } BFConfig;
 
 // Live game status for the menu
@@ -144,6 +146,8 @@ void BFOilWearText(char *out, size_t n);          // Game: realistic oil / don't
 void BFOilBallCoverSet(int cover);                // Game: the ball in your hand: -1 its spec sheet, 0 reactive, 1 urethane, 2 plastic
 void BFReoilNow(void);                            // Game: fresh oil on the lane (next safe moment)
 void BFWipeBall(void);                            // Game: wipe the oil off the ball in your hand
+float BFOilBallLevel(void);                       // Game: how oily the ball in your hand is, 0..1 (any thread)
+uint16_t BFStandingMask(void);                    // Game: the pins standing now (game thread)
 
 // Dns.mm
 void BFDnsHookStart(void);

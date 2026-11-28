@@ -6124,6 +6124,7 @@ static std::map<std::string, int> sOwYours; // ball name -> the type you set (ba
 static bool sOwYoursLoaded = false;
 static std::atomic<int> sOwCoverAsk{ -2 };  // from the menu (any thread): -1 back to its spec sheet, 0..2 a type
 static std::atomic<bool> sOwWipeAsk{ false };
+static std::atomic<float> sOwBallLevel{ 0 };   // the oiliest stripe on the ball in your hand, 0..1 of a ring's capacity
 enum { OW_HOW_YOURS = 3 };
 static int sOwCurBallId = -1;               // the item id of the ball in your hand
 static int sRgVersion = 0;                  // the oil on a ball changed between throws: the ring picture is redrawn
@@ -6182,7 +6183,7 @@ static OwBall *OwCurrentBall() {
 // Menu requests, done here on the game's thread.
 static void OwAsks(OwBall *b) {
     if (!b) return;
-    if (sOwWipeAsk.exchange(false)) { ow::BallOilClear(b->oil); sRgVersion++; OwLog("ball oil: %s wiped", b->name.c_str()); }
+    if (sOwWipeAsk.exchange(false)) { ow::BallOilClear(b->oil); sRgVersion++; sOwBallLevel = 0; OwLog("ball oil: %s wiped", b->name.c_str()); }
     int ask = sOwCoverAsk.exchange(-2);
     if (ask != -2 && !b->name.empty()) {
         OwYoursLoad();
@@ -6620,6 +6621,13 @@ static std::string sOwBallText, sOwDebugText;
 
 static void OwTextTick() {
     if (sFrame % 15 != 0) return;
+    float lvl = 0;
+    if (sOwBall && gBF.oilReal) {
+        float cap = ow::Params(sOwBall->cover).capacity, mx = 0;
+        for (int i = 0; i < ow::RING_CELLS; i++) mx = fmaxf(mx, sOwBall->oil.ring[i]);
+        lvl = cap > 0 ? fminf(1.0f, mx / cap) : 0;
+    }
+    sOwBallLevel = lvl;
     std::string ball;
     if (sOwBall && !sOwBall->name.empty()) {
         char b[220];
@@ -6684,6 +6692,7 @@ void BFOilWearText(char *out, size_t n) { std::lock_guard<std::mutex> g(sOwTextL
 void BFOilBallCoverSet(int cover) { sOwCoverAsk = cover < 0 ? -1 : cover > 2 ? 2 : cover; }
 void BFReoilNow(void) { sKeepReoilAsk = true; }
 void BFWipeBall(void) { sOwWipeAsk = true; }
+float BFOilBallLevel(void) { return sOwBallLevel.load(); }
 
 static void OilTick() {
     OilBreakdownTick();                           // every frame (it watches for the end of a shot)
@@ -6782,6 +6791,7 @@ static uint16_t StandingMask() {
     for (size_t i = 0; i < 10 && i < n; i++) if (k[i]) m |= (uint16_t)(1u << i);
     return m ? m : BF_ALL_PINS;
 }
+uint16_t BFStandingMask(void) { return StandingMask(); }   // for the Quick bar's Pick pins (game thread)
 
 static bool ScreenWH(float &w, float &h) {
     if (!N.Scr_w || !N.Scr_h) return false;

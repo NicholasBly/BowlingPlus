@@ -2,6 +2,18 @@
 
 Every change to BowlingFix, newest first.
 
+## [1.7.8] - 2026-11-28
+
+### Added
+- **Quick bar** (was the LOFT panel and "Loft slider on screen"). The bar on the right edge while you hold the ball in Practice now has the buttons you pick, in its own card in the menu (Play tab), from things that work just before a throw: the **LOFT slider**, **STATS** (ball stats on or off), **BACKUP** (backup ball), **RE-OIL** (fresh oil on the lane now; it says DONE for a moment), **WIPE** (wipes the ball in your hand and shows how oily it is, its oiliest stripe from 0 to 100 %; only with Realistic oil, since there's no oil on the ball without it) and **PINS** (the pin picker for this shot only, starting from the pins standing, as tapping the pin layout does). Coming from 1.7.7 you get LOFT, STATS, BACKUP, RE-OIL and WIPE; PINS is off until you turn it on. Nothing chosen that can show: no bar. "Swipe in from the right" is now **Tuck it away** and works as before. Which buttons show is decided in one place both platforms use (`src/QuickBar.h`, checked by `tools/tests/quickbar`). Settings: `quickItems` (new); `loftHud` (the Quick bar on or off) and `loftSwipe` (tuck it away) keep their 1.7.7 keys, so nothing you set changes.
+- **Menu tabs**: **Play** (Arsenal, Practice fun, Quick bar, Game modes), **Oil** (Oil, Realistic oil), **Look** (Pin physics, Pins & display) and **Setup** (Fixes, Help & diagnostics, Menu button, Account & login on Android, Backup), under the status line. The menu opens on the tab you left it on (`menuTab`). Every card and setting is the same as in 1.7.7; only where it lives changed.
+
+### Changed
+- The build workflows use GitHub's Node 24 actions (`actions/checkout@v5`, `actions/setup-java@v5`, `actions/upload-artifact@v5`); GitHub had flagged the Node 20 ones as deprecated.
+
+### Not tested on a device when this was written
+The Quick bar's new buttons and the menu tabs. Checked without a device: both platforms compile (iOS with Theos and the iPhoneOS 16.5 SDK, Android native with the host check, the Android Java against API 35); every check in `tools/tests/run_all.sh` passes.
+
 ## [1.7.7] - 2026-11-27
 
 ### Added
