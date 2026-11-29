@@ -9,7 +9,7 @@ on:
       minutes:
         description: "How long to watch the game (minutes)"
         required: false
-        default: "12"
+        default: "16"
       apk_url:
         description: "Direct link to the game's .apks / .xapk / .apk (overrides the GAME_APK_URL secret)"
         required: false
@@ -90,4 +90,4 @@ jobs:
           disk-size: 8G
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
-          script: bash tools/emu/run.sh android/out/BowlingPlus-emu.apk ${{ github.event.inputs.minutes || '12' }}
+          script: bash tools/emu/run.sh android/out/BowlingPlus-emu.apk ${{ github.event.inputs.minutes || '16' }}

@@ -8,7 +8,7 @@
 #   bash tools/emu/run.sh path/to/BowlingPlus-emu.apk [minutes in all] [scenario file]
 set -u
 APK="$1"
-MINUTES="${2:-12}"
+MINUTES="${2:-16}"
 SCENARIO="${3:-$(dirname "$0")/scenario.txt}"
 AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | tail -1)
 PKG=$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
@@ -88,6 +88,23 @@ waitbp() {
     echo "== $(el) debug info didn't have within $2 s: $1"
     return 1
 }
+# The game's consent dialog (terms and privacy; Korean here): once it's in the log, "agree to all" and "continue"
+# every 20 s until the lane is up (settled=1 in debug info), up to $1 seconds. Start-up time varies a lot here.
+consent() {
+    local until=$(( $(date +%s) + $1 )) seen=0
+    while [ "$(date +%s)" -lt "$until" ]; do
+        if [ "$seen" = 0 ] && adb logcat -d -s Unity:V | grep -q WaitGDRPCallback; then
+            seen=1; echo "== $(el) the consent dialog is up"; sleep 8; shot consent
+        fi
+        if [ "$seen" = 1 ]; then tap 30 183 agree-to-all; sleep 3; tap 120 357 continue; fi
+        sleep 20
+        bpcall debug
+        [ "$BPFRESH" = 1 ] && printf '%s' "$BPOUT" | grep -q "settled=1" && { echo "== $(el) the lane is up"; return 0; }
+    done
+    echo "== $(el) no lane within $1 s"
+    shot no-lane
+    return 1
+}
 # Screenshots every $2 seconds for $1 seconds, noting if the game stopped.
 watch() {
     local until=$(( $(date +%s) + $1 )) pid
@@ -109,6 +126,7 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do        # fd 3: adb reads stdin
     [ "$(date +%s)" -ge "$END" ] && { echo "== $(el) out of time at: $line"; break; }
     case "${w[0]}" in
         waitlog) waitlog "${w[1]}" "${w[2]}" ;;
+        consent) consent "${w[1]}" ;;
         waitbp)  waitbp "${w[1]}" "${w[2]}" ;;
         sleep)   sleep "${w[1]}" ;;
         shot)    shot "${w[1]}" "${w[2]:-480}" ;;
