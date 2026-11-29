@@ -314,8 +314,9 @@ the game, what it undoes.
   job log (`tools/emu/run.sh`, playing the steps in `tools/emu/scenario.txt`: waits, taps, swipes, screenshots and
   BowlingPlus commands); `tools/emu/shots.py` turns a saved log back into pictures. BowlingPlus answers the trial
   through `TestBridge` (Java, emulator only, senders with `android.permission.DUMP` only): `adb shell am broadcast -a
-  com.bowlingplus.TEST --es cmd debug` (or `log`, or `set` with `--es arg key=value`) runs `N.call` and prints the
-  answer to logcat (tag `BowlingPlusTest`). The translator stops on the game's `SEVL` (spin-wait hint, "Undefined instruction
+  com.bowlingplus.TEST --es cmd debug` (or `log`, `set` with `--es arg key=value`, `skipTutorial`, and the
+  Android-only menu tools `ui`, the buttons on screen, and `click <name or label>`, `BFTestUi` / `BFTestClick`) runs
+  `N.call` and prints the answer to logcat (tag `BowlingPlusTest`). The translator stops on the game's `SEVL` (spin-wait hint, "Undefined instruction
   0xd50320bf"), so the emulator's copy has `SEVL` / `WFE` made NOPs in the arm64 libraries' code
   (`tools/emu/nop_hints.py`, never for the APK people install).
 - **Read the game's code** for a class: the iOS build workflow's "game report" (by hand) runs Il2CppDumper, and
@@ -1636,7 +1637,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (375)
+#### `android/native/Game.cpp` (379)
 
 | Function | What it does |
 |---|---|
@@ -2040,6 +2041,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void ReplaySoundTick()` | - |
 | `static void Bp181Tick()` | after Bp179Tick |
 | `void BFShotKeepText(char *out, size_t n)` | Copy debug info's 1.8.1 lines (the game's thread). |
+| `static void TestUiLook()` | - |
+| `static Str TestUiLabel(void *go)` | - |
+| `Str BFTestUi()` | Each active button on screen |
+| `Str BFTestClick(const Str &want)` | Press the first active button with that name (or label). |
 | **for the pattern library UI** | |
 | `bool BFOilReady(void)` | - |
 | `Json BFOilBuiltins(void)` | - |

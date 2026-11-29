@@ -3,7 +3,8 @@
 #   waitlog <text> <s>        wait for a line in the game's log
 #   waitbp <text> <s>         wait for text in BowlingPlus's Copy debug info
 #   sleep <s> | shot <label> [box: 640 for full size] | tap <x> <y> <label> | swipe <x1> <y1> <x2> <y2> <ms> <label>
-#   bp <cmd> [arg]            a BowlingPlus command (TestBridge): debug, log, set key=value
+#   bp <cmd> [arg]            a BowlingPlus command (TestBridge): debug, log, set key=value, skipTutorial,
+#                             ui (the buttons on screen), click <name or label>
 #   watch <s> <every>         screenshots every <every> s for <s> s
 
 # The game's consent dialog (terms and privacy, shown in Korean here): "agree to all", then "continue".
@@ -32,13 +33,16 @@ bp skipTutorial
 sleep 20
 shot main-20s
 
-# The main screen, with Jason's bubble over it ("Tap to continue"; a hand points at PLAY NOW).
-tap 120 458 tap-to-continue
-sleep 8
-shot menu-1 640
-tap 120 458 tap-to-continue-2
-sleep 8
-shot menu-2 640
+# The main screen (Jason's bubble over it points at PLAY NOW, and taps on "Tap to continue" did nothing): its buttons
+# by name, then Practice by a few likely names (a name that isn't there does nothing).
+bp ui
+shot menu 640
+bp click Practice
+bp click PRACTICE
+bp click PracticeButton
+bp click ButtonPractice
+sleep 15
+shot after-practice 640
+bp ui
 bp debug
-watch 90 15
-shot menu-end 640
+watch 60 15

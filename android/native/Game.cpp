@@ -7401,6 +7401,82 @@ void BFShotKeepText(char *out, size_t n) {
 }
 // ---- 1.8.1 block (end)
 
+// ---- the emulator trial's menu tools (Android only; TestBridge: "ui" lists the buttons on screen with their labels,
+// "click <name or label>" presses one through its own onClick, as a tap on it would). Nothing calls them on a phone.
+static struct {
+    bool looked;
+    Il2CppClass *btn, *txt, *tmp;
+    const MethodInfo *go, *txtGet, *tmpGet, *onClick, *invoke, *interact;
+} sTU;
+
+static void TestUiLook() {
+    if (sTU.looked) return;
+    sTU.looked = true;
+    sTU.btn = FindClass("UnityEngine.UI", "Button");
+    sTU.txt = FindClass("UnityEngine.UI", "Text");
+    sTU.tmp = FindClass("TMPro", "TMP_Text");
+    sTU.go = Meth(FindClass("UnityEngine", "Component"), "get_gameObject", 0);
+    sTU.txtGet = sTU.txt ? Meth(sTU.txt, "get_text", 0) : nullptr;
+    sTU.tmpGet = sTU.tmp ? Meth(sTU.tmp, "get_text", 0) : nullptr;
+    sTU.onClick = sTU.btn ? Meth(sTU.btn, "get_onClick", 0) : nullptr;
+    sTU.invoke = Meth(FindClass("UnityEngine.Events", "UnityEvent"), "Invoke", 0);
+    Il2CppClass *sel = FindClass("UnityEngine.UI", "Selectable");
+    sTU.interact = sel ? Meth(sel, "IsInteractable", 0) : nullptr;
+}
+
+static Str TestUiLabel(void *go) {
+    if (sTU.txt && sTU.txtGet) {
+        void *t = GetCompInChildren(go, TypeOf(sTU.txt));
+        Str s = t ? Text(Invoke(sTU.txtGet, t, nullptr)) : Str();
+        if (!s.empty()) return s;
+    }
+    if (sTU.tmp && sTU.tmpGet) {
+        void *t = GetCompInChildren(go, TypeOf(sTU.tmp));
+        if (t) return Text(Invoke(sTU.tmpGet, t, nullptr));
+    }
+    return Str();
+}
+
+// Each active button on screen: "name | label" (one per line).
+Str BFTestUi() {
+    TestUiLook();
+    if (!sTU.btn || !sTU.go || !N.GO_activeInHierarchy) return "no UnityEngine.UI.Button";
+    Il2CppArray *all = FindAll(TypeOf(sTU.btn));
+    Str out;
+    int n = 0;
+    for (size_t i = 0; i < Len(all) && n < 120; i++) {
+        void *b = Elem(all, i);
+        void *go = Alive(b) ? (void *)Invoke(sTU.go, b, nullptr) : nullptr;
+        if (!Alive(go) || !InvokeBool(N.GO_activeInHierarchy, go, nullptr, false)) continue;
+        bool can = !sTU.interact || InvokeBool(sTU.interact, b, nullptr, true);
+        Str label = TestUiLabel(go);
+        for (char &c : label) if (c == '\n' || c == '\r') c = ' ';
+        out += NameOf(go) + " | " + label + (can ? "" : " (not interactable)") + "\n";
+        n++;
+    }
+    return Fmt("%d buttons on screen\n", n) + out;
+}
+
+// Press the first active button with that name (or label).
+Str BFTestClick(const Str &want) {
+    TestUiLook();
+    if (!sTU.btn || !sTU.go || !sTU.onClick || !sTU.invoke || !N.GO_activeInHierarchy) return "can't click: names missing";
+    Il2CppArray *all = FindAll(TypeOf(sTU.btn));
+    for (size_t i = 0; i < Len(all); i++) {
+        void *b = Elem(all, i);
+        void *go = Alive(b) ? (void *)Invoke(sTU.go, b, nullptr) : nullptr;
+        if (!Alive(go) || !InvokeBool(N.GO_activeInHierarchy, go, nullptr, false)) continue;
+        Str name = NameOf(go), label = TestUiLabel(go);
+        if (name != want && label != want) continue;
+        bool ok = false;
+        void *ev = Invoke(sTU.onClick, b, nullptr, &ok);
+        if (!ok || !Alive(ev)) return "no onClick on " + name;
+        Invoke(sTU.invoke, ev, nullptr, &ok);
+        return "clicked " + name + " (" + label + ")" + (ok ? "" : " - failed");
+    }
+    return "no button on screen called " + want;
+}
+
 // ---- for the pattern library UI ----
 bool BFOilReady(void) { ListView lv; return N.ok && sSettled && OilList(lv); }
 

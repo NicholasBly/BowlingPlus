@@ -111,7 +111,7 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do        # fd 3: adb reads stdin
         shot)    shot "${w[1]}" "${w[2]:-480}" ;;
         tap)     tap "${w[1]}" "${w[2]}" "${w[3]:-}" ;;
         swipe)   swipe "${w[1]}" "${w[2]}" "${w[3]}" "${w[4]}" "${w[5]}" "${w[6]:-}" ;;
-        bp)      bp "${w[1]}" "${w[2]:-}" ;;
+        bp)      bp "${w[1]}" "${w[*]:2}" ;;                  # the rest of the line is the argument (labels have spaces)
         watch)   watch "${w[1]}" "${w[2]}" ;;
         *)       echo "== unknown scenario step: $line" ;;
     esac
