@@ -38,20 +38,33 @@ bp click Practice
 sleep 15
 shot lobby 640
 bp click Continue
+sleep 25
+shot oil-manager 640
+
+# Practice opens on the game's Oil Manager (the pattern card, a green Apply, Close at the top right).
+bp click Apply
 sleep 20
-shot after-continue 640
+shot after-apply 640
+bp click Close
+sleep 15
+shot after-close 640
 bp debug
 bp ui
-sleep 20
-shot practice-40s 640
-bp debug
 
-# Practice started at the ball rack (loc 1): a ball is picked by tapping it (a 3D ball, not a button). The middle of
-# the screen first, to see what the rack looks like.
+# The rack (loc 1): a ball is picked by tapping it (a 3D ball, not a button).
 tap 120 300 rack-middle
 sleep 15
 shot after-rack-tap 640
 bp debug
-bp ui
-watch 75 15
+
+# A throw from the start position: a swipe from just above the shoes up the lane.
+swipe 120 385 122 120 300 throw
+sleep 1
+shot throw-1s 640
+sleep 3
+shot throw-4s
+sleep 6
+shot throw-10s
+bp debug
+watch 60 15
 bp debug
