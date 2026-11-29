@@ -48,8 +48,9 @@ waitlog() {
     return 1
 }
 
-# One of BowlingPlus's commands (TestBridge): its answer in BPOUT.
+# One of BowlingPlus's commands (TestBridge): its answer in BPOUT (BPFRESH=0: no answer in 40 s, BPOUT is the last one).
 BPOUT=""
+BPFRESH=0
 bpcall() {
     local cmd="$1" arg="${2:-}" n0 n until
     n0=$(adb logcat -d -v raw -s BowlingPlusTest:V | grep -c "^===== BPTEST $cmd END")
@@ -61,6 +62,8 @@ bpcall() {
         [ "$n" -gt "$n0" ] && break
         sleep 2
     done
+    BPFRESH=0
+    [ "${n:-0}" -gt "$n0" ] && BPFRESH=1
     BPOUT=$(adb logcat -d -v raw -s BowlingPlusTest:V | awk -v c="$cmd" '
         $0 == "===== BPTEST " c " BEGIN" { buf = ""; on = 1; next }
         $0 == "===== BPTEST " c " END" { last = buf; on = 0; next }
@@ -70,7 +73,7 @@ bpcall() {
 # ...printed between ===== BP lines (the store's ball list left out).
 bp() {
     bpcall "$@"
-    echo "===== BP $1 ${2:-} BEGIN ($(el))"
+    echo "===== BP $1 ${2:-} BEGIN ($(el))$([ "$BPFRESH" = 1 ] || echo ' NO NEW ANSWER, the last one:')"
     if [ -n "$BPOUT" ]; then printf '%s\n' "$BPOUT" | grep -v "^balls: "; else echo "(no answer)"; fi
     echo "===== BP $1 ${2:-} END"
 }
@@ -79,7 +82,7 @@ waitbp() {
     local until=$(( $(date +%s) + $2 ))
     while [ "$(date +%s)" -lt "$until" ]; do
         bpcall debug
-        printf '%s' "$BPOUT" | grep -q -- "$1" && { echo "== $(el) debug info has: $1"; return 0; }
+        [ "$BPFRESH" = 1 ] && printf '%s' "$BPOUT" | grep -q -- "$1" && { echo "== $(el) debug info has: $1"; return 0; }
         sleep 10
     done
     echo "== $(el) debug info didn't have within $2 s: $1"

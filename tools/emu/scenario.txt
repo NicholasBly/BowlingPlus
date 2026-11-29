@@ -1,7 +1,7 @@
 # The emulator trial's steps (tools/emu/run.sh reads them in order). Coordinates are in the screenshots' terms: the
 # 320x640 screen fit into 480x480, so 240 wide and 480 high, (0,0) top left.
 #   waitlog <text> <s>        wait for a line in the game's log
-#   waitbp <text> <s>         wait for text in BowlingPlus's Copy debug info
+#   waitbp <text> <s>         wait for text in BowlingPlus's Copy debug info (a grep pattern, no spaces: . for one)
 #   sleep <s> | shot <label> [box: 640 for full size] | tap <x> <y> <label> | swipe <x1> <y1> <x2> <y2> <ms> <label>
 #   bp <cmd> [arg]            a BowlingPlus command (TestBridge): debug, log, set key=value, skipTutorial,
 #                             ui (the buttons on screen), click <name or label>
@@ -35,7 +35,7 @@ shot main-20s
 
 # The main screen (Jason's bubble over it points at PLAY NOW; taps on "Tap to continue" did nothing): maybe the
 # bubble's backdrop closes it. Then Practice (its button is called Practice), the pattern screen (BowlingPlus's
-# "Custom oil" and "Mode" up top), and a pattern card (OilCell, labelled with its group, e.g. Landmark).
+# "Custom oil" and "Mode" up top) and its green Continue (a pattern card, OilCell, did nothing when clicked).
 shot main 640
 bp click BackBlurButton
 sleep 6
@@ -43,11 +43,11 @@ shot after-blur 640
 bp click Practice
 sleep 15
 shot lobby 640
-bp click Landmark
-sleep 25
-shot after-card 640
+bp click Continue
+sleep 30
+shot after-continue 640
 bp ui
-waitbp (practice 1) 180
+waitbp practice.1) 240
 sleep 10
 shot lane 640
 bp debug
