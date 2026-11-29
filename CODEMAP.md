@@ -309,7 +309,8 @@ the game, what it undoes.
   `SHARED` in `tools/tests/static_checks.py`.
 - **Add a check**: a folder under `tools/tests/` with `run.py` (cut the live function with `function()`, compile
   with `build_and_run`), then a `run` line in `tools/tests/run_all.sh` and a row in `TEST_PLAN.md`.
-- **Emulator trial** (`.github/workflows/emulator.yml`, by hand or when `tools/emu/` changes): builds the patched
+- **Emulator trial** (`.github/workflows/emulator.yml`, by hand or when `tools/emu/` changes; the game download is
+  kept between runs, `game_cache` to fetch it again): builds the patched
   Android game, runs it in an Android 11 emulator (x86_64, ARM translation) and prints screenshots and logs into the
   job log (`tools/emu/run.sh`, playing the steps in `tools/emu/scenario.txt`: waits, taps, swipes, screenshots and
   BowlingPlus commands); `tools/emu/shots.py` turns a saved log back into pictures. BowlingPlus answers the trial

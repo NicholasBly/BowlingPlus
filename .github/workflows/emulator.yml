@@ -14,10 +14,13 @@ on:
         description: "Direct link to the game's .apks / .xapk / .apk (overrides the GAME_APK_URL secret)"
         required: false
         type: string
+      game_cache:
+        description: "Name of the kept game download (change it to download the game again)"
+        required: false
+        default: "v1"
   push:
     paths:
       - "tools/emu/**"
-      - ".github/workflows/emulator.yml"
 
 permissions:
   contents: read
@@ -52,7 +55,16 @@ jobs:
             build-tools;35.0.0
             ndk;27.2.12479018
 
+      # The game is downloaded once and kept (its host answered 429, too many requests, after a day of trials).
+      - name: Keep the game download
+        id: gamecache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/game/game_input
+          key: emulator-game-${{ github.event.inputs.game_cache || 'v1' }}
+
       - name: Get the game
+        if: steps.gamecache.outputs.cache-hit != 'true'
         env:
           GAME_APK_URL: ${{ secrets.GAME_APK_URL }}
           INPUT_URL: ${{ github.event.inputs.apk_url }}
