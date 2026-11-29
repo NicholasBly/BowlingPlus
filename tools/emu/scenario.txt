@@ -51,14 +51,15 @@ shot after-close 640
 bp debug
 bp ui
 
-# The rack (loc 1): a ball is picked by tapping it (a 3D ball, not a button).
-tap 120 300 rack-middle
-sleep 15
-shot after-rack-tap 640
+# The rack (loc 1), seen from above: the scoreboard on top, the ball return with the green ball (a hand points at it).
+# A ball is picked by tapping it (a 3D ball, not a button).
+tap 105 167 rack-ball
+sleep 20
+shot after-ball 640
 bp debug
 
-# A throw from the start position: a swipe from just above the shoes up the lane.
-swipe 120 385 122 120 300 throw
+# A throw from the start position: a swipe from the shoes up the lane (not from the bottom edge: Android's "go home").
+swipe 120 430 120 150 350 throw
 sleep 1
 shot throw-1s 640
 sleep 3
@@ -66,5 +67,7 @@ shot throw-4s
 sleep 6
 shot throw-10s
 bp debug
-watch 60 15
+sleep 15
+shot after-shot 640
 bp debug
+watch 45 15
