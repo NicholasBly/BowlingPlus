@@ -7472,6 +7472,33 @@ Str BFTestUi() {
     return Fmt("%d buttons on screen\n", n) + out;
 }
 
+// The game's tutorial through its own methods (Bowling.GUI.TutorialManager.Instance): "state" (in it, stage, step),
+// "popup" (PopupClick: Jason's "Tap to continue"), "close" (closeTutorial), "skip" (SkipTutorial).
+Str BFTestTutorial(const Str &what) {
+    Il2CppClass *k = FindClass("Bowling.GUI", "TutorialManager");
+    if (!k) return "no TutorialManager";
+    void *tm = nullptr;
+    if (FieldInfo *inst = StaticField(k, "Instance")) StaticRead(inst, &tm);
+    if (!Alive(tm)) return "no TutorialManager.Instance";
+    auto state = [&]() -> Str {
+        const MethodInfo *in = Meth(k, "IsInTutorial", 0), *sg = Meth(k, "get_Stage", 0), *sp = Meth(k, "get_Step", 0);
+        int stage = -99, step = -99;
+        bool ok = false;
+        Il2CppObject *b = sg ? Invoke(sg, tm, nullptr, &ok) : nullptr;
+        if (ok && b) stage = *(int *)Unbox(b);
+        b = sp ? Invoke(sp, tm, nullptr, &ok) : nullptr;
+        if (ok && b) step = *(int *)Unbox(b);
+        return Fmt("in tutorial %d, stage %d, step %d", in ? (int)InvokeBool(in, tm, nullptr, false) : -1, stage, step);
+    };
+    const char *m = what == "popup" ? "PopupClick" : what == "close" ? "closeTutorial" : what == "skip" ? "SkipTutorial" : nullptr;
+    if (!m) return state();
+    const MethodInfo *mi = Meth(k, m, 0);
+    if (!mi) return Str("no TutorialManager.") + m;
+    bool ok = false;
+    Invoke(mi, tm, nullptr, &ok);
+    return Str(m) + (ok ? " done" : " failed") + "; " + state();
+}
+
 // Press the first active button with that name (or label).
 Str BFTestClick(const Str &want) {
     TestUiLook();

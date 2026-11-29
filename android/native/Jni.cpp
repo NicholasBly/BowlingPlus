@@ -292,12 +292,14 @@ static void SaveConfigSoon() {
 
 Str BFTestUi();                    // Game.cpp: the emulator trial's menu tools
 Str BFTestClick(const Str &want);
+Str BFTestTutorial(const Str &what);
 
 static bool GameCmd(const Str &cmd, const Str &arg, Str &out) {
     if (cmd == "state") { out = StateJson().Dump(); return true; }
     if (cmd == "debug") { out = BFDebugInfo(); return true; }
     if (cmd == "ui") { out = BFTestUi(); return true; }            // the emulator trial (TestBridge): the buttons on screen
     if (cmd == "click") { out = BFTestClick(arg); return true; }   // ...and press one
+    if (cmd == "tutorial") { out = BFTestTutorial(arg); return true; }   // ...and the game's tutorial
     if (cmd == "lobby") { out = BFPracticeLobbyOpen() ? "1" : "0"; return true; }   // the practice pattern screen is open
     if (cmd == "hud") {          // flags: the practice pattern screen is open, the loft slider should show (holding the ball), in Practice
         out = Str(BFPracticeLobbyOpen() ? "1" : "0") + (BFLoftHudVisible() ? "1" : "0") + (gBFStatus.offline ? "1" : "0");

@@ -317,11 +317,13 @@ the game, what it undoes.
 - **Emulator trial** (`.github/workflows/emulator.yml`, by hand or when `tools/emu/` changes; the game download is
   kept between runs, `game_cache` to fetch it again): builds the patched
   Android game, runs it in an Android 11 emulator (x86_64, ARM translation) and prints screenshots and logs into the
-  job log (`tools/emu/run.sh`, playing the steps in `tools/emu/scenario.txt`: waits, taps, swipes, screenshots and
-  BowlingPlus commands); `tools/emu/shots.py` turns a saved log back into pictures. BowlingPlus answers the trial
+  job log (`tools/emu/run.sh`, playing the steps in `tools/emu/scenario.txt`: waits, taps, swipes, screenshots,
+  BowlingPlus commands, and with the emulator's root the game's saved data: `prefs` prints it, `seed` writes
+  PlayerPrefs before `launch`, e.g. `TutorialComplete=1`, what the game's own skip saves); `tools/emu/shots.py` turns a saved log back into pictures. BowlingPlus answers the trial
   through `TestBridge` (Java, emulator only, senders with `android.permission.DUMP` only): `adb shell am broadcast -a
   com.bowlingplus.TEST --es cmd debug` (or `log`, `set` with `--es arg key=value`, `skipTutorial`, and the
-  Android-only menu tools `ui`, the buttons on screen, and `click <name or label>`, `BFTestUi` / `BFTestClick`) runs
+  Android-only test tools `ui`, the buttons on screen, `click <name or label>`, and `tutorial state|popup|close|skip`,
+  the game's `TutorialManager` through its own methods: `BFTestUi` / `BFTestClick` / `BFTestTutorial`) runs
   `N.call` and prints the answer to logcat (tag `BowlingPlusTest`). The translator stops on the game's `SEVL` (spin-wait hint, "Undefined instruction
   0xd50320bf"), so the emulator's copy has `SEVL` / `WFE` made NOPs in the arm64 libraries' code
   (`tools/emu/nop_hints.py`, never for the APK people install).
@@ -1643,7 +1645,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (379)
+#### `android/native/Game.cpp` (380)
 
 | Function | What it does |
 |---|---|
@@ -2050,6 +2052,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestUiLook()` | - |
 | `static Str TestUiLabel(void *go)` | - |
 | `Str BFTestUi()` | Each active button on screen |
+| `Str BFTestTutorial(const Str &what)` | The game's tutorial through its own methods (Bowling.GUI.TutorialManager.Instance) |
 | `Str BFTestClick(const Str &want)` | Press the first active button with that name (or label). |
 | **for the pattern library UI** | |
 | `bool BFOilReady(void)` | - |

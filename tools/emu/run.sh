@@ -114,6 +114,23 @@ prefs() {
         | sed -E 's/(.{300}).*/\1 .../' | head -600
     echo "===== PREFS $1 END"
 }
+# Whole-number settings into the game's PlayerPrefs before it first starts (root): e.g. TutorialComplete=1.
+seed() {
+    local dir="/data/data/$PKG/shared_prefs" f uid
+    f="$dir/$PKG.v2.playerprefs.xml"
+    uid=$(adb shell stat -c %u "/data/data/$PKG" | tr -d '\r')
+    { echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>"; echo "<map>"
+      for kv in "$@"; do echo "    <int name=\"${kv%%=*}\" value=\"${kv#*=}\" />"; done
+      echo "</map>"; } > /tmp/emu_seed.xml
+    adb shell mkdir -p "$dir"
+    adb push /tmp/emu_seed.xml "$f" > /dev/null
+    adb shell "chown $uid:$uid $dir $f; chmod 771 $dir; chmod 660 $f; restorecon -R $dir"
+    echo "== seeded the game's prefs (owner $uid): $*"
+}
+launch() {
+    echo "== $(el) starting it"
+    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null
+}
 # Screenshots every $2 seconds for $1 seconds, noting if the game stopped.
 watch() {
     local until=$(( $(date +%s) + $1 )) pid
@@ -125,9 +142,7 @@ watch() {
     done
 }
 
-echo "== starting it"
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null
-echo "== scenario: $SCENARIO"
+echo "== scenario: $SCENARIO (the game starts at its launch step)"
 while IFS= read -r line <&3 || [ -n "$line" ]; do        # fd 3: adb reads stdin
     line="${line%%#*}"
     read -r -a w <<< "$line"
@@ -144,6 +159,8 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do        # fd 3: adb reads stdin
         bp)      bp "${w[1]}" "${w[*]:2}" ;;                  # the rest of the line is the argument (labels have spaces)
         watch)   watch "${w[1]}" "${w[2]}" ;;
         prefs)   prefs "${w[1]}" ;;
+        seed)    seed "${w[@]:1}" ;;
+        launch)  launch ;;
         *)       echo "== unknown scenario step: $line" ;;
     esac
 done 3< "$SCENARIO"
