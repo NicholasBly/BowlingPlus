@@ -90,12 +90,13 @@ debug info** right after it.
 1. **Keep my board** (Play tab, Your shot; Practice). Stand on board 37 (the bubble on your shoes), throw hard to the
    right. When the next shot's set up the bubble says 37 again (before it would say 36, 35...). Throw a few more: it
    stays on 37. Drag to 30 and throw: next shot on 30. Switch balls: still on your board. Off: the game's own creep is
-   back. Online: nothing changes. Debug info's `1.8.1 keep board:` line: `finger downs` counts your throws, `put back`
-   goes up when the game had moved you, `spot kept x=` is your board.
+   back. Online: nothing changes. Debug info's `1.8.1 keep board:` line: `throws` counts throws, `put back` goes up
+   when the game had moved you, `spot kept x=` is your board.
 2. **Camera stays at the line.** Throw: the camera stays behind the foul line, the ball rolls away down the lane.
-   The next shot: the camera's normal. Turn it off mid-roll: the camera's free again. Online and in the tutorial: the
-   same (looks only). Debug info's `1.8.1 camera stays put:` line: `frozen` counts throws, `camera moved 0.00 m while
-   frozen` (near 0 means it stayed put), and which camera the game uses (`on=1`).
+   Once the pins are down, tap: on to the next shot right away, like without the option. Don't tap: the next shot comes
+   after the pinsetter, as usual. Turn it off mid-roll: the camera's free again. Online and in the tutorial: the same
+   (looks only). Debug info's `1.8.1 camera stays put:` line: `frozen` counts throws, `taps to skip` your skips,
+   `camera moved 0.00 m while frozen` (near 0 means it stayed put), and which camera the game uses (`on=1`).
 
 ### Trajectory line and replay notch (1.7.9)
 1. **The game's line first.** Custom trajectory line off: the line is the game's own (purple or light blue, as picked

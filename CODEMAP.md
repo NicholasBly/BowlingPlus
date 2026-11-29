@@ -206,23 +206,28 @@ the game, what it undoes.
   `BFSetTopInset`. The game's own values are kept per spot (re-read if the game sets them again) and put back when it's
   switched off.
 - **Keep board and camera stays put** (1.8.1): `ShotKeepTick` in the shared block "1.8.1: keep board, camera stays
-  put", feeding `BPShotStep` (src/ShotKeep.h, tools/tests/shotkeep) each frame: the location (`sLoc`:
-  START_POS while you set up, THROWING from the moment your finger goes down, the same change that hides the Quick
-  bar), the ball in hand (its Rigidbody kinematic), and for keep board the shoes (`DragManager` from
-  `RunPsycsTest._dragManager`, `get_Position`) and the static `DragManager.dragging`. 1.8.1's first build waited for
-  the walk-up (`MoveUntilPosition.startMoving`) and never saw a throw on a device. From the game's code: the walk-up
-  drifts the shoes sideways, and `RunPsycsTest.ResetDragger` sets the next shot at `positionStart.x` (saved through
-  `PositionSave`), which `DragManager.updateDragger` keeps where the swipe line crosses the start line, so the next
-  shot starts a board or more over. Keep board (`keepBoard`, Practice only): your spot is where the shoes stood when
-  you left START_POS; back at START_POS, once the game's done placing them (at the start line, still) they go back
-  on it (`checkPositionX` then `set_Position`, as `ResetDragger` does), and for a while the game moving them again in
-  one jump is undone too; a finger (the dragging flag, or a few moves close together) makes them yours. Camera stays
+  put", feeding `BPShotStep` (src/ShotKeep.h, tools/tests/shotkeep) each frame: the location (`sLoc`), the ball in hand
+  (its Rigidbody kinematic), and for keep board the shoes (`DragManager` from `RunPsycsTest._dragManager`,
+  `get_Position`) and the static `DragManager.dragging`. From the game's code: `dragging` is on from your finger going
+  down on the ball or the shoes (`OnBeginDrag`) until it lifts (`OnEndDrag` -> `ReleaseBall`, only at START_POS),
+  which for a throw is when the location turns THROWING; the swipe (`OnDrag` -> `UpdateWithRange`) and the walk-up
+  move the shoes; `RunPsycsTest.ResetDragger` sets the next shot at `positionStart.x` (saved through `PositionSave`),
+  which `DragManager.updateDragger` keeps where the swipe line crosses the start line, so the next shot starts a board
+  or more over. Keep board (`keepBoard`, Practice only): your spot is where the shoes were on the last frame before
+  your finger went down; back at START_POS, once the game's done placing them (at the start line, still) they go back
+  on it (`checkPositionX` then `set_Position`, as `ResetDragger` does), and for a while the game moving them again is
+  undone too; the shoes moving under your finger makes them yours. (The first two device builds kept the spot from
+  the walk-up, which never showed, then from your finger lifting, after the swipe had moved the shoes.) Camera stays
   put (`camStill`, everywhere): the follow camera is one of two (the game turns one on, the other off):
   `RunPsycsTest.moveCamera1` (`MoveWithBallAnimated`, its `UpdateCall` from `RunPsycsTest.Update_4` follows once the
   ball's y passes `yStart`) or `RunPsycsTest.practiceCamera` (`MoveWithBall`, its `Update` leaves the camera put while
   the ball's y is at most `goToNormal` and `dontMove`). From the ball leaving your hand until the shot's over (any
-  location but THROWING / ON_PINDECK) those gates are 1e9 (`SkGateOut`), then their own again (`SkUnfreeze`). Debug
-  info lines: `BFShotKeepText` (with how far `Camera.main` moved while frozen, `SkCamPos`).
+  location but THROWING / ON_PINDECK) those gates are 1e9 (`SkGateOut`), then their own again (`SkUnfreeze`). Tap to
+  skip the pinsetter: `RunPsycsTest.endThrought` turns the location ON_PINDECK and starts `curTime2ShowMenu`, which
+  `Update_2` counts down there before the next shot; the game's tap (UI) runs `tapToSkipPinspotterAnim` (the countdown
+  to 0.01 s) and doesn't reach it with the camera at the line, so `BFShotKeepTap` (first thing in `BFPinTapAt`, from
+  both tap listeners, any thread) flags the tap and `ShotKeepTick` calls it while frozen at ON_PINDECK. Debug info
+  lines: `BFShotKeepText` (with how far `Camera.main` moved while frozen, `SkCamPos`).
 - **Menu tabs** (1.7.8): Play, Oil, Look, Setup over the existing cards (`card:tab:in:` in `Menu.mm`, `card(tab, view)`
   in `Menu.java`); the last tab is `menuTab`.
 - **Looks**: `BgTick` (alley background: `BFBgImagePath`, `BFBgShowSheet`, `BFBgStatus`), `BannerTopTick` /
@@ -559,7 +564,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void BFEngineStart(void)` | - |
 | `void BFStart(void)` | - |
 
-#### `src/Game.mm` (368)
+#### `src/Game.mm` (369)
 
 | Function | What it does |
 |---|---|
@@ -952,6 +957,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SkGateOut(void *obj, int off)` | Move one camera's follow gate out of reach, remembering its own value. |
 | `static void SkUnfreeze()` | The cameras back to following (their own values, unless the game has set new ones meanwhile). |
 | `static bool SkCamPos(BFVec3 &p)` | Where the main camera is (for debug info: did it stay put?). |
+| `void BFShotKeepTap(void)` | A tap on the screen (the tap listeners, before BFPinTapAt; any thread): the frame after, ShotKeepTick passes it to the game's tap to skip... |
 | `static void ShotKeepTick()` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |
 | `static void Bp181Tick()` | after Bp179Tick |
 | `void BFShotKeepText(char *out, size_t n)` | Copy debug info's 1.8.1 lines (the game's thread). |
@@ -1588,7 +1594,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (369)
+#### `android/native/Game.cpp` (370)
 
 | Function | What it does |
 |---|---|
@@ -1983,6 +1989,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SkGateOut(void *obj, int off)` | Move one camera's follow gate out of reach, remembering its own value. |
 | `static void SkUnfreeze()` | The cameras back to following (their own values, unless the game has set new ones meanwhile). |
 | `static bool SkCamPos(BFVec3 &p)` | Where the main camera is (for debug info: did it stay put?). |
+| `void BFShotKeepTap(void)` | A tap on the screen (the tap listeners, before BFPinTapAt; any thread): the frame after, ShotKeepTick passes it to the game's tap to skip... |
 | `static void ShotKeepTick()` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |
 | `static void Bp181Tick()` | after Bp179Tick |
 | `void BFShotKeepText(char *out, size_t n)` | Copy debug info's 1.8.1 lines (the game's thread). |

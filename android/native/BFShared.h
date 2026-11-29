@@ -112,6 +112,7 @@ void BFWipeBall(void);                            // Game: wipe the oil off the 
 float BFOilBallLevel(void);                       // Game: how oily the ball in your hand is, 0..1 (any thread)
 void BFTrajText(char *out, size_t n);             // Game: the 1.7.9 line for Copy debug info (trajectory line, replay notch)
 void BFShotKeepText(char *out, size_t n);         // Game: the 1.8.1 line for Copy debug info (keep board, camera stays put)
+void BFShotKeepTap(void);                         // Game: a tap on the screen (any thread; before BFPinTapAt), for tap to skip
 void BFSetTopInset(float top, float height);     // Game: the camera cut-out's safe top and the screen height, in dp (Java, any thread)
 uint16_t BFStandingMask(void);                    // Game: the pins standing now (game thread)
 Str BFDebugInfo(void);

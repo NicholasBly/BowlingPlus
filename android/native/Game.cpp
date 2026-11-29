@@ -7029,18 +7029,22 @@ void BFTrajText(char *out, size_t n) {
 // ---- 1.8.1: keep board, camera stays put ----
 // (shared by src/Game.mm and android/native/Game.cpp.) The decisions are src/ShotKeep.h (tools/tests/shotkeep); this
 // feeds them from the game and carries them out. From the game's code (decompiled, 1.907):
-//  - GameParams._playerLocation (sLoc): START_POS while you set up, THROWING from the moment your finger goes down (the
-//    Quick bar hides on the same change). 1.8.1's first build waited for the walk-up (MoveUntilPosition.startMoving)
-//    instead and never saw a throw on a device.
+//  - GameParams._playerLocation (sLoc): START_POS while you set up; the static DragManager.dragging from your finger
+//    going down on the ball or the shoes (OnBeginDrag) until it lifts (ReleaseBall, which for a throw turns the
+//    location THROWING). src/ShotKeep.h has the whole order, and how the first two device builds got it wrong.
 //  - RunPsycsTest._dragManager (DragManager): its transform is your shoes (get_Position / set_Position; checkPositionX
-//    keeps a spot inside the lane, as RunPsycsTest.ResetDragger does before its own set_Position); the static
-//    DragManager.dragging is set while you drag them.
+//    keeps a spot inside the lane, as RunPsycsTest.ResetDragger does before its own set_Position).
 //  - The follow camera is one of two (the game turns one on and the other off, e.g. RunPsycsTest.playMultiplayerReplay):
 //    RunPsycsTest.moveCamera1 (MoveWithBallAnimated), whose UpdateCall (each frame, from RunPsycsTest.Update_4) follows
 //    the ball once its y + adjastment_y is past yStart; and RunPsycsTest.practiceCamera (MoveWithBall), whose own Update
 //    leaves the camera where it is (only its field of view, and in one game mode its start view) while the ball's y is
 //    at most goToNormal and dontMove. Those gates out of reach (1e9), the camera stays where it was. Nothing in the
 //    game writes them while you play (they're set up in the scene).
+//  - Tap to skip the pinsetter: RunPsycsTest.endThrought (the ball and pins settled) turns the location ON_PINDECK and
+//    starts curTime2ShowMenu; Update_2 counts it down there and then goes on to the next shot. The game's tap (UI, no
+//    code calls it) runs RunPsycsTest.tapToSkipPinspotterAnim, which cuts the countdown to 0.01 s, and with the
+//    camera left at the line the tap no longer reaches it. So while frozen at ON_PINDECK a tap (BFShotKeepTap, from
+//    the same tap listeners as BFPinTapAt) calls it here.
 // Keep board only in Practice (where you stand changes play: AGENTS.md rule 1); the camera everywhere (looks only).
 #include "ShotKeep.h"
 static_assert((int)LOC_START_POS == (int)BP_SHOT_LOC_START && (int)LOC_THROWING == (int)BP_SHOT_LOC_THROW &&
@@ -7051,7 +7055,9 @@ static Il2CppClass *sSkDragK = nullptr;
 static int sSkOffDrag = -1;
 static int sSkOffCam = -1, sSkOffYStart = -1, sSkOffPCam = -1, sSkOffDontMove = -1, sSkOffGoNormal = -1;
 static FieldInfo *sSkDragging = nullptr;
-static const MethodInfo *sSkGetPos = nullptr, *sSkSetPos = nullptr, *sSkCheckX = nullptr;
+static const MethodInfo *sSkGetPos = nullptr, *sSkSetPos = nullptr, *sSkCheckX = nullptr, *sSkTapSkip = nullptr;
+static volatile bool sSkTapped = false;     // a tap on the screen since the last frame (BFShotKeepTap: any thread)
+static int sSkSkips = 0;
 static bool sSkLooked = false;
 static BPShotState sSk;
 // A camera's follow gate while frozen: the camera, the field (a float), its own value to put back.
@@ -7074,6 +7080,7 @@ static void SkResolve() {
         sSkOffDrag = FieldOffset(rpt, "_dragManager");
         sSkOffCam = FieldOffset(rpt, "moveCamera1");
         sSkOffPCam = FieldOffset(rpt, "practiceCamera");
+        sSkTapSkip = XM(rpt, "tapToSkipPinspotterAnim", 0);
     }
     if (sSkDragK) sSkDragging = StaticField(sSkDragK, "dragging");
     if (cam) sSkOffYStart = FieldOffset(cam, "yStart");
@@ -7086,6 +7093,7 @@ static void SkResolve() {
              sSkOffCam >= 0 && sSkOffYStart >= 0 ? "" : ", no moveCamera1",
              sSkOffPCam >= 0 && sSkOffDontMove >= 0 && sSkOffGoNormal >= 0 ? "" : ", no practiceCamera",
              sSkCheckX ? "" : ", no checkPositionX", sSkDragging ? "" : ", no dragging flag");
+    if (!sSkTapSkip) snprintf(sSkWhy + strlen(sSkWhy), sizeof(sSkWhy) - strlen(sSkWhy), ", no tap to skip");
     OwLog("keep board / camera: %s", sSkWhy);
 }
 
@@ -7123,8 +7131,14 @@ static bool SkCamPos(BFVec3 &p) {
     return true;
 }
 
+// A tap on the screen (the tap listeners, before BFPinTapAt; any thread): the frame after, ShotKeepTick passes it to
+// the game's tap to skip if the camera's frozen at the pins.
+void BFShotKeepTap(void) { sSkTapped = true; }
+
 // Each frame on the lane: what the game shows into BPShotStep, and what it says done.
 static void ShotKeepTick() {
+    bool tapped = sSkTapped;
+    sSkTapped = false;
     void *rpt = sRPT.get();
     bool keep = gBF.keepBoard && BpPractice();
     if (!keep && !gBF.camStill && !sSkNGates) { sSk = BPShotState(); return; }
@@ -7174,6 +7188,11 @@ static void ShotKeepTick() {
             sSkCamMoved = fmaxf(sSkCamMoved, sqrtf(dx * dx + dy * dy + dz * dz));
         }
     }
+    if (tapped && sSkNGates && sLoc == LOC_ON_PINDECK && sSkTapSkip) {   // tap to skip, with the camera at the line
+        bool ok = false;
+        Invoke(sSkTapSkip, rpt, nullptr, &ok);
+        if (ok) sSkSkips++;
+    }
     if (o.setX && Alive(drag) && sSkSetPos) {
         BFVec3 p = pos;
         p.x = o.x;
@@ -7195,14 +7214,14 @@ void BFShotKeepText(char *out, size_t n) {
     void *c1 = rpt && sSkOffCam >= 0 ? At<void *>(rpt, sSkOffCam) : nullptr;
     void *c2 = rpt && sSkOffPCam >= 0 ? At<void *>(rpt, sSkOffPCam) : nullptr;
     auto on = [](void *c) { return !Alive(c) ? -1 : N.Beh_enabled ? (int)InvokeBool(N.Beh_enabled, c, nullptr, true) : 2; };
-    snprintf(out, n, "1.8.1 keep board: on=%d (practice %d) | %s | loc %d | finger downs %d, put back %d (set fails %d), "
-             "yours %d, lane changes %d, read fails %d | spot %s x=%.3f y=%.3f, now %s\n"
-             "1.8.1 camera stays put: on=%d | throws let go %d, frozen %d (gates now %d) | moveCamera1 on=%d yStart %.2f, "
-             "practiceCamera on=%d dontMove %.2f | camera moved %.2f m while frozen (last throw), %.2f now",
+    snprintf(out, n, "1.8.1 keep board: on=%d (practice %d) | %s | loc %d | throws %d, put back %d (set fails %d), "
+             "moved by you %d, lane changes %d, read fails %d | spot %s x=%.3f y=%.3f, now %s\n"
+             "1.8.1 camera stays put: on=%d | throws let go %d, frozen %d (gates now %d), taps to skip %d | moveCamera1 on=%d "
+             "yStart %.2f, practiceCamera on=%d dontMove %.2f | camera moved %.2f m while frozen (last throw), %.2f now",
              gBF.keepBoard, BpPractice(), sSkWhy, sLoc, sSk.starts, sSk.sets, sSkSetFails, sSk.userMoves, sSk.drops,
              sSkPosFails, sSk.haveSpot ? "kept" : "none", sSk.spotX, sSk.spotY,
              sSk.stay == BP_SHOT_WAIT ? "waiting to put you back" : sSk.stay == BP_SHOT_WATCH ? "watching" : "yours",
-             gBF.camStill, sSk.releases, sSkFreezes, sSkNGates, on(c1),
+             gBF.camStill, sSk.releases, sSkFreezes, sSkNGates, sSkSkips, on(c1),
              Alive(c1) && sSkOffYStart >= 0 ? At<float>(c1, sSkOffYStart) : -1.0f, on(c2),
              Alive(c2) && sSkOffDontMove >= 0 ? At<float>(c2, sSkOffDontMove) : -1.0f, sSkCamMovedLast,
              sSkCamKnown ? sSkCamMoved : -1.0f);
@@ -7401,6 +7420,7 @@ static bool Inside(const float r[4], float u, float v) {            // with a li
 
 // u, v: the tap as 0..1 of the screen, v up. Returns true when it opened the pin picker.
 bool BFPinTapAt(float u, float v) {
+    BFShotKeepTap();                                                 // 1.8.1: tap to skip with the camera at the line
     if (!N.ok || !sSettled || gBFSafeMode || !gBFStatus.offline || sMode != MODE_FUN || sInTutorial) return false;
     if (BFMenuPickerVisible() || BFMenuVisible()) return false;
     const char *what = nullptr;

@@ -1,11 +1,14 @@
-// Keep board and camera stays put (tools/tests/shotkeep/run.py): src/ShotKeep.h, driven the way the game (1.907)
-// goes through a shot. GameParams._playerLocation is START_POS (3) while you set up (the Quick bar shows), THROWING (4)
-// from the moment your finger goes down (the Quick bar hides), ON_PINDECK (5) at the pins, then the top screen or the
-// ball return and START_POS again. The shoes (DragManager) drift sideways on the walk-up, and the game puts them at its
-// own spot for the next shot (RunPsycsTest.ResetDragger: where your swipe crossed the start line), in one jump,
-// before or after it's back at START_POS. Your own dragging moves them a bit every frame or two.
-// 1.8.1's first try waited for the walk-up (MoveUntilPosition.startMoving) and never saw a throw on a device; nothing
-// here has a walk-up flag.
+// Keep board and camera stays put (tools/tests/shotkeep/run.py): src/ShotKeep.h, driven the way the game (1.907,
+// decompiled) goes through a shot. GameParams._playerLocation is START_POS (3) while you set up. Your finger going
+// down on the ball (or the shoes) sets the static DragManager.dragging (OnBeginDrag), the swipe can move the shoes
+// (OnDrag -> UpdateWithRange), and your finger lifting clears it (OnEndDrag -> ReleaseBall, only at START_POS), which
+// for a throw is when the location turns THROWING (4); ON_PINDECK (5) at the pins, then the top screen or the ball
+// return and START_POS again. The walk-up drifts the shoes too, and the game puts them at its own spot for the next
+// shot (RunPsycsTest.ResetDragger: where your swipe crossed the start line), in one jump, before or after it's back at
+// START_POS.
+// 1.8.1's first device build waited for the walk-up (MoveUntilPosition.startMoving) and never saw a throw; the second
+// kept the spot from the moment the location left START_POS, which is your finger lifting, after the swipe had moved
+// the shoes, so it kept the game's spot.
 #include "ShotKeep.h"
 #include <cmath>
 #include <cstdio>
@@ -36,11 +39,14 @@ struct Sim {
     void setup(float x) { in.loc = START; in.ballInHand = true; in.x = x; in.y = LINE; frames(30); }
 };
 
-// One throw from where the shoes are: finger down, the walk-up drifting by drift, let go, the pins, then the game
-// puts the shoes at nextX: before it's back at START_POS, or (after) once it's there, coming from the foul line.
-static void Throw(Sim &s, float drift, float nextX, bool after = false) {
-    s.in.loc = THROW;                                               // finger down
-    s.frames(20);
+// One throw from where the shoes are: finger down, the swipe moving the shoes by swipe, finger up (the throw), the
+// walk-up drifting by drift, let go, the pins, then the game puts the shoes at nextX: before it's back at START_POS,
+// or (after) once it's there, coming from the foul line.
+static void Throw(Sim &s, float swipe, float drift, float nextX, bool after = false) {
+    s.in.dragging = true;                                           // finger down
+    for (int i = 0; i < 20; i++) { s.in.x += swipe / 20; s.frames(1); }
+    s.in.dragging = false;                                          // finger up: ReleaseBall, the throw
+    s.in.loc = THROW;
     for (int i = 0; i < 40; i++) { s.in.x += drift / 40; s.in.y += 0.03f; s.frames(1); }   // finger up: the walk-up
     s.in.ballInHand = false;                                        // let go at the foul line
     s.frames(60);
@@ -60,69 +66,68 @@ int main() {
     {
         Sim s; s.in.keepBoard = true;
         s.setup(b37);
-        s.in.loc = THROW; s.frames(1);
+        s.in.dragging = true;                                       // finger down: the Quick bar hides
+        for (int i = 0; i < 20; i++) { s.in.x += 0.001f; s.frames(1); }   // the swipe moves the shoes
+        s.in.dragging = false; s.in.loc = THROW; s.frames(1);       // finger up: the throw
         Check(s.st.starts == 1 && s.st.haveSpot && fabsf(s.st.spotX - b37) < 1e-6f,
-              "the moment your finger goes down (the Quick bar hides), the spot you're standing on is kept");
-        s.frames(19);
+              "the spot is where you stood the moment your finger went down, though the swipe moved the shoes");
         for (int i = 0; i < 40; i++) { s.in.x += 0.001f; s.in.y += 0.03f; s.frames(1); }
-        Check(fabsf(s.st.spotX - b37) < 1e-6f, "...the walk-up drifting the shoes doesn't change it");
+        Check(fabsf(s.st.spotX - b37) < 1e-6f, "...the walk-up drifting them doesn't change it either");
     }
     {
         Sim s; s.in.keepBoard = true;
         s.setup(b37);
-        Throw(s, 0.04f, drifted);
+        Throw(s, 0.02f, 0.04f, drifted);
         Check(s.sets == 1 && fabsf(s.in.x - b37) < 1e-6f, "keep board: the next shot starts on the board you started this one from");
         Check(s.freezes == 0 && s.unfreezes == 0, "camera option off: the camera's left alone");
-        Throw(s, 0.04f, drifted);
-        Throw(s, 0.04f, drifted);
+        Throw(s, 0.02f, 0.04f, drifted);
+        Throw(s, 0.02f, 0.04f, drifted);
         Check(s.sets == 3 && fabsf(s.in.x - b37) < 1e-6f, "...and every shot after (no creeping a board per throw)");
     }
     {
         Sim s; s.in.keepBoard = true;
         s.setup(b37);
-        Throw(s, 0.04f, drifted, true);
+        Throw(s, 0.02f, 0.04f, drifted, true);
         Check(fabsf(s.in.x - b37) < 1e-6f, "the game puts the shoes back only once you're at the start again: still your board");
     }
     {
         Sim s; s.in.keepBoard = true;
         s.setup(b37);
-        Throw(s, 0.04f, drifted);
+        Throw(s, 0.02f, 0.04f, drifted);
         s.frames(5); s.in.x = 0.10f; s.frames(40);                  // the game moves them again (in one jump)
         Check(fabsf(s.in.x - b37) < 1e-6f, "the game moving the shoes again a moment later: back on your board");
     }
     {
         Sim s; s.in.keepBoard = false;
         s.setup(b37);
-        Throw(s, 0.04f, drifted);
+        Throw(s, 0.02f, 0.04f, drifted);
         Check(s.sets == 0 && fabsf(s.in.x - drifted) < 1e-6f, "keep board off: the game's spot stays");
     }
     {
         Sim s; s.in.keepBoard = true;
         s.setup(b37);
-        Throw(s, 0.04f, b37);
+        Throw(s, 0.02f, 0.04f, b37);
         Check(s.sets == 0, "the game already put you back on your board: nothing to do");
     }
     {
         Sim s; s.in.keepBoard = true;
         s.setup(b37);
-        Throw(s, 0.04f, drifted);
+        Throw(s, 0.02f, 0.04f, drifted);
         s.in.dragging = true;
-        for (int i = 0; i < 26; i++) { s.in.x -= 0.005f; s.frames(1); }   // you drag to 0.30
-        s.in.dragging = false;
+        for (int i = 0; i < 26; i++) { s.in.x -= 0.005f; s.frames(1); }   // you drag the shoes to 0.30
+        s.in.dragging = false;                                      // finger up, no throw: still START_POS
         s.frames(200);
-        Check(fabsf(s.in.x - 0.30f) < 1e-4f, "you drag the shoes (the game's dragging flag): your new spot stays");
-        Throw(s, 0.04f, 0.34f);
+        Check(fabsf(s.in.x - 0.30f) < 1e-4f, "you drag the shoes to a new board: they stay where you put them");
+        Throw(s, 0.02f, 0.04f, 0.34f);
         Check(fabsf(s.in.x - 0.30f) < 1e-4f, "...and the shot after starts there too");
     }
     {
         Sim s; s.in.keepBoard = true;
         s.setup(b37);
-        Throw(s, 0.04f, drifted);
-        for (int i = 0; i < 52; i++) { if (i % 2 == 0) s.in.x -= 0.005f; s.frames(1); }   // a drag, no flag, every other frame
-        s.frames(200);
-        Check(fabsf(s.in.x - 0.30f) < 1e-4f, "you drag the shoes and the flag doesn't show it: a finger's steady moves aren't undone");
-        Throw(s, 0.04f, 0.34f);
-        Check(fabsf(s.in.x - 0.30f) < 1e-4f, "...and the shot after starts there too");
+        Throw(s, 0.02f, 0.04f, drifted);
+        s.in.dragging = true; s.frames(5); s.in.dragging = false; s.frames(5);   // a tap on the ball, no throw
+        s.in.x = 0.10f; s.frames(40);                               // then the game moves them (one jump)
+        Check(fabsf(s.in.x - b37) < 1e-6f, "a tap that doesn't throw doesn't stop the game's moves being undone");
     }
     {
         Sim s; s.in.keepBoard = true;
@@ -135,7 +140,7 @@ int main() {
     {
         Sim s; s.in.keepBoard = true;
         s.setup(b37);
-        Throw(s, 0.04f, b37 + 1.6f);                                // the next lane over
+        Throw(s, 0.02f, 0.04f, b37 + 1.6f);                                // the next lane over
         Check(s.sets == 0 && s.st.drops == 1, "the shoes moved a whole lane (a lane change): left alone");
         s.in.loc = RETURNER; s.frames(10); s.in.x = b37 + 1.7f; s.frames(10); s.in.loc = START; s.frames(40);
         Check(fabsf(s.in.x - (b37 + 1.6f)) < 1e-5f, "...and that lane's spot is the one kept from then on");
@@ -143,16 +148,16 @@ int main() {
     {
         Sim s; s.in.keepBoard = true; s.in.camStill = true;
         s.setup(b37);
-        s.in.loc = THROW; s.frames(20);                             // finger down, then picked up again: no throw
-        s.in.loc = START; s.frames(40);
-        Check(s.sets == 0 && s.freezes == 0 && s.st.releases == 0, "finger down and back without throwing: nothing happens");
+        s.in.dragging = true; s.frames(20); s.in.dragging = false;  // finger down and up without throwing
+        s.frames(40);
+        Check(s.sets == 0 && s.freezes == 0 && s.st.releases == 0 && s.st.starts == 0, "finger down and up without throwing: nothing happens");
     }
     {
         Sim s; s.in.keepBoard = true;
         s.setup(b37);
-        Throw(s, 0.04f, drifted);
+        Throw(s, 0.02f, 0.04f, drifted);
         s.in.keepBoard = false;
-        Throw(s, 0.04f, drifted);
+        Throw(s, 0.02f, 0.04f, drifted);
         Check(s.sets == 1 && fabsf(s.in.x - drifted) < 1e-6f, "keep board switched off: the next shot's the game's again");
     }
     {
@@ -195,7 +200,7 @@ int main() {
     {
         Sim s; s.in.keepBoard = true;
         s.setup(b37);
-        s.in.loc = THROW; s.frames(20);
+        s.in.dragging = true; s.frames(10); s.in.dragging = false; s.in.loc = THROW; s.frames(10);
         s.in.havePos = false;                                       // the shoes can't be read for a while
         s.in.ballInHand = false; s.frames(100); s.in.loc = UPPER; s.frames(50);
         s.in.havePos = true; s.in.x = drifted; s.in.loc = START; s.in.ballInHand = true; s.frames(40);
