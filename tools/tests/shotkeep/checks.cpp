@@ -37,6 +37,13 @@ struct Sim {
         }
     }
     void setup(float x) { in.loc = START; in.ballInHand = true; in.x = x; in.y = LINE; frames(30); }
+    // Pick a ball at the rack (RunPsycsTest.ChooseBall, only from the ball return): the game puts the shoes at that
+    // ball's own saved spot (ResetDragger, PositionSave is per ball), then you're at START_POS with it.
+    void pick(int ball, float gameX) {
+        in.loc = RETURNER; frames(30);
+        in.ball = ball; in.x = gameX; in.y = LINE; frames(1);
+        in.loc = START; frames(40);
+    }
 };
 
 // One throw from where the shoes are: finger down, the swipe moving the shoes by swipe, finger up (the throw), the
@@ -132,10 +139,41 @@ int main() {
     {
         Sim s; s.in.keepBoard = true;
         s.setup(b37);                                               // no throw yet
-        s.in.loc = RETURNER; s.frames(30);                          // a ball switch: the game re-places the shoes
-        s.in.x = drifted; s.frames(10);
-        s.in.loc = START; s.frames(40);
-        Check(s.sets == 1 && fabsf(s.in.x - b37) < 1e-6f, "a ball switch moving the shoes: back on your board");
+        s.pick(-1, drifted);                                        // the same ball again: the game re-places the shoes
+        Check(s.sets == 1 && fabsf(s.in.x - b37) < 1e-6f, "picking the same ball again at the rack: back on your board");
+    }
+    {
+        Sim s; s.in.keepBoard = true; s.in.ball = 1;
+        s.setup(b37);
+        Throw(s, 0.02f, 0.04f, drifted);                            // ball 1 from board 37
+        Check(fabsf(s.in.x - b37) < 1e-6f, "balls: ball 1 back on its board");
+        s.pick(2, 0.10f);                                           // ball 2: the game's own spot for it
+        Check(s.sets == 1 && fabsf(s.in.x - 0.10f) < 1e-6f, "another ball: its own spot (the game's) stays, not ball 1's");
+        Throw(s, 0.02f, 0.04f, 0.14f);                              // ball 2 from 0.10
+        Check(fabsf(s.in.x - 0.10f) < 1e-6f, "...and once it's thrown, it keeps its own board");
+        s.pick(1, drifted);                                         // back to ball 1, the game at its drifted spot
+        Check(fabsf(s.in.x - b37) < 1e-6f, "back to ball 1: its board again");
+        s.pick(2, 0.14f);
+        Check(fabsf(s.in.x - 0.10f) < 1e-6f, "back to ball 2: its board again");
+    }
+    {
+        Sim s; s.in.keepBoard = true; s.in.ball = 1;
+        s.setup(b37);
+        Throw(s, 0.02f, 0.04f, drifted);
+        s.in.loc = RETURNER; s.frames(30);
+        s.in.ball = -1; s.in.x = drifted; s.in.loc = START; s.frames(3);   // the ball in hand not known yet
+        s.in.ball = 1; s.frames(40);
+        Check(fabsf(s.in.x - b37) < 1e-6f, "the ball in your hand known only a moment after you're at the start: still its board");
+    }
+    {
+        Sim s; s.in.keepBoard = true;
+        s.setup(b37);
+        Throw(s, 0.02f, 0.04f, drifted);
+        s.in.shown = false;                                         // the shoes (hands, ball) aren't showing
+        s.pick(-1, drifted);
+        Check(s.sets == 1 && fabsf(s.in.x - drifted) < 1e-6f, "the shoes not showing: they're not moved");
+        s.in.shown = true; s.frames(20);
+        Check(s.sets == 2 && fabsf(s.in.x - b37) < 1e-6f, "...and once they show, back on your board");
     }
     {
         Sim s; s.in.keepBoard = true;
@@ -206,6 +244,11 @@ int main() {
         s.in.havePos = true; s.in.x = drifted; s.in.loc = START; s.in.ballInHand = true; s.frames(40);
         Check(fabsf(s.in.x - b37) < 1e-6f, "frames where the shoes can't be read are skipped, the spot stays");
     }
+    // Replay sound: the game's replayer turns a replay's sound off on pause and on only from the start of a replay.
+    Check(BPReplaySoundBack(REPLAYER, true, false), "replay sound: a replay playing again after a pause gets its sound back");
+    Check(!BPReplaySoundBack(REPLAYER, false, false), "...not while it's paused (or being scrubbed)");
+    Check(!BPReplaySoundBack(REPLAYER, true, true), "...nothing to do when it has its sound");
+    Check(!BPReplaySoundBack(START, true, false) && !BPReplaySoundBack(PINDECK, true, false), "...only in the replayer");
     printf("shot keep: %d/%d passed\n", gChecks - gBad, gChecks);
     return gBad ? 1 : 0;
 }

@@ -98,7 +98,7 @@ work this frame, most check every few frames):
    for realistic oil), `OwWearTick` (realistic oil: the ball wears the live grid every frame of a throw),
    `KeepOilTick` (Don't re-oil), `OwGripTick` (the one writer of `rpmFactor`), `OwRingsTick` (the oil rings drawn on
    the ball), `OwTextTick` (menu and debug text), then `Bp179Tick` (1.7.9) -> `TrajTick` (custom trajectory line),
-   `NotchTick` (replay below the notch), then `Bp181Tick` (1.8.1) -> `ShotKeepTick` (keep board, camera stays put).
+   `NotchTick` (replay below the notch), then `Bp181Tick` (1.8.1) -> `ShotKeepTick` (keep board, camera stays put), `ReplaySoundTick` (replay sound).
 6. `SpareTick` (spare mode), `CurrentBallTick`, `SkinDataTick`, `SkinRefreshTick`, `InHandFallbackTick` (Match Up
    skins), `ArsenalTick` (search and order).
 
@@ -213,11 +213,14 @@ the game, what it undoes.
   which for a throw is when the location turns THROWING; the swipe (`OnDrag` -> `UpdateWithRange`) and the walk-up
   move the shoes; `RunPsycsTest.ResetDragger` sets the next shot at `positionStart.x` (saved through `PositionSave`),
   which `DragManager.updateDragger` keeps where the swipe line crosses the start line, so the next shot starts a board
-  or more over. Keep board (`keepBoard`, Practice only): your spot is where the shoes were on the last frame before
-  your finger went down; back at START_POS, once the game's done placing them (at the start line, still) they go back
+  or more over. Keep board (`keepBoard`, Practice only): each ball (`SkBallId`, the game's cached
+  `InventoryHelper._currentBall`) has its own spot, like the game's own per-ball `PositionSave`: where the shoes were
+  on the last frame before your finger went down; back at START_POS, once the game's done placing them (at the start line, still) they go back
   on it (`checkPositionX` then `set_Position`, as `ResetDragger` does), and for a while the game moving them again is
-  undone too; the shoes moving under your finger makes them yours. (The first two device builds kept the spot from
-  the walk-up, which never showed, then from your finger lifting, after the swipe had moved the shoes.) Camera stays
+  undone too; the shoes are only moved while their GameObject shows; the shoes moving under your finger makes them
+  yours. (The first two device builds kept the spot from the walk-up, which never showed, then from your finger
+  lifting, after the swipe had moved the shoes; the third had one spot for every ball, and a ball picked at the rack,
+  `RunPsycsTest.ChooseBall`, ended up with no hands, feet or ball.) Camera stays
   put (`camStill`, everywhere): the follow camera is one of two (the game turns one on, the other off):
   `RunPsycsTest.moveCamera1` (`MoveWithBallAnimated`, its `UpdateCall` from `RunPsycsTest.Update_4` follows once the
   ball's y passes `yStart`) or `RunPsycsTest.practiceCamera` (`MoveWithBall`, its `Update` leaves the camera put while
@@ -226,8 +229,11 @@ the game, what it undoes.
   skip the pinsetter: `RunPsycsTest.endThrought` turns the location ON_PINDECK and starts `curTime2ShowMenu`, which
   `Update_2` counts down there before the next shot; the game's tap (UI) runs `tapToSkipPinspotterAnim` (the countdown
   to 0.01 s) and doesn't reach it with the camera at the line, so `BFShotKeepTap` (first thing in `BFPinTapAt`, from
-  both tap listeners, any thread) flags the tap and `ShotKeepTick` calls it while frozen at ON_PINDECK. Debug info
-  lines: `BFShotKeepText` (with how far `Camera.main` moved while frozen, `SkCamPos`).
+  both tap listeners, any thread) flags the tap and `ShotKeepTick` calls it while frozen at ON_PINDECK. Replay sound
+  (a fix for the game, always on): pausing a replay (`ReplayerInterfaceManager.play_pause`) turns its
+  `ReplayManager.playSound` off and only `switchReplay` (a replay from the start) turns it on, so `ReplaySoundTick`
+  turns it back on for a replay playing in the replayer (`_isPlayed`; `BPReplaySoundBack`). Debug info lines:
+  `BFShotKeepText` (with how far `Camera.main` moved while frozen, `SkCamPos`).
 - **Menu tabs** (1.7.8): Play, Oil, Look, Setup over the existing cards (`card:tab:in:` in `Menu.mm`, `card(tab, view)`
   in `Menu.java`); the last tab is `menuTab`.
 - **Looks**: `BgTick` (alley background: `BFBgImagePath`, `BFBgShowSheet`, `BFBgStatus`), `BannerTopTick` /
@@ -277,6 +283,7 @@ the game, what it undoes.
 | The replayer top bar's `anchoredPosition` / `sizeDelta` (`Main/Canvas`, `Fullscreen/Table_main`) | The game; `NotchTick` only. |
 | `DragManager`'s position (your shoes) | The game; `ShotKeepTick` (keep board) only right after a throw, through `checkPositionX` + `set_Position`. |
 | `MoveWithBallAnimated.yStart`, `MoveWithBall.dontMove` / `goToNormal` (the follow cameras) | The game; `ShotKeepTick` (camera stays put) from release to the next ball in hand, then put back. |
+| `ReplayManager.playSound` (a replay's sound) | The game; `ReplaySoundTick` turns it back on for a replay playing in the replayer. |
 
 ## 8. How to...
 
@@ -415,6 +422,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `RampsTick` | `android/native/Game.cpp` | `Bp175Tick` |
 | `RateTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `ReplayOilTick` | `android/native/Game.cpp` | `OilMirrorTick` |
+| `ReplaySoundTick` | `android/native/Game.cpp` | `Bp181Tick` |
 | `RoFallTick` | `android/native/Game.cpp` | `RampsTick` |
 | `RoMoveTick` | `android/native/Game.cpp` | `RampsTick`, `RoReplayTick` |
 | `RoPinsTick` | `android/native/Game.cpp` | `RampsTick` |
@@ -476,6 +484,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `RampsTick` | `src/Game.mm` | `Bp175Tick` |
 | `RateTick` | `src/Game.mm` | `BFEngineTick` |
 | `ReplayOilTick` | `src/Game.mm` | `OilMirrorTick` |
+| `ReplaySoundTick` | `src/Game.mm` | `Bp181Tick` |
 | `RoFallTick` | `src/Game.mm` | `RampsTick` |
 | `RoMoveTick` | `src/Game.mm` | `RampsTick`, `RoReplayTick` |
 | `RoPinsTick` | `src/Game.mm` | `RampsTick` |
@@ -564,7 +573,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void BFEngineStart(void)` | - |
 | `void BFStart(void)` | - |
 
-#### `src/Game.mm` (369)
+#### `src/Game.mm` (371)
 
 | Function | What it does |
 |---|---|
@@ -956,9 +965,11 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SkResolve()` | - |
 | `static void SkGateOut(void *obj, int off)` | Move one camera's follow gate out of reach, remembering its own value. |
 | `static void SkUnfreeze()` | The cameras back to following (their own values, unless the game has set new ones meanwhile). |
+| `static int SkBallId()` | The ball in your hand (its item id, the game's cached InventoryHelper._currentBall; -1 not known). |
 | `static bool SkCamPos(BFVec3 &p)` | Where the main camera is (for debug info: did it stay put?). |
 | `void BFShotKeepTap(void)` | A tap on the screen (the tap listeners, before BFPinTapAt; any thread): the frame after, ShotKeepTick passes it to the game's tap to skip... |
 | `static void ShotKeepTick()` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |
+| `static void ReplaySoundTick()` | - |
 | `static void Bp181Tick()` | after Bp179Tick |
 | `void BFShotKeepText(char *out, size_t n)` | Copy debug info's 1.8.1 lines (the game's thread). |
 | **for the pattern library UI** | |
@@ -1507,11 +1518,15 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void OnAccel(CMAcceleration a, NSTimeInterval t)` | - |
 | `void BFShakeStart(void)` | - |
 
-#### `src/ShotKeep.h` (1)
+#### `src/ShotKeep.h` (5)
 
 | Function | What it does |
 |---|---|
+| `inline int BPShotFind(const BPShotState &s, int ball)` | - |
+| `inline void BPShotKeep(BPShotState &s, int ball, float x, float y)` | - |
+| `inline void BPShotBegin(BPShotState &s, const BPShotIn &in)` | At START_POS with a ball: its spot, and waiting to put the shoes on it. |
 | `inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in)` | - |
+| `inline bool BPReplaySoundBack(int loc, bool playing, bool soundOn)` | Replay sound (1.8.1, a fix for the game). |
 
 #### `src/SpinInput.h` (3)
 
@@ -1594,7 +1609,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (370)
+#### `android/native/Game.cpp` (372)
 
 | Function | What it does |
 |---|---|
@@ -1988,9 +2003,11 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SkResolve()` | - |
 | `static void SkGateOut(void *obj, int off)` | Move one camera's follow gate out of reach, remembering its own value. |
 | `static void SkUnfreeze()` | The cameras back to following (their own values, unless the game has set new ones meanwhile). |
+| `static int SkBallId()` | The ball in your hand (its item id, the game's cached InventoryHelper._currentBall; -1 not known). |
 | `static bool SkCamPos(BFVec3 &p)` | Where the main camera is (for debug info: did it stay put?). |
 | `void BFShotKeepTap(void)` | A tap on the screen (the tap listeners, before BFPinTapAt; any thread): the frame after, ShotKeepTick passes it to the game's tap to skip... |
 | `static void ShotKeepTick()` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |
+| `static void ReplaySoundTick()` | - |
 | `static void Bp181Tick()` | after Bp179Tick |
 | `void BFShotKeepText(char *out, size_t n)` | Copy debug info's 1.8.1 lines (the game's thread). |
 | **for the pattern library UI** | |

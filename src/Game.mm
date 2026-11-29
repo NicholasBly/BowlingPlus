@@ -7020,7 +7020,8 @@ static Il2CppClass *sSkDragK = nullptr;
 static int sSkOffDrag = -1;
 static int sSkOffCam = -1, sSkOffYStart = -1, sSkOffPCam = -1, sSkOffDontMove = -1, sSkOffGoNormal = -1;
 static FieldInfo *sSkDragging = nullptr;
-static const MethodInfo *sSkGetPos = nullptr, *sSkSetPos = nullptr, *sSkCheckX = nullptr, *sSkTapSkip = nullptr;
+static const MethodInfo *sSkGetPos = nullptr, *sSkSetPos = nullptr, *sSkCheckX = nullptr, *sSkTapSkip = nullptr,
+                        *sSkCompGO = nullptr;
 static volatile bool sSkTapped = false;     // a tap on the screen since the last frame (BFShotKeepTap: any thread)
 static int sSkSkips = 0;
 static bool sSkLooked = false;
@@ -7034,6 +7035,8 @@ static bool sSkCamKnown = false;            // where the main camera was when it
 static BFVec3 sSkCamAt = {0, 0, 0};
 static float sSkCamMoved = 0, sSkCamMovedLast = -1;
 static char sSkWhy[160] = "not tried yet";
+static int sSkBall = -1, sSkShown = -1, sSkLastFrom = -1;   // for debug info: the ball, the shoes showing
+static char sSkLast[120] = "none yet";      // the last put back
 
 static void SkResolve() {
     if (sSkLooked) return;
@@ -7053,6 +7056,7 @@ static void SkResolve() {
     sSkGetPos = XM(sSkDragK, "get_Position", 0);
     sSkSetPos = XM(sSkDragK, "set_Position", 1, "UnityEngine.Vector3");
     sSkCheckX = XM(sSkDragK, "checkPositionX", 1);
+    sSkCompGO = XM(FindClass("UnityEngine", "Component"), "get_gameObject", 0);
     bool shoes = sSkOffDrag >= 0 && sSkGetPos && sSkSetPos;
     snprintf(sSkWhy, sizeof(sSkWhy), "%s%s%s%s%s", shoes ? "shoes ok" : "no shoes (keep board can't work)",
              sSkOffCam >= 0 && sSkOffYStart >= 0 ? "" : ", no moveCamera1",
@@ -7082,6 +7086,12 @@ static void SkUnfreeze() {
     sSkNGates = 0;
     if (sSkCamKnown) sSkCamMovedLast = sSkCamMoved;
     sSkCamKnown = false;
+}
+
+// The ball in your hand (its item id, the game's cached InventoryHelper._currentBall; -1 not known).
+static int SkBallId() {
+    void *item = ReadStaticObj(N.inv_currentBall, N.InvHelper, "_currentBall");
+    return item && N.item_itemId >= 0 ? At<int>(item, N.item_itemId) : -1;
 }
 
 // Where the main camera is (for debug info: did it stay put?).
@@ -7130,7 +7140,14 @@ static void ShotKeepTick() {
         bool dragging = false;
         if (sSkDragging) StaticRead(sSkDragging, &dragging);
         in.dragging = dragging;
+        bool gok = false;
+        void *go = sSkCompGO ? (void *)Invoke(sSkCompGO, drag, nullptr, &gok) : nullptr;
+        in.shown = !(gok && Alive(go) && N.GO_activeInHierarchy) || InvokeBool(N.GO_activeInHierarchy, go, nullptr, true);
+        in.ball = SkBallId();
+        sSkBall = in.ball;
+        sSkShown = in.shown;
     }
+    if (sLoc != LOC_START_POS) sSkLastFrom = sLoc;
     in.x = pos.x;
     in.y = pos.y;
     BPShotOut o = BPShotStep(sSk, in);
@@ -7166,11 +7183,50 @@ static void ShotKeepTick() {
         bool ok = false;
         Invoke(sSkSetPos, drag, sa, &ok);
         if (!ok) sSkSetFails++;
+        snprintf(sSkLast, sizeof(sSkLast), "ball %d x %.3f -> %.3f (asked %.3f), %d frames after loc %d -> 3, frame %d",
+                 in.ball, pos.x, p.x, o.x, sSk.stayFrames, sSkLastFrom, sFrame);
+    }
+}
+
+// ---- replay sound (a fix for the game; src/ShotKeep.h BPReplaySoundBack): in the replayer, a replay playing again
+// after a pause gets its sound back (ReplayManager._isPlayed, playSound).
+static Il2CppObject *sRsType = nullptr;
+static int sRsOffPlayed = -1, sRsOffSound = -1, sRsBack = 0, sRsScanAt = -1000;
+static bool sRsLooked = false;
+static Ref sRsMgr[4];
+static int sRsN = 0;
+static void ReplaySoundTick() {
+    if (sLoc != LOC_REPLAYER || !sSettled) { sRsScanAt = -1000; return; }
+    if (!sRsLooked) {
+        sRsLooked = true;
+        if (Il2CppClass *k = FindClass("", "ReplayManager")) {
+            sRsType = TypeOf(k);
+            sRsOffPlayed = FieldOffset(k, "_isPlayed");
+            sRsOffSound = FieldOffset(k, "playSound");
+        }
+    }
+    if (!sRsType || sRsOffPlayed < 0 || sRsOffSound < 0) return;
+    if (sFrame - sRsScanAt >= 60) {                         // the replayer's replays (a few), looked for once a second
+        sRsScanAt = sFrame;
+        Il2CppArray *all = FindAll(sRsType);
+        sRsN = 0;
+        for (size_t i = 0; i < Len(all) && sRsN < 4; i++) {
+            void *m = Elem(all, i);
+            if (Alive(m)) sRsMgr[sRsN++].set(m);
+        }
+    }
+    for (int i = 0; i < sRsN; i++) {
+        void *m = sRsMgr[i].get();
+        if (m && BPReplaySoundBack(sLoc, At<bool>(m, sRsOffPlayed), At<bool>(m, sRsOffSound))) {
+            At<bool>(m, sRsOffSound) = true;
+            sRsBack++;
+        }
     }
 }
 
 static void Bp181Tick() {                          // after Bp179Tick
     ShotKeepTick();
+    ReplaySoundTick();
 }
 
 // Copy debug info's 1.8.1 lines (the game's thread).
@@ -7180,16 +7236,20 @@ void BFShotKeepText(char *out, size_t n) {
     void *c2 = rpt && sSkOffPCam >= 0 ? At<void *>(rpt, sSkOffPCam) : nullptr;
     auto on = [](void *c) { return !Alive(c) ? -1 : N.Beh_enabled ? (int)InvokeBool(N.Beh_enabled, c, nullptr, true) : 2; };
     snprintf(out, n, "1.8.1 keep board: on=%d (practice %d) | %s | loc %d | throws %d, put back %d (set fails %d), "
-             "moved by you %d, lane changes %d, read fails %d | spot %s x=%.3f y=%.3f, now %s\n"
+             "moved by you %d, lane changes %d, read fails %d | ball %d (spots for %d balls), shoes showing %d | spot %s "
+             "x=%.3f y=%.3f, now %s | last put back: %s\n"
              "1.8.1 camera stays put: on=%d | throws let go %d, frozen %d (gates now %d), taps to skip %d | moveCamera1 on=%d "
-             "yStart %.2f, practiceCamera on=%d dontMove %.2f | camera moved %.2f m while frozen (last throw), %.2f now",
+             "yStart %.2f, practiceCamera on=%d dontMove %.2f | camera moved %.2f m while frozen (last throw), %.2f now\n"
+             "1.8.1 replay sound: %s, replays seen %d, sound back on %d times",
              gBF.keepBoard, BpPractice(), sSkWhy, sLoc, sSk.starts, sSk.sets, sSkSetFails, sSk.userMoves, sSk.drops,
-             sSkPosFails, sSk.haveSpot ? "kept" : "none", sSk.spotX, sSk.spotY,
-             sSk.stay == BP_SHOT_WAIT ? "waiting to put you back" : sSk.stay == BP_SHOT_WATCH ? "watching" : "yours",
+             sSkPosFails, sSkBall, sSk.nSpots, sSkShown, sSk.haveSpot ? "kept" : "none", sSk.spotX, sSk.spotY,
+             sSk.stay == BP_SHOT_WAIT ? "waiting to put you back" : sSk.stay == BP_SHOT_WATCH ? "watching" : "yours", sSkLast,
              gBF.camStill, sSk.releases, sSkFreezes, sSkNGates, sSkSkips, on(c1),
              Alive(c1) && sSkOffYStart >= 0 ? At<float>(c1, sSkOffYStart) : -1.0f, on(c2),
              Alive(c2) && sSkOffDontMove >= 0 ? At<float>(c2, sSkOffDontMove) : -1.0f, sSkCamMovedLast,
-             sSkCamKnown ? sSkCamMoved : -1.0f);
+             sSkCamKnown ? sSkCamMoved : -1.0f,
+             !sRsLooked ? "not in the replayer yet" : sRsType && sRsOffPlayed >= 0 && sRsOffSound >= 0 ? "ok" : "missing ReplayManager fields",
+             sRsN, sRsBack);
 }
 // ---- 1.8.1 block (end)
 
@@ -7583,7 +7643,7 @@ NSString *BFDebugInfo(void) {
                                         ![UIApplication sharedApplication].protectedDataAvailable).c_str()];
     { char ow[1000]; BFOilWearText(ow, sizeof(ow)); if (ow[0]) [s appendFormat:@"%s\n", ow]; }
     { char tj[400]; BFTrajText(tj, sizeof(tj)); [s appendFormat:@"%s\n", tj]; }
-    { char sk[700]; BFShotKeepText(sk, sizeof(sk)); [s appendFormat:@"%s\n", sk]; }
+    { char sk[1000]; BFShotKeepText(sk, sizeof(sk)); [s appendFormat:@"%s\n", sk]; }
     [s appendFormat:@"cfg: skin=%d pinPhys=%d pinFric=%.2f speed=%.1f spare=%d auto=%d mask=0x%03x fps120=%d\n",
         gBF.textureFix, gBF.pinPhys, PinFriction(), gBF.speedMult, gBF.spareMode, gBF.spareAuto, gBF.lastPinMask, gBF.fps120];
     [s appendFormat:@"%@ | skinKind=%d\n", sBallLine.length ? sBallLine : @"no current ball", sCurSkin];

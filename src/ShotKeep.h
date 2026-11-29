@@ -18,10 +18,14 @@
 // shoes: the game's own spot. The spot is now from the last frame before your finger went down.)
 //
 // BPShotStep is one frame of both features, from what the game shows that frame.
-//  - Keep board: the spot is where the shoes stood on the last frame before your finger went down (dragging) at
-//    START_POS, taken when you leave START_POS (the throw; a ball switch too). Each time you're back at START_POS the
+//  - Keep board: each ball has its own spot (as the game keeps one per ball, PositionSave): where the shoes stood on
+//    the last frame before your finger went down (dragging) at START_POS, taken when you leave START_POS with that ball
+//    (the throw; going to the rack too). 1.8.1's third device build had one spot for all balls and put a ball picked at
+//    the rack (RunPsycsTest.ChooseBall: that ball's own spot, its own hook range) on the last ball's board, and the
+//    hands, feet and ball were gone until the ball was picked again. Each time you're back at START_POS the
 //    game has put the shoes somewhere: once they're at the start line and still, they go back on your spot (WAIT); then
-//    for a while the game moving them again (with no finger down) is undone too (WATCH). The shoes moving while your
+//    for a while the game moving them again (with no finger down) is undone too (WATCH). The shoes are only moved
+//    while they're showing. The shoes moving while your
 //    finger's down is you (FREE): where you leave them is the next spot. A whole lane over is a lane change: left be.
 //  - Camera stays put: frozen from the moment the ball leaves your hand during the throw until the shot's over (any
 //    location but THROWING / ON_PINDECK), the option's switched off, or the throw goes on far too long.
@@ -38,6 +42,7 @@ enum {
     BP_SHOT_WAITMAX = 600,      // frames to wait for that
     BP_SHOT_WATCHMAX = 600,     // frames after putting them back during which the game moving them again is undone
     BP_SHOT_LINEWAIT = 240,     // frames to wait for the shoes to be back at the start line (then: wherever they are)
+    BP_SHOT_BALLS = 16,         // balls with a spot kept (the oldest goes)
 };
 
 struct BPShotIn {
@@ -45,14 +50,21 @@ struct BPShotIn {
     bool ballInHand = true;     // the ball's Rigidbody is kinematic
     bool dragging = false;      // DragManager.dragging (a finger's down on the ball or the shoes)
     bool havePos = true;        // the shoes could be read this frame
+    bool shown = true;          // the shoes' GameObject is showing (with your hands and the ball)
+    int ball = -1;              // the ball in your hand (its item id; -1 not known)
     float x = 0, y = 0;         // DragManager.Position (x across the lane, y along it)
     bool keepBoard = false, camStill = false;   // the settings (keep board: Practice only, Game.mm decides)
 };
 struct BPShotOut { bool freeze = false, unfreeze = false, setX = false; float x = 0; };
+struct BPShotSpot { int ball; float x, y; };
 struct BPShotState {
     int prevLoc = -1;
-    bool haveSpot = false;      // your spot: where the shoes stood when your finger last went down before leaving START_POS
+    BPShotSpot spots[BP_SHOT_BALLS];   // each ball's spot: where the shoes stood when your finger last went down
+    int nSpots = 0;
+    int stayBall = -1;          // the ball in your hand at START_POS
+    bool haveSpot = false;      // this stay's: the spot of the ball in your hand
     float spotX = 0, spotY = 0;
+    bool touched = false;       // this stay: you've moved the shoes yourself
     bool haveIdle = false;      // this stay: where the shoes were on the last frame with no finger down
     float idleX = 0, idleY = 0;
     int stay = BP_SHOT_FREE, stayFrames = 0, wait = 0, watch = 0, still = 0;
@@ -62,6 +74,30 @@ struct BPShotState {
     int frozenFrames = 0;
     int starts = 0, releases = 0, sets = 0, drops = 0, userMoves = 0;   // for Copy debug info
 };
+
+inline int BPShotFind(const BPShotState &s, int ball) {
+    for (int i = 0; i < s.nSpots; i++) if (s.spots[i].ball == ball) return i;
+    return -1;
+}
+inline void BPShotKeep(BPShotState &s, int ball, float x, float y) {
+    int i = BPShotFind(s, ball);
+    if (i < 0) {
+        if (s.nSpots == BP_SHOT_BALLS) { for (int j = 1; j < s.nSpots; j++) s.spots[j - 1] = s.spots[j]; s.nSpots--; }
+        i = s.nSpots++;
+    }
+    s.spots[i] = { ball, x, y };
+}
+
+// At START_POS with a ball: its spot, and waiting to put the shoes on it.
+inline void BPShotBegin(BPShotState &s, const BPShotIn &in) {
+    int i = BPShotFind(s, in.ball);
+    s.stayBall = in.ball;
+    s.haveSpot = i >= 0;
+    if (i >= 0) { s.spotX = s.spots[i].x; s.spotY = s.spots[i].y; }
+    s.stay = s.haveSpot && in.keepBoard ? BP_SHOT_WAIT : BP_SHOT_FREE;
+    s.wait = s.watch = s.still = 0;
+    s.haveIdle = s.touched = false;
+}
 
 inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in) {
     BPShotOut o;
@@ -79,14 +115,17 @@ inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in) {
 
     // ---- keep board
     bool atStart = in.loc == BP_SHOT_LOC_START;
-    if (s.prevLoc == BP_SHOT_LOC_START && !atStart) {            // you left the start: your finger went down (or a ball switch)
+    if (s.prevLoc == BP_SHOT_LOC_START && !atStart) {            // you left the start: your finger went down (or the rack)
         if (in.loc == BP_SHOT_LOC_THROW) s.starts++;
-        if (s.haveIdle) { s.haveSpot = true; s.spotX = s.idleX; s.spotY = s.idleY; }
+        if (s.haveIdle) {
+            BPShotKeep(s, s.stayBall, s.idleX, s.idleY);
+            s.haveSpot = true; s.spotX = s.idleX; s.spotY = s.idleY;
+        }
     }
     if (atStart && s.prevLoc != BP_SHOT_LOC_START) {             // back at the start: the game has placed the shoes
-        s.stay = s.haveSpot && in.keepBoard ? BP_SHOT_WAIT : BP_SHOT_FREE;
-        s.stayFrames = s.wait = s.watch = s.still = 0;
-        s.havePrev = s.haveIdle = false;
+        BPShotBegin(s, in);                                      // for the ball in your hand: its own spot
+        s.stayFrames = 0;
+        s.havePrev = false;
     }
     s.prevLoc = in.loc;
     if (!atStart || !in.havePos) return o;
@@ -97,14 +136,20 @@ inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in) {
     s.lastX = in.x;
     s.lastY = in.y;
     s.still = moved ? 0 : s.still + 1;
+    bool finger = in.dragging && moved;                          // the shoes moved under your finger: yours
     bool atLine = fabsf(in.y - s.spotY) < line || s.stayFrames > BP_SHOT_LINEWAIT;
+    if (in.ball != s.stayBall) {                                 // the ball in your hand known only now (or changed): its spot
+        if (!finger && (s.stay == BP_SHOT_WAIT || (s.stay == BP_SHOT_FREE && !s.haveSpot && !s.touched))) BPShotBegin(s, in);
+        else { s.stayBall = in.ball; s.stay = BP_SHOT_FREE; s.haveIdle = false; }
+    }
     if (s.stay != BP_SHOT_FREE) {
         if (!in.keepBoard) s.stay = BP_SHOT_FREE;
-        else if (in.dragging && moved) { s.stay = BP_SHOT_FREE; s.userMoves++; }   // moved under your finger: yours
+        else if (finger) { s.stay = BP_SHOT_FREE; s.userMoves++; }
     }
+    if (finger) s.touched = true;
     if (s.stay == BP_SHOT_WAIT) {
         s.wait++;
-        if (atLine && s.still >= BP_SHOT_STILL) {
+        if (atLine && s.still >= BP_SHOT_STILL && in.shown) {
             float d = fabsf(in.x - s.spotX);
             if (d > lane) { s.stay = BP_SHOT_FREE; s.drops++; }  // another lane: that's your spot now
             else {
@@ -119,4 +164,12 @@ inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in) {
     }
     if (!in.dragging && s.stay != BP_SHOT_WAIT) { s.haveIdle = true; s.idleX = s.lastX; s.idleY = s.lastY; }
     return o;
+}
+
+// Replay sound (1.8.1, a fix for the game). From its code: pausing a replay in the replayer
+// (ReplayerInterfaceManager.play_pause) turns that replay's ReplayManager.playSound off, and only starting a replay from
+// the beginning (switchReplay) turns it on again, so a replay played on after a pause (or after scrubbing back) is
+// silent. True: it's playing in the replayer without its sound, so turn it back on.
+inline bool BPReplaySoundBack(int loc, bool playing, bool soundOn) {
+    return loc == BP_SHOT_LOC_REPLAYER && playing && !soundOn;
 }
