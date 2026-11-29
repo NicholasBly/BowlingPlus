@@ -24,19 +24,13 @@ bp set keepBoard=1
 bp set camStill=1
 bp set autoAdvance=1
 
-# The tutorial. Jason's bubble first ("Tap to continue"), then BowlingPlus's "Skip tutorial" button (top right), which
-# asks first (its dialog: Cancel / Skip) and then uses the game's own skip: the main screen. Taps while the bubble is
-# still coming up do nothing. (Never start a swipe at the bottom edge: that's Android's "go home".)
+# The tutorial: skipped with BowlingPlus's own command (what its "Skip tutorial" dialog's Skip runs: the game's skip,
+# then the main screen). Tapping through the dialog needs waits that vary a lot here. (Never start a swipe at the
+# bottom edge: that's Android's "go home".)
 sleep 20
-shot bubble
-tap 120 458 tap-to-continue
-sleep 6
-tap 190 22 skip-tutorial
-sleep 6
-shot skip-dialog
-tap 172 311 skip-yes
-sleep 15
-shot main-15s
+bp skipTutorial
+sleep 20
+shot main-20s
 bp debug
-watch 120 10
+watch 150 10
 bp debug
