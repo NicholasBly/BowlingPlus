@@ -224,13 +224,21 @@ int main() {
         auto run = [&](int n) { for (int i = 0; i < n; i++) if (BPShotStep(s.st, s.in).snapBack) snaps++; };
         s.in.loc = THROW; run(5); s.in.ballInHand = false; run(50); s.in.loc = PINDECK; run(50);
         Check(snaps == 0, "camera: no snapping during the shot");
+        Check(!BPHoldTripBack(s.st, s.in, 3.0f), "camera: the trip back isn't touched while the pinsetter countdown runs");
+        Check(BPHoldTripBack(s.st, s.in, 0.04f) && BPHoldTripBack(s.st, s.in, 0.01f),
+              "...but just before it ends (or a tap / skip has cut it to 0.01 s) it's started at its end, so the game's Play "
+              "doesn't start it over from the pins");
+        Check(BPHoldTripBack(s.st, s.in, -0.2f), "...and when the countdown's run out but the game's held up (a menu open, a "
+              "finger down), until it moves on");
         s.in.loc = UPPER; run(1);
         Check(snaps == 1, "camera: the shot over (pins -> top screen): the game's trip back is snapped to its end");
         run(30); s.in.ballInHand = true; s.in.loc = START; run(10);
         Check(snaps == 1, "...once");
         s.in.camStill = false;
-        s.in.loc = THROW; run(5); s.in.ballInHand = false; run(5); s.in.loc = PINDECK; run(5); s.in.loc = UPPER; run(2);
-        Check(snaps == 1, "...and the option off: the game's trip back stays");
+        s.in.loc = THROW; run(5); s.in.ballInHand = false; run(5); s.in.loc = PINDECK; run(5);
+        Check(!BPHoldTripBack(s.st, s.in, 0.01f), "...and the option off: the trip back's left alone");
+        s.in.loc = UPPER; run(2);
+        Check(snaps == 1, "...not snapped either");
     }
     {
         Sim s; s.in.camStill = true;

@@ -184,6 +184,15 @@ inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in) {
     return o;
 }
 
+// The camera's trip back after a frozen shot, before the game plays it. Snapping it at its end after the game's Play
+// (snapBack) still showed a frame or two at the pins: the game's Update_2 plays it and the frame is drawn before the
+// next ShotKeepTick. A clip that's already playing isn't started over by Animation.Play, so just before the countdown
+// ends (a tap or a skip cuts it to 0.01 s) the clip is started at its end: the game's Play then finishes it there.
+// The countdown can go below 0 while the game waits (a menu open, a finger down): held on until it moves on.
+inline bool BPHoldTripBack(const BPShotState &s, const BPShotIn &in, float countdownNow) {
+    return s.shotFrozen && in.camStill && in.loc == BP_SHOT_LOC_PINDECK && countdownNow <= 0.05f;
+}
+
 // Replay sound (1.8.1, a fix for the game). From its code: pausing a replay in the replayer
 // (ReplayerInterfaceManager.play_pause) turns that replay's ReplayManager.playSound off, and only starting a replay from
 // the beginning (switchReplay) turns it on again, so a replay played on after a pause (or after scrubbing back) is

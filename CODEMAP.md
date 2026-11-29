@@ -231,8 +231,11 @@ the game, what it undoes.
   to 0.01 s) and doesn't reach it with the camera at the line, so `BFShotKeepTap` (first thing in `BFPinTapAt`, from
   both tap listeners, any thread) flags the tap and `ShotKeepTick` calls it while frozen at ON_PINDECK. The shot over,
   `Update_2` plays the camera clip "toScreenBackwards" on `RunPsycsTest._animation` (from the pin view back up the
-  lane) and goes to the top screen; after a frozen shot that's a jump to the pins and a trip back, so `SkSnapBack` puts
-  the clip at its end the way `RunPsycsTest.ChangeBall` does (on, weight 1, time 1, `Sample`, off, time 0). Skip the
+  lane) and goes to the top screen; after a frozen shot that's a jump to the pins and a trip back. Just before the
+  countdown ends (`BPHoldTripBack`) `SkHoldEnd` starts that clip at its end, so the game's `Play` (which doesn't start
+  a playing clip over) finishes it there; then `SkSnapBack` stops it the way `RunPsycsTest.ChangeBall` does (on,
+  weight 1, time 1, `Sample`, off, time 0). Snapping only after the game's `Play` still showed a frame or two at the
+  pins on a device. Skip the
   pinsetter (`autoAdvance`, everywhere but the tutorial): `endThrought` has counted the pins by ON_PINDECK, so once
   `curTime2ShowMenu` runs, `ShotKeepTick` calls `tapToSkipPinspotterAnim` (the same as a tap). Recent events
   (`SkEvent`: locations, the ball, the shoes and ball showing, put backs, skips, "MISSING at the start") go into debug
@@ -306,6 +309,9 @@ the game, what it undoes.
   `SHARED` in `tools/tests/static_checks.py`.
 - **Add a check**: a folder under `tools/tests/` with `run.py` (cut the live function with `function()`, compile
   with `build_and_run`), then a `run` line in `tools/tests/run_all.sh` and a row in `TEST_PLAN.md`.
+- **Emulator trial** (`.github/workflows/emulator.yml`, by hand or when `tools/emu/` changes): builds the patched
+  Android game, runs it in an Android 11 emulator (x86_64, ARM translation) and prints screenshots and logs into the
+  job log (`tools/emu/run.sh`); `tools/emu/shots.py` turns a saved log back into pictures.
 - **Read the game's code** for a class: the iOS build workflow's "game report" (by hand) runs Il2CppDumper, and
   `tools/dev/disasm_report.py` (CLASSES: classes or `Class$$Method`, with their callers) and `tools/dev/dump_classes.py`
   (DUMP_CLASSES: a regex of class names, full declarations) print into the log.
@@ -583,7 +589,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void BFEngineStart(void)` | - |
 | `void BFStart(void)` | - |
 
-#### `src/Game.mm` (373)
+#### `src/Game.mm` (374)
 
 | Function | What it does |
 |---|---|
@@ -978,6 +984,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SkUnfreeze()` | The cameras back to following (their own values, unless the game has set new ones meanwhile). |
 | `static int SkBallId()` | The ball in your hand (its item id, the game's cached InventoryHelper._currentBall; -1 not known). |
 | `static bool SkSnapBack(void *rpt)` | The game's camera trip back after a shot ("toScreenBackwards" on RunPsycsTest._animation) at its end, the way RunPsycsTest.ChangeBall put... |
+| `static bool SkHoldEnd(void *rpt)` | Start the game's camera trip back already at its end (on, weight 1, time 1), so its own Play finishes it there. |
 | `static bool SkCamPos(BFVec3 &p)` | Where the main camera is (for debug info: did it stay put?). |
 | `void BFShotKeepTap(void)` | A tap on the screen (the tap listeners, before BFPinTapAt; any thread): the frame after, ShotKeepTick passes it to the game's tap to skip... |
 | `static void ShotKeepTick()` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |
@@ -1531,7 +1538,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void OnAccel(CMAcceleration a, NSTimeInterval t)` | - |
 | `void BFShakeStart(void)` | - |
 
-#### `src/ShotKeep.h` (5)
+#### `src/ShotKeep.h` (6)
 
 | Function | What it does |
 |---|---|
@@ -1539,6 +1546,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline void BPShotKeep(BPShotState &s, int ball, float x, float y)` | - |
 | `inline void BPShotBegin(BPShotState &s, const BPShotIn &in)` | At START_POS with a ball: its spot, and waiting to put the shoes on it. |
 | `inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in)` | - |
+| `inline bool BPHoldTripBack(const BPShotState &s, const BPShotIn &in, float countdownNow)` | The camera's trip back after a frozen shot, before the game plays it. |
 | `inline bool BPReplaySoundBack(int loc, bool playing, bool soundOn)` | Replay sound (1.8.1, a fix for the game). |
 
 #### `src/SpinInput.h` (3)
@@ -1622,7 +1630,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (374)
+#### `android/native/Game.cpp` (375)
 
 | Function | What it does |
 |---|---|
@@ -2019,6 +2027,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SkUnfreeze()` | The cameras back to following (their own values, unless the game has set new ones meanwhile). |
 | `static int SkBallId()` | The ball in your hand (its item id, the game's cached InventoryHelper._currentBall; -1 not known). |
 | `static bool SkSnapBack(void *rpt)` | The game's camera trip back after a shot ("toScreenBackwards" on RunPsycsTest._animation) at its end, the way RunPsycsTest.ChangeBall put... |
+| `static bool SkHoldEnd(void *rpt)` | Start the game's camera trip back already at its end (on, weight 1, time 1), so its own Play finishes it there. |
 | `static bool SkCamPos(BFVec3 &p)` | Where the main camera is (for debug info: did it stay put?). |
 | `void BFShotKeepTap(void)` | A tap on the screen (the tap listeners, before BFPinTapAt; any thread): the frame after, ShotKeepTick passes it to the game's tap to skip... |
 | `static void ShotKeepTick()` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |

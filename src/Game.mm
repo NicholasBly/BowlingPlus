@@ -7033,7 +7033,10 @@ static BPShotState sSk;
 struct SkGate { Ref obj; int off = -1; float own = 0; };
 static SkGate sSkGates[3];
 static int sSkNGates = 0;
-static int sSkFreezes = 0, sSkPosFails = 0, sSkSetFails = 0, sSkSnapsDone = 0;
+static int sSkFreezes = 0, sSkPosFails = 0, sSkSetFails = 0, sSkSnapsDone = 0, sSkHolds = 0, sSkHeldShot = 0;
+static BFVec3 sSkCamAtLast = {0, 0, 0};       // where the camera froze last shot, and how far from it it ended up
+static int sSkEndMeasure = 0;
+static float sSkEndDist = -1;
 static bool sSkCamKnown = false;            // where the main camera was when it froze, and how far it's gone since
 static BFVec3 sSkCamAt = {0, 0, 0};
 static float sSkCamMoved = 0, sSkCamMovedLast = -1;
@@ -7108,7 +7111,7 @@ static void SkUnfreeze() {
         sSkGates[i].obj.set(nullptr);
     }
     sSkNGates = 0;
-    if (sSkCamKnown) sSkCamMovedLast = sSkCamMoved;
+    if (sSkCamKnown) { sSkCamMovedLast = sSkCamMoved; sSkCamAtLast = sSkCamAt; sSkEndMeasure = 6; }
     sSkCamKnown = false;
 }
 
@@ -7136,6 +7139,23 @@ static bool SkSnapBack(void *rpt) {
     Invoke(sSkAnimSample, anim, nullptr);
     Invoke(sSkStEnabled, st, a3);
     Invoke(sSkStTime, st, a4);
+    return true;
+}
+
+// Start the game's camera trip back already at its end (on, weight 1, time 1), so its own Play finishes it there.
+static bool SkHoldEnd(void *rpt) {
+    void *anim = sSkOffAnim >= 0 ? At<void *>(rpt, sSkOffAnim) : nullptr;
+    if (!Alive(anim) || !sSkAnimItem || !sSkStEnabled || !sSkStWeight || !sSkStTime) return false;
+    void *na[] = { NewString("toScreenBackwards") };
+    bool ok = false;
+    Il2CppObject *st = Invoke(sSkAnimItem, anim, na, &ok);
+    if (!ok || !st) return false;
+    bool on = true;
+    float one = 1;
+    void *a1[] = { &on }, *a2[] = { &one };
+    Invoke(sSkStEnabled, st, a1);
+    Invoke(sSkStWeight, st, a2);
+    Invoke(sSkStTime, st, a2);
     return true;
 }
 
@@ -7246,6 +7266,18 @@ static void ShotKeepTick() {
         Invoke(sSkTapSkip, rpt, nullptr, &ok);
         if (ok) sSkSkips++;
     }
+    float cdNow = sSkOffCountdown >= 0 ? At<float>(rpt, sSkOffCountdown) : 0;   // after any skip above
+    if (BPHoldTripBack(sSk, in, cdNow) && SkHoldEnd(rpt)) {
+        sSkHolds++;
+        if (sSkHeldShot != sSk.releases) { sSkHeldShot = sSk.releases; SkEvent("f%d camera trip back held at its end", sFrame); }
+    }
+    if (sSkEndMeasure > 0 && --sSkEndMeasure == 0) {       // where the camera ended up after the shot
+        BFVec3 c;
+        if (SkCamPos(c)) {
+            float dx = c.x - sSkCamAtLast.x, dy = c.y - sSkCamAtLast.y, dz = c.z - sSkCamAtLast.z;
+            sSkEndDist = sqrtf(dx * dx + dy * dy + dz * dz);
+        }
+    }
     if (o.setX && Alive(drag) && sSkSetPos) {
         BFVec3 p = pos;
         p.x = o.x;
@@ -7310,18 +7342,18 @@ void BFShotKeepText(char *out, size_t n) {
     snprintf(out, n, "1.8.1 keep board: on=%d (practice %d) | %s | loc %d | throws %d, put back %d (set fails %d), "
              "moved by you %d, lane changes %d, read fails %d | ball %d (spots for %d balls), shoes showing %d | spot %s "
              "x=%.3f y=%.3f, now %s | last put back: %s\n"
-             "1.8.1 camera stays put: on=%d | throws let go %d, frozen %d (gates now %d), taps to skip %d, trips back snapped "
-             "%d of %d | moveCamera1 on=%d yStart %.2f, practiceCamera on=%d dontMove %.2f | camera moved %.2f m while frozen "
-             "(last throw), %.2f now\n"
+             "1.8.1 camera stays put: on=%d | throws let go %d, frozen %d (gates now %d), taps to skip %d, trips back held "
+             "%d frames, snapped %d of %d | moveCamera1 on=%d yStart %.2f, practiceCamera on=%d dontMove %.2f | camera moved "
+             "%.2f m while frozen (last throw), %.2f now, ended %.2f m from where it froze\n"
              "1.8.1 replay sound: %s, replays seen %d, sound back on %d times\n"
              "1.8.1 skip the pinsetter: on=%d (tutorial %d), skipped %d | shoes or ball missing at the start %d times",
              gBF.keepBoard, BpPractice(), sSkWhy, sLoc, sSk.starts, sSk.sets, sSkSetFails, sSk.userMoves, sSk.drops,
              sSkPosFails, sSkBall, sSk.nSpots, sSkShown, sSk.haveSpot ? "kept" : "none", sSk.spotX, sSk.spotY,
              sSk.stay == BP_SHOT_WAIT ? "waiting to put you back" : sSk.stay == BP_SHOT_WATCH ? "watching" : "yours", sSkLast,
-             gBF.camStill, sSk.releases, sSkFreezes, sSkNGates, sSkSkips, sSkSnapsDone, sSk.snaps, on(c1),
+             gBF.camStill, sSk.releases, sSkFreezes, sSkNGates, sSkSkips, sSkHolds, sSkSnapsDone, sSk.snaps, on(c1),
              Alive(c1) && sSkOffYStart >= 0 ? At<float>(c1, sSkOffYStart) : -1.0f, on(c2),
              Alive(c2) && sSkOffDontMove >= 0 ? At<float>(c2, sSkOffDontMove) : -1.0f, sSkCamMovedLast,
-             sSkCamKnown ? sSkCamMoved : -1.0f,
+             sSkCamKnown ? sSkCamMoved : -1.0f, sSkEndDist,
              !sRsLooked ? "not in the replayer yet" : sRsType && sRsOffPlayed >= 0 && sRsOffSound >= 0 ? "ok" : "missing ReplayManager fields",
              sRsN, sRsBack, gBF.autoAdvance, sInTutorial, sSk.autoSkips, sSkHiddenSeen);
     size_t len = strlen(out);                               // the recent events, oldest first
