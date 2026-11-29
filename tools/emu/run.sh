@@ -64,7 +64,7 @@ bpcall() {
     else adb shell am broadcast -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" --es id "$BPID" > /dev/null; fi
     BPFRESH=0
     BPOUT=""
-    BPWAIT=40; [ "$cmd" = debug ] && BPWAIT=120
+    BPWAIT=40; [ "$cmd" = debug ] && BPWAIT=${BPLONG:-120}
     until=$(( $(date +%s) + BPWAIT ))
     while [ "$(date +%s)" -lt "$until" ]; do
         if adb logcat -d -v raw -s BowlingPlusTest:V | grep -q "^===== BPTEST $cmd $BPID END"; then BPFRESH=1; break; fi
@@ -98,12 +98,16 @@ waitbp() {
 consent() {
     local until=$(( $(date +%s) + $1 )) seen=0
     while [ "$(date +%s)" -lt "$until" ]; do
+        # Started right as the emulator finished booting, the game once died a second in (no crash report): again.
+        if [ -z "$(adb shell pidof "$PKG" | tr -d '\r')" ]; then
+            echo "== $(el) the game isn't running"; seen=0; sleep 5; launch; sleep 15
+        fi
         if [ "$seen" = 0 ] && adb logcat -d -s Unity:V | grep -q WaitGDRPCallback; then
             seen=1; echo "== $(el) the consent dialog is up"; sleep 8; shot consent
         fi
         if [ "$seen" = 1 ]; then tap 30 183 agree-to-all; sleep 3; tap 120 357 continue; fi
         sleep 20
-        bpcall debug
+        BPLONG=40 bpcall debug
         [ "$BPFRESH" = 1 ] && printf '%s' "$BPOUT" | grep -q "settled=1" && { echo "== $(el) the lane is up"; return 0; }
     done
     echo "== $(el) no lane within $1 s"
