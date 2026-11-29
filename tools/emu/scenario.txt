@@ -33,16 +33,34 @@ bp skipTutorial
 sleep 20
 shot main-20s
 
-# The main screen (Jason's bubble over it points at PLAY NOW, and taps on "Tap to continue" did nothing): its buttons
-# by name, then Practice by a few likely names (a name that isn't there does nothing).
-bp ui
-shot menu 640
+# The main screen (Jason's bubble over it points at PLAY NOW; taps on "Tap to continue" did nothing): maybe the
+# bubble's backdrop closes it. Then Practice (its button is called Practice), the pattern screen (BowlingPlus's
+# "Custom oil" and "Mode" up top), and a pattern card (OilCell, labelled with its group, e.g. Landmark).
+shot main 640
+bp click BackBlurButton
+sleep 6
+shot after-blur 640
 bp click Practice
-bp click PRACTICE
-bp click PracticeButton
-bp click ButtonPractice
 sleep 15
-shot after-practice 640
+shot lobby 640
+bp click Landmark
+sleep 25
+shot after-card 640
 bp ui
+waitbp (practice 1) 180
+sleep 10
+shot lane 640
 bp debug
-watch 60 15
+
+# A throw: a swipe from just above the shoes up the lane (never from the bottom edge: Android's "go home").
+swipe 120 385 122 120 300 throw
+sleep 1
+shot throw-1s 640
+sleep 2
+shot throw-3s
+sleep 4
+shot throw-7s
+sleep 6
+shot throw-13s
+bp debug
+watch 75 15
