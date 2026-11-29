@@ -51,7 +51,9 @@ waitlog() {
     return 1
 }
 
-# One of BowlingPlus's commands (TestBridge): its answer in BPOUT (BPFRESH=0: no answer in 40 s, BPOUT is the last one).
+# One of BowlingPlus's commands (TestBridge): its answer in BPOUT (BPFRESH=0: no answer in time, BPOUT is the last one).
+# Copy debug info gets 120 s: on the emulator's translated ARM code it can take over 40 s in the lane.
+BPWAIT=40
 BPOUT=""
 BPFRESH=0
 BPID=0
@@ -62,7 +64,8 @@ bpcall() {
     else adb shell am broadcast -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" --es id "$BPID" > /dev/null; fi
     BPFRESH=0
     BPOUT=""
-    until=$(( $(date +%s) + 40 ))
+    BPWAIT=40; [ "$cmd" = debug ] && BPWAIT=120
+    until=$(( $(date +%s) + BPWAIT ))
     while [ "$(date +%s)" -lt "$until" ]; do
         if adb logcat -d -v raw -s BowlingPlusTest:V | grep -q "^===== BPTEST $cmd $BPID END"; then BPFRESH=1; break; fi
         sleep 2
@@ -75,7 +78,7 @@ bpcall() {
 # ...printed between ===== BP lines (the store's ball list left out).
 bp() {
     bpcall "$@"
-    echo "===== BP $1 ${2:-} BEGIN ($(el))$([ "$BPFRESH" = 1 ] || echo ' NO ANSWER in 40 s')"
+    echo "===== BP $1 ${2:-} BEGIN ($(el))$([ "$BPFRESH" = 1 ] || echo " NO ANSWER in $BPWAIT s")"
     if [ -n "$BPOUT" ]; then printf '%s\n' "$BPOUT" | grep -v "^balls: "; else echo "(no answer)"; fi
     echo "===== BP $1 ${2:-} END"
 }
