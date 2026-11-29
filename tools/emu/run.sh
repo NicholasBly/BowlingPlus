@@ -98,7 +98,7 @@ watch() {
 echo "== starting it"
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null
 echo "== scenario: $SCENARIO"
-while IFS= read -r line || [ -n "$line" ]; do
+while IFS= read -r line <&3 || [ -n "$line" ]; do        # fd 3: adb reads stdin
     line="${line%%#*}"
     read -r -a w <<< "$line"
     [ "${#w[@]}" -eq 0 ] && continue
@@ -114,7 +114,7 @@ while IFS= read -r line || [ -n "$line" ]; do
         watch)   watch "${w[1]}" "${w[2]}" ;;
         *)       echo "== unknown scenario step: $line" ;;
     esac
-done < "$SCENARIO"
+done 3< "$SCENARIO"
 echo "== $(el) scenario done"
 bp debug
 
