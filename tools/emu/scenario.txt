@@ -51,8 +51,18 @@ shot after-close 640
 bp debug
 bp ui
 
-# The rack (loc 1), seen from above: the scoreboard on top, the ball return with the green ball (a hand points at it).
-# A ball is picked by tapping it (a 3D ball, not a button).
+# The rack (loc 1), seen from above: the scoreboard on top, the ball return with the green ball (a hand points at it:
+# the game's first-time tutorial still runs here). Jason's bubble comes back over it ("Tap to continue"), and blocks
+# taps: the bubble itself and its "Tap to continue", a few times, then the ball (a 3D ball: tapped, not a button).
+sleep 10
+shot rack 640
+tap 120 390 bubble
+sleep 6
+tap 120 458 tap-to-continue
+sleep 8
+shot rack-2 640
+tap 120 458 tap-to-continue-2
+sleep 8
 tap 105 167 rack-ball
 sleep 20
 shot after-ball 640
