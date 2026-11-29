@@ -152,10 +152,11 @@ int main() {
 
     Fresh();
     BFLoadConfig();
-    Check(!gBF.keepBoard && !gBF.camStill, "1.8.1: keep board and camera stays put are off until switched on");
+    Check(!gBF.keepBoard && !gBF.camStill && !gBF.autoAdvance, "1.8.1: keep board, camera stays put and skip the pinsetter are off until switched on");
     BFConfigSet("keepBoard", 1);
     BFConfigSet("camStill", 1);
-    Check(gBF.keepBoard && gBF.camStill, "...and switch on");
+    BFConfigSet("autoAdvance", 1);
+    Check(gBF.keepBoard && gBF.camStill && gBF.autoAdvance, "...and switch on");
 
     system(("rm -rf /tmp/bp_cfg_check_" + std::to_string(getpid()) + "_*").c_str());
     printf("settings store: %d/%d passed\n", gChecks - gBad, gChecks);

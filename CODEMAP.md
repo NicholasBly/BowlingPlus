@@ -229,7 +229,14 @@ the game, what it undoes.
   skip the pinsetter: `RunPsycsTest.endThrought` turns the location ON_PINDECK and starts `curTime2ShowMenu`, which
   `Update_2` counts down there before the next shot; the game's tap (UI) runs `tapToSkipPinspotterAnim` (the countdown
   to 0.01 s) and doesn't reach it with the camera at the line, so `BFShotKeepTap` (first thing in `BFPinTapAt`, from
-  both tap listeners, any thread) flags the tap and `ShotKeepTick` calls it while frozen at ON_PINDECK. Replay sound
+  both tap listeners, any thread) flags the tap and `ShotKeepTick` calls it while frozen at ON_PINDECK. The shot over,
+  `Update_2` plays the camera clip "toScreenBackwards" on `RunPsycsTest._animation` (from the pin view back up the
+  lane) and goes to the top screen; after a frozen shot that's a jump to the pins and a trip back, so `SkSnapBack` puts
+  the clip at its end the way `RunPsycsTest.ChangeBall` does (on, weight 1, time 1, `Sample`, off, time 0). Skip the
+  pinsetter (`autoAdvance`, everywhere but the tutorial): `endThrought` has counted the pins by ON_PINDECK, so once
+  `curTime2ShowMenu` runs, `ShotKeepTick` calls `tapToSkipPinspotterAnim` (the same as a tap). Recent events
+  (`SkEvent`: locations, the ball, the shoes and ball showing, put backs, skips, "MISSING at the start") go into debug
+  info. Replay sound
   (a fix for the game, always on): pausing a replay (`ReplayerInterfaceManager.play_pause`) turns its
   `ReplayManager.playSound` off and only `switchReplay` (a replay from the start) turns it on, so `ReplaySoundTick`
   turns it back on for a replay playing in the replayer (`_isPlayed`; `BPReplaySoundBack`). Debug info lines:
@@ -284,6 +291,8 @@ the game, what it undoes.
 | `DragManager`'s position (your shoes) | The game; `ShotKeepTick` (keep board) only right after a throw, through `checkPositionX` + `set_Position`. |
 | `MoveWithBallAnimated.yStart`, `MoveWithBall.dontMove` / `goToNormal` (the follow cameras) | The game; `ShotKeepTick` (camera stays put) from release to the next ball in hand, then put back. |
 | `ReplayManager.playSound` (a replay's sound) | The game; `ReplaySoundTick` turns it back on for a replay playing in the replayer. |
+| `RunPsycsTest._animation`'s "toScreenBackwards" state | The game; `ShotKeepTick` (camera stays put) puts it at its end once after a frozen shot. |
+| `RunPsycsTest.curTime2ShowMenu` (through `tapToSkipPinspotterAnim`) | The game; `ShotKeepTick` (tap to skip with the camera frozen, skip the pinsetter). |
 
 ## 8. How to...
 
@@ -372,6 +381,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `replayNotch` | `replayNotch` | the replay's scoreboard and Select shot below a notch / Dynamic Island (on, set in BFLoadConfig) |
 | `keepBoard` | `keepBoard` | 1.8.1: the next shot starts on the board you started this one from (Practice; src/ShotKeep.h) |
 | `camStill` | `camStill` | 1.8.1: the camera stays where it was when the ball left your hand (looks only, everywhere) |
+| `autoAdvance` | `autoAdvance` | 1.8.1: skip the pinsetter after each shot (the game's own tap to skip; not in the tutorial) |
 | `pinFricV2` | `(marker)` | - |
 
 ### Per-frame ticks (who calls each)
@@ -573,7 +583,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void BFEngineStart(void)` | - |
 | `void BFStart(void)` | - |
 
-#### `src/Game.mm` (371)
+#### `src/Game.mm` (373)
 
 | Function | What it does |
 |---|---|
@@ -962,10 +972,12 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void Bp179Tick()` | after Bp177Tick |
 | `void BFTrajText(char *out, size_t n)` | Copy debug info's 1.7.9 line (the game's thread). |
 | **1.8.1: keep board, camera stays put** | |
+| `static void SkEvent(const char *fmt, ...)` | - |
 | `static void SkResolve()` | - |
 | `static void SkGateOut(void *obj, int off)` | Move one camera's follow gate out of reach, remembering its own value. |
 | `static void SkUnfreeze()` | The cameras back to following (their own values, unless the game has set new ones meanwhile). |
 | `static int SkBallId()` | The ball in your hand (its item id, the game's cached InventoryHelper._currentBall; -1 not known). |
+| `static bool SkSnapBack(void *rpt)` | The game's camera trip back after a shot ("toScreenBackwards" on RunPsycsTest._animation) at its end, the way RunPsycsTest.ChangeBall put... |
 | `static bool SkCamPos(BFVec3 &p)` | Where the main camera is (for debug info: did it stay put?). |
 | `void BFShotKeepTap(void)` | A tap on the screen (the tap listeners, before BFPinTapAt; any thread): the frame after, ShotKeepTick passes it to the game's tap to skip... |
 | `static void ShotKeepTick()` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |
@@ -1064,7 +1076,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (141)
+#### `src/Menu.mm` (142)
 
 | Function | What it does |
 |---|---|
@@ -1137,6 +1149,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)notchChanged:(UISwitch *)s` | - |
 | `- (void)keepBoardChanged:(UISwitch *)s` | - |
 | `- (void)camStillChanged:(UISwitch *)s` | - |
+| `- (void)autoAdvanceChanged:(UISwitch *)s` | - |
 | `- (void)trajChanged:(UISwitch *)s` | - |
 | `- (void)trajFadeChanged:(UISwitch *)s` | - |
 | `- (void)trajColorTapped:(UIButton *)b` | - |
@@ -1609,7 +1622,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (372)
+#### `android/native/Game.cpp` (374)
 
 | Function | What it does |
 |---|---|
@@ -2000,10 +2013,12 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void Bp179Tick()` | after Bp177Tick |
 | `void BFTrajText(char *out, size_t n)` | Copy debug info's 1.7.9 line (the game's thread). |
 | **1.8.1: keep board, camera stays put** | |
+| `static void SkEvent(const char *fmt, ...)` | - |
 | `static void SkResolve()` | - |
 | `static void SkGateOut(void *obj, int off)` | Move one camera's follow gate out of reach, remembering its own value. |
 | `static void SkUnfreeze()` | The cameras back to following (their own values, unless the game has set new ones meanwhile). |
 | `static int SkBallId()` | The ball in your hand (its item id, the game's cached InventoryHelper._currentBall; -1 not known). |
+| `static bool SkSnapBack(void *rpt)` | The game's camera trip back after a shot ("toScreenBackwards" on RunPsycsTest._animation) at its end, the way RunPsycsTest.ChangeBall put... |
 | `static bool SkCamPos(BFVec3 &p)` | Where the main camera is (for debug info: did it stay put?). |
 | `void BFShotKeepTap(void)` | A tap on the screen (the tap listeners, before BFPinTapAt; any thread): the frame after, ShotKeepTick passes it to the game's tap to skip... |
 | `static void ShotKeepTick()` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |

@@ -73,6 +73,7 @@ typedef struct {
     bool     replayNotch;  // the replay's scoreboard and Select shot below a notch / Dynamic Island (on, set in BFLoadConfig)
     bool     keepBoard;    // 1.8.1: the next shot starts on the board you started this one from (Practice; src/ShotKeep.h)
     bool     camStill;     // 1.8.1: the camera stays where it was when the ball left your hand (looks only, everywhere)
+    bool     autoAdvance;  // 1.8.1: skip the pinsetter after each shot (the game's own tap to skip; not in the tutorial)
 } BFConfig;
 
 // Live game status for the menu

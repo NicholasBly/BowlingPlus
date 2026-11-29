@@ -29,11 +29,18 @@
 //    finger's down is you (FREE): where you leave them is the next spot. A whole lane over is a lane change: left be.
 //  - Camera stays put: frozen from the moment the ball leaves your hand during the throw until the shot's over (any
 //    location but THROWING / ON_PINDECK), the option's switched off, or the throw goes on far too long.
+//    The shot over, the game plays its camera clip "toScreenBackwards" on RunPsycsTest._animation (from the pin view,
+//    where the follow camera ends, back up the lane) and goes to the top screen in the same frame (Update_2). After a
+//    frozen shot that's a jump to the pins and a trip back (seen at the end of a game, where no rack covers it), so it's
+//    snapped to its end (snapBack), the way RunPsycsTest.ChangeBall does.
+//  - Skip the pinsetter: RunPsycsTest.endThrought counts the pins (each pin's up direction), turns the location
+//    ON_PINDECK and starts curTime2ShowMenu; Update_2 counts it down there before the next shot, and the game's tap
+//    (tapToSkipPinspotterAnim) cuts it to 0.01 s. Once a shot, as soon as that countdown runs: the same as tapping.
 #pragma once
 #include <math.h>
 
 enum {                          // GameParams._playerLocation (Game.mm's LOC_*, checked against them there)
-    BP_SHOT_LOC_START = 3, BP_SHOT_LOC_THROW = 4, BP_SHOT_LOC_PINDECK = 5, BP_SHOT_LOC_REPLAYER = 6,
+    BP_SHOT_LOC_UPPER = 0, BP_SHOT_LOC_START = 3, BP_SHOT_LOC_THROW = 4, BP_SHOT_LOC_PINDECK = 5, BP_SHOT_LOC_REPLAYER = 6,
 };
 enum { BP_SHOT_FREE, BP_SHOT_WAIT, BP_SHOT_WATCH };   // keep board, during a stay at START_POS
 enum {
@@ -54,8 +61,10 @@ struct BPShotIn {
     int ball = -1;              // the ball in your hand (its item id; -1 not known)
     float x = 0, y = 0;         // DragManager.Position (x across the lane, y along it)
     bool keepBoard = false, camStill = false;   // the settings (keep board: Practice only, Game.mm decides)
+    bool autoAdvance = false;   // the setting: skip the pinsetter
+    float countdown = 0;        // RunPsycsTest.curTime2ShowMenu
 };
-struct BPShotOut { bool freeze = false, unfreeze = false, setX = false; float x = 0; };
+struct BPShotOut { bool freeze = false, unfreeze = false, setX = false, skip = false, snapBack = false; float x = 0; };
 struct BPShotSpot { int ball; float x, y; };
 struct BPShotState {
     int prevLoc = -1;
@@ -70,8 +79,8 @@ struct BPShotState {
     int stay = BP_SHOT_FREE, stayFrames = 0, wait = 0, watch = 0, still = 0;
     bool havePrev = false;
     float lastX = 0, lastY = 0;
-    bool released = false, frozen = false;
-    int frozenFrames = 0;
+    bool released = false, frozen = false, skipped = false, shotFrozen = false;
+    int frozenFrames = 0, autoSkips = 0, snaps = 0;
     int starts = 0, releases = 0, sets = 0, drops = 0, userMoves = 0;   // for Copy debug info
 };
 
@@ -111,7 +120,16 @@ inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in) {
     if (letGo) { s.released = true; s.releases++; }
     if (!throwing) s.released = false;
     if (s.frozen && (!in.camStill || !throwing || ++s.frozenFrames > BP_SHOT_TIMEOUT)) { o.unfreeze = true; s.frozen = false; }
-    else if (letGo && in.camStill) { o.freeze = true; s.frozen = true; s.frozenFrames = 0; }
+    else if (letGo && in.camStill) { o.freeze = true; s.frozen = true; s.frozenFrames = 0; s.shotFrozen = true; }
+    if (letGo && !in.camStill) s.shotFrozen = false;
+    if (s.shotFrozen && s.prevLoc == BP_SHOT_LOC_PINDECK && in.loc == BP_SHOT_LOC_UPPER) {   // the game's trip back
+        s.shotFrozen = false;
+        if (in.camStill) { o.snapBack = true; s.snaps++; }
+    }
+
+    // ---- skip the pinsetter
+    if (in.loc != BP_SHOT_LOC_PINDECK) s.skipped = false;
+    else if (in.autoAdvance && !s.skipped && in.countdown > 0.02f) { o.skip = true; s.skipped = true; s.autoSkips++; }
 
     // ---- keep board
     bool atStart = in.loc == BP_SHOT_LOC_START;

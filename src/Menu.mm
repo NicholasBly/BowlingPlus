@@ -67,7 +67,7 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) NSArray<UISwitch *> *quickSwitches;      // 1.7.8: the Quick bar's buttons (tag = BP_QB_* bit)
 @property (nonatomic, strong) UISegmentedControl *tabs;                // 1.7.8: Play / Oil / Look / Setup
 @property (nonatomic, strong) UISwitch *trajSwitch, *trajFadeSwitch, *notchSwitch;      // 1.7.9 trajectory line, replay notch
-@property (nonatomic, strong) UISwitch *keepBoardSwitch, *camStillSwitch;                // 1.8.1 keep board, camera stays put
+@property (nonatomic, strong) UISwitch *keepBoardSwitch, *camStillSwitch, *autoAdvanceSwitch;   // 1.8.1 keep board, camera, skip
 @property (nonatomic, strong) UISlider *trajAlphaSlider, *trajWidthSlider, *trajLengthSlider;
 @property (nonatomic, strong) UILabel *trajAlphaLabel, *trajWidthLabel, *trajLengthLabel;
 @property (nonatomic, strong) NSArray<UIButton *> *trajSwatches;        // one per BP_TRAJ_* color (tag = the color)
@@ -578,9 +578,11 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     // ---- Your shot (1.8.1)
     self.keepBoardSwitch = [self switchOn:gBF.keepBoard action:@selector(keepBoardChanged:)];
     self.camStillSwitch = [self switchOn:gBF.camStill action:@selector(camStillChanged:)];
+    self.autoAdvanceSwitch = [self switchOn:gBF.autoAdvance action:@selector(autoAdvanceChanged:)];
     [self card:[self group:@"Your shot" icon:@"\U0001F45F" key:@"shot" open:YES cells:@[
         [self cell:[self row:@"Keep my board" help:@"Practice: the next shot starts on the board you started this one from. The walk-up drifts your feet a board or two toward where you throw, and the game sets you up where your swipe crossed the line instead of where you stood. Dragging your shoes afterwards still moves you." control:self.keepBoardSwitch]],
         [self cell:[self row:@"Camera stays at the line" help:@"When you let go, the camera stays where it is (behind the foul line) instead of following the ball down the lane. It follows again for the next ball. Looks only." control:self.camStillSwitch]],
+        [self cell:[self row:@"Skip the pinsetter" help:@"After each shot, straight on to your next ball instead of waiting for the pinsetter, the same as tapping the screen. The game has already counted the pins by then. Not in the tutorial." control:self.autoAdvanceSwitch]],
     ]] tab:0 in:stack];
 
     // ---- Quick bar (1.7.8; the LOFT panel up to 1.7.7)
@@ -989,6 +991,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)notchChanged:(UISwitch *)s { gBF.replayNotch = s.on; BFSaveConfig(); }
 - (void)keepBoardChanged:(UISwitch *)s { gBF.keepBoard = s.on; BFSaveConfig(); }
 - (void)camStillChanged:(UISwitch *)s { gBF.camStill = s.on; BFSaveConfig(); }
+- (void)autoAdvanceChanged:(UISwitch *)s { gBF.autoAdvance = s.on; BFSaveConfig(); }
 - (void)trajChanged:(UISwitch *)s { gBF.trajCustom = s.on; BFSaveConfig(); }
 - (void)trajFadeChanged:(UISwitch *)s { gBF.trajFade = s.on; BFSaveConfig(); }
 - (void)trajColorTapped:(UIButton *)b {
@@ -1010,6 +1013,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.notchSwitch.on = gBF.replayNotch;
     self.keepBoardSwitch.on = gBF.keepBoard;
     self.camStillSwitch.on = gBF.camStill;
+    self.autoAdvanceSwitch.on = gBF.autoAdvance;
     if (!self.trajAlphaSlider.isTracking) self.trajAlphaSlider.value = gBF.trajAlpha;
     if (!self.trajWidthSlider.isTracking) self.trajWidthSlider.value = gBF.trajWidth;
     if (!self.trajLengthSlider.isTracking) self.trajLengthSlider.value = gBF.trajLength;

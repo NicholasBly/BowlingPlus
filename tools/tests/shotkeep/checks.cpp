@@ -215,6 +215,24 @@ int main() {
         Check(s.freezes == 1, "...not again until the next throw");
     }
     {
+        // The end of a shot (RunPsycsTest.Update_2): the game plays its camera clip "toScreenBackwards" (from the pin view,
+        // where the follow camera ends, back up the lane) and goes to the top screen in the same frame. After a frozen
+        // shot that's a jump to the pins and a trip back (seen at the end of a game): snap it to its end, as ChangeBall does.
+        Sim s; s.in.camStill = true;
+        s.setup(b37);
+        int snaps = 0;
+        auto run = [&](int n) { for (int i = 0; i < n; i++) if (BPShotStep(s.st, s.in).snapBack) snaps++; };
+        s.in.loc = THROW; run(5); s.in.ballInHand = false; run(50); s.in.loc = PINDECK; run(50);
+        Check(snaps == 0, "camera: no snapping during the shot");
+        s.in.loc = UPPER; run(1);
+        Check(snaps == 1, "camera: the shot over (pins -> top screen): the game's trip back is snapped to its end");
+        run(30); s.in.ballInHand = true; s.in.loc = START; run(10);
+        Check(snaps == 1, "...once");
+        s.in.camStill = false;
+        s.in.loc = THROW; run(5); s.in.ballInHand = false; run(5); s.in.loc = PINDECK; run(5); s.in.loc = UPPER; run(2);
+        Check(snaps == 1, "...and the option off: the game's trip back stays");
+    }
+    {
         Sim s; s.in.camStill = true;
         s.setup(b37);
         s.in.loc = THROW; s.frames(5); s.in.ballInHand = false; s.frames(2);
@@ -243,6 +261,29 @@ int main() {
         s.in.ballInHand = false; s.frames(100); s.in.loc = UPPER; s.frames(50);
         s.in.havePos = true; s.in.x = drifted; s.in.loc = START; s.in.ballInHand = true; s.frames(40);
         Check(fabsf(s.in.x - b37) < 1e-6f, "frames where the shoes can't be read are skipped, the spot stays");
+    }
+    {
+        // Skip the pinsetter (auto advance): RunPsycsTest.endThrought counts the pins, turns the location ON_PINDECK and
+        // starts curTime2ShowMenu; the game's tap to skip cuts that to 0.01 s.
+        Sim s; s.in.autoAdvance = true;
+        s.setup(b37);
+        int skips = 0;
+        auto run = [&](int n) { for (int i = 0; i < n; i++) if (BPShotStep(s.st, s.in).skip) skips++; };
+        s.in.dragging = true; run(5); s.in.dragging = false; s.in.loc = THROW; run(20);
+        s.in.ballInHand = false; run(100);
+        Check(skips == 0, "skip the pinsetter: nothing while the ball's rolling");
+        s.in.loc = PINDECK; s.in.countdown = 0; run(1);
+        Check(skips == 0, "...nor before the game's countdown has started");
+        s.in.countdown = 3.0f; run(1);
+        Check(skips == 1, "...skipped the moment the pins are counted and the countdown starts");
+        s.in.countdown = 0.01f; run(30);
+        Check(skips == 1, "...once a shot");
+        s.in.loc = UPPER; s.in.countdown = 0; run(5); s.in.loc = START; s.in.ballInHand = true; run(5);
+        s.in.dragging = true; run(5); s.in.dragging = false; s.in.loc = THROW; run(5); s.in.ballInHand = false; run(5);
+        s.in.loc = PINDECK; s.in.countdown = 3.0f; run(2);
+        Check(skips == 2 && s.st.autoSkips == 2, "...and again the next shot");
+        s.in.autoAdvance = false; s.in.loc = UPPER; run(2); s.in.loc = PINDECK; run(2);
+        Check(skips == 2, "...off: the pinsetter runs as the game has it");
     }
     // Replay sound: the game's replayer turns a replay's sound off on pause and on only from the start of a replay.
     Check(BPReplaySoundBack(REPLAYER, true, false), "replay sound: a replay playing again after a pause gets its sound back");

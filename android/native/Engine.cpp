@@ -68,6 +68,7 @@ Json BFConfigJson(void) {
     d.set("oilReal", Json::Bool_(gBF.oilReal)); d.set("oilWearX", gBF.oilWearX); d.set("keepOil", Json::Bool_(gBF.keepOil)); d.set("oilRings", Json::Bool_(gBF.oilRings)); d.set("wipeAuto", Json::Bool_(gBF.wipeAuto)); d.set("quickItems", gBF.quickItems); d.set("menuTab", gBF.menuTab);
     d.set("trajCustom", Json::Bool_(gBF.trajCustom)); d.set("trajColor", gBF.trajColor); d.set("trajAlpha", gBF.trajAlpha); d.set("trajWidth", gBF.trajWidth); d.set("trajFade", Json::Bool_(gBF.trajFade)); d.set("trajLength", gBF.trajLength); d.set("replayNotch", Json::Bool_(gBF.replayNotch));
     d.set("keepBoard", Json::Bool_(gBF.keepBoard)); d.set("camStill", Json::Bool_(gBF.camStill));
+    d.set("autoAdvance", Json::Bool_(gBF.autoAdvance));
     d.set("pinFricV2", 1);
     return d;
 }
@@ -148,6 +149,7 @@ bool BFConfigSet(const Str &k, double v) {
     else if (k == "replayNotch") gBF.replayNotch = on;
     else if (k == "keepBoard") gBF.keepBoard = on;
     else if (k == "camStill") gBF.camStill = on;
+    else if (k == "autoAdvance") gBF.autoAdvance = on;
     else if (k == "pinFricV2") {}                  // marker: pinFric 0 means recommended (1.7.5)
     else return false;
     Clamp();

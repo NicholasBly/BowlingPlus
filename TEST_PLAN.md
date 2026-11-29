@@ -94,7 +94,12 @@ debug info** right after it.
    when the game had moved you, `spot kept x=` is your board. Two balls: throw ball A from 37, pick ball B at the
    rack: B goes to its own spot (not 37), with your hands, feet and ball showing, and you can throw it. Back to A:
    37 again. Debug info: `ball` is the one in your hand, `spots for N balls`, `last put back:` the last move.
-3. **Replay sound.** In the replayer, play a replay, pause, play: the sound's there (before: silent until you
+3. **Skip the pinsetter** (Your shot). Throw: once the pins are down you're straight on to the next ball, no tap.
+   The score's right (strikes, spares, the pins left). Off: the pinsetter runs as before. In the tutorial: no change.
+   With the camera at the line, the end of a game: no jump to the pinsetter and ride back. Debug info's `1.8.1 skip
+   the pinsetter:` counts skips, the camera line `trips back snapped`, and `1.8.1 recent:` lists what happened lately
+   (if the hands, feet or ball go missing, copy debug info then: it says `MISSING at the start`).
+4. **Replay sound.** In the replayer, play a replay, pause, play: the sound's there (before: silent until you
    started over). Scrub back and play: sound. Debug info's `1.8.1 replay sound:` line counts `sound back on`.
 2. **Camera stays at the line.** Throw: the camera stays behind the foul line, the ball rolls away down the lane.
    Once the pins are down, tap: on to the next shot right away, like without the option. Don't tap: the next shot comes
