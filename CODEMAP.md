@@ -311,7 +311,10 @@ the game, what it undoes.
   with `build_and_run`), then a `run` line in `tools/tests/run_all.sh` and a row in `TEST_PLAN.md`.
 - **Emulator trial** (`.github/workflows/emulator.yml`, by hand or when `tools/emu/` changes): builds the patched
   Android game, runs it in an Android 11 emulator (x86_64, ARM translation) and prints screenshots and logs into the
-  job log (`tools/emu/run.sh`); `tools/emu/shots.py` turns a saved log back into pictures.
+  job log (`tools/emu/run.sh`, which also taps through the game's consent dialog); `tools/emu/shots.py` turns a saved
+  log back into pictures. The translator stops on the game's `SEVL` (spin-wait hint, "Undefined instruction
+  0xd50320bf"), so the emulator's copy has `SEVL` / `WFE` made NOPs in the arm64 libraries' code
+  (`tools/emu/nop_hints.py`, never for the APK people install).
 - **Read the game's code** for a class: the iOS build workflow's "game report" (by hand) runs Il2CppDumper, and
   `tools/dev/disasm_report.py` (CLASSES: classes or `Class$$Method`, with their callers) and `tools/dev/dump_classes.py`
   (DUMP_CLASSES: a regex of class names, full declarations) print into the log.

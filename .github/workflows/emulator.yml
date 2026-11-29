@@ -9,7 +9,7 @@ on:
       minutes:
         description: "How long to watch the game (minutes)"
         required: false
-        default: "8"
+        default: "10"
       apk_url:
         description: "Direct link to the game's .apks / .xapk / .apk (overrides the GAME_APK_URL secret)"
         required: false
@@ -67,6 +67,9 @@ jobs:
         run: |
           chmod +x android/build.sh
           android/build.sh "$RUNNER_TEMP/game/game_input"
+          # the emulator's copy only: the ARM translator stops on the game's SEVL / WFE hints (tools/emu/nop_hints.py)
+          python3 tools/emu/nop_hints.py android/out/BowlingPlus.apk android/out/BowlingPlus-emu.apk \
+            --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign"
           which convert || (sudo apt-get update -q && sudo apt-get install -y -q imagemagick)
 
       - name: Enable KVM
@@ -87,4 +90,4 @@ jobs:
           disk-size: 8G
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
-          script: bash tools/emu/run.sh android/out/BowlingPlus.apk ${{ github.event.inputs.minutes || '8' }}
+          script: bash tools/emu/run.sh android/out/BowlingPlus-emu.apk ${{ github.event.inputs.minutes || '10' }}
