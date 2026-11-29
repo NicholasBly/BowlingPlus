@@ -25,7 +25,13 @@
 //    hands, feet and ball were gone until the ball was picked again. Each time you're back at START_POS the
 //    game has put the shoes somewhere: once they're at the start line and still, they go back on your spot (WAIT); then
 //    for a while the game moving them again (with no finger down) is undone too (WATCH). The shoes are only moved
-//    while they're showing. The shoes moving while your
+//    while they're showing.
+//    Seamless (writeStart): RunPsycsTest.endThrought saves positionStart as the ball's spot
+//    (PositionSave.AddSavedPosition(positionStart, player, ball, ballData)), and the game sets the shoes on that saved
+//    spot itself next time (RunPsycsTest.ResetDragger, ChooseBall). positionStart is the shoes when your finger lifted
+//    (DragManager.ReleaseBall), after the swipe had moved them: from the ball leaving your hand until the pins its x is
+//    your spot, so the game saves your board and puts you there with nothing to move afterwards. The put back above
+//    stays for whatever else moves the shoes (and does nothing when they're already there). The shoes moving while your
 //    finger's down is you (FREE): where you leave them is the next spot. A whole lane over is a lane change: left be.
 //  - Camera stays put: frozen from the moment the ball leaves your hand during the throw until the shot's over (any
 //    location but THROWING / ON_PINDECK), the option's switched off, or the throw goes on far too long.
@@ -64,7 +70,12 @@ struct BPShotIn {
     bool autoAdvance = false;   // the setting: skip the pinsetter
     float countdown = 0;        // RunPsycsTest.curTime2ShowMenu
 };
-struct BPShotOut { bool freeze = false, unfreeze = false, setX = false, skip = false, snapBack = false; float x = 0; };
+struct BPShotOut {
+    bool freeze = false, unfreeze = false, setX = false, skip = false, snapBack = false;
+    float x = 0;
+    bool writeStart = false;    // keep board, seamless: RunPsycsTest.positionStart.x = startX (the game saves it)
+    float startX = 0;
+};
 struct BPShotSpot { int ball; float x, y; };
 struct BPShotState {
     int prevLoc = -1;
@@ -146,6 +157,10 @@ inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in) {
         s.havePrev = false;
     }
     s.prevLoc = in.loc;
+    if (in.keepBoard && in.loc == BP_SHOT_LOC_THROW && s.released && s.haveSpot) {   // seamless: for the game to save
+        o.writeStart = true;
+        o.startX = s.spotX;
+    }
     if (!atStart || !in.havePos) return o;
 
     s.stayFrames++;

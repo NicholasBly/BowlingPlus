@@ -89,7 +89,9 @@ debug info** right after it.
 
 ### Keep board and camera stays put (1.8.1)
 1. **Keep my board** (Play tab, Your shot; Practice). Stand on board 37 (the bubble on your shoes), throw hard to the
-   right. When the next shot's set up the bubble says 37 again (before it would say 36, 35...). Throw a few more: it
+   right. When the next shot's set up the bubble says 37 again (before it would say 36, 35...), and the feet are already
+   there when the shot's set up or the ball's picked at the rack (no slide back a moment later: debug info's `the game's
+   own spot set to yours` counts throws, and `put back` stays put). Throw a few more: it
    stays on 37. Drag to 30 and throw: next shot on 30. Switch balls: still on your board. Off: the game's own creep is
    back. Online: nothing changes. Debug info's `1.8.1 keep board:` line: `throws` counts throws, `put back` goes up
    when the game had moved you, `spot kept x=` is your board. Two balls: throw ball A from 37, pick ball B at the

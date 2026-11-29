@@ -15,6 +15,8 @@ PKG=$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p"
 echo "== the game: $PKG ($(du -h "$APK" | cut -f1))"
 echo "== the emulator: Android $(adb shell getprop ro.build.version.release), ABIs $(adb shell getprop ro.product.cpu.abilist)," \
      "ARM translation: $(adb shell getprop ro.dalvik.vm.native.bridge), hardware $(adb shell getprop ro.hardware)"
+adb root > /dev/null 2>&1 && sleep 3 && adb wait-for-device       # root: the game's saved data can be read (prefs)
+echo "== root: $(adb shell id -u)"
 echo "== installing"
 if ! adb install -r -g "$APK"; then echo "== install failed"; exit 0; fi
 adb logcat -G 16M > /dev/null 2>&1      # the game logs a lot: room for BowlingPlus's answers
@@ -105,6 +107,13 @@ consent() {
     shot no-lane
     return 1
 }
+# The game's saved data (Unity's PlayerPrefs and the like: shared_prefs), long values cut (needs root).
+prefs() {
+    echo "===== PREFS $1 BEGIN ($(el))"
+    adb shell "for f in /data/data/$PKG/shared_prefs/*.xml; do echo \"== \$f\"; cat \"\$f\"; echo; done" 2>&1 \
+        | sed -E 's/(.{300}).*/\1 .../' | head -600
+    echo "===== PREFS $1 END"
+}
 # Screenshots every $2 seconds for $1 seconds, noting if the game stopped.
 watch() {
     local until=$(( $(date +%s) + $1 )) pid
@@ -134,6 +143,7 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do        # fd 3: adb reads stdin
         swipe)   swipe "${w[1]}" "${w[2]}" "${w[3]}" "${w[4]}" "${w[5]}" "${w[6]:-}" ;;
         bp)      bp "${w[1]}" "${w[*]:2}" ;;                  # the rest of the line is the argument (labels have spaces)
         watch)   watch "${w[1]}" "${w[2]}" ;;
+        prefs)   prefs "${w[1]}" ;;
         *)       echo "== unknown scenario step: $line" ;;
     esac
 done 3< "$SCENARIO"

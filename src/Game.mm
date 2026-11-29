@@ -7024,7 +7024,9 @@ static FieldInfo *sSkDragging = nullptr;
 static const MethodInfo *sSkGetPos = nullptr, *sSkSetPos = nullptr, *sSkCheckX = nullptr, *sSkTapSkip = nullptr,
                         *sSkCompGO = nullptr;
 static volatile bool sSkTapped = false;     // a tap on the screen since the last frame (BFShotKeepTap: any thread)
-static int sSkSkips = 0, sSkOffCountdown = -1, sSkOffAnim = -1;
+static int sSkSkips = 0, sSkOffCountdown = -1, sSkOffAnim = -1, sSkOffPosStart = -1;
+static int sSkStartSaves = 0, sSkStartShot = -1;   // keep board, seamless: throws whose spot the game saved as yours
+static float sSkStartGame = 0, sSkStartOurs = 0;   // ...the last one: the game's x, and yours
 static const MethodInfo *sSkAnimItem = nullptr, *sSkAnimSample = nullptr, *sSkStEnabled = nullptr, *sSkStWeight = nullptr,
                         *sSkStTime = nullptr;
 static bool sSkLooked = false;
@@ -7070,6 +7072,7 @@ static void SkResolve() {
         sSkTapSkip = XM(rpt, "tapToSkipPinspotterAnim", 0);
         sSkOffCountdown = FieldOffset(rpt, "curTime2ShowMenu");
         sSkOffAnim = FieldOffset(rpt, "_animation");
+        sSkOffPosStart = FieldOffset(rpt, "positionStart");
     }
     if (sSkDragK) sSkDragging = StaticField(sSkDragK, "dragging");
     if (cam) sSkOffYStart = FieldOffset(cam, "yStart");
@@ -7252,6 +7255,17 @@ static void ShotKeepTick() {
             sSkCamMoved = fmaxf(sSkCamMoved, sqrtf(dx * dx + dy * dy + dz * dz));
         }
     }
+    if (o.writeStart && sSkOffPosStart >= 0) {             // keep board, seamless: the spot the game saves after the shot
+        float &sx = At<float>(rpt, sSkOffPosStart);         // RunPsycsTest.positionStart.x
+        if (sSkStartShot != sSk.releases) {
+            sSkStartShot = sSk.releases;
+            sSkStartSaves++;
+            sSkStartGame = sx;
+            sSkStartOurs = o.startX;
+            SkEvent("f%d start spot for the game %.3f -> %.3f (ball %d)", sFrame, sx, o.startX, in.ball);
+        }
+        sx = o.startX;
+    }
     if (o.snapBack) {                                       // the shot over: no trip back from the pins
         bool ok = SkSnapBack(rpt);
         if (ok) sSkSnapsDone++;
@@ -7341,7 +7355,7 @@ void BFShotKeepText(char *out, size_t n) {
     auto on = [](void *c) { return !Alive(c) ? -1 : N.Beh_enabled ? (int)InvokeBool(N.Beh_enabled, c, nullptr, true) : 2; };
     snprintf(out, n, "1.8.1 keep board: on=%d (practice %d) | %s | loc %d | throws %d, put back %d (set fails %d), "
              "moved by you %d, lane changes %d, read fails %d | ball %d (spots for %d balls), shoes showing %d | spot %s "
-             "x=%.3f y=%.3f, now %s | last put back: %s\n"
+             "x=%.3f y=%.3f, now %s | last put back: %s | the game's own spot set to yours %d times (last %.3f -> %.3f)\n"
              "1.8.1 camera stays put: on=%d | throws let go %d, frozen %d (gates now %d), taps to skip %d, trips back held "
              "%d frames, snapped %d of %d | moveCamera1 on=%d yStart %.2f, practiceCamera on=%d dontMove %.2f | camera moved "
              "%.2f m while frozen (last throw), %.2f now, ended %.2f m from where it froze\n"
@@ -7350,6 +7364,7 @@ void BFShotKeepText(char *out, size_t n) {
              gBF.keepBoard, BpPractice(), sSkWhy, sLoc, sSk.starts, sSk.sets, sSkSetFails, sSk.userMoves, sSk.drops,
              sSkPosFails, sSkBall, sSk.nSpots, sSkShown, sSk.haveSpot ? "kept" : "none", sSk.spotX, sSk.spotY,
              sSk.stay == BP_SHOT_WAIT ? "waiting to put you back" : sSk.stay == BP_SHOT_WATCH ? "watching" : "yours", sSkLast,
+             sSkStartSaves, sSkStartGame, sSkStartOurs,
              gBF.camStill, sSk.releases, sSkFreezes, sSkNGates, sSkSkips, sSkHolds, sSkSnapsDone, sSk.snaps, on(c1),
              Alive(c1) && sSkOffYStart >= 0 ? At<float>(c1, sSkOffYStart) : -1.0f, on(c2),
              Alive(c2) && sSkOffDontMove >= 0 ? At<float>(c2, sSkOffDontMove) : -1.0f, sSkCamMovedLast,

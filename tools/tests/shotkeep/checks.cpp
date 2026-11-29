@@ -111,6 +111,42 @@ int main() {
         Check(s.sets == 0 && fabsf(s.in.x - drifted) < 1e-6f, "keep board off: the game's spot stays");
     }
     {
+        // Seamless: RunPsycsTest.endThrought saves positionStart as the ball's spot (PositionSave.AddSavedPosition), and
+        // the game puts the shoes on that spot itself next time. So once the ball has left your hand, positionStart.x
+        // is your spot, until the pins (endThrought has saved it by ON_PINDECK).
+        Sim s; s.in.keepBoard = true;
+        s.setup(b37);
+        int writes = 0, early = 0, late = 0;
+        float wrote = 0;
+        auto run = [&](int n) {
+            for (int i = 0; i < n; i++) {
+                BPShotOut o = BPShotStep(s.st, s.in);
+                if (o.writeStart) { writes++; wrote = o.startX; if (s.in.ballInHand) early++; if (s.in.loc != THROW) late++; }
+            }
+        };
+        s.in.dragging = true; for (int i = 0; i < 20; i++) { s.in.x += 0.001f; run(1); }
+        s.in.dragging = false; s.in.loc = THROW;
+        for (int i = 0; i < 40; i++) { s.in.x += 0.001f; s.in.y += 0.03f; run(1); }
+        Check(writes == 0, "seamless: the game's start spot isn't touched before the ball leaves your hand");
+        s.in.ballInHand = false; run(60);
+        Check(writes > 0 && early == 0 && fabsf(wrote - b37) < 1e-6f,
+              "seamless: once it's rolling, the game's start spot is your board, for the game to save");
+        int before = writes;
+        s.in.loc = PINDECK; run(30); s.in.loc = UPPER; run(30);
+        Check(writes == before && late == 0, "...and left alone from the pins on (the game has saved it)");
+        s.in.x = b37; s.in.y = LINE; s.in.ballInHand = true; s.in.loc = START; run(40);
+        Check(s.st.sets == 0, "...so when the game puts the shoes on its saved spot (yours), there's nothing to move");
+    }
+    {
+        Sim s; s.in.keepBoard = false;
+        s.setup(b37);
+        int writes = 0;
+        s.in.dragging = true; s.frames(5); s.in.dragging = false; s.in.loc = THROW; s.frames(5);
+        s.in.ballInHand = false;
+        for (int i = 0; i < 30; i++) if (BPShotStep(s.st, s.in).writeStart) writes++;
+        Check(writes == 0, "seamless: keep board off (or not Practice): the game's start spot is left alone");
+    }
+    {
         Sim s; s.in.keepBoard = true;
         s.setup(b37);
         Throw(s, 0.02f, 0.04f, b37);

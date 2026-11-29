@@ -217,7 +217,11 @@ the game, what it undoes.
   `InventoryHelper._currentBall`) has its own spot, like the game's own per-ball `PositionSave`: where the shoes were
   on the last frame before your finger went down; back at START_POS, once the game's done placing them (at the start line, still) they go back
   on it (`checkPositionX` then `set_Position`, as `ResetDragger` does), and for a while the game moving them again is
-  undone too; the shoes are only moved while their GameObject shows; the shoes moving under your finger makes them
+  undone too; the shoes are only moved while their GameObject shows. Seamless: `RunPsycsTest.endThrought` saves
+  `positionStart` as the ball's spot (`PositionSave.AddSavedPosition(positionStart, player, ball, ballData)`) and the
+  game sets the shoes on that saved spot itself next time (`ResetDragger`, `ChooseBall`), so from the ball leaving your
+  hand until the pins `ShotKeepTick` writes your spot into `positionStart.x` (`writeStart`): the game saves your board
+  and the put back finds nothing to move; the shoes moving under your finger makes them
   yours. (The first two device builds kept the spot from the walk-up, which never showed, then from your finger
   lifting, after the swipe had moved the shoes; the third had one spot for every ball, and a ball picked at the rack,
   `RunPsycsTest.ChooseBall`, ended up with no hands, feet or ball.) Camera stays
@@ -293,6 +297,7 @@ the game, what it undoes.
 | The replayer top bar's `anchoredPosition` / `sizeDelta` (`Main/Canvas`, `Fullscreen/Table_main`) | The game; `NotchTick` only. |
 | `DragManager`'s position (your shoes) | The game; `ShotKeepTick` (keep board) only right after a throw, through `checkPositionX` + `set_Position`. |
 | `MoveWithBallAnimated.yStart`, `MoveWithBall.dontMove` / `goToNormal` (the follow cameras) | The game; `ShotKeepTick` (camera stays put) from release to the next ball in hand, then put back. |
+| `RunPsycsTest.positionStart.x` (the spot the game saves after a shot) | The game (`DragManager.ReleaseBall`); `ShotKeepTick` (keep board) from the ball leaving your hand until the pins. |
 | `ReplayManager.playSound` (a replay's sound) | The game; `ReplaySoundTick` turns it back on for a replay playing in the replayer. |
 | `RunPsycsTest._animation`'s "toScreenBackwards" state | The game; `ShotKeepTick` (camera stays put) puts it at its end once after a frozen shot. |
 | `RunPsycsTest.curTime2ShowMenu` (through `tapToSkipPinspotterAnim`) | The game; `ShotKeepTick` (tap to skip with the camera frozen, skip the pinsetter). |
