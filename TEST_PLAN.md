@@ -96,7 +96,9 @@ debug info** right after it.
    back. Online: nothing changes. Debug info's `1.8.1 keep board:` line: `throws` counts throws, `put back` goes up
    when the game had moved you, `spot kept x=` is your board. Two balls: throw ball A from 37, pick ball B at the
    rack: B goes to its own spot (not 37), with your hands, feet and ball showing, and you can throw it. Back to A:
-   37 again. Debug info: `ball` is the one in your hand, `spots for N balls`, `last put back:` the last move.
+   37 again. Debug info: `ball` is the one in your hand, `spots for N balls`, `last put back:` the last move. With
+   Match Up BP and Fight (the balls that lost their hands, feet and ball): whenever your feet are moved back, the camera
+   slides over with them, as after your own drag (debug info: `camera re-centred` counts as `put back` does).
 3. **Skip the pinsetter** (Your shot). Throw: once the pins are down you're straight on to the next ball, no tap.
    The score's right (strikes, spares, the pins left). Off: the pinsetter runs as before. In the tutorial: no change.
    With the camera at the line, the end of a game: no jump to the pinsetter and ride back. Debug info's `1.8.1 skip

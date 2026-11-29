@@ -7057,7 +7057,8 @@ static int sSkOffDrag = -1;
 static int sSkOffCam = -1, sSkOffYStart = -1, sSkOffPCam = -1, sSkOffDontMove = -1, sSkOffGoNormal = -1;
 static FieldInfo *sSkDragging = nullptr;
 static const MethodInfo *sSkGetPos = nullptr, *sSkSetPos = nullptr, *sSkCheckX = nullptr, *sSkTapSkip = nullptr,
-                        *sSkCompGO = nullptr;
+                        *sSkCompGO = nullptr, *sSkCenter = nullptr;
+static int sSkCenters = 0;                  // camera re-centred after a put back (as the game does after you move)
 static volatile bool sSkTapped = false;     // a tap on the screen since the last frame (BFShotKeepTap: any thread)
 static int sSkSkips = 0, sSkOffCountdown = -1, sSkOffAnim = -1, sSkOffPosStart = -1;
 static int sSkStartSaves = 0, sSkStartShot = -1;   // keep board, seamless: throws whose spot the game saved as yours
@@ -7110,7 +7111,12 @@ static void SkResolve() {
         sSkOffPosStart = FieldOffset(rpt, "positionStart");
     }
     if (sSkDragK) sSkDragging = StaticField(sSkDragK, "dragging");
-    if (cam) sSkOffYStart = FieldOffset(cam, "yStart");
+    if (cam) {
+        sSkOffYStart = FieldOffset(cam, "yStart");
+        // What the game's DragManager.ReleaseBall calls on moveCamera1 when you lift your finger after moving your
+        // shoes (not a throw): the camera slides over to the ball again (moveToBallX, MoveWithBallAnimated.UpdateCall).
+        sSkCenter = XM(cam, "centerOnBall", 0);
+    }
     if (pcam) { sSkOffDontMove = FieldOffset(pcam, "dontMove"); sSkOffGoNormal = FieldOffset(pcam, "goToNormal"); }
     sSkGetPos = XM(sSkDragK, "get_Position", 0);
     sSkSetPos = XM(sSkDragK, "set_Position", 1, "UnityEngine.Vector3");
@@ -7123,10 +7129,10 @@ static void SkResolve() {
     sSkStWeight = XM(ast, "set_weight", 1);
     sSkStTime = XM(ast, "set_normalizedTime", 1);
     bool shoes = sSkOffDrag >= 0 && sSkGetPos && sSkSetPos;
-    snprintf(sSkWhy, sizeof(sSkWhy), "%s%s%s%s%s", shoes ? "shoes ok" : "no shoes (keep board can't work)",
+    snprintf(sSkWhy, sizeof(sSkWhy), "%s%s%s%s%s%s", shoes ? "shoes ok" : "no shoes (keep board can't work)",
              sSkOffCam >= 0 && sSkOffYStart >= 0 ? "" : ", no moveCamera1",
              sSkOffPCam >= 0 && sSkOffDontMove >= 0 && sSkOffGoNormal >= 0 ? "" : ", no practiceCamera",
-             sSkCheckX ? "" : ", no checkPositionX", sSkDragging ? "" : ", no dragging flag");
+             sSkCheckX ? "" : ", no checkPositionX", sSkCenter ? "" : ", no centerOnBall", sSkDragging ? "" : ", no dragging flag");
     if (!sSkTapSkip) snprintf(sSkWhy + strlen(sSkWhy), sizeof(sSkWhy) - strlen(sSkWhy), ", no tap to skip");
     OwLog("keep board / camera: %s", sSkWhy);
 }
@@ -7335,6 +7341,13 @@ static void ShotKeepTick() {
         bool ok = false;
         Invoke(sSkSetPos, drag, sa, &ok);
         if (!ok) sSkSetFails++;
+        // The camera follows, as after your own move: without it the shoes and ball could end up off screen.
+        void *c1 = sSkOffCam >= 0 ? At<void *>(rpt, sSkOffCam) : nullptr;
+        if (ok && sSkCenter && Alive(c1)) {
+            bool cok = false;
+            Invoke(sSkCenter, c1, nullptr, &cok);
+            if (cok) sSkCenters++;
+        }
         snprintf(sSkLast, sizeof(sSkLast), "ball %d x %.3f -> %.3f (asked %.3f), %d frames after loc %d -> 3, frame %d",
                  in.ball, pos.x, p.x, o.x, sSk.stayFrames, sSkLastFrom, sFrame);
         SkEvent("f%d put back ball %d x %.3f -> %.3f", sFrame, in.ball, pos.x, p.x);
@@ -7388,7 +7401,7 @@ void BFShotKeepText(char *out, size_t n) {
     void *c1 = rpt && sSkOffCam >= 0 ? At<void *>(rpt, sSkOffCam) : nullptr;
     void *c2 = rpt && sSkOffPCam >= 0 ? At<void *>(rpt, sSkOffPCam) : nullptr;
     auto on = [](void *c) { return !Alive(c) ? -1 : N.Beh_enabled ? (int)InvokeBool(N.Beh_enabled, c, nullptr, true) : 2; };
-    snprintf(out, n, "1.8.1 keep board: on=%d (practice %d) | %s | loc %d | throws %d, put back %d (set fails %d), "
+    snprintf(out, n, "1.8.1 keep board: on=%d (practice %d) | %s | loc %d | throws %d, put back %d (set fails %d, camera re-centred %d), "
              "moved by you %d, lane changes %d, read fails %d | ball %d (spots for %d balls), shoes showing %d | spot %s "
              "x=%.3f y=%.3f, now %s | last put back: %s | the game's own spot set to yours %d times (last %.3f -> %.3f)\n"
              "1.8.1 camera stays put: on=%d | throws let go %d, frozen %d (gates now %d), taps to skip %d, trips back held "
@@ -7396,7 +7409,7 @@ void BFShotKeepText(char *out, size_t n) {
              "%.2f m while frozen (last throw), %.2f now, ended %.2f m from where it froze\n"
              "1.8.1 replay sound: %s, replays seen %d, sound back on %d times\n"
              "1.8.1 skip the pinsetter: on=%d (tutorial %d), skipped %d | shoes or ball missing at the start %d times",
-             gBF.keepBoard, BpPractice(), sSkWhy, sLoc, sSk.starts, sSk.sets, sSkSetFails, sSk.userMoves, sSk.drops,
+             gBF.keepBoard, BpPractice(), sSkWhy, sLoc, sSk.starts, sSk.sets, sSkSetFails, sSkCenters, sSk.userMoves, sSk.drops,
              sSkPosFails, sSkBall, sSk.nSpots, sSkShown, sSk.haveSpot ? "kept" : "none", sSk.spotX, sSk.spotY,
              sSk.stay == BP_SHOT_WAIT ? "waiting to put you back" : sSk.stay == BP_SHOT_WATCH ? "watching" : "yours", sSkLast,
              sSkStartSaves, sSkStartGame, sSkStartOurs,

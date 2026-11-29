@@ -216,7 +216,8 @@ the game, what it undoes.
   or more over. Keep board (`keepBoard`, Practice only): each ball (`SkBallId`, the game's cached
   `InventoryHelper._currentBall`) has its own spot, like the game's own per-ball `PositionSave`: where the shoes were
   on the last frame before your finger went down; back at START_POS, once the game's done placing them (at the start line, still) they go back
-  on it (`checkPositionX` then `set_Position`, as `ResetDragger` does), and for a while the game moving them again is
+  on it (`checkPositionX` then `set_Position`, as `ResetDragger` does, then `moveCamera1.centerOnBall()`, what
+  `DragManager.ReleaseBall` does after you move your shoes yourself, so the camera follows), and for a while the game moving them again is
   undone too; the shoes are only moved while their GameObject shows. Seamless: `RunPsycsTest.endThrought` saves
   `positionStart` as the ball's spot (`PositionSave.AddSavedPosition(positionStart, player, ball, ballData)`) and the
   game sets the shoes on that saved spot itself next time (`ResetDragger`, `ChooseBall`), so from the ball leaving your
