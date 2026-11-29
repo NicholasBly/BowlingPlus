@@ -166,6 +166,7 @@ public final class BP {
                 MenuButton.start();                           // optional draggable on-screen button to open the menu
                 FbLogin.start();                              // force the browser login flow + watch for a Facebook login
                 Privacy.start();
+                TestBridge.start(act);                        // the emulator trial's commands (emulator only)
                 UiKit.toast(act, "BowlingPlus is on: shake the phone (or tap with three fingers) for the menu");
                 installTap(act);
                 startTick();

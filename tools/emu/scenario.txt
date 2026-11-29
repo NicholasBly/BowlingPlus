@@ -1,0 +1,34 @@
+# The emulator trial's steps (tools/emu/run.sh reads them in order). Coordinates are in the screenshots' terms: the
+# 320x640 screen fit into 480x480, so 240 wide and 480 high, (0,0) top left.
+#   waitlog <text> <s>        wait for a line in the game's log
+#   waitbp <text> <s>         wait for text in BowlingPlus's Copy debug info
+#   sleep <s> | shot <label> | tap <x> <y> <label> | swipe <x1> <y1> <x2> <y2> <ms> <label>
+#   bp <cmd> [arg]            a BowlingPlus command (TestBridge): debug, log, set key=value
+#   watch <s> <every>         screenshots every <every> s for <s> s
+
+# The game's consent dialog (terms and privacy, shown in Korean here): "agree to all", then "continue".
+waitlog WaitGDRPCallback 300
+sleep 8
+shot consent
+tap 30 183 agree-to-all
+sleep 3
+tap 120 357 continue
+sleep 5
+
+# Loading, then the tutorial's first lane (Jason's "G'Day mate").
+waitbp settled=1 600
+sleep 15
+shot lane
+bp debug
+bp set keepBoard=1
+bp set camStill=1
+bp set autoAdvance=1
+
+# Past the tutorial: its "Skip tutorial" button (top right).
+tap 190 22 skip-tutorial
+sleep 10
+shot after-skip
+sleep 20
+shot after-skip-30s
+bp debug
+watch 240 20

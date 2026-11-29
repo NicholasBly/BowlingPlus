@@ -1,24 +1,30 @@
 #!/bin/bash
-# Emulator trial (.github/workflows/emulator.yml): runs inside the Android emulator job. Installs the patched game
-# (android/out/BowlingPlus.apk), starts it, and prints into the job log what it shows: small screenshots (JPEG, base64,
-# between "===== SHOT <label> BEGIN/END" lines; tools/emu/shots.py turns a saved log back into pictures) and its logs.
-# The game is arm64 only; the x86_64 Android 11 image runs it through its ARM translation, slowly.
-#   bash tools/emu/run.sh path/to/BowlingPlus.apk [minutes to watch]
+# Emulator trial (.github/workflows/emulator.yml): runs inside the Android emulator job. Installs the patched game,
+# starts it, plays tools/emu/scenario.txt (taps, swipes, waits, BowlingPlus's own commands), and prints into the job
+# log what it shows: small screenshots (JPEG, base64, between "===== SHOT <label> BEGIN/END" lines; tools/emu/shots.py
+# turns a saved log back into pictures), BowlingPlus's answers ("===== BP <cmd> BEGIN/END": Copy debug info and so on,
+# through android/java/com/bowlingplus/TestBridge.java) and the game's logs.
+# The game is arm64 only; the x86_64 Android 14 image runs it through its ARM translator, slowly.
+#   bash tools/emu/run.sh path/to/BowlingPlus-emu.apk [minutes in all] [scenario file]
 set -u
 APK="$1"
-MINUTES="${2:-8}"
+MINUTES="${2:-12}"
+SCENARIO="${3:-$(dirname "$0")/scenario.txt}"
 AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | tail -1)
 PKG=$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
 echo "== the game: $PKG ($(du -h "$APK" | cut -f1))"
-"$AAPT" dump badging "$APK" | grep -E "^(native-code|sdkVersion|targetSdkVersion|launchable-activity)" || true
 echo "== the emulator: Android $(adb shell getprop ro.build.version.release), ABIs $(adb shell getprop ro.product.cpu.abilist)," \
-     "ARM translation: $(adb shell getprop ro.dalvik.vm.native.bridge)"
-
+     "ARM translation: $(adb shell getprop ro.dalvik.vm.native.bridge), hardware $(adb shell getprop ro.hardware)"
 echo "== installing"
 if ! adb install -r -g "$APK"; then echo "== install failed"; exit 0; fi
 adb logcat -c
+read -r SW SH <<< "$(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -1)"
+echo "== screen ${SW}x${SH}"
+START=$(date +%s)
+END=$(( START + MINUTES * 60 ))
+el() { echo "t+$(( $(date +%s) - START ))s"; }
 
-# A screenshot, small, into the log.
+# A screenshot, small, into the log. Coordinates in the scenario are in these pictures' terms (fit into 480x480).
 shot() {
     adb exec-out screencap -p > /tmp/emu_shot.png 2>/dev/null || { echo "(no screenshot)"; return; }
     convert /tmp/emu_shot.png -resize 480x480 -quality 55 /tmp/emu_shot.jpg 2>/dev/null || { echo "(convert failed)"; return; }
@@ -26,64 +32,102 @@ shot() {
     base64 -w 100 /tmp/emu_shot.jpg
     echo "===== SHOT $1 END"
 }
+px() { local k=$(( SH > SW ? SH : SW )); echo $(( $1 * k / 480 )); }
+tap() { adb shell input tap "$(px "$1")" "$(px "$2")"; echo "== $(el) tapped ${3:-} ($1,$2)"; }
+swipe() { adb shell input swipe "$(px "$1")" "$(px "$2")" "$(px "$3")" "$(px "$4")" "$5"; echo "== $(el) swiped ${6:-} ($1,$2)->($3,$4) ${5}ms"; }
 
-# Tap at a spot in the screenshots' coordinates (they're scaled to fit 480x480, keeping the shape).
-read -r SW SH <<< "$(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -1)"
-echo "== screen ${SW}x${SH}"
-tap() {
-    local k=$(( SH > SW ? SH : SW ))
-    adb shell input tap $(( $1 * k / 480 )) $(( $2 * k / 480 ))
-    echo "== tapped $3 ($1,$2)"
-}
 # Wait for a line in the game's log (up to $2 seconds).
 waitlog() {
     local until=$(( $(date +%s) + $2 ))
     while [ "$(date +%s)" -lt "$until" ]; do
-        adb logcat -d -s Unity:V BowlingPlus:V | grep -q "$1" && { echo "== seen in the log: $1"; return 0; }
+        adb logcat -d -s Unity:V BowlingPlus:V | grep -q "$1" && { echo "== $(el) seen in the log: $1"; return 0; }
         sleep 3
     done
-    echo "== not seen in the log within $2 s: $1"
+    echo "== $(el) not seen in the log within $2 s: $1"
     return 1
+}
+
+# One of BowlingPlus's commands (TestBridge): its answer in BPOUT.
+BPOUT=""
+bpcall() {
+    local cmd="$1" arg="${2:-}" n0 n until
+    n0=$(adb logcat -d -v raw -s BowlingPlusTest:V | grep -c "^===== BPTEST $cmd END")
+    if [ -n "$arg" ]; then adb shell am broadcast -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" --es arg "$arg" > /dev/null
+    else adb shell am broadcast -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" > /dev/null; fi
+    until=$(( $(date +%s) + 40 ))
+    while [ "$(date +%s)" -lt "$until" ]; do
+        n=$(adb logcat -d -v raw -s BowlingPlusTest:V | grep -c "^===== BPTEST $cmd END")
+        [ "$n" -gt "$n0" ] && break
+        sleep 2
+    done
+    BPOUT=$(adb logcat -d -v raw -s BowlingPlusTest:V | awk -v c="$cmd" '
+        $0 == "===== BPTEST " c " BEGIN" { buf = ""; on = 1; next }
+        $0 == "===== BPTEST " c " END" { last = buf; on = 0; next }
+        on { buf = buf $0 "\n" }
+        END { printf "%s", last }')
+}
+# ...printed between ===== BP lines (the store's ball list left out).
+bp() {
+    bpcall "$@"
+    echo "===== BP $1 ${2:-} BEGIN ($(el))"
+    if [ -n "$BPOUT" ]; then printf '%s\n' "$BPOUT" | grep -v "^balls: "; else echo "(no answer)"; fi
+    echo "===== BP $1 ${2:-} END"
+}
+# Wait for something in Copy debug info (up to $2 seconds).
+waitbp() {
+    local until=$(( $(date +%s) + $2 ))
+    while [ "$(date +%s)" -lt "$until" ]; do
+        bpcall debug
+        printf '%s' "$BPOUT" | grep -q -- "$1" && { echo "== $(el) debug info has: $1"; return 0; }
+        sleep 10
+    done
+    echo "== $(el) debug info didn't have within $2 s: $1"
+    return 1
+}
+# Screenshots every $2 seconds for $1 seconds, noting if the game stopped.
+watch() {
+    local until=$(( $(date +%s) + $1 )) pid
+    while [ "$(date +%s)" -lt "$until" ] && [ "$(date +%s)" -lt "$END" ]; do
+        sleep "$2"
+        pid=$(adb shell pidof "$PKG" | tr -d '\r')
+        echo "----- $(el) pid=${pid:-none} $(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r' | sed 's/.*u0 //')"
+        shot "$(el | tr -d '+')"
+    done
 }
 
 echo "== starting it"
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null
-start=$(date +%s)
-# The game's consent dialog (terms and privacy): "agree to all" (the top checkbox), then "continue".
-if waitlog "WaitGDRPCallback" 240; then
-    sleep 8
-    shot consent
-    tap 30 183 "agree to all"
-    sleep 3
-    tap 120 357 "continue"
-    sleep 5
-    shot after_consent
-fi
-end=$(( start + MINUTES * 60 ))
-relaunched=0
-while [ "$(date +%s)" -lt "$end" ]; do
-    sleep 15
-    t=$(( $(date +%s) - start ))
-    pid=$(adb shell pidof "$PKG" | tr -d '\r')
-    focus=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r')
-    echo "----- t+${t}s pid=${pid:-none} ${focus}"
-    adb logcat -d -s BowlingPlus:V Unity:V | tail -2
-    shot "t${t}"
-    if [ -z "$pid" ] && [ "$relaunched" = 0 ]; then        # it stopped: once more, to see if that's every time
-        relaunched=1
-        echo "== t+${t}s: not running; crash so far:"
-        adb logcat -d -b crash | grep -E "Fatal signal|Abort message|>>> " | tail -4
-        echo "== starting it again"
-        adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null
-    fi
-done
+echo "== scenario: $SCENARIO"
+while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%%#*}"
+    read -r -a w <<< "$line"
+    [ "${#w[@]}" -eq 0 ] && continue
+    [ "$(date +%s)" -ge "$END" ] && { echo "== $(el) out of time at: $line"; break; }
+    case "${w[0]}" in
+        waitlog) waitlog "${w[1]}" "${w[2]}" ;;
+        waitbp)  waitbp "${w[1]}" "${w[2]}" ;;
+        sleep)   sleep "${w[1]}" ;;
+        shot)    shot "${w[1]}" ;;
+        tap)     tap "${w[1]}" "${w[2]}" "${w[3]:-}" ;;
+        swipe)   swipe "${w[1]}" "${w[2]}" "${w[3]}" "${w[4]}" "${w[5]}" "${w[6]:-}" ;;
+        bp)      bp "${w[1]}" "${w[2]:-}" ;;
+        watch)   watch "${w[1]}" "${w[2]}" ;;
+        *)       echo "== unknown scenario step: $line" ;;
+    esac
+done < "$SCENARIO"
+echo "== $(el) scenario done"
+bp debug
 
 echo "===== LOGCAT BEGIN"
-adb logcat -d -v brief BowlingPlus:V Unity:V AndroidRuntime:E DEBUG:V libc:F ActivityManager:I ActivityTaskManager:I \
-    WindowManager:W lowmemorykiller:V libprocessgroup:I '*:S' | grep -vE "Slow operation|Unable to start service|Unbind failed" | tail -500
+adb logcat -d -v brief BowlingPlus:V BowlingPlusTest:I AndroidRuntime:E DEBUG:V libc:F ActivityManager:I \
+    ActivityTaskManager:I WindowManager:W lowmemorykiller:V '*:S' \
+    | grep -vE "Slow operation|Unable to start service|Unbind failed|crashed service com.google|BPTEST|^I/BowlingPlusTest.*: [^=l]" | tail -300
 echo "===== LOGCAT END"
+echo "===== UNITY BEGIN"
+adb logcat -d -v brief Unity:V '*:S' | tail -200
+echo "===== UNITY END"
 echo "===== GAME WARNINGS BEGIN"
-adb logcat -d -v brief '*:W' | grep -iE "bowling|wannaplay|unity|il2cpp|translation|ndk_trans" | tail -200
+adb logcat -d -v brief '*:W' | grep -iE "bowling|wannaplay|il2cpp|ndk_trans" | grep -v "crashed service com.google" | tail -150
 echo "===== GAME WARNINGS END"
 echo "===== CRASHES BEGIN"
 adb logcat -d -b crash | tail -150

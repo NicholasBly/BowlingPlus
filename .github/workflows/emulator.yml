@@ -9,7 +9,7 @@ on:
       minutes:
         description: "How long to watch the game (minutes)"
         required: false
-        default: "10"
+        default: "12"
       apk_url:
         description: "Direct link to the game's .apks / .xapk / .apk (overrides the GAME_APK_URL secret)"
         required: false
@@ -29,10 +29,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Android versions to try: the game is arm64 only, and each x86_64 image runs it through its own ARM
-        # translator (Android 11's stopped the game with SIGILL right after start-up once and sat on the splash
-        # screen the next time; 14's got to the game's consent dialog with BowlingPlus connected).
-        api: [30, 34]          # 33's image has no ARM translator (the install fails)
+        # The game is arm64 only; each x86_64 image runs it through its own ARM translator. 14's runs it (with the
+        # game's SEVL / WFE hints made NOPs, tools/emu/nop_hints.py); 11's lacks an instruction the game uses
+        # (0x5ee1b901, not a hint), 13's image has none (the install fails).
+        api: [34]
     name: emulator (Android API ${{ matrix.api }})
     steps:
       - uses: actions/checkout@v5
@@ -90,4 +90,4 @@ jobs:
           disk-size: 8G
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
-          script: bash tools/emu/run.sh android/out/BowlingPlus-emu.apk ${{ github.event.inputs.minutes || '10' }}
+          script: bash tools/emu/run.sh android/out/BowlingPlus-emu.apk ${{ github.event.inputs.minutes || '12' }}

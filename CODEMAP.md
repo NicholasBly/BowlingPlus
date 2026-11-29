@@ -311,8 +311,11 @@ the game, what it undoes.
   with `build_and_run`), then a `run` line in `tools/tests/run_all.sh` and a row in `TEST_PLAN.md`.
 - **Emulator trial** (`.github/workflows/emulator.yml`, by hand or when `tools/emu/` changes): builds the patched
   Android game, runs it in an Android 11 emulator (x86_64, ARM translation) and prints screenshots and logs into the
-  job log (`tools/emu/run.sh`, which also taps through the game's consent dialog); `tools/emu/shots.py` turns a saved
-  log back into pictures. The translator stops on the game's `SEVL` (spin-wait hint, "Undefined instruction
+  job log (`tools/emu/run.sh`, playing the steps in `tools/emu/scenario.txt`: waits, taps, swipes, screenshots and
+  BowlingPlus commands); `tools/emu/shots.py` turns a saved log back into pictures. BowlingPlus answers the trial
+  through `TestBridge` (Java, emulator only, senders with `android.permission.DUMP` only): `adb shell am broadcast -a
+  com.bowlingplus.TEST --es cmd debug` (or `log`, or `set` with `--es arg key=value`) runs `N.call` and prints the
+  answer to logcat (tag `BowlingPlusTest`). The translator stops on the game's `SEVL` (spin-wait hint, "Undefined instruction
   0xd50320bf"), so the emulator's copy has `SEVL` / `WFE` made NOPs in the arm64 libraries' code
   (`tools/emu/nop_hints.py`, never for the APK people install).
 - **Read the game's code** for a class: the iOS build workflow's "game report" (by hand) runs Il2CppDumper, and
@@ -2640,6 +2643,14 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `private Qr() {}` | - |
 | `static Bitmap encode(String text, int size)` | - |
 | `static String decode(Bitmap bmp)` | - |
+
+#### `android/java/com/bowlingplus/TestBridge.java` (3)
+
+| Function | What it does |
+|---|---|
+| `static boolean onEmulator()` | - |
+| `static void start(Activity act)` | - |
+| `private static void print(String cmd, String text)` | logcat keeps a line to about 4 KB: the answer in pieces, line by line. |
 
 #### `android/java/com/bowlingplus/UiKit.java` (23)
 
