@@ -30,8 +30,9 @@ jobs:
       fail-fast: false
       matrix:
         # Android versions to try: the game is arm64 only, and each x86_64 image runs it through its own ARM
-        # translator (Android 11's stopped the game with SIGILL right after start-up).
-        api: [30, 33, 34]
+        # translator (Android 11's stopped the game with SIGILL right after start-up once and sat on the splash
+        # screen the next time; 14's got to the game's consent dialog with BowlingPlus connected).
+        api: [30, 34]          # 33's image has no ARM translator (the install fails)
     name: emulator (Android API ${{ matrix.api }})
     steps:
       - uses: actions/checkout@v5
@@ -81,7 +82,8 @@ jobs:
           api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
-          ram-size: 4096M
+          cores: 4
+          ram-size: 6144M
           disk-size: 8G
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
