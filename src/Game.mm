@@ -6994,36 +6994,45 @@ void BFTrajText(char *out, size_t n) {
 // ---- 1.8.1: keep board, camera stays put ----
 // (shared by src/Game.mm and android/native/Game.cpp.) The decisions are src/ShotKeep.h (tools/tests/shotkeep); this
 // feeds them from the game and carries them out. From the game's code (decompiled, 1.907):
+//  - GameParams._playerLocation (sLoc): START_POS while you set up, THROWING from the moment your finger goes down (the
+//    Quick bar hides on the same change). 1.8.1's first build waited for the walk-up (MoveUntilPosition.startMoving)
+//    instead and never saw a throw on a device.
 //  - RunPsycsTest._dragManager (DragManager): its transform is your shoes (get_Position / set_Position; checkPositionX
 //    keeps a spot inside the lane, as RunPsycsTest.ResetDragger does before its own set_Position); the static
 //    DragManager.dragging is set while you drag them.
-//  - DragManager._moveUntilPosition (MoveUntilPosition): startMoving != 0 during the walk-up.
 //  - The follow camera is one of two (the game turns one on and the other off, e.g. RunPsycsTest.playMultiplayerReplay):
 //    RunPsycsTest.moveCamera1 (MoveWithBallAnimated), whose UpdateCall (each frame, from RunPsycsTest.Update_4) follows
 //    the ball once its y + adjastment_y is past yStart; and RunPsycsTest.practiceCamera (MoveWithBall), whose own Update
 //    leaves the camera where it is (only its field of view, and in one game mode its start view) while the ball's y is
-//    at most goToNormal and dontMove. Those gates out of reach (1e9), the camera stays where it was.
+//    at most goToNormal and dontMove. Those gates out of reach (1e9), the camera stays where it was. Nothing in the
+//    game writes them while you play (they're set up in the scene).
 // Keep board only in Practice (where you stand changes play: AGENTS.md rule 1); the camera everywhere (looks only).
 #include "ShotKeep.h"
+static_assert((int)LOC_START_POS == (int)BP_SHOT_LOC_START && (int)LOC_THROWING == (int)BP_SHOT_LOC_THROW &&
+              (int)LOC_ON_PINDECK == (int)BP_SHOT_LOC_PINDECK && (int)LOC_REPLAYER == (int)BP_SHOT_LOC_REPLAYER,
+              "ShotKeep.h's locations");
 
 static Il2CppClass *sSkDragK = nullptr;
-static int sSkOffDrag = -1, sSkOffMove = -1, sSkOffWalk = -1;
+static int sSkOffDrag = -1;
 static int sSkOffCam = -1, sSkOffYStart = -1, sSkOffPCam = -1, sSkOffDontMove = -1, sSkOffGoNormal = -1;
 static FieldInfo *sSkDragging = nullptr;
 static const MethodInfo *sSkGetPos = nullptr, *sSkSetPos = nullptr, *sSkCheckX = nullptr;
-static bool sSkLooked = false, sSkOk = false;
+static bool sSkLooked = false;
 static BPShotState sSk;
 // A camera's follow gate while frozen: the camera, the field (a float), its own value to put back.
 struct SkGate { Ref obj; int off = -1; float own = 0; };
 static SkGate sSkGates[3];
 static int sSkNGates = 0;
-static int sSkSets = 0, sSkFreezes = 0, sSkThrows = 0;
-static char sSkWhy[120] = "not tried yet";
+static int sSkFreezes = 0, sSkPosFails = 0, sSkSetFails = 0;
+static bool sSkCamKnown = false;            // where the main camera was when it froze, and how far it's gone since
+static BFVec3 sSkCamAt = {0, 0, 0};
+static float sSkCamMoved = 0, sSkCamMovedLast = -1;
+static char sSkWhy[160] = "not tried yet";
 
-static bool SkResolve() {
-    if (sSkLooked) return sSkOk;
+static void SkResolve() {
+    if (sSkLooked) return;
     sSkLooked = true;
-    Il2CppClass *rpt = FindClass("", "RunPsycsTest"), *mup = FindClass("", "MoveUntilPosition");
+    Il2CppClass *rpt = FindClass("", "RunPsycsTest");
     Il2CppClass *cam = FindClass("", "MoveWithBallAnimated"), *pcam = FindClass("", "MoveWithBall");
     sSkDragK = FindClass("", "DragManager");
     if (rpt) {
@@ -7031,20 +7040,18 @@ static bool SkResolve() {
         sSkOffCam = FieldOffset(rpt, "moveCamera1");
         sSkOffPCam = FieldOffset(rpt, "practiceCamera");
     }
-    if (sSkDragK) { sSkOffMove = FieldOffset(sSkDragK, "_moveUntilPosition"); sSkDragging = StaticField(sSkDragK, "dragging"); }
-    if (mup) sSkOffWalk = FieldOffset(mup, "startMoving");
+    if (sSkDragK) sSkDragging = StaticField(sSkDragK, "dragging");
     if (cam) sSkOffYStart = FieldOffset(cam, "yStart");
     if (pcam) { sSkOffDontMove = FieldOffset(pcam, "dontMove"); sSkOffGoNormal = FieldOffset(pcam, "goToNormal"); }
     sSkGetPos = XM(sSkDragK, "get_Position", 0);
     sSkSetPos = XM(sSkDragK, "set_Position", 1, "UnityEngine.Vector3");
     sSkCheckX = XM(sSkDragK, "checkPositionX", 1);
-    sSkOk = sSkOffDrag >= 0 && sSkOffMove >= 0 && sSkOffWalk >= 0 && sSkGetPos && sSkSetPos;
-    snprintf(sSkWhy, sizeof(sSkWhy), "%s%s%s", sSkOk ? "ok" : "missing: shoes or walk-up",
+    bool shoes = sSkOffDrag >= 0 && sSkGetPos && sSkSetPos;
+    snprintf(sSkWhy, sizeof(sSkWhy), "%s%s%s%s%s", shoes ? "shoes ok" : "no shoes (keep board can't work)",
              sSkOffCam >= 0 && sSkOffYStart >= 0 ? "" : ", no moveCamera1",
-             sSkOffPCam >= 0 && sSkOffDontMove >= 0 && sSkOffGoNormal >= 0 ? "" : ", no practiceCamera");
-    if (!sSkCheckX) snprintf(sSkWhy + strlen(sSkWhy), sizeof(sSkWhy) - strlen(sSkWhy), ", no checkPositionX");
+             sSkOffPCam >= 0 && sSkOffDontMove >= 0 && sSkOffGoNormal >= 0 ? "" : ", no practiceCamera",
+             sSkCheckX ? "" : ", no checkPositionX", sSkDragging ? "" : ", no dragging flag");
     OwLog("keep board / camera: %s", sSkWhy);
-    return sSkOk;
 }
 
 // Move one camera's follow gate out of reach, remembering its own value.
@@ -7065,6 +7072,20 @@ static void SkUnfreeze() {
         sSkGates[i].obj.set(nullptr);
     }
     sSkNGates = 0;
+    if (sSkCamKnown) sSkCamMovedLast = sSkCamMoved;
+    sSkCamKnown = false;
+}
+
+// Where the main camera is (for debug info: did it stay put?).
+static bool SkCamPos(BFVec3 &p) {
+    if (!N.Cam_main || !N.Comp_getTransform || !X.tr_getPos) return false;
+    bool ok = false;
+    void *cam = Invoke(N.Cam_main, nullptr, nullptr, &ok);
+    void *tr = ok && Alive(cam) ? (void *)Invoke(N.Comp_getTransform, cam, nullptr, &ok) : nullptr;
+    Il2CppObject *b = ok && tr ? Invoke(X.tr_getPos, tr, nullptr, &ok) : nullptr;
+    if (!ok || !b) return false;
+    p = *(BFVec3 *)Unbox(b);
+    return true;
 }
 
 // Each frame on the lane: what the game shows into BPShotStep, and what it says done.
@@ -7072,33 +7093,33 @@ static void ShotKeepTick() {
     void *rpt = sRPT.get();
     bool keep = gBF.keepBoard && BpPractice();
     if (!keep && !gBF.camStill && !sSkNGates) { sSk = BPShotState(); return; }
-    if (sLoc == LOC_REPLAYER) return;                       // the replayer has its own camera; the shot goes on after it
-    if (!rpt || !sSettled || !SkResolve()) {                // left the lane: nothing to carry over
+    if (!rpt || !sSettled) {                                // left the lane: nothing to carry over
         if (sSkNGates) SkUnfreeze();
         sSk = BPShotState();
         return;
     }
-    void *drag = At<void *>(rpt, sSkOffDrag);
-    void *move = Alive(drag) ? At<void *>(drag, sSkOffMove) : nullptr;
-    if (!Alive(drag) || !Alive(move)) return;
-    bool ok = false;
-    Il2CppObject *pb = Invoke(sSkGetPos, drag, nullptr, &ok);
-    if (!ok || !pb) return;
-    BFVec3 pos = *(const BFVec3 *)Unbox(pb);
-    void *rb = BallBody();
+    SkResolve();
     BPShotIn in;
-    in.walking = At<int>(move, sSkOffWalk) != 0;
+    in.loc = sLoc;
+    void *rb = BallBody();
     in.ballInHand = !rb || InvokeBool(N.RB_isKinematic, rb, nullptr, true);
-    bool dragging = false;
-    if (sSkDragging) StaticRead(sSkDragging, &dragging);
-    in.dragging = dragging;
-    in.x = pos.x;
-    in.y = pos.y;
     in.keepBoard = keep;
     in.camStill = gBF.camStill;
-    int before = sSk.phase;
+    void *drag = sSkOffDrag >= 0 ? At<void *>(rpt, sSkOffDrag) : nullptr;
+    BFVec3 pos = {0, 0, 0};
+    in.havePos = false;
+    if (keep && Alive(drag) && sSkGetPos) {                 // the shoes (only needed for keep board)
+        bool ok = false;
+        Il2CppObject *pb = Invoke(sSkGetPos, drag, nullptr, &ok);
+        if (ok && pb) { pos = *(const BFVec3 *)Unbox(pb); in.havePos = true; }
+        else sSkPosFails++;
+        bool dragging = false;
+        if (sSkDragging) StaticRead(sSkDragging, &dragging);
+        in.dragging = dragging;
+    }
+    in.x = pos.x;
+    in.y = pos.y;
     BPShotOut o = BPShotStep(sSk, in);
-    if (before == BP_SHOT_AIM && sSk.phase == BP_SHOT_THROW) sSkThrows++;
     if (o.unfreeze) SkUnfreeze();
     if (o.freeze) {
         if (sSkNGates) SkUnfreeze();
@@ -7108,15 +7129,24 @@ static void ShotKeepTick() {
             SkGateOut(pc, sSkOffDontMove);
             SkGateOut(pc, sSkOffGoNormal);
         }
-        if (sSkNGates) sSkFreezes++;
+        sSkFreezes++;
+        sSkCamMoved = 0;
+        sSkCamKnown = SkCamPos(sSkCamAt);
+    } else if (sSkNGates && sSkCamKnown) {
+        BFVec3 c;
+        if (SkCamPos(c)) {
+            float dx = c.x - sSkCamAt.x, dy = c.y - sSkCamAt.y, dz = c.z - sSkCamAt.z;
+            sSkCamMoved = fmaxf(sSkCamMoved, sqrtf(dx * dx + dy * dy + dz * dz));
+        }
     }
-    if (o.setX) {
+    if (o.setX && Alive(drag) && sSkSetPos) {
         BFVec3 p = pos;
         p.x = o.x;
         if (sSkCheckX) { void *ca[] = { &p }; Invoke(sSkCheckX, drag, ca); }   // inside the lane, as ResetDragger does
         void *sa[] = { &p };
-        Invoke(sSkSetPos, drag, sa);
-        sSkSets++;
+        bool ok = false;
+        Invoke(sSkSetPos, drag, sa, &ok);
+        if (!ok) sSkSetFails++;
     }
 }
 
@@ -7124,10 +7154,23 @@ static void Bp181Tick() {                          // after Bp179Tick
     ShotKeepTick();
 }
 
-// Copy debug info's 1.8.1 line (the game's thread).
+// Copy debug info's 1.8.1 lines (the game's thread).
 void BFShotKeepText(char *out, size_t n) {
-    snprintf(out, n, "1.8.1 keep board: on=%d (practice %d) camera stays put: on=%d | %s | throws %d, put back %d, camera frozen %d (gates now %d) | board kept x=%.3f",
-             gBF.keepBoard, BpPractice(), gBF.camStill, sSkWhy, sSkThrows, sSkSets, sSkFreezes, sSkNGates, sSk.savedX);
+    void *rpt = sRPT.get();
+    void *c1 = rpt && sSkOffCam >= 0 ? At<void *>(rpt, sSkOffCam) : nullptr;
+    void *c2 = rpt && sSkOffPCam >= 0 ? At<void *>(rpt, sSkOffPCam) : nullptr;
+    auto on = [](void *c) { return !Alive(c) ? -1 : N.Beh_enabled ? (int)InvokeBool(N.Beh_enabled, c, nullptr, true) : 2; };
+    snprintf(out, n, "1.8.1 keep board: on=%d (practice %d) | %s | loc %d | finger downs %d, put back %d (set fails %d), "
+             "yours %d, lane changes %d, read fails %d | spot %s x=%.3f y=%.3f, now %s\n"
+             "1.8.1 camera stays put: on=%d | throws let go %d, frozen %d (gates now %d) | moveCamera1 on=%d yStart %.2f, "
+             "practiceCamera on=%d dontMove %.2f | camera moved %.2f m while frozen (last throw), %.2f now",
+             gBF.keepBoard, BpPractice(), sSkWhy, sLoc, sSk.starts, sSk.sets, sSkSetFails, sSk.userMoves, sSk.drops,
+             sSkPosFails, sSk.haveSpot ? "kept" : "none", sSk.spotX, sSk.spotY,
+             sSk.stay == BP_SHOT_WAIT ? "waiting to put you back" : sSk.stay == BP_SHOT_WATCH ? "watching" : "yours",
+             gBF.camStill, sSk.releases, sSkFreezes, sSkNGates, on(c1),
+             Alive(c1) && sSkOffYStart >= 0 ? At<float>(c1, sSkOffYStart) : -1.0f, on(c2),
+             Alive(c2) && sSkOffDontMove >= 0 ? At<float>(c2, sSkOffDontMove) : -1.0f, sSkCamMovedLast,
+             sSkCamKnown ? sSkCamMoved : -1.0f);
 }
 // ---- 1.8.1 block (end)
 
@@ -7520,7 +7563,7 @@ NSString *BFDebugInfo(void) {
                                         ![UIApplication sharedApplication].protectedDataAvailable).c_str()];
     { char ow[1000]; BFOilWearText(ow, sizeof(ow)); if (ow[0]) [s appendFormat:@"%s\n", ow]; }
     { char tj[400]; BFTrajText(tj, sizeof(tj)); [s appendFormat:@"%s\n", tj]; }
-    { char sk[300]; BFShotKeepText(sk, sizeof(sk)); [s appendFormat:@"%s\n", sk]; }
+    { char sk[700]; BFShotKeepText(sk, sizeof(sk)); [s appendFormat:@"%s\n", sk]; }
     [s appendFormat:@"cfg: skin=%d pinPhys=%d pinFric=%.2f speed=%.1f spare=%d auto=%d mask=0x%03x fps120=%d\n",
         gBF.textureFix, gBF.pinPhys, PinFriction(), gBF.speedMult, gBF.spareMode, gBF.spareAuto, gBF.lastPinMask, gBF.fps120];
     [s appendFormat:@"%@ | skinKind=%d\n", sBallLine.length ? sBallLine : @"no current ball", sCurSkin];

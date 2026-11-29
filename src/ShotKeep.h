@@ -1,92 +1,120 @@
 // Keep board and camera stays put (1.8.1; plain C++, shared by iOS, Android and tools/tests/shotkeep).
 //
 // From the game's code (decompiled, 1.907):
-//  - Your shoes are DragManager's transform (DragManager.Position). The moment your finger lifts, DragManager.ReleaseBall
-//    starts MoveUntilPosition (startMoving != 0): the walk-up, which moves the shoes forward AND sideways (a throw aimed
-//    right drifts them right).
+//  - GameParams._playerLocation is START_POS (3) while you set up your shot (the Quick bar shows), THROWING (4) from
+//    the moment your finger goes down on the ball (the Quick bar hides), ON_PINDECK (5) at the pins, then the top screen
+//    or the ball return, and START_POS again for the next shot.
+//  - Your shoes are DragManager's transform (DragManager.Position). When your finger lifts the walk-up moves them
+//    forward AND sideways (a throw aimed right drifts them right).
 //  - For the next shot RunPsycsTest.ResetDragger puts them at x = positionStart.x (saved with PositionSave), which
 //    DragManager.updateDragger keeps at the point where your swipe line crosses the start line, not where your shoes
 //    stand: the further the swipe angles, the further off it is. So the next shot starts a board or more over.
-//  - The follow camera is RunPsycsTest.moveCamera1 (MoveWithBallAnimated): each frame UpdateCall samples its camera
-//    animation along the lane once the ball's y (+ adjastment_y) is past yStart.
+//  - The follow camera (RunPsycsTest.moveCamera1 / practiceCamera) follows the ball once it's past a gate (yStart /
+//    dontMove and goToNormal); Game.mm moves those gates out of reach to freeze it.
+// (1.8.1's first build waited for the walk-up, MoveUntilPosition.startMoving, which never showed on a device; this
+// goes by the location instead.)
 //
-// BPShotStep is one frame of both features, from what the game shows that frame. Keep board: remember where the shoes
-// stood until the walk-up began; once the next ball is in your hand, put them back on that board whenever the game has
-// them elsewhere and they've been still for a moment (for a while after each throw; your own dragging ends that).
-// Camera stays put: freeze the follow camera (Game.mm moves yStart out of reach) from the moment the ball leaves your
-// hand until the next ball is in your hand.
+// BPShotStep is one frame of both features, from what the game shows that frame.
+//  - Keep board: the spot is where the shoes stood when you left START_POS (your finger went down; a ball switch too).
+//    Each time you're back at START_POS the game has put the shoes somewhere: once they're at the start line and
+//    still, they go back on your spot (WAIT); then for a while, the game moving them again in one jump is undone too
+//    (WATCH). A finger moves them a little every frame or two: the game's dragging flag, or a few moves close together,
+//    hands them to you (FREE), and where you leave them is the next spot. A whole lane over is a lane change: left be.
+//  - Camera stays put: frozen from the moment the ball leaves your hand during the throw until the shot's over (any
+//    location but THROWING / ON_PINDECK), the option's switched off, or the throw goes on far too long.
 #pragma once
 #include <math.h>
 
-enum { BP_SHOT_AIM, BP_SHOT_THROW };
+enum {                          // GameParams._playerLocation (Game.mm's LOC_*, checked against them there)
+    BP_SHOT_LOC_START = 3, BP_SHOT_LOC_THROW = 4, BP_SHOT_LOC_PINDECK = 5, BP_SHOT_LOC_REPLAYER = 6,
+};
+enum { BP_SHOT_FREE, BP_SHOT_WAIT, BP_SHOT_WATCH };   // keep board, during a stay at START_POS
 enum {
-    BP_SHOT_TIMEOUT = 2400,     // frames: a throw that never ends (the ball left the lane, a menu): give up, free the camera
-    BP_SHOT_STILL = 15,         // frames the shoes must stay still before they're put back
-    BP_SHOT_GUARD = 600,        // frames after a throw during which the game moving the shoes is undone
+    BP_SHOT_TIMEOUT = 2400,     // frames: a throw that never ends (the ball left the lane, a menu): free the camera
+    BP_SHOT_STILL = 8,          // frames the shoes stay put (the game's done placing them) before they go back
+    BP_SHOT_WAITMAX = 600,      // frames to wait for that
+    BP_SHOT_WATCHMAX = 600,     // frames after putting them back during which the game moving them again is undone
+    BP_SHOT_LINEWAIT = 240,     // frames to wait for the shoes to be back at the start line (then: wherever they are)
+    BP_SHOT_BURST = 12,         // a move within this many frames of the last one is part of the same drag
+    BP_SHOT_DRAG = 3,           // this many moves close together: a finger, not the game (which jumps them once)
 };
 
 struct BPShotIn {
-    bool walking = false;       // MoveUntilPosition.startMoving != 0
+    int loc = BP_SHOT_LOC_START;    // GameParams._playerLocation
     bool ballInHand = true;     // the ball's Rigidbody is kinematic
     bool dragging = false;      // DragManager.dragging (you're moving the shoes)
-    float x = 0, y = 0;         // DragManager.Position
+    bool havePos = true;        // the shoes could be read this frame
+    float x = 0, y = 0;         // DragManager.Position (x across the lane, y along it)
     bool keepBoard = false, camStill = false;   // the settings (keep board: Practice only, Game.mm decides)
 };
 struct BPShotOut { bool freeze = false, unfreeze = false, setX = false; float x = 0; };
 struct BPShotState {
-    int phase = BP_SHOT_AIM;
-    bool haveAim = false, haveSaved = false, released = false, frozen = false;
-    float aimX = 0, savedX = 0, lastX = 0, lastY = 0;
-    int frames = 0, guard = 0, still = 0;
+    int prevLoc = -1;
+    bool haveSpot = false;      // your spot: where the shoes stood when you last left START_POS
+    float spotX = 0, spotY = 0;
+    int stay = BP_SHOT_FREE, stayFrames = 0, wait = 0, watch = 0, still = 0, burst = 0, sinceMove = 1000;
+    bool havePrev = false;
+    float lastX = 0, lastY = 0;
+    bool released = false, frozen = false;
+    int frozenFrames = 0;
+    int starts = 0, releases = 0, sets = 0, drops = 0, userMoves = 0;   // for Copy debug info
 };
 
 inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in) {
     BPShotOut o;
     const float tol = 5e-4f;                                     // well under a board (about 2.7 cm)
-    if (s.frozen && !in.camStill) { o.unfreeze = true; s.frozen = false; }
-    if (s.phase == BP_SHOT_AIM) {
-        if (in.walking) {                                        // your finger lifted: the throw begins
-            s.phase = BP_SHOT_THROW;
-            s.savedX = s.haveAim ? s.aimX : in.x;
-            s.haveSaved = true;
-            s.released = false;
-            s.frames = 0;
-            s.guard = 0;
-            return o;
-        }
-        s.aimX = in.x;
-        s.haveAim = true;
-        bool still = fabsf(in.x - s.lastX) < 1e-4f && fabsf(in.y - s.lastY) < 1e-4f;
-        s.lastX = in.x;
-        s.lastY = in.y;
-        if (s.guard > 0) {
-            s.guard--;
-            if (in.dragging) s.guard = 0;                        // you're placing them yourself
-            else if (in.keepBoard && s.haveSaved && fabsf(in.x - s.savedX) > tol) {
-                s.still = still ? s.still + 1 : 0;
-                if (s.still >= BP_SHOT_STILL) { o.setX = true; o.x = s.savedX; s.still = 0; }
-            } else s.still = 0;
-        }
-        return o;
+    const float line = 0.05f;                                    // "at the start line": this close to the spot's y
+    const float lane = 0.8f;                                     // further than this: another lane, not a drift
+
+    // ---- camera stays put
+    bool throwing = in.loc == BP_SHOT_LOC_THROW || in.loc == BP_SHOT_LOC_PINDECK;
+    bool letGo = throwing && !in.ballInHand && !s.released;
+    if (letGo) { s.released = true; s.releases++; }
+    if (!throwing) s.released = false;
+    if (s.frozen && (!in.camStill || !throwing || ++s.frozenFrames > BP_SHOT_TIMEOUT)) { o.unfreeze = true; s.frozen = false; }
+    else if (letGo && in.camStill) { o.freeze = true; s.frozen = true; s.frozenFrames = 0; }
+
+    // ---- keep board
+    bool atStart = in.loc == BP_SHOT_LOC_START;
+    if (s.prevLoc == BP_SHOT_LOC_START && !atStart) {            // you left the start: your finger went down (or a ball switch)
+        if (in.loc == BP_SHOT_LOC_THROW) s.starts++;
+        if (s.havePrev && s.stay != BP_SHOT_WAIT) { s.haveSpot = true; s.spotX = s.lastX; s.spotY = s.lastY; }
     }
-    // BP_SHOT_THROW
-    s.frames++;
-    if (!in.ballInHand && !s.released) {                         // let go
-        s.released = true;
-        if (in.camStill && !s.frozen) { o.freeze = true; s.frozen = true; }
+    if (atStart && s.prevLoc != BP_SHOT_LOC_START) {             // back at the start: the game has placed the shoes
+        s.stay = s.haveSpot && in.keepBoard ? BP_SHOT_WAIT : BP_SHOT_FREE;
+        s.stayFrames = s.wait = s.watch = s.still = s.burst = 0;
+        s.sinceMove = 1000;
+        s.havePrev = false;
     }
-    if (s.released && in.ballInHand && !in.walking) {           // the next ball is in your hand
-        if (s.frozen) { o.unfreeze = true; s.frozen = false; }
-        s.phase = BP_SHOT_AIM;
-        s.guard = BP_SHOT_GUARD;
-        s.still = 0;
-        s.lastX = in.x;
-        s.lastY = in.y;
-    } else if (s.frames > BP_SHOT_TIMEOUT) {
-        if (s.frozen) { o.unfreeze = true; s.frozen = false; }
-        s.phase = BP_SHOT_AIM;
-        s.haveAim = false;
-        s.guard = 0;
+    s.prevLoc = in.loc;
+    if (!atStart || !in.havePos) return o;
+
+    s.stayFrames++;
+    bool moved = s.havePrev && (fabsf(in.x - s.lastX) > tol || fabsf(in.y - s.lastY) > tol);
+    s.havePrev = true;
+    s.lastX = in.x;
+    s.lastY = in.y;
+    if (moved) { s.burst = s.sinceMove <= BP_SHOT_BURST ? s.burst + 1 : 1; s.sinceMove = 0; s.still = 0; }
+    else { s.sinceMove++; s.still++; }
+    bool atLine = fabsf(in.y - s.spotY) < line || s.stayFrames > BP_SHOT_LINEWAIT;
+    if (s.stay != BP_SHOT_FREE) {
+        if (!in.keepBoard) s.stay = BP_SHOT_FREE;
+        else if (in.dragging || (atLine && s.burst >= BP_SHOT_DRAG)) { s.stay = BP_SHOT_FREE; s.userMoves++; }   // a finger
+    }
+    if (s.stay == BP_SHOT_WAIT) {
+        s.wait++;
+        if (atLine && s.still >= BP_SHOT_STILL) {
+            float d = fabsf(in.x - s.spotX);
+            if (d > lane) { s.stay = BP_SHOT_FREE; s.drops++; }  // another lane: that's your spot now
+            else {
+                if (d > tol) { o.setX = true; o.x = s.spotX; s.sets++; s.lastX = s.spotX; }
+                s.stay = BP_SHOT_WATCH;
+                s.watch = 0;
+            }
+        } else if (s.wait > BP_SHOT_WAITMAX) s.stay = BP_SHOT_FREE;
+    } else if (s.stay == BP_SHOT_WATCH) {
+        if (moved) { s.stay = BP_SHOT_WAIT; s.wait = 0; }        // moved again: the game (or a finger: WAIT sees more moves)
+        else if (++s.watch > BP_SHOT_WATCHMAX) s.stay = BP_SHOT_FREE;
     }
     return o;
 }
