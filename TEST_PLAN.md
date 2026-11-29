@@ -26,6 +26,7 @@ against the SDK's own android.jar).
 | `tools/tests/rings/run.py` | Oil rings: the ring picture (`ow::RingTexture`) clear for a clean ball, an oily ring shown all the way round with no seam; the PNG writer (`src/TinyPng.h`) decoded by Python's zlib to exactly the picture. |
 | `tools/tests/quickbar/run.py` | The Quick bar (`src/QuickBar.h`): the default buttons for someone coming from 1.7.7, Wipe only with Realistic oil, no bar when nothing chosen can show, bits from a newer version ignored, every button named. |
 | `tools/tests/traj/run.py` | The trajectory line and the replay's notch fix (`src/Trajectory.h`): each color, opacity, soft edges, fade and length in the line's picture; width 0.25x-3x of the game's 0.05; no move for an iPhone 8 (20 pt) or no inset, the notch / Dynamic Island share of the screen (never over 12 %), and the top edge coming down with the bottom staying for any pivot. |
+| `tools/tests/shotkeep/run.py` | Keep board and camera stays put (`src/ShotKeep.h`), through a throw as the game does it: the board you started from back after the walk-up drift and the game's own placement (and again, no creeping), off leaves the game's spot, your own dragging wins, the game moving the shoes again soon after is undone; the camera frozen from release to the next ball in hand, freed when switched off mid-throw, and after a throw that never ends. |
 | `tools/dev/pinsim/run.py` | Pin turns: 41 checks against a lane that racks like the game's decoded `UpdatePinPositions`. |
 | `tools/tests/rack/run.py` | Obstacles: a new layout only for a new rack. Whole games through a fake game whose `_kegsUp` behaves like the real one (written only when it racks; after a strike all ten up directly): strikes, open frames, redos (a ball off the lane), gutters, the 10th frame (strike, spare, gutter, open), a pinsetter that moves the pins late, scene changes, a kind switched off, restarts, the game's frame number moving late, and the frame fields not found. Mutation-checked: the rule up to 1.7.6's second build fails 6 of its checks. |
 | `tools/tests/stools/run.py` | Barstools: 187,488 throws over every stool layout (30-144 Hz, 4-10.5 m/s, straight and hooking both ways, 31 aims across each stool) with a fake ball the engine moves by its velocity: every ball that comes within reach is bounced, never goes on into the stool, never heads back up the lane more steeply than 1 in 2 or more than 1 m, never speeds up, and ends in the gutter before the pins; a ball that stays clear is never bounced. Against the second 1.7.6 test build's code it finds 1,251 balls rolling through a stool and 132 crossing one into the gutter. |
@@ -84,6 +85,16 @@ debug info** right after it.
 1. The FPS counter shows the screen's top rate (the line under the switch says what the phone reports). iOS needs
    the patched IPA (`plist120=1`).
 2. Android: open the menu and scroll: smooth at the top rate, with High frame rate on and off.
+
+### Keep board and camera stays put (1.8.1)
+1. **Keep my board** (Play tab, Your shot; Practice). Stand on board 37 (the bubble on your shoes), throw hard to the
+   right. When the next ball is in your hand the bubble says 37 again (before it would say 36, 35...). Throw a few more:
+   it stays on 37. Drag to 30 and throw: next shot on 30. Off: the game's own creep is back. Online: nothing changes.
+   Debug info's `1.8.1 keep board:` line: `ok`, `throws` going up, `put back` going up when the game had moved you.
+2. **Camera stays at the line.** Throw: the camera stays behind the foul line, the ball rolls away down the lane.
+   The next ball in your hand: the camera's normal, and follows you up to the line as usual. Turn it off mid-roll: the
+   camera's free again. Online and in the tutorial: the same (looks only). Debug info: `camera frozen` counts throws,
+   `(now 0)` between throws.
 
 ### Trajectory line and replay notch (1.7.9)
 1. **The game's line first.** Custom trajectory line off: the line is the game's own (purple or light blue, as picked

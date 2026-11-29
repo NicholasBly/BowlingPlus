@@ -150,6 +150,13 @@ int main() {
     BFConfigSet("trajLength", 2);
     Check(fabsf(gBF.trajAlpha - 0.1f) < 1e-6f && fabsf(gBF.trajWidth - 3) < 1e-6f && fabsf(gBF.trajLength - 1) < 1e-6f, "...from the other side too");
 
+    Fresh();
+    BFLoadConfig();
+    Check(!gBF.keepBoard && !gBF.camStill, "1.8.1: keep board and camera stays put are off until switched on");
+    BFConfigSet("keepBoard", 1);
+    BFConfigSet("camStill", 1);
+    Check(gBF.keepBoard && gBF.camStill, "...and switch on");
+
     system(("rm -rf /tmp/bp_cfg_check_" + std::to_string(getpid()) + "_*").c_str());
     printf("settings store: %d/%d passed\n", gChecks - gBad, gChecks);
     return gBad ? 1 : 0;

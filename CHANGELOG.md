@@ -2,6 +2,16 @@
 
 Every change to BowlingFix, newest first.
 
+## [1.8.1] - 2026-11-29
+
+### Added
+- **Keep my board** (Play tab, Your shot; Practice). The next shot starts on the board you started this one from. Why it moved before: from the game's code (decompiled, 1.907), the walk-up starts the moment your finger lifts and drifts your feet sideways toward where you throw, and the game sets up the next shot (`RunPsycsTest.ResetDragger`) where your swipe line crossed the start line (`positionStart`, kept by `DragManager.updateDragger`), not where your shoes stood, so a shot aimed right started the next one a board or two right. BowlingPlus remembers where the shoes stood until the walk-up began and puts them back on that board once the next ball is in your hand (through the game's own `checkPositionX` and `set_Position`, like `ResetDragger`). Dragging your shoes afterwards still moves you; for a while after each throw the game moving them again (a ball switch) is undone too. Practice only: where you stand changes play.
+- **Camera stays at the line** (Play tab, Your shot). When the ball leaves your hand the camera stays where it is, behind the foul line, instead of following the ball down the lane; it follows the next ball again. The game has two follow cameras and uses one at a time: `RunPsycsTest.moveCamera1` (`MoveWithBallAnimated`) follows the ball once it's past `yStart`, `RunPsycsTest.practiceCamera` (`MoveWithBall`) once it's past `dontMove` / `goToNormal`. BowlingPlus moves those out of reach from release to the next ball in your hand, then puts them back. Looks only, so it works everywhere.
+- `tools/dev/dump_classes.py` and `Class$$Method` targets for `tools/dev/disasm_report.py`: the build's "game report" can print any of the game's classes in full and decompile single methods with their callers.
+
+### Not tested on a device when this was written
+Both features. Checked without a device: `tools/tests/shotkeep` drives the logic through a throw the way the game moves the shoes, the ball and the camera; both platforms compile; every check passes.
+
 ## [1.8.0] - 2026-11-28
 
 The release of everything since 1.7.5: 1.7.6 to 1.7.9 below were test builds (the code still names its parts after the version that added them, like "the 1.7.9 block"). Release notes for players: realistic oil, oil rings and Don't re-oil, typed RPM, the custom trajectory line, the replay's scoreboard below the notch, the Quick bar and menu tabs, settings that no longer reset, the screen's top refresh rate, and the obstacle, loft and menu button fixes.

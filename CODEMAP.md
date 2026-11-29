@@ -44,7 +44,7 @@ Looks-only features (skins, pin pictures, the background, oil display fixes) run
 | `src/Log.mm` | The event log, console capture, network monitor and connection test ("Copy log"). |
 | `src/Backup.mm` | Zips the game's sandbox for the user's own records. |
 | `src/BPTexture.mm` | A drawn Match Up BP skin, used only if no real one can be found. |
-| `src/*.h` (plain C/C++) | Shared with Android and the host tests: `KegelParse.h` (pattern files), `PinWrap.h` / `PinPreview.h` / `PinMesh.h` / `PinMask.h` / `PinGuide.h` / `PinPresets.h` (pin pictures), `RampLayouts.h` (obstacle layouts and their textures), `Logo.h`, `Trajectory.h` (the trajectory line's look, the replay's notch shift). |
+| `src/*.h` (plain C/C++) | Shared with Android and the host tests: `KegelParse.h` (pattern files), `PinWrap.h` / `PinPreview.h` / `PinMesh.h` / `PinMask.h` / `PinGuide.h` / `PinPresets.h` (pin pictures), `RampLayouts.h` (obstacle layouts and their textures), `Logo.h`, `Trajectory.h` (the trajectory line's look, the replay's notch shift), `ShotKeep.h` (keep board, camera stays put). |
 | `android/native/` | The Android port of the native side: `Jni.cpp` (start-up, the command bridge `N.call`, running menu actions on Unity's thread), `Engine.cpp`, `Game.cpp`, `Il2Cpp.cpp`, `Log.cpp`, `Dns.cpp`, `Platform.cpp` (files, JSON, strings), `BPTexture.cpp`. |
 | `android/java/com/bowlingplus/` | The Android UI: `BP.java` (start-up, tick scheduling, shake, taps), `Menu.java`, `Oil.java` / `OilTab.java` / `Editor.java` / `Kegel.java` (oil), `Pins.java`, `Bg.java`, `MenuButton.java` / `ButtonSpot.java`, `Privacy.java`, `FbLogin.java`, `Backup.java`, `Pickers.java`, `Qr.java`, `UiKit.java`, `Config.java` (a UI-side mirror of the native settings), `N.java` (the JNI bridge), `BF.java` (shared constants). |
 | `tools/` | `inject_ipa.py` (makes the IPA), `signulous_upload.py`, `oil_verify/`, `dev/` (game-binary checks, the PhysX pin lab, generators), `tests/` (the checks), `codemap/` (this map). |
@@ -98,7 +98,7 @@ work this frame, most check every few frames):
    for realistic oil), `OwWearTick` (realistic oil: the ball wears the live grid every frame of a throw),
    `KeepOilTick` (Don't re-oil), `OwGripTick` (the one writer of `rpmFactor`), `OwRingsTick` (the oil rings drawn on
    the ball), `OwTextTick` (menu and debug text), then `Bp179Tick` (1.7.9) -> `TrajTick` (custom trajectory line),
-   `NotchTick` (replay below the notch).
+   `NotchTick` (replay below the notch), then `Bp181Tick` (1.8.1) -> `ShotKeepTick` (keep board, camera stays put).
 6. `SpareTick` (spare mode), `CurrentBallTick`, `SkinDataTick`, `SkinRefreshTick`, `InHandFallbackTick` (Match Up
    skins), `ArsenalTick` (search and order).
 
@@ -205,6 +205,20 @@ the game, what it undoes.
   cut-out's safe top in dp, sent by `BP.reportInsets` (once a second, on change) through `N.call("insets")` to
   `BFSetTopInset`. The game's own values are kept per spot (re-read if the game sets them again) and put back when it's
   switched off.
+- **Keep board and camera stays put** (1.8.1): `ShotKeepTick` in the shared block "1.8.1: keep board, camera stays
+  put", feeding `BPShotStep` (src/ShotKeep.h, tools/tests/shotkeep) each frame: the shoes' spot (`DragManager` from
+  `RunPsycsTest._dragManager`, `get_Position`), the walk-up (`DragManager._moveUntilPosition.startMoving`), the ball in
+  hand (its Rigidbody kinematic) and the static `DragManager.dragging`. From the game's code: the walk-up starts when
+  your finger lifts (`DragManager.ReleaseBall` -> `MoveUntilPosition.startDraggerMove`) and drifts the shoes sideways;
+  `RunPsycsTest.ResetDragger` sets the next shot at `positionStart.x` (saved through `PositionSave`), which
+  `DragManager.updateDragger` keeps where the swipe line crosses the start line, so the next shot starts a board or more
+  over. Keep board (`keepBoard`, Practice only): the spot from before the walk-up goes back on once the next ball is in
+  your hand and the shoes are still (`checkPositionX` then `set_Position`, as `ResetDragger` does), for a while after
+  each throw; your own dragging ends that. Camera stays put (`camStill`, everywhere): the follow camera is one of two
+  (the game turns one on, the other off): `RunPsycsTest.moveCamera1` (`MoveWithBallAnimated`, its `UpdateCall` from
+  `RunPsycsTest.Update_4` follows once the ball's y passes `yStart`) or `RunPsycsTest.practiceCamera` (`MoveWithBall`,
+  its `Update` leaves the camera put while the ball's y is at most `goToNormal` and `dontMove`). From release to the
+  next ball in hand those gates are 1e9 (`SkGateOut`), then their own again (`SkUnfreeze`). Debug info line: `BFShotKeepText`.
 - **Menu tabs** (1.7.8): Play, Oil, Look, Setup over the existing cards (`card:tab:in:` in `Menu.mm`, `card(tab, view)`
   in `Menu.java`); the last tab is `menuTab`.
 - **Looks**: `BgTick` (alley background: `BFBgImagePath`, `BFBgShowSheet`, `BFBgStatus`), `BannerTopTick` /
@@ -252,6 +266,8 @@ the game, what it undoes.
 | The engine's `Random.Range` pointer | `PinTurnTick` only. |
 | The trajectory LineRenderers' material, width and texture mode | The game; `TrajTick` (`TjApply` / `TjRestore`) only while `trajCustom` is on or being undone. |
 | The replayer top bar's `anchoredPosition` / `sizeDelta` (`Main/Canvas`, `Fullscreen/Table_main`) | The game; `NotchTick` only. |
+| `DragManager`'s position (your shoes) | The game; `ShotKeepTick` (keep board) only right after a throw, through `checkPositionX` + `set_Position`. |
+| `MoveWithBallAnimated.yStart`, `MoveWithBall.dontMove` / `goToNormal` (the follow cameras) | The game; `ShotKeepTick` (camera stays put) from release to the next ball in hand, then put back. |
 
 ## 8. How to...
 
@@ -265,6 +281,9 @@ the game, what it undoes.
   `SHARED` in `tools/tests/static_checks.py`.
 - **Add a check**: a folder under `tools/tests/` with `run.py` (cut the live function with `function()`, compile
   with `build_and_run`), then a `run` line in `tools/tests/run_all.sh` and a row in `TEST_PLAN.md`.
+- **Read the game's code** for a class: the iOS build workflow's "game report" (by hand) runs Il2CppDumper, and
+  `tools/dev/disasm_report.py` (CLASSES: classes or `Class$$Method`, with their callers) and `tools/dev/dump_classes.py`
+  (DUMP_CLASSES: a regex of class names, full declarations) print into the log.
 - **Look up the game's own names** (classes, fields, scene objects and their UI layout, line materials):
   `tools/dev/game_report.py` on the game IPA, or run the iOS build workflow by hand with "game report" ticked and
   read the report from the log (`gh run view <id> --log`, between the GAME REPORT lines).
@@ -335,6 +354,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `trajFade` | `trajFade` | ...fades toward the pins |
 | `trajLength` | `trajLength` | ...how much of the line shows, 0.25-1 (1, set in BFLoadConfig) |
 | `replayNotch` | `replayNotch` | the replay's scoreboard and Select shot below a notch / Dynamic Island (on, set in BFLoadConfig) |
+| `keepBoard` | `keepBoard` | 1.8.1: the next shot starts on the board you started this one from (Practice; src/ShotKeep.h) |
+| `camStill` | `camStill` | 1.8.1: the camera stays where it was when the ball left your hand (looks only, everywhere) |
 | `pinFricV2` | `(marker)` | - |
 
 ### Per-frame ticks (who calls each)
@@ -352,6 +373,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `Bp175Tick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `Bp177Tick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `Bp179Tick` | `android/native/Game.cpp` | `BFEngineTick` |
+| `Bp181Tick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `CurrentBallTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `DampTick` | `android/native/Game.cpp` | `Bp175Tick` |
 | `DiagTick` | `android/native/Game.cpp` | `BFEngineTick` |
@@ -392,6 +414,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `RoSnapKeyTick` | `android/native/Game.cpp` | `RampsTick` |
 | `RoStoolsTick` | `android/native/Game.cpp` | `RoThrowTick` |
 | `RoThrowTick` | `android/native/Game.cpp` | `RampsTick` |
+| `ShotKeepTick` | `android/native/Game.cpp` | `Bp181Tick` |
 | `SkinDataTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `SkinRefreshTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `SpareTick` | `android/native/Game.cpp` | `BFEngineTick` |
@@ -412,6 +435,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `Bp175Tick` | `src/Game.mm` | `BFEngineTick` |
 | `Bp177Tick` | `src/Game.mm` | `BFEngineTick` |
 | `Bp179Tick` | `src/Game.mm` | `BFEngineTick` |
+| `Bp181Tick` | `src/Game.mm` | `BFEngineTick` |
 | `CurrentBallTick` | `src/Game.mm` | `BFEngineTick` |
 | `DampTick` | `src/Game.mm` | `Bp175Tick` |
 | `DiagTick` | `src/Game.mm` | `BFEngineTick` |
@@ -451,6 +475,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `RoSnapKeyTick` | `src/Game.mm` | `RampsTick` |
 | `RoStoolsTick` | `src/Game.mm` | `RoThrowTick` |
 | `RoThrowTick` | `src/Game.mm` | `RampsTick` |
+| `ShotKeepTick` | `src/Game.mm` | `Bp181Tick` |
 | `SkinDataTick` | `src/Game.mm` | `BFEngineTick` |
 | `SkinRefreshTick` | `src/Game.mm` | `BFEngineTick` |
 | `SpareTick` | `src/Game.mm` | `BFEngineTick` |
@@ -530,7 +555,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void BFEngineStart(void)` | - |
 | `void BFStart(void)` | - |
 
-#### `src/Game.mm` (361)
+#### `src/Game.mm` (367)
 
 | Function | What it does |
 |---|---|
@@ -918,6 +943,13 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void NotchTick()` | Replay below the notch: brings the replayer's top bar down below a notch / Dynamic Island, and back when it's off. |
 | `static void Bp179Tick()` | after Bp177Tick |
 | `void BFTrajText(char *out, size_t n)` | Copy debug info's 1.7.9 line (the game's thread). |
+| **1.8.1: keep board, camera stays put** | |
+| `static bool SkResolve()` | - |
+| `static void SkGateOut(void *obj, int off)` | Move one camera's follow gate out of reach, remembering its own value. |
+| `static void SkUnfreeze()` | The cameras back to following (their own values, unless the game has set new ones meanwhile). |
+| `static void ShotKeepTick()` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |
+| `static void Bp181Tick()` | after Bp179Tick |
+| `void BFShotKeepText(char *out, size_t n)` | Copy debug info's 1.8.1 line (the game's thread). |
 | **for the pattern library UI** | |
 | `bool BFOilReady(void)` | - |
 | `NSArray<NSDictionary *> *BFOilBuiltins(void)` | - |
@@ -1010,7 +1042,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (139)
+#### `src/Menu.mm` (141)
 
 | Function | What it does |
 |---|---|
@@ -1081,6 +1113,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)oilColorTapped` | - |
 | `- (void)noTapChanged:(UISwitch *)s` | - |
 | `- (void)notchChanged:(UISwitch *)s` | - |
+| `- (void)keepBoardChanged:(UISwitch *)s` | - |
+| `- (void)camStillChanged:(UISwitch *)s` | - |
 | `- (void)trajChanged:(UISwitch *)s` | - |
 | `- (void)trajFadeChanged:(UISwitch *)s` | - |
 | `- (void)trajColorTapped:(UIButton *)b` | - |
@@ -1462,6 +1496,12 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void OnAccel(CMAcceleration a, NSTimeInterval t)` | - |
 | `void BFShakeStart(void)` | - |
 
+#### `src/ShotKeep.h` (1)
+
+| Function | What it does |
+|---|---|
+| `inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in)` | - |
+
 #### `src/SpinInput.h` (3)
 
 | Function | What it does |
@@ -1543,7 +1583,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (362)
+#### `android/native/Game.cpp` (368)
 
 | Function | What it does |
 |---|---|
@@ -1933,6 +1973,13 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void NotchTick()` | Replay below the notch: brings the replayer's top bar down below a notch / Dynamic Island, and back when it's off. |
 | `static void Bp179Tick()` | after Bp177Tick |
 | `void BFTrajText(char *out, size_t n)` | Copy debug info's 1.7.9 line (the game's thread). |
+| **1.8.1: keep board, camera stays put** | |
+| `static bool SkResolve()` | - |
+| `static void SkGateOut(void *obj, int off)` | Move one camera's follow gate out of reach, remembering its own value. |
+| `static void SkUnfreeze()` | The cameras back to following (their own values, unless the game has set new ones meanwhile). |
+| `static void ShotKeepTick()` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |
+| `static void Bp181Tick()` | after Bp179Tick |
+| `void BFShotKeepText(char *out, size_t n)` | Copy debug info's 1.8.1 line (the game's thread). |
 | **for the pattern library UI** | |
 | `bool BFOilReady(void)` | - |
 | `Json BFOilBuiltins(void)` | - |

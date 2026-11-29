@@ -216,6 +216,10 @@ public final class Menu {
         autoStack.addView(rowView(c, "Auto-rack", "Sets up the same pins every frame without asking. Tip: pick your pins once and tap Auto in the pin picker.", autoSwitch));
         autoStack.addView(autoLabel, mt(c, 6));
         stack.addView(card(0, group(c, "\uD83C\uDFAF", "Practice fun", "fun", true, new View[]{ speedCell, spinCell, loftCell, backupCell, spareCell, cell(c, autoStack) })));
+        // ---- Your shot (1.8.1)
+        stack.addView(card(0, group(c, "\uD83D\uDC5F", "Your shot", "shot", true, new View[]{
+                cell(c, rowView(c, "Keep my board", "Practice: the next shot starts on the board you started this one from. The walk-up drifts your feet a board or two toward where you throw, and the game sets you up where your swipe crossed the line instead of where you stood. Dragging your shoes afterwards still moves you.", toggle(c, "keepBoard", null))),
+                cell(c, rowView(c, "Camera stays at the line", "When you let go, the camera stays where it is (behind the foul line) instead of following the ball down the lane. It follows again for the next ball. Looks only.", toggle(c, "camStill", null))) })));
 
         // ---- Quick bar (1.7.8; the LOFT panel up to 1.7.7): a switch per button (src/QuickBar.h BP_QB_*)
         LinearLayout qbStack = UiKit.row(c, false);

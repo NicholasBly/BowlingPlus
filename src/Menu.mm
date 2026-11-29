@@ -67,6 +67,7 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) NSArray<UISwitch *> *quickSwitches;      // 1.7.8: the Quick bar's buttons (tag = BP_QB_* bit)
 @property (nonatomic, strong) UISegmentedControl *tabs;                // 1.7.8: Play / Oil / Look / Setup
 @property (nonatomic, strong) UISwitch *trajSwitch, *trajFadeSwitch, *notchSwitch;      // 1.7.9 trajectory line, replay notch
+@property (nonatomic, strong) UISwitch *keepBoardSwitch, *camStillSwitch;                // 1.8.1 keep board, camera stays put
 @property (nonatomic, strong) UISlider *trajAlphaSlider, *trajWidthSlider, *trajLengthSlider;
 @property (nonatomic, strong) UILabel *trajAlphaLabel, *trajWidthLabel, *trajLengthLabel;
 @property (nonatomic, strong) NSArray<UIButton *> *trajSwatches;        // one per BP_TRAJ_* color (tag = the color)
@@ -574,6 +575,14 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     [self card:[self group:@"Practice fun" icon:@"\U0001F3AF" key:@"fun" open:YES
                                     cells:@[speedCell, spinCell, loftCell, backupCell, spareCell, [self cell:autoStack]]] tab:0 in:stack];
 
+    // ---- Your shot (1.8.1)
+    self.keepBoardSwitch = [self switchOn:gBF.keepBoard action:@selector(keepBoardChanged:)];
+    self.camStillSwitch = [self switchOn:gBF.camStill action:@selector(camStillChanged:)];
+    [self card:[self group:@"Your shot" icon:@"\U0001F45F" key:@"shot" open:YES cells:@[
+        [self cell:[self row:@"Keep my board" help:@"Practice: the next shot starts on the board you started this one from. The walk-up drifts your feet a board or two toward where you throw, and the game sets you up where your swipe crossed the line instead of where you stood. Dragging your shoes afterwards still moves you." control:self.keepBoardSwitch]],
+        [self cell:[self row:@"Camera stays at the line" help:@"When you let go, the camera stays where it is (behind the foul line) instead of following the ball down the lane. It follows again for the next ball. Looks only." control:self.camStillSwitch]],
+    ]] tab:0 in:stack];
+
     // ---- Quick bar (1.7.8; the LOFT panel up to 1.7.7)
     NSMutableArray *qbRows = [NSMutableArray array], *qbSwitches = [NSMutableArray array];
     static const int kQbBits[6] = { BP_QB_LOFT, BP_QB_STATS, BP_QB_BACKUP, BP_QB_REOIL, BP_QB_WIPE, BP_QB_PINS };
@@ -978,6 +987,8 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)oilColorTapped { [self hideMenu]; BFOilShowColorPicker(); }
 - (void)noTapChanged:(UISwitch *)s { gBF.noTap9 = s.on; BFSaveConfig(); }
 - (void)notchChanged:(UISwitch *)s { gBF.replayNotch = s.on; BFSaveConfig(); }
+- (void)keepBoardChanged:(UISwitch *)s { gBF.keepBoard = s.on; BFSaveConfig(); }
+- (void)camStillChanged:(UISwitch *)s { gBF.camStill = s.on; BFSaveConfig(); }
 - (void)trajChanged:(UISwitch *)s { gBF.trajCustom = s.on; BFSaveConfig(); }
 - (void)trajFadeChanged:(UISwitch *)s { gBF.trajFade = s.on; BFSaveConfig(); }
 - (void)trajColorTapped:(UIButton *)b {
@@ -997,6 +1008,8 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.trajSwitch.on = gBF.trajCustom;
     self.trajFadeSwitch.on = gBF.trajFade;
     self.notchSwitch.on = gBF.replayNotch;
+    self.keepBoardSwitch.on = gBF.keepBoard;
+    self.camStillSwitch.on = gBF.camStill;
     if (!self.trajAlphaSlider.isTracking) self.trajAlphaSlider.value = gBF.trajAlpha;
     if (!self.trajWidthSlider.isTracking) self.trajWidthSlider.value = gBF.trajWidth;
     if (!self.trajLengthSlider.isTracking) self.trajLengthSlider.value = gBF.trajLength;
