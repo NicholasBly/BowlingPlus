@@ -26,6 +26,13 @@ jobs:
   emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        # Android versions to try: the game is arm64 only, and each x86_64 image runs it through its own ARM
+        # translator (Android 11's stopped the game with SIGILL right after start-up).
+        api: [30, 33, 34]
+    name: emulator (Android API ${{ matrix.api }})
     steps:
       - uses: actions/checkout@v5
 
@@ -71,7 +78,7 @@ jobs:
       - name: Run it in the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           ram-size: 4096M

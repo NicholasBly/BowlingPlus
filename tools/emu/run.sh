@@ -31,10 +31,18 @@ echo "== starting it"
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null
 start=$(date +%s)
 end=$(( start + MINUTES * 60 ))
+relaunched=0
 while [ "$(date +%s)" -lt "$end" ]; do
     sleep 30
     t=$(( $(date +%s) - start ))
     pid=$(adb shell pidof "$PKG" | tr -d '\r')
+    if [ -z "$pid" ] && [ "$relaunched" = 0 ]; then        # it stopped: once more, to see if that's every time
+        relaunched=1
+        echo "== t+${t}s: not running; crash so far:"
+        adb logcat -d -b crash | grep -E "Fatal signal|Abort message|>>> " | tail -4
+        echo "== starting it again"
+        adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null
+    fi
     focus=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r')
     echo "----- t+${t}s pid=${pid:-none} ${focus}"
     adb logcat -d -s BowlingPlus:V | tail -3

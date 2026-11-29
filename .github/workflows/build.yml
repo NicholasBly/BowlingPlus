@@ -24,6 +24,8 @@ on:
       - ".github/workflows/build-android.yml"
       - "**.md"
       - "Port/**"
+      - "tools/emu/**"                 # the emulator trial (emulator.yml) has its own workflow
+      - ".github/workflows/emulator.yml"
   release:
     types: [published]     # publishing a GitHub release builds it and attaches its files
   workflow_dispatch:
