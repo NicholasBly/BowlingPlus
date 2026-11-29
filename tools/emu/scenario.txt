@@ -24,33 +24,19 @@ bp set keepBoard=1
 bp set camStill=1
 bp set autoAdvance=1
 
-# The tutorial. Jason's bubble first ("Tap to continue"), then its "Skip tutorial" button (top right). Taps while the
-# bubble is still coming up do nothing.
+# The tutorial. Jason's bubble first ("Tap to continue"), then BowlingPlus's "Skip tutorial" button (top right), which
+# asks first (its dialog: Cancel / Skip) and then uses the game's own skip: the main screen. Taps while the bubble is
+# still coming up do nothing. (Never start a swipe at the bottom edge: that's Android's "go home".)
 sleep 20
 shot bubble
 tap 120 458 tap-to-continue
 sleep 6
-shot after-bubble
 tap 190 22 skip-tutorial
-sleep 8
-shot skip-1
-sleep 10
-shot skip-2
-bp debug
-
-# If still in the tutorial: it shows a hand dragging the shoes; drag them sideways, then throw (a swipe starting below
-# the shoes, up the lane). Camera stays put is on: the camera should stay behind the line.
-swipe 95 445 135 445 600 drag-shoes
 sleep 6
-shot after-drag
-swipe 120 474 122 160 300 throw
-sleep 1
-shot throw-1s
-sleep 2
-shot throw-3s
-sleep 3
-shot throw-6s
-sleep 6
-shot throw-12s
+shot skip-dialog
+tap 172 311 skip-yes
+sleep 15
+shot main-15s
 bp debug
-watch 120 15
+watch 120 10
+bp debug
