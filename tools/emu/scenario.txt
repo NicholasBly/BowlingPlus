@@ -10,6 +10,8 @@
 #   prefs <label>             the game's saved data (shared_prefs; the emulator's adb runs as root)
 #   seed <key=n> ...          whole numbers into the game's PlayerPrefs, before it starts
 #   launch                    start the game
+#   waitui <text> <s>         wait for a button (name or label, a grep pattern: \| for or)
+#   when <text> <step...>     the step only if the last bp answer has the text; unless: only if it doesn't
 
 # Before it starts: the tutorial marked done (what the game's own SkipTutorial saves: TutorialComplete, and the game
 # mode out of the tutorial's 5), so it should start past the tutorial's lane.
@@ -21,17 +23,25 @@ consent 900
 
 # With the tutorial marked done the game starts on its login screen (Login with Facebook, Play as Guest), then goes
 # straight into Practice (game mode 0) and its Oil Manager (the pattern card, a green Apply, Close at the top right).
+# The seed didn't always take (the tutorial's lane again, Jason's "G'Day mate"): then BowlingPlus's own skip (what the
+# tutorial's "Skip" runs), the main screen's Practice and the pattern screen's Continue, as before the seed.
 sleep 15
 shot start 640
-bp tutorial state
+prefs start
 bp set keepBoard=1
 bp set camStill=1
 bp set autoAdvance=1
-bp ui
-bp click Play as Guest
-sleep 40
-shot after-guest 640
-bp ui
+bp tutorial state
+when tutorial.0 bp click Play as Guest
+bp tutorial state
+when tutorial.1 bp skipTutorial
+waitui Practice\|BtnApply 150
+shot after-start 640
+when Practice bp click Practice
+waitui Continue\|BtnApply 60
+unless BtnApply bp click Continue
+waitui BtnApply 120
+shot oil-manager 640
 bp click Apply
 sleep 20
 shot after-apply 640

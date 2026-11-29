@@ -320,7 +320,8 @@ the game, what it undoes.
   Android game, runs it in an Android 11 emulator (x86_64, ARM translation) and prints screenshots and logs into the
   job log (`tools/emu/run.sh`, playing the steps in `tools/emu/scenario.txt`: waits, taps, swipes, screenshots,
   BowlingPlus commands, and with the emulator's root the game's saved data: `prefs` prints it, `seed` writes
-  PlayerPrefs before `launch`, e.g. `TutorialComplete=1`, what the game's own skip saves); `tools/emu/shots.py` turns a saved log back into pictures. BowlingPlus answers the trial
+  PlayerPrefs before `launch`, e.g. `TutorialComplete=1`, what the game's own skip saves; `waitui` waits for a button,
+  `when` / `unless` run a step only if the last answer has a text, so one scenario copes with the seed taking or not); `tools/emu/shots.py` turns a saved log back into pictures. BowlingPlus answers the trial
   through `TestBridge` (Java, emulator only, senders with `android.permission.DUMP` only): `adb shell am broadcast -a
   com.bowlingplus.TEST --es cmd debug` (or `log`, `set` with `--es arg key=value`, `skipTutorial`, and the
   Android-only test tools `ui`, the buttons on screen, `click <name or label>`, and `tutorial state|popup|close|skip`,

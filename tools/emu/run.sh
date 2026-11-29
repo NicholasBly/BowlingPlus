@@ -98,15 +98,15 @@ waitbp() {
 consent() {
     local until=$(( $(date +%s) + $1 )) seen=0
     while [ "$(date +%s)" -lt "$until" ]; do
-        # Started right as the emulator finished booting, the game once died a second in (no crash report): again.
-        if [ -z "$(adb shell pidof "$PKG" | tr -d '\r')" ]; then
-            echo "== $(el) the game isn't running"; seen=0; sleep 5; launch; sleep 15
-        fi
         if [ "$seen" = 0 ] && adb logcat -d -s Unity:V | grep -q WaitGDRPCallback; then
             seen=1; echo "== $(el) the consent dialog is up"; sleep 8; shot consent
         fi
         if [ "$seen" = 1 ]; then tap 30 183 agree-to-all; sleep 3; tap 120 357 continue; fi
         sleep 20
+        # Started right as the emulator finished booting, the game once died a second in (no crash report): again.
+        if [ -z "$(adb shell pidof "$PKG" | tr -d '\r')" ]; then
+            echo "== $(el) the game isn't running"; seen=0; launch; continue
+        fi
         BPLONG=40 bpcall debug
         [ "$BPFRESH" = 1 ] && printf '%s' "$BPOUT" | grep -q "settled=1" && { echo "== $(el) the lane is up"; return 0; }
     done
@@ -129,14 +129,27 @@ seed() {
     { echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>"; echo "<map>"
       for kv in "$@"; do echo "    <int name=\"${kv%%=*}\" value=\"${kv#*=}\" />"; done
       echo "</map>"; } > /tmp/emu_seed.xml
+    adb shell am force-stop "$PKG"                          # nothing of the game's running holds its own copy
     adb shell mkdir -p "$dir"
     adb push /tmp/emu_seed.xml "$f" > /dev/null
     adb shell "chown $uid:$uid $dir $f; chmod 771 $dir; chmod 660 $f; restorecon -R $dir"
     echo "== seeded the game's prefs (owner $uid): $*"
+    adb shell "ls -ln $f; grep -c 'int name' $f"
 }
 launch() {
     echo "== $(el) starting it"
     adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null
+}
+# Waits up to $2 s for a button whose name or label matches $1 (grep: \| for or); BPOUT is the last list.
+waitui() {
+    local until=$(( $(date +%s) + $2 ))
+    while [ "$(date +%s)" -lt "$until" ]; do
+        bpcall ui
+        [ "$BPFRESH" = 1 ] && printf '%s' "$BPOUT" | grep -q -- "$1" && { echo "== $(el) on screen: $1"; return 0; }
+        sleep 5
+    done
+    echo "== $(el) not on screen within $2 s: $1"
+    return 1
 }
 # Screenshots every $2 seconds for $1 seconds, noting if the game stopped.
 watch() {
@@ -149,12 +162,8 @@ watch() {
     done
 }
 
-echo "== scenario: $SCENARIO (the game starts at its launch step)"
-while IFS= read -r line <&3 || [ -n "$line" ]; do        # fd 3: adb reads stdin
-    line="${line%%#*}"
-    read -r -a w <<< "$line"
-    [ "${#w[@]}" -eq 0 ] && continue
-    [ "$(date +%s)" -ge "$END" ] && { echo "== $(el) out of time at: $line"; break; }
+# One scenario step (its words in w).
+step() {
     case "${w[0]}" in
         waitlog) waitlog "${w[1]}" "${w[2]}" ;;
         consent) consent "${w[1]}" ;;
@@ -168,8 +177,23 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do        # fd 3: adb reads stdin
         prefs)   prefs "${w[1]}" ;;
         seed)    seed "${w[@]:1}" ;;
         launch)  launch ;;
-        *)       echo "== unknown scenario step: $line" ;;
+        when)    # when <text> <step...>: the step only if the last BowlingPlus answer has the text (grep, no spaces)
+                 if printf '%s' "$BPOUT" | grep -q -- "${w[1]}"; then echo "== $(el) ${w[1]}: ${w[*]:2}"; w=("${w[@]:2}"); step
+                 else echo "== $(el) not ${w[1]}: skipped ${w[*]:2}"; fi ;;
+        unless)  # unless <text> <step...>: the step only if the last BowlingPlus answer doesn't have the text
+                 if printf '%s' "$BPOUT" | grep -q -- "${w[1]}"; then echo "== $(el) ${w[1]}: skipped ${w[*]:2}"
+                 else echo "== $(el) not ${w[1]}: ${w[*]:2}"; w=("${w[@]:2}"); step; fi ;;
+        waitui)  waitui "${w[1]}" "${w[2]}" ;;
+        *)       echo "== unknown scenario step: ${w[*]}" ;;
     esac
+}
+echo "== scenario: $SCENARIO (the game starts at its launch step)"
+while IFS= read -r line <&3 || [ -n "$line" ]; do        # fd 3: adb reads stdin
+    line="${line%%#*}"
+    read -r -a w <<< "$line"
+    [ "${#w[@]}" -eq 0 ] && continue
+    [ "$(date +%s)" -ge "$END" ] && { echo "== $(el) out of time at: $line"; break; }
+    step
 done 3< "$SCENARIO"
 echo "== $(el) scenario done"
 bp debug
