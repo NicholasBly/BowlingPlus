@@ -24,11 +24,25 @@ bp set keepBoard=1
 bp set camStill=1
 bp set autoAdvance=1
 
-# Past the tutorial: its "Skip tutorial" button (top right).
+# The tutorial: its "Skip tutorial" button (top right). The first tap closed Jason's bubble (the tutorial went on to
+# "drag your shoes"): a second tap, in case it skips (or asks).
 tap 190 22 skip-tutorial
-sleep 10
-shot after-skip
-sleep 20
-shot after-skip-30s
+sleep 8
+shot skip-1
+tap 190 22 skip-tutorial-again
+sleep 8
+shot skip-2
 bp debug
-watch 240 20
+
+# A throw: a swipe from the shoes up the lane. Camera stays put is on: the camera should stay behind the line.
+swipe 120 430 125 150 350 throw
+sleep 1
+shot throw-1s
+sleep 2
+shot throw-3s
+sleep 3
+shot throw-6s
+sleep 6
+shot throw-12s
+bp debug
+watch 150 15
