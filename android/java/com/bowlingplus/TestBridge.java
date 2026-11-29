@@ -10,7 +10,8 @@ import android.util.Log;
 
 // The emulator trial's way in (.github/workflows/emulator.yml, tools/emu/run.sh): on an Android emulator only, a
 // broadcast from adb runs one of BowlingPlus's own commands (N.call: "debug" for Copy debug info, "log", "set" with
-// "key=value") and prints the answer to logcat (tag BowlingPlusTest, between ===== BPTEST <cmd> BEGIN/END lines).
+// "key=value") and prints the answer to logcat (tag BowlingPlusTest, between ===== BPTEST <cmd> <id> BEGIN/END lines;
+// the id is the broadcast's "id" extra, so the trial finds its own answer in a busy log).
 //   adb shell am broadcast -a com.bowlingplus.TEST -p <game package> --es cmd debug
 //   adb shell am broadcast -a com.bowlingplus.TEST -p <game package> --es cmd set --es arg keepBoard=1
 // Never on a phone (the emulator's hardware is "ranchu" / "goldfish"), and only senders holding android.permission.DUMP
@@ -28,12 +29,12 @@ final class TestBridge {
         started = true;
         BroadcastReceiver r = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
-                final String cmd = i.getStringExtra("cmd"), arg = i.getStringExtra("arg");
+                final String cmd = i.getStringExtra("cmd"), arg = i.getStringExtra("arg"), id = i.getStringExtra("id");
                 if (cmd == null) return;
                 Menu.IO.execute(() -> {
                     String out;
                     try { out = N.call(cmd, arg == null ? "" : arg); } catch (Throwable t) { out = "failed: " + t; }
-                    print(cmd, out == null ? "" : out);
+                    print(cmd + " " + (id == null ? "-" : id), out == null ? "" : out);
                 });
             }
         };

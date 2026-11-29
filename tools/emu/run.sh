@@ -17,6 +17,7 @@ echo "== the emulator: Android $(adb shell getprop ro.build.version.release), AB
      "ARM translation: $(adb shell getprop ro.dalvik.vm.native.bridge), hardware $(adb shell getprop ro.hardware)"
 echo "== installing"
 if ! adb install -r -g "$APK"; then echo "== install failed"; exit 0; fi
+adb logcat -G 16M > /dev/null 2>&1      # the game logs a lot: room for BowlingPlus's answers
 adb logcat -c
 read -r SW SH <<< "$(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -1)"
 echo "== screen ${SW}x${SH}"
@@ -51,29 +52,28 @@ waitlog() {
 # One of BowlingPlus's commands (TestBridge): its answer in BPOUT (BPFRESH=0: no answer in 40 s, BPOUT is the last one).
 BPOUT=""
 BPFRESH=0
+BPID=0
 bpcall() {
-    local cmd="$1" arg="${2:-}" n0 n until
-    n0=$(adb logcat -d -v raw -s BowlingPlusTest:V | grep -c "^===== BPTEST $cmd END")
-    if [ -n "$arg" ]; then adb shell am broadcast -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" --es arg "$arg" > /dev/null
-    else adb shell am broadcast -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" > /dev/null; fi
+    local cmd="$1" arg="${2:-}" until
+    BPID=$(( BPID + 1 ))                                    # each answer is marked with its own id
+    if [ -n "$arg" ]; then adb shell am broadcast -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" --es arg "'$arg'" --es id "$BPID" > /dev/null
+    else adb shell am broadcast -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" --es id "$BPID" > /dev/null; fi
+    BPFRESH=0
+    BPOUT=""
     until=$(( $(date +%s) + 40 ))
     while [ "$(date +%s)" -lt "$until" ]; do
-        n=$(adb logcat -d -v raw -s BowlingPlusTest:V | grep -c "^===== BPTEST $cmd END")
-        [ "$n" -gt "$n0" ] && break
+        if adb logcat -d -v raw -s BowlingPlusTest:V | grep -q "^===== BPTEST $cmd $BPID END"; then BPFRESH=1; break; fi
         sleep 2
     done
-    BPFRESH=0
-    [ "${n:-0}" -gt "$n0" ] && BPFRESH=1
-    BPOUT=$(adb logcat -d -v raw -s BowlingPlusTest:V | awk -v c="$cmd" '
-        $0 == "===== BPTEST " c " BEGIN" { buf = ""; on = 1; next }
-        $0 == "===== BPTEST " c " END" { last = buf; on = 0; next }
-        on { buf = buf $0 "\n" }
-        END { printf "%s", last }')
+    [ "$BPFRESH" = 1 ] && BPOUT=$(adb logcat -d -v raw -s BowlingPlusTest:V | awk -v b="===== BPTEST $cmd $BPID BEGIN" -v e="===== BPTEST $cmd $BPID END" '
+        $0 == b { on = 1; next }
+        $0 == e { on = 0; next }
+        on { print }')
 }
 # ...printed between ===== BP lines (the store's ball list left out).
 bp() {
     bpcall "$@"
-    echo "===== BP $1 ${2:-} BEGIN ($(el))$([ "$BPFRESH" = 1 ] || echo ' NO NEW ANSWER, the last one:')"
+    echo "===== BP $1 ${2:-} BEGIN ($(el))$([ "$BPFRESH" = 1 ] || echo ' NO ANSWER in 40 s')"
     if [ -n "$BPOUT" ]; then printf '%s\n' "$BPOUT" | grep -v "^balls: "; else echo "(no answer)"; fi
     echo "===== BP $1 ${2:-} END"
 }

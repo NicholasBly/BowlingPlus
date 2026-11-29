@@ -44,23 +44,20 @@ bp click Practice
 sleep 15
 shot lobby 640
 bp click Continue
-sleep 30
+sleep 20
 shot after-continue 640
+bp debug
 bp ui
-waitbp practice.1) 240
-sleep 10
-shot lane 640
+sleep 20
+shot practice-40s 640
 bp debug
 
-# A throw: a swipe from just above the shoes up the lane (never from the bottom edge: Android's "go home").
-swipe 120 385 122 120 300 throw
-sleep 1
-shot throw-1s 640
-sleep 2
-shot throw-3s
-sleep 4
-shot throw-7s
-sleep 6
-shot throw-13s
+# Practice started at the ball rack (loc 1): a ball is picked by tapping it (a 3D ball, not a button). The middle of
+# the screen first, to see what the rack looks like.
+tap 120 300 rack-middle
+sleep 15
+shot after-rack-tap 640
 bp debug
+bp ui
 watch 75 15
+bp debug
