@@ -27,7 +27,8 @@ el() { echo "t+$(( $(date +%s) - START ))s"; }
 # A screenshot, small, into the log. Coordinates in the scenario are in these pictures' terms (fit into 480x480).
 shot() {
     adb exec-out screencap -p > /tmp/emu_shot.png 2>/dev/null || { echo "(no screenshot)"; return; }
-    convert /tmp/emu_shot.png -resize 480x480 -quality 55 /tmp/emu_shot.jpg 2>/dev/null || { echo "(convert failed)"; return; }
+    local box="${2:-480}"                                   # a bigger box for reading text (coordinates stay 480's)
+    convert /tmp/emu_shot.png -resize "${box}x${box}" -quality 60 /tmp/emu_shot.jpg 2>/dev/null || { echo "(convert failed)"; return; }
     echo "===== SHOT $1 BEGIN"
     base64 -w 100 /tmp/emu_shot.jpg
     echo "===== SHOT $1 END"
@@ -107,7 +108,7 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do        # fd 3: adb reads stdin
         waitlog) waitlog "${w[1]}" "${w[2]}" ;;
         waitbp)  waitbp "${w[1]}" "${w[2]}" ;;
         sleep)   sleep "${w[1]}" ;;
-        shot)    shot "${w[1]}" ;;
+        shot)    shot "${w[1]}" "${w[2]:-480}" ;;
         tap)     tap "${w[1]}" "${w[2]}" "${w[3]:-}" ;;
         swipe)   swipe "${w[1]}" "${w[2]}" "${w[3]}" "${w[4]}" "${w[5]}" "${w[6]:-}" ;;
         bp)      bp "${w[1]}" "${w[2]:-}" ;;
