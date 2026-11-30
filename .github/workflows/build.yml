@@ -133,8 +133,9 @@ jobs:
         continue-on-error: true
         env:
           DOTNET_ROLL_FORWARD: Major
-          CLASSES: "Bowling.GUI.SettingsManager$$LeftRightLogic"
-          DUMP_CLASSES: "^Constants$|^MoveWithBallAnimated$|^MoveWithBall$"        # a regex of class names to print in full (tools/dev/dump_classes.py)
+          CLASSES: "Managers.PlayerManager$$GetPlayerLevel"
+          CALLERS_MAX: "400"
+          DUMP_CLASSES: ""        # a regex of class names to print in full (tools/dev/dump_classes.py)
         run: |
           set -x
           python3 -m pip install --quiet --break-system-packages capstone numpy || true

@@ -6,7 +6,7 @@ them: how the game drives an object, without the game on a device.
 
 script.json and dump.cs come from Il2CppDumper (net6 release) run on the same UnityFramework and global-metadata.dat.
 The iOS build workflow runs it in its "game report" step (classes listed there)."""
-import bisect, json, re, struct, sys, time
+import bisect, os, json, re, struct, sys, time
 
 
 def macho_segments(data):
@@ -155,7 +155,7 @@ def main():
             if j >= 0:
                 seen.add(starts[j])
     out.write('\n')
-    for a in sorted(seen)[:60]:
+    for a in sorted(seen)[:int(os.environ.get('CALLERS_MAX', '60'))]:
         if a not in targets:
             disasm(a, 'caller ' + names[a])
     out.write(f'(done in {time.time() - t0:.0f} s)\n')
