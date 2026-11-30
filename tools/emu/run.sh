@@ -75,9 +75,22 @@ bpcall() {
         $0 == e { on = 0; next }
         on { print }')
 }
+# What the game's threads are doing (root: debuggerd), when a command got no answer: the Java main thread (it delivers
+# the commands and the taps), BowlingPlus's worker (BowlingPlus-menu) and Unity's thread, first lines of each.
+stacks() {
+    local pid
+    pid=$(adb shell pidof "$PKG" | tr -d '\r')
+    [ -z "$pid" ] && { echo "== $(el) the game isn't running"; return; }
+    echo "===== STACKS $1 BEGIN ($(el)) pid $pid, focus: $(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r' | sed 's/.*u0 //')"
+    adb shell debuggerd -j "$pid" 2>/dev/null | awk '
+        /^"/ { show = ($0 ~ /^"main"|UnityMain|bp-io|BowlingPlus|pool-/); n = 0 }
+        show && n < 18 { print; n++ }' | cut -c1-200 | head -150
+    echo "===== STACKS $1 END"
+}
 # ...printed between ===== BP lines (the store's ball list left out).
 bp() {
     bpcall "$@"
+    [ "$BPFRESH" = 1 ] || stacks "$1"
     echo "===== BP $1 ${2:-} BEGIN ($(el))$([ "$BPFRESH" = 1 ] || echo " NO ANSWER in $BPWAIT s")"
     if [ -n "$BPOUT" ]; then printf '%s\n' "$BPOUT" | grep -v "^balls: "; else echo "(no answer)"; fi
     echo "===== BP $1 ${2:-} END"
