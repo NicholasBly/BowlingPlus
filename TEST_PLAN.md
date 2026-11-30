@@ -97,6 +97,10 @@ debug info** right after it.
    when the game had moved you, `spot kept x=` is your board. Two balls: throw ball A from 37, pick ball B at the
    rack: B goes to its own spot (not 37), with your hands, feet and ball showing, and you can throw it. Back to A:
    37 again. Debug info: `ball` is the one in your hand, `spots for N balls`, `last put back:` the last move. With
+   Without throwing: pick a ball, drag to another board, back to the rack, pick it again: the feet land there at once
+   (no jump; before, the game put them on its old spot and keep board moved them a moment later, every pick). Debug
+   info: `your spot into the game's save` counts, `it had` is the game's spot before. Change the oil pattern and pick a
+   ball: one put back at most, then none.
    Match Up BP and Fight (the balls that lost their hands, feet and ball): whenever your feet are moved back, the camera
    slides over with them, as after your own drag (debug info: `camera re-centred` counts as `put back` does).
 3. **Skip the pinsetter** (Your shot). Throw: once the pins are down you're straight on to the next ball, no tap.

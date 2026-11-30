@@ -7059,6 +7059,13 @@ static FieldInfo *sSkDragging = nullptr;
 static const MethodInfo *sSkGetPos = nullptr, *sSkSetPos = nullptr, *sSkCheckX = nullptr, *sSkTapSkip = nullptr,
                         *sSkCompGO = nullptr, *sSkCenter = nullptr;
 static int sSkCenters = 0;                  // camera re-centred after a put back (as the game does after you move)
+// The game's own saved spots (PositionSave: per ball, InventoryHelper._currentBallId, then per oil pattern and the ball's
+// spin type). RunPsycsTest.endThrought saves one after each throw, ResetDragger puts the shoes on it when you pick the
+// ball: keep board keeps it in step (src/ShotKeep.h BPShotOut.save), so the game puts you on your board itself.
+static const MethodInfo *sSkAddSaved = nullptr, *sSkGetSaved = nullptr, *sSkCurBall = nullptr;
+static FieldInfo *sSkBallIdF = nullptr;
+static int sSkGameSaves = 0, sSkGameSaveFails = 0, sSkGameSaveId = 0;
+static BFVec3 sSkGameHad = {0, 0, 0}, sSkGameSaved = {0, 0, 0};
 static volatile bool sSkTapped = false;     // a tap on the screen since the last frame (BFShotKeepTap: any thread)
 static int sSkSkips = 0, sSkOffCountdown = -1, sSkOffAnim = -1, sSkOffPosStart = -1;
 static int sSkStartSaves = 0, sSkStartShot = -1;   // keep board, seamless: throws whose spot the game saved as yours
@@ -7111,6 +7118,14 @@ static void SkResolve() {
         sSkOffPosStart = FieldOffset(rpt, "positionStart");
     }
     if (sSkDragK) sSkDragging = StaticField(sSkDragK, "dragging");
+    if (Il2CppClass *ps = FindClass("", "PositionSave")) {
+        sSkAddSaved = XM(ps, "AddSavedPosition", 4);
+        sSkGetSaved = XM(ps, "GetSavedPosition", 3);
+    }
+    if (N.InvHelper) {                                      // what endThrought and ResetDragger pass: the ball's id, the ball
+        sSkBallIdF = StaticField(N.InvHelper, "_currentBallId");
+        sSkCurBall = XM(N.InvHelper, "get_CurrentBall", 0);
+    }
     if (cam) {
         sSkOffYStart = FieldOffset(cam, "yStart");
         // What the game's DragManager.ReleaseBall calls on moveCamera1 when you lift your finger after moving your
@@ -7220,6 +7235,34 @@ static bool SkCamPos(BFVec3 &p) {
 void BFShotKeepTap(void) { sSkTapped = true; }
 
 // Each frame on the lane: what the game shows into BPShotStep, and what it says done.
+// Your spot into the game's own save for the ball in your hand: PositionSave.AddSavedPosition(v, 0, _currentBallId,
+// CurrentBall), the call endThrought makes after a throw. v is the game's saved Vector3 for the ball with x yours (the
+// shoes' position if it has none: ResetDragger only uses one that isn't zero).
+static void SkSaveForGame(BFVec3 pos, float x, int ball) {
+    if (!sSkAddSaved || !sSkBallIdF || !sSkCurBall) { sSkGameSaveFails++; return; }
+    int id = 0, player = 0;
+    StaticRead(sSkBallIdF, &id);
+    bool ok = false;
+    void *bd = Invoke(sSkCurBall, nullptr, nullptr, &ok);
+    if (!ok || !Alive(bd)) { sSkGameSaveFails++; return; }
+    BFVec3 v = pos;
+    sSkGameHad = {0, 0, 0};
+    if (sSkGetSaved) {
+        void *ga[] = { &player, &id, bd };
+        bool gok = false;
+        Il2CppObject *r = Invoke(sSkGetSaved, nullptr, ga, &gok);
+        if (gok && r) sSkGameHad = *(const BFVec3 *)Unbox(r);
+        if (sSkGameHad.x != 0 || sSkGameHad.y != 0 || sSkGameHad.z != 0) v = sSkGameHad;
+    }
+    v.x = x;
+    void *a[] = { &v, &player, &id, bd };
+    ok = false;
+    Invoke(sSkAddSaved, nullptr, a, &ok);
+    if (!ok) { sSkGameSaveFails++; return; }
+    sSkGameSaves++; sSkGameSaveId = id; sSkGameSaved = v;
+    SkEvent("f%d your spot into the game's save: ball %d (id %d) x %.3f (it had %.3f)", sFrame, ball, id, x, sSkGameHad.x);
+}
+
 static void ShotKeepTick() {
     bool tapped = sSkTapped;
     sSkTapped = false;
@@ -7352,6 +7395,7 @@ static void ShotKeepTick() {
                  in.ball, pos.x, p.x, o.x, sSk.stayFrames, sSkLastFrom, sFrame);
         SkEvent("f%d put back ball %d x %.3f -> %.3f", sFrame, in.ball, pos.x, p.x);
     }
+    if (o.save) SkSaveForGame(pos, o.saveX, in.ball);
 }
 
 // ---- replay sound (a fix for the game; src/ShotKeep.h BPReplaySoundBack): in the replayer, a replay playing again
@@ -7403,7 +7447,8 @@ void BFShotKeepText(char *out, size_t n) {
     auto on = [](void *c) { return !Alive(c) ? -1 : N.Beh_enabled ? (int)InvokeBool(N.Beh_enabled, c, nullptr, true) : 2; };
     snprintf(out, n, "1.8.1 keep board: on=%d (practice %d) | %s | loc %d | throws %d, put back %d (set fails %d, camera re-centred %d), "
              "moved by you %d, lane changes %d, read fails %d | ball %d (spots for %d balls), shoes showing %d | spot %s "
-             "x=%.3f y=%.3f, now %s | last put back: %s | the game's own spot set to yours %d times (last %.3f -> %.3f)\n"
+             "x=%.3f y=%.3f, now %s | last put back: %s | the game's own spot set to yours %d times (last %.3f -> %.3f) | "
+             "your spot into the game's save %d times (fails %d%s), last ball id %d (%.3f, %.3f, %.3f), it had (%.3f, %.3f, %.3f)\n"
              "1.8.1 camera stays put: on=%d | throws let go %d, frozen %d (gates now %d), taps to skip %d, trips back held "
              "%d frames, snapped %d of %d | moveCamera1 on=%d yStart %.2f, practiceCamera on=%d dontMove %.2f | camera moved "
              "%.2f m while frozen (last throw), %.2f now, ended %.2f m from where it froze\n"
@@ -7413,6 +7458,9 @@ void BFShotKeepText(char *out, size_t n) {
              sSkPosFails, sSkBall, sSk.nSpots, sSkShown, sSk.haveSpot ? "kept" : "none", sSk.spotX, sSk.spotY,
              sSk.stay == BP_SHOT_WAIT ? "waiting to put you back" : sSk.stay == BP_SHOT_WATCH ? "watching" : "yours", sSkLast,
              sSkStartSaves, sSkStartGame, sSkStartOurs,
+             sSkGameSaves, sSkGameSaveFails, !sSkAddSaved ? ", no AddSavedPosition" : !sSkBallIdF ? ", no _currentBallId" :
+             !sSkCurBall ? ", no get_CurrentBall" : "", sSkGameSaveId, sSkGameSaved.x, sSkGameSaved.y, sSkGameSaved.z,
+             sSkGameHad.x, sSkGameHad.y, sSkGameHad.z,
              gBF.camStill, sSk.releases, sSkFreezes, sSkNGates, sSkSkips, sSkHolds, sSkSnapsDone, sSk.snaps, on(c1),
              Alive(c1) && sSkOffYStart >= 0 ? At<float>(c1, sSkOffYStart) : -1.0f, on(c2),
              Alive(c2) && sSkOffDontMove >= 0 ? At<float>(c2, sSkOffDontMove) : -1.0f, sSkCamMovedLast,
@@ -7900,7 +7948,7 @@ Str BFDebugInfo(void) {
     s += BPCfgLine(gBFCfg, true, false) + "\n";
     { char ow[1000]; BFOilWearText(ow, sizeof(ow)); if (ow[0]) s += Str(ow) + "\n"; }
     { char tj[400]; BFTrajText(tj, sizeof(tj)); s += Str(tj) + "\n"; }
-    { char sk[2600]; BFShotKeepText(sk, sizeof(sk)); s += Str(sk) + "\n"; }
+    { char sk[3200]; BFShotKeepText(sk, sizeof(sk)); s += Str(sk) + "\n"; }
     s += Fmt("cfg: skin=%d pinPhys=%d pinFric=%.2f speed=%.1f spare=%d auto=%d mask=0x%03x fps120=%d\n",
         gBF.textureFix, gBF.pinPhys, PinFriction(), gBF.speedMult, gBF.spareMode, gBF.spareAuto, gBF.lastPinMask, gBF.fps120);
     s += Fmt("%s | skinKind=%d\n", !sBallLine.empty() ? sBallLine : Str("no current ball"), (int)sCurSkin);

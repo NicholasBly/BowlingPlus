@@ -223,7 +223,13 @@ the game, what it undoes.
   game sets the shoes on that saved spot itself next time (`ResetDragger`, `ChooseBall`), so from the ball leaving your
   hand until the pins `ShotKeepTick` writes your spot into `positionStart.x` (`writeStart`): the game saves your board
   and the put back finds nothing to move; the shoes moving under your finger makes them
-  yours. (The first two device builds kept the spot from the walk-up, which never showed, then from your finger
+  yours. The game's save is one spot per ball (key `InventoryHelper._currentBallId`; in its list, per oil pattern
+  `GameParams` 0xA8 and the ball's `mdl_Item_Ball.spinType`), saved only after a throw; keep board also learns your
+  spot when you move and go back to the rack, and puts the shoes back after a pick, so settled at the start (not
+  waiting to put you back, no finger, still) the spot goes into the game's save too (`BPShotOut.save`,
+  `SkSaveForGame`: `PositionSave.AddSavedPosition(v, 0, _currentBallId, get_CurrentBall())`, v the game's saved
+  Vector3 for the ball with x yours, in memory only, like the game's own call): otherwise the game put you on its old
+  spot at every pick and keep board moved you a moment later (a jump of the shoes and camera, seen on a device). (The first two device builds kept the spot from the walk-up, which never showed, then from your finger
   lifting, after the swipe had moved the shoes; the third had one spot for every ball, and a ball picked at the rack,
   `RunPsycsTest.ChooseBall`, ended up with no hands, feet or ball.) Camera stays
   put (`camStill`, everywhere): the follow camera is one of two (the game turns one on, the other off):
@@ -606,7 +612,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void BFEngineStart(void)` | - |
 | `void BFStart(void)` | - |
 
-#### `src/Game.mm` (374)
+#### `src/Game.mm` (375)
 
 | Function | What it does |
 |---|---|
@@ -1004,7 +1010,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool SkHoldEnd(void *rpt)` | Start the game's camera trip back already at its end (on, weight 1, time 1), so its own Play finishes it there. |
 | `static bool SkCamPos(BFVec3 &p)` | Where the main camera is (for debug info: did it stay put?). |
 | `void BFShotKeepTap(void)` | A tap on the screen (the tap listeners, before BFPinTapAt; any thread): the frame after, ShotKeepTick passes it to the game's tap to skip... |
-| `static void ShotKeepTick()` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |
+| `static void SkSaveForGame(BFVec3 pos, float x, int ball)` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |
+| `static void ShotKeepTick()` | - |
 | `static void ReplaySoundTick()` | - |
 | `static void Bp181Tick()` | after Bp179Tick |
 | `void BFShotKeepText(char *out, size_t n)` | Copy debug info's 1.8.1 lines (the game's thread). |
@@ -1647,7 +1654,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (380)
+#### `android/native/Game.cpp` (381)
 
 | Function | What it does |
 |---|---|
@@ -2047,7 +2054,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool SkHoldEnd(void *rpt)` | Start the game's camera trip back already at its end (on, weight 1, time 1), so its own Play finishes it there. |
 | `static bool SkCamPos(BFVec3 &p)` | Where the main camera is (for debug info: did it stay put?). |
 | `void BFShotKeepTap(void)` | A tap on the screen (the tap listeners, before BFPinTapAt; any thread): the frame after, ShotKeepTick passes it to the game's tap to skip... |
-| `static void ShotKeepTick()` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |
+| `static void SkSaveForGame(BFVec3 pos, float x, int ball)` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |
+| `static void ShotKeepTick()` | - |
 | `static void ReplaySoundTick()` | - |
 | `static void Bp181Tick()` | after Bp179Tick |
 | `void BFShotKeepText(char *out, size_t n)` | Copy debug info's 1.8.1 lines (the game's thread). |

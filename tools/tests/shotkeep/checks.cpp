@@ -9,6 +9,7 @@
 // 1.8.1's first device build waited for the walk-up (MoveUntilPosition.startMoving) and never saw a throw; the second
 // kept the spot from the moment the location left START_POS, which is your finger lifting, after the swipe had moved
 // the shoes, so it kept the game's spot.
+#include <map>
 #include "ShotKeep.h"
 #include <cmath>
 #include <cstdio>
@@ -27,15 +28,20 @@ static const float LINE = -1.2f;                                    // the start
 struct Sim {
     BPShotState st;
     BPShotIn in;
-    int freezes = 0, unfreezes = 0, sets = 0;
+    int freezes = 0, unfreezes = 0, sets = 0, saves = 0, savesInWait = 0;
+    std::map<int, float> game;                                      // the game's own saved spots (PositionSave)
     void frames(int n) {
         for (int i = 0; i < n; i++) {
+            bool waiting = st.stay == BP_SHOT_WAIT;
             BPShotOut o = BPShotStep(st, in);
             if (o.freeze) freezes++;
             if (o.unfreeze) unfreezes++;
             if (o.setX) { sets++; in.x = o.x; }                      // the game's set_Position takes it
+            if (o.save) { saves++; game[in.ball] = o.saveX; if (waiting) savesInWait++; }   // AddSavedPosition
         }
     }
+    // Pick a ball where the game puts the shoes on its own saved spot for it (or old, if it has none of ours).
+    void pickSaved(int ball, float old) { auto it = game.find(ball); pick(ball, it != game.end() ? it->second : old); }
     void setup(float x) { in.loc = START; in.ballInHand = true; in.x = x; in.y = LINE; frames(30); }
     // Pick a ball at the rack (RunPsycsTest.ChooseBall, only from the ball return): the game puts the shoes at that
     // ball's own saved spot (ResetDragger, PositionSave is per ball), then you're at START_POS with it.
@@ -68,7 +74,64 @@ static void Throw(Sim &s, float swipe, float drift, float nextX, bool after = fa
     s.frames(40);
 }
 
+// The game's save and keep board's spot for a ball must not drift apart: the game puts the shoes on its own saved
+// spot when you pick a ball (ResetDragger), and keep board putting them on another one a moment later is a jump you
+// see (shoes and camera). The game saves only after a throw (endThrought); keep board learns your spot also when you
+// move and go back to the rack without throwing, and puts the shoes back after a pick. So, settled at the start, the
+// spot the shoes are on is saved into the game's save too (PositionSave.AddSavedPosition, as endThrought does).
+static void SaveChecks() {
+    const float b15 = 0.20f, b19 = 0.31f, b12 = 0.12f;
+    {
+        Sim s; s.in.keepBoard = true;
+        s.game[7] = b19;                                            // the game's save for this ball: an old 19
+        s.pick(7, b19); s.in.dragging = true; s.frames(3);          // you move to 15 (no throw)
+        for (int i = 0; i < 20; i++) { s.in.x += (b15 - b19) / 20; s.frames(1); }
+        s.in.dragging = false; s.frames(20);
+        Check(s.game[7] > b15 - 1e-6f && s.game[7] < b15 + 1e-6f,
+              "save: you move and stop (no throw): the game's own save for the ball is your new board");
+        int sets = s.sets;
+        s.pickSaved(7, b19);
+        Check(s.sets == sets && fabsf(s.in.x - b15) < 1e-6f,
+              "...so picking it again the game puts you on it itself: nothing moved after (no jump)");
+    }
+    {
+        Sim s; s.in.keepBoard = true; s.in.ball = 0;
+        s.setup(b15);                                               // ball 0 at 15 (keep board's spot)
+        s.in.loc = RETURNER; s.frames(30);
+        s.game[0] = b19;                                            // the game's save says 19 (from before)
+        s.pickSaved(0, b19);
+        Check(s.sets == 1 && fabsf(s.in.x - b15) < 1e-6f, "save: the game's save out of step: put back on 15 once");
+        Check(s.savesInWait == 0, "...and the game's spot (19) is never saved while waiting to put the shoes back");
+        Check(fabsf(s.game[0] - b15) < 1e-6f, "...then 15 is saved into the game's save");
+        s.pickSaved(0, b19); s.pickSaved(0, b19);
+        Check(s.sets == 1, "...so the next picks land on 15 straight away (the video: 19 then 15 every pick)");
+    }
+    {
+        Sim s; s.in.keepBoard = true; s.in.ball = 0;
+        s.setup(b15);
+        int saves = s.saves;
+        s.frames(300);
+        Check(s.saves == saves, "save: standing still, it's saved once, not every frame");
+        s.in.dragging = true; for (int i = 0; i < 10; i++) { s.in.x -= 0.008f; s.frames(1); }
+        Check(s.saves == saves, "...nor while your finger's moving the shoes");
+        s.in.dragging = false; s.frames(20);
+        Check(s.saves == saves + 1 && fabsf(s.game[0] - s.in.x) < 1e-6f, "...and once more where you stop");
+    }
+    {
+        Sim s; s.in.keepBoard = false; s.in.ball = 0;
+        s.game[0] = b19;
+        s.setup(b12); s.frames(40);
+        Check(s.saves == 0 && fabsf(s.game[0] - b19) < 1e-6f, "save: keep board off: the game's save is left alone");
+    }
+    {
+        Sim s; s.in.keepBoard = true; s.in.shown = false;
+        s.setup(b12); s.frames(40);
+        Check(s.saves == 0, "save: shoes not showing: nothing saved");
+    }
+}
+
 int main() {
+    SaveChecks();
     const float b37 = 0.43f, drifted = 0.47f;                       // board 37, a few boards further right
     {
         Sim s; s.in.keepBoard = true;

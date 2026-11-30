@@ -74,7 +74,8 @@ struct BPShotOut {
     bool freeze = false, unfreeze = false, setX = false, skip = false, snapBack = false;
     float x = 0;
     bool writeStart = false;    // keep board, seamless: RunPsycsTest.positionStart.x = startX (the game saves it)
-    float startX = 0;
+    float startX = 0;    bool save = false;          // keep board: the shoes' spot (x = saveX) into the game's own save for the ball in your
+    float saveX = 0;            //   hand (PositionSave.AddSavedPosition), so the game puts you there itself next time
 };
 struct BPShotSpot { int ball; float x, y; };
 struct BPShotState {
@@ -92,7 +93,10 @@ struct BPShotState {
     float lastX = 0, lastY = 0;
     bool released = false, frozen = false, skipped = false, shotFrozen = false;
     int frozenFrames = 0, autoSkips = 0, snaps = 0;
-    int starts = 0, releases = 0, sets = 0, drops = 0, userMoves = 0;   // for Copy debug info
+    bool saved = false;         // this stay: the spot saved into the game's save (savedBall, savedX)
+    int savedBall = -1;
+    float savedX = 0;
+    int starts = 0, releases = 0, sets = 0, drops = 0, userMoves = 0, saves = 0;   // for Copy debug info
 };
 
 inline int BPShotFind(const BPShotState &s, int ball) {
@@ -117,6 +121,7 @@ inline void BPShotBegin(BPShotState &s, const BPShotIn &in) {
     s.stay = s.haveSpot && in.keepBoard ? BP_SHOT_WAIT : BP_SHOT_FREE;
     s.wait = s.watch = s.still = 0;
     s.haveIdle = s.touched = false;
+    s.saved = false;            // saved into the game's save once each stay (another oil pattern has its own there)
 }
 
 inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in) {
@@ -196,6 +201,15 @@ inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in) {
         else if (++s.watch > BP_SHOT_WATCHMAX) s.stay = BP_SHOT_FREE;
     }
     if (!in.dragging && s.stay != BP_SHOT_WAIT) { s.haveIdle = true; s.idleX = s.lastX; s.idleY = s.lastY; }
+    // Settled where you'll stand (not waiting to put the shoes back, no finger down, still): that spot into the game's
+    // own save for the ball, once per stay and again whenever it changes, so the game's save and this stay in step.
+    // Not on the frame the shoes are being put back: in.x is still where the game had them.
+    if (in.keepBoard && in.shown && in.ball >= 0 && !in.dragging && !o.setX && s.stay != BP_SHOT_WAIT &&
+        s.still >= BP_SHOT_STILL &&
+        (!s.saved || s.savedBall != in.ball || fabsf(s.savedX - in.x) > tol)) {
+        o.save = true; o.saveX = in.x;
+        s.saved = true; s.savedBall = in.ball; s.savedX = in.x; s.saves++;
+    }
     return o;
 }
 
