@@ -83,8 +83,8 @@ stacks() {
     [ -z "$pid" ] && { echo "== $(el) the game isn't running"; return; }
     echo "===== STACKS $1 BEGIN ($(el)) pid $pid, focus: $(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r' | sed 's/.*u0 //')"
     adb shell debuggerd -j "$pid" 2>/dev/null | awk '
-        /^"/ { show = ($0 ~ /^"main"|UnityMain|bp-io|BowlingPlus|pool-/); n = 0 }
-        show && n < 18 { print; n++ }' | cut -c1-200 | head -150
+        /^"/ { show = ($0 ~ /^"main"|UnityMain|BowlingPlus-menu/); n = 0 }
+        show && !/^  \| / && n < 30 { print; n++ }' | cut -c1-200 | head -100
     echo "===== STACKS $1 END"
 }
 # ...printed between ===== BP lines (the store's ball list left out).

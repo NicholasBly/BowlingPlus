@@ -51,6 +51,8 @@ shot after-close 640
 bp ui
 bp debug
 
+# Found: offline (the game can't reach its server from here: debug info's offline=1) a new guest account has no ball
+# (keep board's `ball -1`), so the ball on the rack can't be picked and there's no throw yet.
 # The rack (loc 1), seen from above. The game's first-time tutorial still runs here on a new account (a hand points at
 # the green ball, then Jason's bubble), even with TutorialComplete saved: its own "Tap to continue" (PopupClick), then
 # closeTutorial, then the ball (a 3D ball: tapped, not a button) and a throw.
