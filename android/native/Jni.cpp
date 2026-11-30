@@ -253,6 +253,7 @@ static Json StateJson() {          // everything the menu, the oil tab and the l
     s.set("safe", Json::Bool_(gBFSafeMode));
     s.set("offline", Json::Bool_(gBFStatus.offline));
     s.set("rampsLast", BFRampsLastScore());
+    s.set("leftHand", BFLeftHand());                     // the game's own hand setting (1 left, 0 right, -1 not read yet)
     s.set("mode", BFGameModeNow());
     s.set("cfg", BFConfigJson());
     return s;
@@ -361,6 +362,10 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "coverSet") { BFOilBallCoverSet(atoi(arg.c_str())); return nullptr; }   // realistic oil: thread-safe asks,
     if (cmd == "reoil") { BFReoilNow(); return nullptr; }                                // done on the next game frame
     if (cmd == "wipe") { BFWipeBall(); return nullptr; }
+    if (cmd == "leftHand") {                                                            // the game's own setting: arg 1 / 0 sets it
+        if (!arg.empty()) BFRequestLeftHand(arg == "1");
+        return NewJStr(env, Fmt("%d", BFLeftHand()));
+    }
     if (cmd == "quickShown") return NewJStr(env, Fmt("%d", BPQuickShown(gBF.quickItems, gBF.oilReal)));   // the Quick bar (src/QuickBar.h)
     if (cmd == "trajColors") {   // the trajectory line's colors (src/Trajectory.h): "r,g,b,Name;..."
         Str s;

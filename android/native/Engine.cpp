@@ -64,7 +64,7 @@ Json BFConfigJson(void) {
     d.set("menuButton", Json::Bool_(gBF.menuButton)); d.set("fbWebLogin", Json::Bool_(gBF.fbWebLogin));
     d.set("hideBallStats", Json::Bool_(gBF.hideBallStats)); d.set("loftHud", Json::Bool_(gBF.loftHud)); d.set("loftFt", gBF.loftFt);
     d.set("arsSort", gBF.arsSort); d.set("arsDesc", Json::Bool_(gBF.arsDesc)); d.set("rampsMode", Json::Bool_(gBF.rampsMode)); d.set("rampsBest", gBF.rampsBest);
-    d.set("roRamps", Json::Bool_(gBF.roRamps)); d.set("roStools", Json::Bool_(gBF.roStools)); d.set("roGates", Json::Bool_(gBF.roGates)); d.set("backupBall", Json::Bool_(gBF.backupBall)); d.set("loftSwipe", Json::Bool_(gBF.loftSwipe));
+    d.set("roRamps", Json::Bool_(gBF.roRamps)); d.set("roStools", Json::Bool_(gBF.roStools)); d.set("roGates", Json::Bool_(gBF.roGates)); d.set("loftSwipe", Json::Bool_(gBF.loftSwipe));
     d.set("oilReal", Json::Bool_(gBF.oilReal)); d.set("oilWearX", gBF.oilWearX); d.set("keepOil", Json::Bool_(gBF.keepOil)); d.set("oilRings", Json::Bool_(gBF.oilRings)); d.set("wipeAuto", Json::Bool_(gBF.wipeAuto)); d.set("quickItems", gBF.quickItems); d.set("menuTab", gBF.menuTab);
     d.set("trajCustom", Json::Bool_(gBF.trajCustom)); d.set("trajColor", gBF.trajColor); d.set("trajAlpha", gBF.trajAlpha); d.set("trajWidth", gBF.trajWidth); d.set("trajFade", Json::Bool_(gBF.trajFade)); d.set("trajLength", gBF.trajLength); d.set("replayNotch", Json::Bool_(gBF.replayNotch));
     d.set("keepBoard", Json::Bool_(gBF.keepBoard)); d.set("camStill", Json::Bool_(gBF.camStill));
@@ -131,7 +131,6 @@ bool BFConfigSet(const Str &k, double v) {
     else if (k == "roRamps") gBF.roRamps = on;
     else if (k == "roStools") gBF.roStools = on;
     else if (k == "roGates") gBF.roGates = on;
-    else if (k == "backupBall") gBF.backupBall = on;
     else if (k == "loftSwipe") gBF.loftSwipe = on;
     else if (k == "oilReal") gBF.oilReal = on;
     else if (k == "oilWearX") gBF.oilWearX = (int)v;

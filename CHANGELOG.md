@@ -12,8 +12,12 @@ Every change to BowlingFix, newest first.
 - Emulator trial (`.github/workflows/emulator.yml`, `tools/emu/`): the patched Android game in an Android 14 emulator on GitHub's machines, playing a list of steps (`tools/emu/scenario.txt`: taps, swipes, waits), with screenshots, BowlingPlus's Copy debug info and the game's logs in the job log, to check features without a phone. On an emulator only, BowlingPlus answers the trial's commands from adb (`TestBridge`: debug info, settings); a phone never listens.
 - `tools/dev/dump_classes.py` and `Class$$Method` targets for `tools/dev/disasm_report.py`: the build's "game report" can print any of the game's classes in full and decompile single methods with their callers.
 
+
+### Changed
+- **Backup ball is now Left-handed**: the game's own left or right hand, the same switch as its Settings (one call to the game; BowlingPlus no longer mirrors the spin itself). Throw the ball the other way by switching hands, from the menu (Play tab, Practice fun) or the Quick bar's HAND button. The game saves it, so it stays until you switch back (here or in the game's settings), and it works everywhere, as the game's own setting does.
+
 ### Not tested on a device when this was written
-Both features. Checked without a device: `tools/tests/shotkeep` drives the logic through a throw the way the game moves the shoes, the ball and the camera; both platforms compile; every check passes.
+Left-handed (the game's own switch, called the way its Settings screen calls it; 1 = left read from its screens). Keep my board, camera and skip the pinsetter were device-tested; the save into the game's own spot (no jump on picking a ball) wasn't yet. Earlier: Checked without a device: `tools/tests/shotkeep` drives the logic through a throw the way the game moves the shoes, the ball and the camera; both platforms compile; every check passes.
 
 ## [1.8.0] - 2026-11-28
 

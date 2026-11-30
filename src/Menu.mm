@@ -559,11 +559,11 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIView *loftCell = [self sliderCell:@"Loft" value:self.loftLabel reset:@selector(loftReset) slider:loft
                                    help:@"Throws the ball out over the lane: it comes down this many feet past where it leaves your hand. Off is the game's own release. While you hold the ball, the LOFT slider on the right of the screen sets it too (double-tap it for Off). Kept until you change it."];
     self.loftHudSwitch = [self switchOn:gBF.loftHud action:@selector(loftHudChanged:)];
-    UIView *loftHudCell = [self cell:[self row:@"Quick bar" help:@"A bar on the right edge of the screen while you hold the ball in Practice, with the buttons you pick below: the LOFT slider, ball stats on or off, backup ball, Re-oil now (fresh oil), Wipe ball (shows how oily your ball is; with Realistic oil) and Pick pins (for this shot). It hides the moment you start a throw, like the game's own buttons." control:self.loftHudSwitch]];
+    UIView *loftHudCell = [self cell:[self row:@"Quick bar" help:@"A bar on the right edge of the screen while you hold the ball in Practice, with the buttons you pick below: the LOFT slider, ball stats on or off, left or right hand, Re-oil now (fresh oil), Wipe ball (shows how oily your ball is; with Realistic oil) and Pick pins (for this shot). It hides the moment you start a throw, like the game's own buttons." control:self.loftHudSwitch]];
     self.loftSwipeSwitch = [self switchOn:gBF.loftSwipe action:@selector(loftSwipeChanged:)];
     UIView *loftSwipeCell = [self cell:[self row:@"Tuck it away" help:@"Keeps the Quick bar tucked away at the right edge (a small grip shows where): swipe in from the right edge, or tap the grip, to bring it out, and swipe it back to the right (or tap \u00BB) to put it away. It also goes away when you throw." control:self.loftSwipeSwitch]];
-    self.backupSwitch = [self switchOn:gBF.backupBall action:@selector(backupChanged:)];
-    UIView *backupCell = [self cell:[self row:@"Backup ball" help:@"Spins the ball the other way while you still throw with the same hand: a right-hander's ball hooks to the right, like a backup ball. The spin is mirrored the moment the ball leaves your hand; speed, line and RPM stay as thrown. Also the BACKUP button under the LOFT slider. Practice only." control:self.backupSwitch]];
+    self.backupSwitch = [self switchOn:BFLeftHand() == 1 action:@selector(backupChanged:)];
+    UIView *backupCell = [self cell:[self row:@"Left-handed" help:@"The game's own left or right hand, the same switch as in its Settings: switch hands to throw the ball the other way (a backup ball). The game saves it, so it stays until you change it here, on the Quick bar's HAND button, or in the game's settings." control:self.backupSwitch]];
     self.spareSwitch = [self switchOn:gBF.spareMode action:@selector(spareChanged:)];
     self.autoSwitch = [self switchOn:gBF.spareAuto action:@selector(autoChanged:)];
     self.autoLabel = [self label:@"" size:12 weight:UIFontWeightSemibold color:Accent()];
@@ -947,7 +947,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)hideStatsChanged:(UISwitch *)s { gBF.hideBallStats = s.on; BFSaveConfig(); }
 - (void)loftHudChanged:(UISwitch *)s { gBF.loftHud = s.on; BFSaveConfig(); }
 - (void)loftSwipeChanged:(UISwitch *)s { gBF.loftSwipe = s.on; BFSaveConfig(); }
-- (void)backupChanged:(UISwitch *)s { gBF.backupBall = s.on; BFSaveConfig(); }
+- (void)backupChanged:(UISwitch *)s { BFRequestLeftHand(s.on ? 1 : 0); }   // the game's own setting (saved by the game)
 - (void)rampsChanged:(UISwitch *)s { gBF.rampsMode = s.on; BFSaveConfig(); [self syncControls]; }
 - (void)roKindChanged:(UISwitch *)s {             // ramps / barstools / gates: at least one stays on
     if (!self.roRampsSwitch.on && !self.roStoolsSwitch.on && !self.roGatesSwitch.on) { [s setOn:YES animated:YES]; return; }
@@ -1242,7 +1242,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.hideStatsSwitch.on = gBF.hideBallStats;
     self.loftHudSwitch.on = gBF.loftHud;
     self.loftSwipeSwitch.on = gBF.loftSwipe;
-    self.backupSwitch.on = gBF.backupBall;
+    self.backupSwitch.on = BFLeftHand() == 1;
     if (!self.loftSlider.isTracking) self.loftSlider.value = fminf(fmaxf(gBF.loftFt, 0), BF_MAX_LOFT);
     [self updateLoftLabel];
     [self syncArsSortButton];

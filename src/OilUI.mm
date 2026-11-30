@@ -1529,7 +1529,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     self.stats.titleLabel.font = OFont(10, UIFontWeightHeavy);
     self.stats.layer.cornerRadius = 9;
     [self.stats addTarget:self action:@selector(statsTapped) forControlEvents:UIControlEventTouchUpInside];
-    self.backup = [UIButton buttonWithType:UIButtonTypeSystem];      // backup ball: the spin mirrored at release
+    self.backup = [UIButton buttonWithType:UIButtonTypeSystem];      // the game's left / right hand (BFLeftHand)
     self.backup.titleLabel.font = OFont(10, UIFontWeightHeavy);
     self.backup.layer.cornerRadius = 9;
     [self.backup addTarget:self action:@selector(backupTapped) forControlEvents:UIControlEventTouchUpInside];
@@ -1639,11 +1639,12 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     self.stats.titleLabel.textAlignment = NSTextAlignmentCenter;
     [self.stats setTitleColor:gBF.hideBallStats ? ODim(0.6) : [UIColor colorWithWhite:0.08 alpha:1] forState:UIControlStateNormal];
     self.stats.backgroundColor = gBF.hideBallStats ? ODim(0.10) : OYellow();
-    [self.backup setTitle:gBF.backupBall ? @"BACKUP\nON" : @"BACKUP\nOFF" forState:UIControlStateNormal];
+    int hand = BFLeftHand();
+    [self.backup setTitle:hand == 1 ? @"HAND\nLEFT" : hand == 0 ? @"HAND\nRIGHT" : @"HAND\n-" forState:UIControlStateNormal];
     self.backup.titleLabel.numberOfLines = 2;
     self.backup.titleLabel.textAlignment = NSTextAlignmentCenter;
-    [self.backup setTitleColor:gBF.backupBall ? [UIColor colorWithWhite:0.08 alpha:1] : ODim(0.6) forState:UIControlStateNormal];
-    self.backup.backgroundColor = gBF.backupBall ? OYellow() : ODim(0.10);
+    [self.backup setTitleColor:hand == 1 ? [UIColor colorWithWhite:0.08 alpha:1] : ODim(0.6) forState:UIControlStateNormal];
+    self.backup.backgroundColor = hand == 1 ? OYellow() : ODim(0.10);
 }
 - (UIButton *)quickButton:(SEL)action {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -1671,7 +1672,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
 - (void)wipeTapped { BFWipeBall(); [self syncActions]; }
 - (void)pinsTapped { BFMenuShowPinPickerOneShot(BFStandingMask()); [self tick]; }
 - (void)statsTapped { gBF.hideBallStats = !gBF.hideBallStats; BFSaveConfig(); [self syncStats]; }
-- (void)backupTapped { gBF.backupBall = !gBF.backupBall; BFSaveConfig(); [self syncStats]; }
+- (void)backupTapped { int h = BFLeftHand(); if (h >= 0) BFRequestLeftHand(h == 1 ? 0 : 1); [self syncStats]; }   // the game's own setting
 - (void)tick {
     UIWindow *w = OHostWindow();
     int items = BPQuickShown(gBF.quickItems, gBF.oilReal);

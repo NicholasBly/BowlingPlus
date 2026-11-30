@@ -73,7 +73,9 @@ debug info** right after it.
    landing, not on ordinary throws.
 2. A lofted ball lands about where the setting says (count boards/arrows) and doesn't hop after landing. A slow
    ball with a long loft comes down short (`capped` goes up).
-3. Backup ball: the hook goes the other way, speed and RPM unchanged.
+3. Left-handed (Practice fun, and the Quick bar's HAND button): the bowler switches hands and the ball hooks the
+   other way, the same as the game's own Settings switch, which shows the change too (and back). Debug info's 1.7.5
+   line: `hand 1` is left.
 
 ### Menu button (Display & startup: on-screen menu button)
 1. Drag it slowly along the very top edge from one side to the other: it goes up to the top on both sides of the
@@ -139,7 +141,7 @@ debug info** right after it.
    tab: Play (Arsenal, Practice fun, Quick bar, Game modes), Oil (Oil, Realistic oil), Look (Pin physics, Pins &
    display), Setup (Fixes, Help & diagnostics, Menu button, Account & login on Android, Backup). The Arsenal search
    still works from Play.
-2. **Quick bar buttons.** Coming from 1.7.7 it shows LOFT, STATS, BACKUP, RE-OIL and WIPE. Switch each off in the
+2. **Quick bar buttons.** Coming from 1.7.7 it shows LOFT, STATS, HAND, RE-OIL and WIPE. Switch each off in the
    Quick bar card: it goes from the bar at once. Pick pins on: PINS opens the pin picker for this shot, starting
    from the pins standing. Everything off: no bar (and no grip at the edge).
 3. **Re-oil / Wipe.** RE-OIL says DONE for a moment and the lane gets fresh oil. With Realistic oil on, WIPE shows a

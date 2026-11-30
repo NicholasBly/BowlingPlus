@@ -92,7 +92,7 @@ work this frame, most check every few frames):
    pictures).
 5. Throw tools: `BallCCDTick` (continuous collision for the ball), `SpeedTick` (speed boost), `SpinTick` (RPM
    boost and its grip), then `Bp175Tick` -> `LaneRefTick` (where the lane is), `BallStatsTick`, `LoftTick`,
-   `BackupTick`, `RampsTick` (obstacles: `RoRackTick`, `RoMoveTick`, `RoThrowTick` with `RoStoolsTick`,
+   `HandTick` (the game's left / right hand), `RampsTick` (obstacles: `RoRackTick`, `RoMoveTick`, `RoThrowTick` with `RoStoolsTick`,
    `RoPinsTick`, `RoFallTick`, `RoSnapKeyTick`, `RoReplayTick`), `DampTick` (landing damper), `GameModeTick`
    (mode restarts, `RampsScoreTick`), then `Bp177Tick` (1.7.7) -> `OwDispTick` (the game's oil push held at 0
    for realistic oil), `OwWearTick` (realistic oil: the ball wears the live grid every frame of a throw),
@@ -135,7 +135,9 @@ the game, what it undoes.
   `spinMult`, 1/6x to 17x: typed RPM in both menus goes through `src/SpinInput.h`, `BPSpinFromText` /
   `BPSpinLabel`, Android through `N.call("spinText")` / `"spinLabel"`) and
   raises `InventaryData.rpmFactor` for the grip the game's formula would cut off (restored after the throw);
-  `LoftTick` gives the ball upward speed; `DampTick` stops the bounce when it lands; `BackupTick` mirrors the spin;
+  `LoftTick` gives the ball upward speed; `DampTick` stops the bounce when it lands; left or right hand is the game's own setting `G_LEFT_HAND` (12;
+  `HandTick` caches it, `BFLeftHand`, and applies `BFRequestLeftHand` through `GameSettingSet(12, v, save)`, the
+  one call the game's Settings switch `SettingsManager.LeftRightLogic` makes; 1.8.0's backup ball mirrored the spin);
   `BallCCDTick` keeps the ball on continuous collision while boosted.
 - **Spare mode and pin taps**: `SpareTick` edits `RunPsycsTest._kegsUp` and re-racks
   (`BFApplySpareSelection`, `BFApplySpareSelectionNow` for one shot, `BFSpareDismissed`); `BFPinTapAt` opens the
@@ -177,7 +179,7 @@ the game, what it undoes.
 - **Quick bar** (1.7.8; the LOFT panel up to 1.7.7): the panel on the right edge while you hold the ball in Practice
   (`BFLoftHudVisible`), drawn by `BFLoftHud` in `src/OilUI.mm` and `updateLoft` in `OilTab.java`. Its buttons are
   chosen in the menu (`quickItems`, `src/QuickBar.h` `BP_QB_*`); `BPQuickShown` says which can show now (Wipe only with
-  Realistic oil; none: no bar). Buttons: the LOFT slider, STATS (`hideBallStats`), BACKUP (`backupBall`), RE-OIL
+  Realistic oil; none: no bar). Buttons: the LOFT slider, STATS (`hideBallStats`), HAND (the game's left / right hand, `BFLeftHand`; the bit `BP_QB_BACKUP`), RE-OIL
   (`BFReoilNow`, "DONE" for a moment), WIPE (`BFWipeBall`, shows `BFOilBallLevel`: the oiliest stripe on the ball in
   your hand), PINS (the one-shot pin picker from `BFStandingMask`). `loftHud` is its on/off and `loftSwipe` its
   tuck-away (keys kept from 1.7.7). Android asks the native side through `N.call("quickShown")`, `"ballLevel"` and
@@ -392,7 +394,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `roRamps` | `roRamps` | ...which obstacles it uses (all on by default, set in BFLoadConfig) |
 | `roStools` | `roStools` | ...which obstacles it uses (all on by default, set in BFLoadConfig) |
 | `roGates` | `roGates` | ...which obstacles it uses (all on by default, set in BFLoadConfig) |
-| `backupBall` | `backupBall` | Practice: the ball's spin mirrored at release (hooks the other way) |
 | `loftSwipe` | `loftSwipe` | ...the LOFT slider hides at the right edge until swiped in |
 | `oilReal` | `oilReal` | Practice: realistic oil (src/OilWear.h): the ball wears the lane by its cover, speed and revs |
 | `oilWearX` | `oilWearX` | ...wear speed: 0 Real (x1), 1 Faster (x2), 2 Fastest (x4) |
@@ -420,7 +421,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `BFEngineGuardTick` | `android/native/Engine.cpp` | `N_tick` |
 | `ArsenalTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `BFEngineTick` | `android/native/Game.cpp` | `N_tick` |
-| `BackupTick` | `android/native/Game.cpp` | `Bp175Tick` |
 | `BallCCDTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `BallStatsTick` | `android/native/Game.cpp` | `Bp175Tick` |
 | `BannerTopTick` | `android/native/Game.cpp` | `BFEngineTick` |
@@ -435,6 +435,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `FpsTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `GameLoggerTick` | `android/native/Game.cpp` | `DiagTick` |
 | `GameModeTick` | `android/native/Game.cpp` | `Bp175Tick` |
+| `HandTick` | `android/native/Game.cpp` | `Bp175Tick` |
 | `InHandFallbackTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `KeepOilTick` | `android/native/Game.cpp` | `Bp177Tick` |
 | `LaneRefTick` | `android/native/Game.cpp` | `Bp175Tick` |
@@ -483,7 +484,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `TutorialTick` | `android/native/Game.cpp` | `BFEngineTick` |
 | `ArsenalTick` | `src/Game.mm` | `BFEngineTick` |
 | `BFEngineTick` | `src/Game.mm` | `tick:` |
-| `BackupTick` | `src/Game.mm` | `Bp175Tick` |
 | `BallCCDTick` | `src/Game.mm` | `BFEngineTick` |
 | `BallStatsTick` | `src/Game.mm` | `Bp175Tick` |
 | `BannerTopTick` | `src/Game.mm` | `BFEngineTick` |
@@ -498,6 +498,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `FpsTick` | `src/Game.mm` | `BFEngineTick` |
 | `GameLoggerTick` | `src/Game.mm` | `DiagTick` |
 | `GameModeTick` | `src/Game.mm` | `Bp175Tick` |
+| `HandTick` | `src/Game.mm` | `Bp175Tick` |
 | `InHandFallbackTick` | `src/Game.mm` | `BFEngineTick` |
 | `KeepOilTick` | `src/Game.mm` | `Bp177Tick` |
 | `LaneRefTick` | `src/Game.mm` | `Bp175Tick` |
@@ -612,7 +613,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void BFEngineStart(void)` | - |
 | `void BFStart(void)` | - |
 
-#### `src/Game.mm` (375)
+#### `src/Game.mm` (377)
 
 | Function | What it does |
 |---|---|
@@ -932,8 +933,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void RampsScoreTick()` | the best game in this mode, frame 1 to the end |
 | `int BFRampsLastScore(void)` | - |
 | `static void GameModeTick()` | - |
-| **backup ball (Practice): the spin mirrored, so the ball hooks the other way from the same h** | |
-| `static void BackupTick()` | - |
+| **left or right hand (1.8.1; was "backup ball", which mirrored the spin at release): the gam** | |
+| `int BFLeftHand(void)` | - |
+| `void BFRequestLeftHand(int left)` | - |
+| `static void HandTick()` | - |
 | `static void Bp175Tick()` | after SpeedTick and SpinTick |
 | `static void Bp175Debug(char *buf, size_t size)` | - |
 | `static std::string OwBallName(void *item)` | - |
@@ -1654,7 +1657,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (381)
+#### `android/native/Game.cpp` (383)
 
 | Function | What it does |
 |---|---|
@@ -1975,8 +1978,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void RampsScoreTick()` | the best game in this mode, frame 1 to the end |
 | `int BFRampsLastScore(void)` | - |
 | `static void GameModeTick()` | - |
-| **backup ball (Practice): the spin mirrored, so the ball hooks the other way from the same h** | |
-| `static void BackupTick()` | - |
+| **left or right hand (1.8.1; was "backup ball", which mirrored the spin at release): the gam** | |
+| `int BFLeftHand(void)` | - |
+| `void BFRequestLeftHand(int left)` | - |
+| `static void HandTick()` | - |
 | `static void Bp175Tick()` | after SpeedTick and SpinTick |
 | `static void Bp175Debug(char *buf, size_t size)` | - |
 | `static std::string OwBallName(void *item)` | - |
@@ -2553,7 +2558,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void copyToClip(String s) { ((android.content.ClipboardManager) act.getSystemService(Context.CLIPBOA...` | - |
 | `static String stripExt(String f) { if (f == null) return "Kegel pattern"; int d = f.lastIndexOf('.'); retur...` | - |
 
-#### `android/java/com/bowlingplus/OilTab.java` (28)
+#### `android/java/com/bowlingplus/OilTab.java` (29)
 
 | Function | What it does |
 |---|---|
@@ -2577,7 +2582,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `private static boolean inside(View v, float x, float y)` | - |
 | `static void touchUp()` | - |
 | `private static void syncStats()` | - |
-| `private static int quickShown()` | which Quick bar buttons can show now (the native side asks src/QuickBar.h, so both platforms agree) |
+| `private static int handNow()` | which Quick bar buttons can show now (the native side asks src/QuickBar.h, so both platforms agree) The game's own left-hand setting (1 l... |
+| `private static int quickShown()` | - |
 | `private static Button quickButton(Activity a, View.OnClickListener click)` | - |
 | `private static void removeLoft()` | - |
 | `LoftSlider(Context c) { super(c); }` | - |

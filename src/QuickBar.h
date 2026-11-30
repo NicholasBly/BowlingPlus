@@ -8,7 +8,7 @@
 enum {
     BP_QB_LOFT = 1,     // the LOFT slider
     BP_QB_STATS = 2,    // ball stats on / off
-    BP_QB_BACKUP = 4,   // backup ball on / off
+    BP_QB_BACKUP = 4,   // the game's left / right hand (was backup ball; the bit kept for saved settings)
     BP_QB_REOIL = 8,    // fresh oil now (realistic oil, Don't re-oil)
     BP_QB_WIPE = 16,    // wipe the ball in your hand (realistic oil)
     BP_QB_PINS = 32,    // pick pins for this shot
@@ -29,7 +29,7 @@ inline const char *BPQuickName(int bit) {
     switch (bit) {
     case BP_QB_LOFT: return "Loft slider";
     case BP_QB_STATS: return "Ball stats";
-    case BP_QB_BACKUP: return "Backup ball";
+    case BP_QB_BACKUP: return "Left / right hand";
     case BP_QB_REOIL: return "Re-oil now";
     case BP_QB_WIPE: return "Wipe ball";
     case BP_QB_PINS: return "Pick pins";

@@ -48,7 +48,6 @@ typedef struct {
     bool     rampsMode;    // game mode: ramps & obstacles (Practice)
     int      rampsBest;    // ...the best game played in it
     bool     roRamps, roStools, roGates;   // ...which obstacles it uses (all on by default, set in BFLoadConfig)
-    bool     backupBall;   // Practice: the ball's spin mirrored at release (hooks the other way)
     bool     loftSwipe;    // ...the LOFT slider hides at the right edge until swiped in
     bool     oilReal;      // Practice: realistic oil (src/OilWear.h): the ball wears the lane by its cover, speed and revs
     int      oilWearX;     // ...wear speed: 0 Real (x1), 1 Faster (x2), 2 Fastest (x4)
@@ -156,6 +155,8 @@ void BFOilWearText(char *out, size_t n);          // Game: realistic oil / don't
 void BFOilBallCoverSet(int cover);                // Game: the ball in your hand: -1 its spec sheet, 0 reactive, 1 urethane, 2 plastic
 void BFReoilNow(void);                            // Game: fresh oil on the lane (next safe moment)
 void BFWipeBall(void);                            // Game: wipe the oil off the ball in your hand
+int  BFLeftHand(void);                            // Game: the game's own left-hand setting (1 left, 0 right, -1 not read yet)
+void BFRequestLeftHand(int left);                 // Game: set it (on the game's thread, saved, as the game's own switch does)
 float BFOilBallLevel(void);                       // Game: how oily the ball in your hand is, 0..1 (any thread)
 void BFTrajText(char *out, size_t n);             // Game: the 1.7.9 line for Copy debug info (trajectory line, replay notch)
 void BFShotKeepText(char *out, size_t n);         // Game: the 1.8.1 line for Copy debug info (keep board, camera stays put)

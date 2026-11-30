@@ -32,7 +32,7 @@ public final class Menu {
     static final List<TextView> helpLabels = new ArrayList<>();
     static final String[] TABS = { "Play", "Oil", "Look", "Setup" };
     static final int[] QB_BITS = { 1, 2, 4, 8, 16, 32 };   // BP_QB_* (src/QuickBar.h)
-    static final String[] QB_NAMES = { "Loft slider", "Ball stats", "Backup ball", "Re-oil now", "Wipe ball", "Pick pins" };
+    static final String[] QB_NAMES = { "Loft slider", "Ball stats", "Left / right hand", "Re-oil now", "Wipe ball", "Pick pins" };
     static final java.util.ArrayList<View> tabCards = new java.util.ArrayList<>();
     static final java.util.ArrayList<Integer> tabCardTabs = new java.util.ArrayList<>();
     static final java.util.ArrayList<Button> tabButtons = new java.util.ArrayList<>();
@@ -203,9 +203,11 @@ public final class Menu {
                 () -> { Config.set("loftFt", 0.0); loftSlider.setProgress(0); updateLoftLabel(); });
         loftSlider.setProgress((int) Math.round(Config.d("loftFt", 0) * 2));
         updateLoftLabel();
-        View loftHudCell = cell(c, rowView(c, "Quick bar", "A bar on the right edge of the screen while you hold the ball in Practice, with the buttons you pick below: the LOFT slider, ball stats on or off, backup ball, Re-oil now (fresh oil), Wipe ball (shows how oily your ball is; with Realistic oil) and Pick pins (for this shot). It hides the moment you start a throw, like the game's own buttons.", toggle(c, "loftHud", null)));
+        View loftHudCell = cell(c, rowView(c, "Quick bar", "A bar on the right edge of the screen while you hold the ball in Practice, with the buttons you pick below: the LOFT slider, ball stats on or off, left or right hand, Re-oil now (fresh oil), Wipe ball (shows how oily your ball is; with Realistic oil) and Pick pins (for this shot). It hides the moment you start a throw, like the game's own buttons.", toggle(c, "loftHud", null)));
         View loftSwipeCell = cell(c, rowView(c, "Tuck it away", "Keeps the Quick bar tucked away at the right edge (a small grip shows where): swipe in from the right edge, or tap the grip, to bring it out, and swipe it back to the right (or tap \u00BB) to put it away. It also goes away when you throw.", toggle(c, "loftSwipe", null)));
-        View backupCell = cell(c, rowView(c, "Backup ball", "Spins the ball the other way while you still throw with the same hand: a right-hander's ball hooks to the right, like a backup ball. The spin is mirrored the moment the ball leaves your hand; speed, line and RPM stay as thrown. Also the BACKUP button under the LOFT slider. Practice only.", toggle(c, "backupBall", null)));
+        handSwitch = UiKit.sw(c, lastState != null && lastState.optInt("leftHand", -1) == 1);   // the game's own setting
+        handSwitch.setOnCheckedChangeListener((bv, on) -> { if (!handSyncing) IO.execute(() -> N.call("leftHand", on ? "1" : "0")); });
+        View backupCell = cell(c, rowView(c, "Left-handed", "The game's own left or right hand, the same switch as in its Settings: switch hands to throw the ball the other way (a backup ball). The game saves it, so it stays until you change it here, on the Quick bar's HAND button, or in the game's settings.", handSwitch));
         spareSwitch = toggle(c, "spare", null);
         autoSwitch = toggle(c, "auto", () -> tickRefresh());
         autoLabel = UiKit.label(c, "", 12, UiKit.ACCENT, true);
@@ -451,6 +453,8 @@ public final class Menu {
     static LinearLayout.LayoutParams mlH(Context c, int leftDp) { LinearLayout.LayoutParams p = UiKit.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); p.leftMargin = UiKit.dp(c, leftDp); return p; }
     static View space(Context c, int w) { View v = new View(c); v.setLayoutParams(UiKit.lp(UiKit.dp(c, w), 1)); return v; }
 
+    static Switch handSwitch;                // Left-handed: the game's G_LEFT_HAND (from "state"), set through N.call("leftHand")
+    static boolean handSyncing;
     static Switch toggle(Context c, final String key, final Runnable after) {
         final Switch s = UiKit.sw(c, Config.b(key, false));
         s.setOnCheckedChangeListener((bv, on) -> { Config.set(key, on); if (after != null) after.run(); });
@@ -605,6 +609,10 @@ public final class Menu {
         setText(pinImageLabel, pinName != null ? pinName + " \u00B7 " + lastState.optString("pinImage") : lastState.optString("pinImage"));
         setText(bgLabel, Bg.status());
         setText(pinPhysStats, lastState.optString("pinPhys"));
+        int hand = lastState.optInt("leftHand", -1);
+        if (handSwitch != null && hand >= 0 && handSwitch.isChecked() != (hand == 1)) {
+            handSyncing = true; handSwitch.setChecked(hand == 1); handSyncing = false;
+        }
         int best = Config.i("rampsBest", 0), last = lastState.optInt("rampsLast", -1);
         setTextOrHide(rampsLabel, best > 0 ? "Best game: " + best + (last >= 0 ? " \u00B7 last: " + last : "") : "");
         boolean safe = lastState.optBoolean("safe", false);
