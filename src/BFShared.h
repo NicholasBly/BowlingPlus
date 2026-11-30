@@ -13,13 +13,11 @@
 // Settings (saved in NSUserDefaults)
 typedef struct {
     bool     textureFix;   // Match Up BP / Pearl skin fix (looks only, works everywhere)
-    bool     pinFix;       // continuous collision for pins + ball (Practice only)
     float    speedMult;    // ball speed multiplier 1...5 (Practice only)
     bool     spareMode;    // pick pins at the start of each frame (Practice only)
     uint16_t lastPinMask;  // bit i set = pin (i+1) standing
     bool     spareAuto;    // rack lastPinMask every frame without asking
     bool     fps120;       // 120 FPS mode (needs CADisableMinimumFrameDurationOnPhone in Info.plist)
-    bool     pinSpec;      // experimental: pins (never the ball) use speculative collisions
     bool     privacyOK;    // you accepted the My.Games privacy page once: it's pressed for you, out of sight, from now on
     bool     unstick;      // time limits for loading waits / spinners that can hang forever
     bool     gameIPv4;     // resolve the game's servers to IPv4 only (their IPv6 doesn't answer)

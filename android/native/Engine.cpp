@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <sys/stat.h>
 
-BFConfig gBF = { true, true, 1.0f, false, BF_ALL_PINS, false, false, false, false, true, true, true, false, false, false, -1.0f, false, 1.0f, false, false, false, true };
+BFConfig gBF = { true, 1.0f, false, BF_ALL_PINS, false, false, false, true, true, true, false, false, false, -1.0f, false, 1.0f, false, false, false, true };
 BFStatus gBFStatus = { false, false, -1, -1 };
 bool gBFSafeMode = false;
 
@@ -49,10 +49,10 @@ void BFExitSafeMode(void) {
 // Same keys as the iOS NSUserDefaults dictionary, so the two builds read the same way.
 Json BFConfigJson(void) {
     Json d = Json::Obj();
-    d.set("tex", Json::Bool_(gBF.textureFix)); d.set("pin", Json::Bool_(gBF.pinFix)); d.set("speed", gBF.speedMult);
+    d.set("tex", Json::Bool_(gBF.textureFix)); d.set("speed", gBF.speedMult);
     d.set("spin", gBF.spinMult); d.set("menuHelp", Json::Bool_(gBF.menuHelp));
     d.set("spare", Json::Bool_(gBF.spareMode)); d.set("mask", gBF.lastPinMask); d.set("auto", Json::Bool_(gBF.spareAuto));
-    d.set("fps120", Json::Bool_(gBF.fps120)); d.set("pinSpec2", Json::Bool_(gBF.pinSpec)); d.set("privacyOK", Json::Bool_(gBF.privacyOK));
+    d.set("fps120", Json::Bool_(gBF.fps120)); d.set("privacyOK", Json::Bool_(gBF.privacyOK));
     d.set("unstick", Json::Bool_(gBF.unstick)); d.set("ipv4", Json::Bool_(gBF.gameIPv4));
     d.set("oilMirror", Json::Bool_(gBF.oilMirrorFix)); d.set("oilBreak", Json::Bool_(gBF.oilBreakdown));
     d.set("oilInvis", Json::Bool_(gBF.oilInvisible)); d.set("oilThick2", Json::Bool_(gBF.oilThickness));
@@ -93,7 +93,6 @@ static void Clamp() {
 bool BFConfigSet(const Str &k, double v) {
     bool on = v != 0;
     if (k == "tex") gBF.textureFix = on;
-    else if (k == "pin") gBF.pinFix = on;
     else if (k == "speed") gBF.speedMult = (float)v;
     else if (k == "spin") gBF.spinMult = (float)v;
     else if (k == "menuHelp") gBF.menuHelp = on;
@@ -101,7 +100,6 @@ bool BFConfigSet(const Str &k, double v) {
     else if (k == "mask") gBF.lastPinMask = (uint16_t)v;
     else if (k == "auto") gBF.spareAuto = on;
     else if (k == "fps120") gBF.fps120 = on;
-    else if (k == "pinSpec2") gBF.pinSpec = on;
     else if (k == "privacyOK") gBF.privacyOK = on;
     else if (k == "unstick") gBF.unstick = on;
     else if (k == "ipv4") gBF.gameIPv4 = on;

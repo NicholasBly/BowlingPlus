@@ -357,7 +357,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | Key | Field | What it is |
 |---|---|---|
 | `tex` | `textureFix` | Match Up BP / Pearl skin fix (looks only, works everywhere) |
-| `pin` | `pinFix` | continuous collision for pins + ball (Practice only) |
 | `speed` | `speedMult` | ball speed multiplier 1...5 (Practice only) |
 | `spin` | `spinMult` | ball spin (RPM) multiplier 1...17 (Practice only) |
 | `menuHelp` | `menuHelp` | show every description in the shake menu (off: they stay hidden) |
@@ -365,7 +364,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `mask` | `lastPinMask` | bit i set = pin (i+1) standing |
 | `auto` | `spareAuto` | rack lastPinMask every frame without asking |
 | `fps120` | `fps120` | 120 FPS mode (needs CADisableMinimumFrameDurationOnPhone in Info.plist) |
-| `pinSpec2` | `pinSpec` | experimental: pins (never the ball) use speculative collisions |
 | `privacyOK` | `privacyOK` | you accepted the My.Games privacy page once: it's pressed for you, out of sight, from now on |
 | `unstick` | `unstick` | time limits for loading waits / spinners that can hang forever |
 | `ipv4` | `gameIPv4` | resolve the game's servers to IPv4 only (their IPv6 doesn't answer) |

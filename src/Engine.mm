@@ -5,7 +5,7 @@
 #include "Trajectory.h"
 #include <math.h>
 
-BFConfig gBF = { true, true, 1.0f, false, BF_ALL_PINS, false, false, false, false, true, true, true, false, false, false, -1.0f, false, 1.0f, false };
+BFConfig gBF = { true, 1.0f, false, BF_ALL_PINS, false, false, false, true, true, true, false, false, false, -1.0f, false, 1.0f, false };
 BFStatus gBFStatus = { false, false, -1, -1 };
 bool gBFSafeMode = false;
 
@@ -120,7 +120,6 @@ void BFLoadConfig(void) {
     }
     if (![d isKindOfClass:[NSDictionary class]]) return;
     if (d[@"tex"])   gBF.textureFix  = [d[@"tex"] boolValue];
-    if (d[@"pin"])   gBF.pinFix      = [d[@"pin"] boolValue];
     if (d[@"speed"]) gBF.speedMult   = [d[@"speed"] floatValue];
     if (d[@"spin"])  gBF.spinMult    = [d[@"spin"] floatValue];
     if (d[@"menuHelp"]) gBF.menuHelp = [d[@"menuHelp"] boolValue];
@@ -129,7 +128,6 @@ void BFLoadConfig(void) {
     if (d[@"mask"])  gBF.lastPinMask = (uint16_t)[d[@"mask"] unsignedIntValue];
     if (d[@"auto"])  gBF.spareAuto   = [d[@"auto"] boolValue];
     if (d[@"fps120"]) gBF.fps120     = [d[@"fps120"] boolValue];
-    if (d[@"pinSpec2"]) gBF.pinSpec  = [d[@"pinSpec2"] boolValue];   // 1.2.0's "pinSpec" is ignored on purpose
     if (d[@"unstick"]) gBF.unstick   = [d[@"unstick"] boolValue];
     if (d[@"ipv4"])    gBF.gameIPv4  = [d[@"ipv4"] boolValue];
     if (d[@"oilMirror"]) gBF.oilMirrorFix = [d[@"oilMirror"] boolValue];
@@ -198,10 +196,10 @@ void BFSaveConfig(void) {
         if (gBFCfg.early == 1) BFLog(@"settings: a save before the settings were loaded - skipped (nothing saved over them)");
         return;
     }
-    NSDictionary *d = @{ @"tex": @(gBF.textureFix), @"pin": @(gBF.pinFix), @"speed": @(gBF.speedMult), @"spin": @(gBF.spinMult), @"menuHelp": @(gBF.menuHelp), @"menuButton": @(gBF.menuButton),
+    NSDictionary *d = @{ @"tex": @(gBF.textureFix), @"speed": @(gBF.speedMult), @"spin": @(gBF.spinMult), @"menuHelp": @(gBF.menuHelp), @"menuButton": @(gBF.menuButton),
                          @"spare": @(gBF.spareMode), @"mask": @(gBF.lastPinMask),
                          @"auto": @(gBF.spareAuto),
-                         @"fps120": @(gBF.fps120), @"pinSpec2": @(gBF.pinSpec), @"privacyOK": @(gBF.privacyOK),
+                         @"fps120": @(gBF.fps120), @"privacyOK": @(gBF.privacyOK),
                          @"unstick": @(gBF.unstick), @"ipv4": @(gBF.gameIPv4),
                          @"oilMirror": @(gBF.oilMirrorFix), @"oilBreak": @(gBF.oilBreakdown), @"oilInvis": @(gBF.oilInvisible), @"oilThick2": @(gBF.oilThickness), @"oilHue": @(gBF.oilHue), @"pinImage": @(gBF.pinImage), @"bgImage": @(gBF.bgImage), @"bgTitle": @(gBF.bgTitle), @"pinPhys": @(gBF.pinPhys), @"pinFric": @(gBF.pinFric), @"pinRate2x": @(gBF.pinRate2x), @"oilShowOrig": @(gBF.oilShowOrig), @"noTap9": @(gBF.noTap9),
                          @"hideBallStats": @(gBF.hideBallStats), @"loftHud": @(gBF.loftHud), @"loftFt": @(gBF.loftFt), @"arsSort": @(gBF.arsSort), @"arsDesc": @(gBF.arsDesc), @"rampsMode": @(gBF.rampsMode), @"rampsBest": @(gBF.rampsBest), @"roRamps": @(gBF.roRamps), @"roStools": @(gBF.roStools), @"roGates": @(gBF.roGates), @"loftSwipe": @(gBF.loftSwipe),
