@@ -133,8 +133,8 @@ jobs:
         continue-on-error: true
         env:
           DOTNET_ROLL_FORWARD: Major
-          CLASSES: "Bowling.GUI.TutorialManager"
-          DUMP_CLASSES: "Tutorial|Hint|Onboard|Ftue|FTUE|Guide"        # a regex of class names to print in full (tools/dev/dump_classes.py)
+          CLASSES: "PositionSave RunPsycsTest$$ChooseBall RunPsycsTest$$endThrought Managers.InventoryHelper$$get_CurrentBall"
+          DUMP_CLASSES: "^mdl_Item_Ball$|InventoryHelper$|^SpinType$|^mdl_Item$"        # a regex of class names to print in full (tools/dev/dump_classes.py)
         run: |
           set -x
           python3 -m pip install --quiet --break-system-packages capstone numpy || true
