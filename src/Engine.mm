@@ -267,8 +267,7 @@ static void BFEngineStart(void) {
         BFPrivacyStart();
         BFPinTapInstall();
         BFOilUIStart();
-        BFNetMonitorStart();
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ BFNetTest(); });
+        BFNetMonitorStart();   // network changes into the log (event-driven); the connection test runs only from the menu, as on Android
     }
     BFLog(@"v%@ started - shake the phone to open the menu", BF_VERSION);
 }

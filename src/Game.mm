@@ -7671,6 +7671,12 @@ bool BFPinTapAt(float u, float v) {
 // ---------------------------------------------------------------------------
 // Main loop + menu text
 // ---------------------------------------------------------------------------
+// How long BowlingPlus's own per-frame work takes (src/TickTime.h), for Copy debug info's "tick:" line.
+#include "TickTime.h"
+#include <time.h>
+static BPTickWindow sTickTime;
+static double TickNowUs() { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec * 1e6 + ts.tv_nsec / 1e3; }
+
 void BFEngineTick(void) {
     sFrame++;
     if (sStartTime == 0) sStartTime = CFAbsoluteTimeGetCurrent();
@@ -7685,6 +7691,7 @@ void BFEngineTick(void) {
         gBFStatus.engineReady = N.ok;
         if (!N.ok) return;
     }
+    double tick0 = TickNowUs();
     @try {
         try {
             UpdateState();
@@ -7720,6 +7727,7 @@ void BFEngineTick(void) {
     } @catch (NSException *e) {
         BFLog(@"ObjC exception in tick: %@", e);
     }
+    sTickTime.Add(TickNowUs() - tick0);
     sPrevLoc = sLoc;
 }
 
@@ -7817,6 +7825,8 @@ NSString *BFDebugInfo(void) {
     [s appendFormat:@"BowlingPlus v%@ | iOS %@ | %s\n", BF_VERSION, [UIDevice currentDevice].systemVersion, u.machine];
     [s appendFormat:@"engine=%d settled=%d safe=%d mode=%d loc=%d offline=%d tutorial=%d frame=%d\n",
         gBFStatus.engineReady, sSettled, gBFSafeMode, sMode, sLoc, gBFStatus.offline, sInTutorial, sFrame];
+    [s appendFormat:@"tick: BowlingPlus's own work each frame, avg %.0f us, slowest %.0f us (last %d frames), slowest since start %.0f us, %d frames timed\n",
+        sTickTime.avgUs, sTickTime.maxUs, (int)BP_TICK_WINDOW, sTickTime.worstUs, sTickTime.frames];
     [s appendFormat:@"%s\n", BPCfgLine(gBFCfg, [UIApplication sharedApplication].applicationState != UIApplicationStateBackground,
                                         ![UIApplication sharedApplication].protectedDataAvailable).c_str()];
     { char ow[1000]; BFOilWearText(ow, sizeof(ow)); if (ow[0]) [s appendFormat:@"%s\n", ow]; }

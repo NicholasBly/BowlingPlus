@@ -44,7 +44,7 @@ Looks-only features (skins, pin pictures, the background, oil display fixes) run
 | `src/Log.mm` | The event log, console capture, network monitor and connection test ("Copy log"). |
 | `src/Backup.mm` | Zips the game's sandbox for the user's own records. |
 | `src/BPTexture.mm` | A drawn Match Up BP skin, used only if no real one can be found. |
-| `src/*.h` (plain C/C++) | Shared with Android and the host tests: `KegelParse.h` (pattern files), `PinWrap.h` / `PinPreview.h` / `PinMesh.h` / `PinMask.h` / `PinGuide.h` / `PinPresets.h` (pin pictures), `RampLayouts.h` (obstacle layouts and their textures), `Logo.h`, `Trajectory.h` (the trajectory line's look, the replay's notch shift), `ShotKeep.h` (keep board, camera stays put). |
+| `src/*.h` (plain C/C++) | Shared with Android and the host tests: `KegelParse.h` (pattern files), `PinWrap.h` / `PinPreview.h` / `PinMesh.h` / `PinMask.h` / `PinGuide.h` / `PinPresets.h` (pin pictures), `RampLayouts.h` (obstacle layouts and their textures), `Logo.h`, `Trajectory.h` (the trajectory line's look, the replay's notch shift), `ShotKeep.h` (keep board, camera stays put), `TickTime.h` (how long BowlingPlus's own per-frame work takes). |
 | `android/native/` | The Android port of the native side: `Jni.cpp` (start-up, the command bridge `N.call`, running menu actions on Unity's thread), `Engine.cpp`, `Game.cpp`, `Il2Cpp.cpp`, `Log.cpp`, `Dns.cpp`, `Platform.cpp` (files, JSON, strings), `BPTexture.cpp`. |
 | `android/java/com/bowlingplus/` | The Android UI: `BP.java` (start-up, tick scheduling, shake, taps), `Menu.java`, `Oil.java` / `OilTab.java` / `Editor.java` / `Kegel.java` (oil), `Pins.java`, `Bg.java`, `MenuButton.java` / `ButtonSpot.java`, `Privacy.java`, `FbLogin.java`, `Backup.java`, `Pickers.java`, `Qr.java`, `UiKit.java`, `Config.java` (a UI-side mirror of the native settings), `N.java` (the JNI bridge), `BF.java` (shared constants). |
 | `tools/` | `inject_ipa.py` (makes the IPA), `signulous_upload.py`, `oil_verify/`, `dev/` (game-binary checks, the PhysX pin lab, generators), `tests/` (the checks), `codemap/` (this map). |
@@ -62,7 +62,8 @@ the blocks).
 settings, runs the crash guard (two launches in a row that didn't finish starting -> safe mode, nothing touches
 the game), starts the CADisplayLink, the shake detector (`BFShakeStart`), the menu button (`BFMenuButtonStart`),
 and outside safe mode the privacy watcher (`BFPrivacyStart`), the pin-layout tap listener (`BFPinTapInstall`),
-the oil UI (`BFOilUIStart`) and the network monitor (`BFNetMonitorStart`, `BFNetTest`).
+the oil UI (`BFOilUIStart`) and the network monitor (`BFNetMonitorStart`; the connection test `BFNetTest` runs
+only from the menu's Run connection test, as on Android).
 
 **Android.** `JNI_OnLoad` (Jni.cpp) loads the game's own `libmain_orig.so`, starts the DNS filter and BowlingPlus's
 Java side. `BP.onActivity` (the game's UnityPlayerActivity) -> `N.call("start")` -> `BFSetDataDir`,
@@ -269,7 +270,7 @@ the game, what it undoes.
 - **Menu and UI glue**: `BFMenuToggle` (shake -> `BFHandleShake`), `BFMenuVisible`, `BFOverlayVisible` (Android:
   a panel is open), `BFMenuButtonRefresh`, `BFShowChoices`, `BFStatusLine`, `BFBallLine`.
 - **Diagnostics**: `BFDebugInfo` (Copy debug info: one line per feature, the place to check anything after a
-  device test), `BFLog` / `BFLogLine` / `BFLogEvent` / `BFLogText` (Copy log), `BFDeviceLine`, `BFAppAssetList`,
+  device test; its `tick:` line is BowlingPlus's own time per frame, `BFEngineTick` timed into `src/TickTime.h`), `BFLog` / `BFLogLine` / `BFLogEvent` / `BFLogText` (Copy log), `BFDeviceLine`, `BFAppAssetList`,
   `BFWriteBackup`, `BFDataDir`.
 
 ## 6. Patterns used everywhere
@@ -613,7 +614,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void BFEngineStart(void)` | - |
 | `void BFStart(void)` | - |
 
-#### `src/Game.mm` (377)
+#### `src/Game.mm` (378)
 
 | Function | What it does |
 |---|---|
@@ -1036,7 +1037,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool ColliderRectOnScreen(void *col, float r[4])` | a collider's box on screen (the little screen under the ball return) |
 | `static bool Inside(const float r[4], float u, float v)` | with a little extra room for a fingertip |
 | `bool BFPinTapAt(float u, float v)` | u, v: the tap as 0..1 of the screen, v up. |
-| **Main loop + menu text** | |
+| **How long BowlingPlus's own per-frame work takes (src/TickTime.h), for Copy debug info's "t** | |
+| `static double TickNowUs()` | - |
 | `void BFEngineTick(void)` | - |
 | `NSString *BFStatusLine(void)` | - |
 | `NSString *BFBallLine(void)` | - |
@@ -1657,7 +1659,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (383)
+#### `android/native/Game.cpp` (384)
 
 | Function | What it does |
 |---|---|
@@ -2086,7 +2088,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool ColliderRectOnScreen(void *col, float r[4])` | a collider's box on screen (the little screen under the ball return) |
 | `static bool Inside(const float r[4], float u, float v)` | with a little extra room for a fingertip |
 | `bool BFPinTapAt(float u, float v)` | u, v: the tap as 0..1 of the screen, v up. |
-| **Main loop + menu text** | |
+| **How long BowlingPlus's own per-frame work takes (src/TickTime.h), for Copy debug info's "t** | |
+| `static double TickNowUs()` | - |
 | `void BFEngineTick(void)` | - |
 | `Str BFStatusLine(void)` | - |
 | `Str BFBallLine(void)` | - |

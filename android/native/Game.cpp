@@ -7793,6 +7793,12 @@ bool BFPinTapAt(float u, float v) {
 // ---------------------------------------------------------------------------
 // Main loop + menu text
 // ---------------------------------------------------------------------------
+// How long BowlingPlus's own per-frame work takes (src/TickTime.h), for Copy debug info's "tick:" line.
+#include "TickTime.h"
+#include <time.h>
+static BPTickWindow sTickTime;
+static double TickNowUs() { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec * 1e6 + ts.tv_nsec / 1e3; }
+
 void BFEngineTick(void) {
     sFrame++;
     if (sStartTime == 0) sStartTime = BFNow();
@@ -7807,6 +7813,7 @@ void BFEngineTick(void) {
         gBFStatus.engineReady = N.ok;
         if (!N.ok) return;
     }
+    double tick0 = TickNowUs();
     {
         try {
             UpdateState();
@@ -7840,6 +7847,7 @@ void BFEngineTick(void) {
             BFLog("C++ exception in tick");
         }
     }
+    sTickTime.Add(TickNowUs() - tick0);
     sPrevLoc = sLoc;
 }
 
@@ -7934,6 +7942,8 @@ Str BFDebugInfo(void) {
     s += Fmt("BowlingPlus v%s (%s) | %s\n", BF_VERSION, BF_PLATFORM_VERSION, BFDeviceLine());
     s += Fmt("engine=%d settled=%d safe=%d mode=%d loc=%d offline=%d tutorial=%d frame=%d\n",
         gBFStatus.engineReady, sSettled, gBFSafeMode, sMode, sLoc, gBFStatus.offline, sInTutorial, sFrame);
+    s += Fmt("tick: BowlingPlus's own work each frame, avg %.0f us, slowest %.0f us (last %d frames), slowest since start %.0f us, %d frames timed\n",
+        sTickTime.avgUs, sTickTime.maxUs, (int)BP_TICK_WINDOW, sTickTime.worstUs, sTickTime.frames);
     s += BPCfgLine(gBFCfg, true, false) + "\n";
     { char ow[1000]; BFOilWearText(ow, sizeof(ow)); if (ow[0]) s += Str(ow) + "\n"; }
     { char tj[400]; BFTrajText(tj, sizeof(tj)); s += Str(tj) + "\n"; }
