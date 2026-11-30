@@ -15,9 +15,11 @@ Every change to BowlingFix, newest first.
 
 ### Changed
 - **Backup ball is now Left-handed**: the game's own left or right hand, the same switch as its Settings (one call to the game; BowlingPlus no longer mirrors the spin itself). Throw the ball the other way by switching hands, from the menu (Play tab, Practice fun) or the Quick bar's HAND button. The game saves it, so it stays until you switch back (here or in the game's settings), and it works everywhere, as the game's own setting does.
+- **Hide ball stats uses the game's own switch**: the game shows ball stats only from a player level up, so while it's on BowlingPlus puts that level out of reach (in memory) and the game hides the stats itself, on the rack and in your hand; off puts the game's level back. Before, BowlingPlus searched for the stat panels every few seconds and shrank them to nothing.
+- **Lighter**: iOS no longer runs the connection test on every launch (it's on the menu's Run connection test, as on Android), two settings that did nothing are gone, and Copy debug info's new `tick:` line shows how long BowlingPlus's own work takes each frame.
 
 ### Not tested on a device when this was written
-Left-handed (the game's own switch, called the way its Settings screen calls it; 1 = left read from its screens). Keep my board, camera and skip the pinsetter were device-tested; the save into the game's own spot (no jump on picking a ball) wasn't yet. Earlier: Checked without a device: `tools/tests/shotkeep` drives the logic through a throw the way the game moves the shoes, the ball and the camera; both platforms compile; every check passes.
+Left-handed (the game's own switch, called the way its Settings screen calls it; 1 = left read from its screens). Hide ball stats through the game's level (check the board number on your shoes still shows: the game turns off the whole in-hand stats canvas). Keep my board, camera and skip the pinsetter were device-tested; the save into the game's own spot (no jump on picking a ball) wasn't yet. Earlier: Checked without a device: `tools/tests/shotkeep` drives the logic through a throw the way the game moves the shoes, the ball and the camera; both platforms compile; every check passes.
 
 ## [1.8.0] - 2026-11-28
 

@@ -261,7 +261,9 @@ the game, what it undoes.
 - **Menu tabs** (1.7.8): Play, Oil, Look, Setup over the existing cards (`card:tab:in:` in `Menu.mm`, `card(tab, view)`
   in `Menu.java`); the last tab is `menuTab`.
 - **Looks**: `BgTick` (alley background: `BFBgImagePath`, `BFBgShowSheet`, `BFBgStatus`), `BannerTopTick` /
-  `SweeperBannerTick` (the sweeper's banner), `BallStatsTick` (hide ball stats), `FpsTick` (`BFFpsLine`,
+  `SweeperBannerTick` (the sweeper's banner), `BallStatsTick` (hide ball stats: the game's own
+  `Constants.BALL_INFO_SHOW_LEVEL` out of reach while on, so the game hides them itself; the ball in hand refreshed through
+  `Ball_Description.HandlelocationChange`), `FpsTick` (`BFFpsLine`,
   `BFScreenMaxHz` on Android).
 - **Arsenal**: `ArsenalTick` filters and orders the Arsenal list (`BFSetArsenalQuery`, `BFArsenalLine`).
 - **Startup and network**: `TutorialTick` (`BFRequestSkipTutorial`, `BFMenuSetSkipTutorialVisible`),
@@ -612,7 +614,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void BFEngineStart(void)` | - |
 | `void BFStart(void)` | - |
 
-#### `src/Game.mm` (378)
+#### `src/Game.mm` (375)
 
 | Function | What it does |
 |---|---|
@@ -857,10 +859,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool BpPractice()` | - |
 | `static bool BpBallPos(BFVec3 &p)` | - |
 | `static bool BpBallVel(void *rb, BFVec3 &v)` | - |
-| **hide the ball stats (looks only, everywhere)** | |
-| `static bool BsGetScale(void *tr, BFVec3 &s)` | - |
-| `static void BsSetScale(void *tr, BFVec3 s)` | - |
-| `static void BsHideUnder(void *comp, const char *path)` | - |
+| **hide the ball stats (looks only, everywhere): the game's own switch for them** | |
 | `static void BallStatsTick()` | - |
 | **loft (Practice)** | |
 | `static void LaneRefTick()` | where this lane is (the head pin, standing on its spot) |
@@ -1657,7 +1656,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (384)
+#### `android/native/Game.cpp` (381)
 
 | Function | What it does |
 |---|---|
@@ -1903,10 +1902,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool BpPractice()` | - |
 | `static bool BpBallPos(BFVec3 &p)` | - |
 | `static bool BpBallVel(void *rb, BFVec3 &v)` | - |
-| **hide the ball stats (looks only, everywhere)** | |
-| `static bool BsGetScale(void *tr, BFVec3 &s)` | - |
-| `static void BsSetScale(void *tr, BFVec3 s)` | - |
-| `static void BsHideUnder(void *comp, const char *path)` | - |
+| **hide the ball stats (looks only, everywhere): the game's own switch for them** | |
 | `static void BallStatsTick()` | - |
 | **loft (Practice)** | |
 | `static void LaneRefTick()` | where this lane is (the head pin, standing on its spot) |

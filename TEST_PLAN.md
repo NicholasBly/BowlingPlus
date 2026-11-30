@@ -77,6 +77,9 @@ debug info** right after it.
 3. Left-handed (Practice fun, and the Quick bar's HAND button): the bowler switches hands and the ball hooks the
    other way, the same as the game's own Settings switch, which shows the change too (and back). Debug info's 1.7.5
    line: `hand 1` is left.
+4. Hide ball stats (Play tab, Arsenal; or the Quick bar's STATS while holding the ball): the stats go from the ball in
+   your hand at once and from the rack's balls, **the board number on your shoes still shows**, and the Arsenal's ball
+   list is unchanged. Off: they're back. Debug info's 1.7.5 line: `stats hidden=1 (the game's level N...)`.
 
 ### Menu button (Display & startup: on-screen menu button)
 1. Drag it slowly along the very top edge from one side to the other: it goes up to the top on both sides of the

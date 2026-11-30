@@ -4393,90 +4393,35 @@ static bool BpBallVel(void *rb, BFVec3 &v) {
     return true;
 }
 
-// ---- hide the ball stats (looks only, everywhere) ----
-// What the game has (1.907, level1): the ball in your hand shows its stats on BallManager/Canvas/Hook (Ball_Description
-// is on BallManager itself): the style name ("Belmo" for two-handed; stroker, tweener and cranker have their own), the
-// power / hook / length dots, the tilt / RPM / rotation arcs and the condition bar. The ball rack's balls are
-// ObjectsToShift/ObjectsOnBallSelect/ball1..ball10 (BallOnReturnerInfo); each one's stats are its child
-// "OBJ_arc_all_120x90" (the three arcs and the style name; "butt", the select button, stays). BallOnReturnerInfo.Update
-// calls SetActive on that child every frame (`+0x60`, CanShowBallInfo), so switching it off doesn't stick (1.7.5's first
-// build did that). BowlingPlus shrinks both to nothing instead (Transform.localScale 0, which the game never sets) and
-// puts each one's own scale back when the setting goes off.
-static const int kBsMax = 24;
-static Ref sBsTr[kBsMax];                 // the stats transforms we shrank
-static BFVec3 sBsScale[kBsMax];           // ...and their own scale
-static int sBsCount = 0, sBsSearches = 0;
-static Il2CppClass *sBsDesc = nullptr, *sBsRack = nullptr;
-static const MethodInfo *sBsGetScale = nullptr, *sBsSetScale = nullptr;
-static bool sBsLooked = false;
-
-static bool BsGetScale(void *tr, BFVec3 &s) {
-    bool ok = false;
-    Il2CppObject *b = sBsGetScale ? Invoke(sBsGetScale, tr, nullptr, &ok) : nullptr;
-    if (!ok || !b) return false;
-    s = *(BFVec3 *)Unbox(b);
-    return true;
-}
-
-static void BsSetScale(void *tr, BFVec3 s) {
-    void *a[] = { &s };
-    if (sBsSetScale) Invoke(sBsSetScale, tr, a);
-}
-
-static void BsHideUnder(void *comp, const char *path) {
-    if (!Alive(comp) || !X.tr_find) return;
-    void *go = GameObjectOf(comp);
-    bool ok = false;
-    void *tr = Alive(go) ? (void *)Invoke(N.GO_getTransform, go, nullptr, &ok) : nullptr;
-    if (!ok || !tr) return;
-    void *fa[] = { NewString(path) };
-    void *ch = (void *)Invoke(X.tr_find, tr, fa, &ok);
-    if (!ok || !Alive(ch)) return;
-    for (int i = 0; i < sBsCount; i++) if (sBsTr[i].get() == ch) return;   // already ours
-    BFVec3 s;
-    if (sBsCount >= kBsMax || !BsGetScale(ch, s)) return;
-    if (s.x == 0 && s.y == 0 && s.z == 0) s = { 1, 1, 1 };
-    sBsScale[sBsCount] = s;
-    sBsTr[sBsCount++].set(ch);
-    BsSetScale(ch, BFVec3{ 0, 0, 0 });
-}
-
+// ---- hide the ball stats (looks only, everywhere): the game's own switch for them ----
+// The game shows ball stats only from a player level up: Client.Core.Constants.BALL_INFO_SHOW_LEVEL, read by nothing
+// but the ball stats (1.907: BallOnReturnerInfo.CanShowBallInfo / Update, the rack's balls, every frame; and
+// Ball_Description.CanShowBallInfo / Handledragchange / HandlelocationChange, the ball in your hand, its canvas on a
+// drag or a new location). So while hidden it's out of reach (in memory) and the game hides them itself; off puts the
+// game's value back. The ball in your hand is refreshed at once through the game's own HandlelocationChange.
+static FieldInfo *sBsLevelF = nullptr;
+static Il2CppClass *sBsDesc = nullptr;
+static const MethodInfo *sBsRefresh = nullptr;
+static bool sBsHidden = false, sBsLooked = false;
+static int sBsGameLevel = -1, sBsChanges = 0;
 static void BallStatsTick() {
     if (sFrame % 10 != 0) return;
-    if (!gBF.hideBallStats || !sSettled) {
-        if (!sBsCount) return;
-        for (int i = 0; i < sBsCount; i++) { void *tr = sBsTr[i].get(); if (tr) BsSetScale(tr, sBsScale[i]); sBsTr[i].set(nullptr); }
-        sBsCount = 0;
-        Bp175Log("ball stats: shown again");
-        return;
-    }
-    ExtraResolve();
+    bool want = gBF.hideBallStats && sSettled;
+    if (want == sBsHidden) return;
     if (!sBsLooked) {
         sBsLooked = true;
+        sBsLevelF = N.Constants ? StaticField(N.Constants, "BALL_INFO_SHOW_LEVEL") : nullptr;
         sBsDesc = FindClass("", "Ball_Description");
-        sBsRack = FindClass("", "BallOnReturnerInfo");
-        sBsGetScale = XM(X.Transform, "get_localScale", 0);
-        sBsSetScale = XM(X.Transform, "set_localScale", 1, "UnityEngine.Vector3");
+        sBsRefresh = sBsDesc ? XM(sBsDesc, "HandlelocationChange", 0) : nullptr;
     }
-    if (!sBsGetScale || !sBsSetScale) return;
-    // the ones already found, every 10 frames; a fresh search every 2 s (the rack's balls come and go)
-    bool search = sFrame % 120 == 0 || sBsCount == 0;
-    if (!search) {
-        for (int i = 0; i < sBsCount; i++) {
-            void *tr = sBsTr[i].get();
-            BFVec3 s;
-            if (tr && BsGetScale(tr, s) && (s.x != 0 || s.y != 0 || s.z != 0)) BsSetScale(tr, BFVec3{ 0, 0, 0 });
-        }
-        return;
-    }
-    if (sBsCount == 0 && sFrame % 60 != 0) return;     // nothing found yet: look once a second
-    int before = sBsCount;
-    Il2CppArray *d = sBsDesc ? FindAllLoaded(TypeOf(sBsDesc)) : nullptr;
-    for (size_t i = 0; i < Len(d); i++) BsHideUnder(Elem(d, i), "Canvas/Hook");
-    Il2CppArray *r = sBsRack ? FindAllLoaded(TypeOf(sBsRack)) : nullptr;
-    for (size_t i = 0; i < Len(r); i++) BsHideUnder(Elem(r, i), "OBJ_arc_all_120x90");
-    sBsSearches++;
-    if (sBsCount != before) Bp175Log("ball stats: hidden (%d stat panels)", sBsCount);
+    if (!sBsLevelF) return;
+    if (want) { StaticRead(sBsLevelF, &sBsGameLevel); int never = 0x7fffffff; StaticWrite(sBsLevelF, &never); }
+    else if (sBsGameLevel >= 0) StaticWrite(sBsLevelF, &sBsGameLevel);
+    sBsHidden = want;
+    sBsChanges++;
+    Il2CppArray *d = sBsDesc && sBsRefresh ? FindAllLoaded(TypeOf(sBsDesc)) : nullptr;   // the ball in your hand, now
+    for (size_t i = 0; i < Len(d); i++) Invoke(sBsRefresh, Elem(d, i), nullptr);
+    Bp175Log("ball stats: %s (the game's ball info level %d)", want ? "hidden" : "shown again", sBsGameLevel);
 }
 
 // ---- loft (Practice) ----
@@ -5965,9 +5910,9 @@ static void Bp175Tick() {                         // after SpeedTick and SpinTic
 }
 
 static void Bp175Debug(char *buf, size_t size) {
-    snprintf(buf, size, "1.7.5: stats hidden=%d (%d panels, %d searches) | loft %.1f ft hud=%d throws=%d last vz %.2f h0 %.2f capped %d damped %d | lane x %.3f foul %.3f z %.4f ref=%d"
+    snprintf(buf, size, "1.7.5: stats hidden=%d (the game's level %d, changes %d) | loft %.1f ft hud=%d throws=%d last vz %.2f h0 %.2f capped %d damped %d | lane x %.3f foul %.3f z %.4f ref=%d"
                         " | mode %d restarts %d (%s) | ramps on=%d kind %d layout %d moving %d parts %d oiled %d builds %d same rack %d (frame %d, last-frame pins knocked %d) fails %d (%s) hits %d misses %d stools %d bounces %d late %d stool pins %d best %d last %d clean %d | replays: shots kept %d showing %d matched %d unknown %d | gates hit %d | stool passes %d | kinds r%d s%d g%d | hand %d (1 left, the game's setting) set %d | loft swipe %d",
-             sBsCount > 0 ? 1 : 0, sBsCount, sBsSearches, gBF.loftFt, gBF.loftHud ? 1 : 0, sLoftThrows, sLoftLastVz, sLoftLastH0, sLoftCapped, sDampHits, sLaneX, sFoulY, sLaneZ, sLaneRef ? 1 : 0,
+             sBsHidden ? 1 : 0, sBsGameLevel, sBsChanges, gBF.loftFt, gBF.loftHud ? 1 : 0, sLoftThrows, sLoftLastVz, sLoftLastH0, sLoftCapped, sDampHits, sLaneX, sFoulY, sLaneZ, sLaneRef ? 1 : 0,
              BFGameModeNow(), sGmRestarts, sGmWhy, gBF.rampsMode ? 1 : 0, sRoKind, sRoLayout, sRoMoving ? 1 : 0, sRoParts, sRoOiled, sRoBuilds, sRoKept, sRoRackFrame + 1, sRoPinKnocks, sRoFails, sRoWhy,
              sRoHits, sRoMisses, sRoStoolHits, sRoBounces, sRoLateGutters, sRoStoolPins, gBF.rampsBest, sRoLastScore, sRoClean ? 1 : 0,
              sRoSnapsMade, sRoShowing, sRoReplayMatches, sRoReplayUnknown, sRoGateHits, sRoPassed, gBF.roRamps ? 1 : 0, gBF.roStools ? 1 : 0, gBF.roGates ? 1 : 0,
