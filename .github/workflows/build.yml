@@ -133,8 +133,8 @@ jobs:
         continue-on-error: true
         env:
           DOTNET_ROLL_FORWARD: Major
-          CLASSES: "BallOnReturnerInfo Ball_Description GameParams$$GetSetting GameParams$$SetSetting GameSettings$$GetSetting GameSettings$$SetSetting"
-          DUMP_CLASSES: "^GameSettings$|^SettingType$|Settings?(Panel|Menu|Screen|Window|Popup|Controller|Toggle|Item|View|Tab|Page)$|LeftHand|Handed|^BallOnReturnerInfo$|^Ball_Description$"        # a regex of class names to print in full (tools/dev/dump_classes.py)
+          CLASSES: "Bowling.GUI.SettingsManager$$LeftRightLogic"
+          DUMP_CLASSES: "^Constants$|^MoveWithBallAnimated$|^MoveWithBall$"        # a regex of class names to print in full (tools/dev/dump_classes.py)
         run: |
           set -x
           python3 -m pip install --quiet --break-system-packages capstone numpy || true
