@@ -1,5 +1,57 @@
 [
 {
+"id": "202612010102-eeb05b2",
+"branch": "test",
+"date": "2026-12-01T01:02:46Z",
+"before": "9c9b886d3bbbc09b3f20aab835754dbdf626fe5e",
+"after": "eeb05b23636c844478fdd8bf3d54e1c4e5cf83b5",
+"commits": [
+{
+"sha": "eeb05b23636c844478fdd8bf3d54e1c4e5cf83b5",
+"subject": "One copy of the shared code: src/shared/*.inc, included by both platforms"
+}
+],
+"badges": {
+"arsenal-order": 3,
+"hide-ball-stats": 3,
+"left-handed": 3,
+"keep-my-board": 3,
+"camera-stays-at-the-line": 3,
+"skip-the-pinsetter": 3,
+"quick-bar": 3,
+"oil-color": 3,
+"show-oil-breakdown": 3,
+"fix-oil-display-side": 3,
+"realistic-oil": 3,
+"don-t-re-oil": 3,
+"re-oil-the-lane": 3,
+"oil-rings-on-the-ball": 3,
+"wipe-the-ball": 3,
+"ball-type": 3,
+"invisible-oil": 7,
+"9-pin-no-tap": 3,
+"ramps-obstacles": 3,
+"ramps": 3,
+"barstools": 3,
+"gates": 3,
+"realistic-pin-physics": 3,
+"double-physics-rate-experimental": 3,
+"replay-below-the-notch": 3,
+"alley-background": 3,
+"custom-trajectory-line": 3,
+"fade-toward-the-pins": 3,
+"color": 3,
+"copy-debug-info": 3
+},
+"summary": {
+"files": 22,
+"added": 4888,
+"removed": 9445,
+"features": 30,
+"other": 32
+}
+},
+{
 "id": "202612010056-9c9b886",
 "branch": "test",
 "date": "2026-12-01T00:56:03Z",
