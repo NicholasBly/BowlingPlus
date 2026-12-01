@@ -26,6 +26,8 @@ on:
       - "Port/**"
       - "tools/emu/**"                 # the emulator trial (emulator.yml) has its own workflow
       - ".github/workflows/emulator.yml"
+      - "tools/diffview/**"            # the diff viewer (diffview.yml) has its own workflow
+      - ".github/workflows/diffview.yml"
   release:
     types: [published]     # publishing a GitHub release builds it and attaches its files
   workflow_dispatch:

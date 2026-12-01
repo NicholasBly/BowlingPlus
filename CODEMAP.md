@@ -347,6 +347,14 @@ the game, what it undoes.
 - **Look up the game's own names** (classes, fields, scene objects and their UI layout, line materials):
   `tools/dev/game_report.py` on the game IPA, or run the iOS build workflow by hand with "game report" ticked and
   read the report from the log (`gh run view <id> --log`, between the GAME REPORT lines).
+- **See what a push changed** (the diff viewer, for anyone, no code reading needed): `.github/workflows/diffview.yml`
+  runs `tools/diffview/gen.py` on every push to test or main and publishes `tools/diffview/site/index.html` to GitHub
+  Pages. The page looks like the iOS menu (read from `src/Menu.mm` each push): a red bubble on each feature, card and
+  tab a push changed; a feature shows its changes (what changed, why: the commit's sentence about it, the code's own
+  comment, the diff) and the code that runs it (functions that read its `gBF` field or call its `BF*` functions, and
+  those only they reach), opened from raw.githubusercontent.com at that commit. Changes outside the features are on
+  the Other tab in plain-named groups of files. The entries live on the branch `diffview-data` (one JSON per push).
+  A repository secret `ANTHROPIC_API_KEY` (optional) adds a one-line description per change.
 - **After any change**: `python3 tools/codemap/gen.py`, then `sh tools/tests/run_all.sh`.
 
 <!-- BEGIN GENERATED (tools/codemap/gen.py) -->

@@ -25,6 +25,7 @@ run "don't re-oil, the oil push, the grip owner (live decisions)" python3 tools/
 run "oil rings picture + PNG writer" python3 tools/tests/rings/run.py
 run "Quick bar (which buttons show)" python3 tools/tests/quickbar/run.py
 run "Tick time (debug info's per-frame cost)" python3 tools/tests/ticktime/run.py
+run "Diff viewer (the menu read, changes placed)" python3 tools/tests/diffview/run.py
 run "trajectory line and replay notch (look, width, the move)" python3 tools/tests/traj/run.py
 run "keep board and camera stays put (the throw, the next shot)" python3 tools/tests/shotkeep/run.py
 run "emulator trial: the ARM hints made NOPs (tools/emu/nop_hints.py)" python3 tools/emu/nop_hints.py --selftest

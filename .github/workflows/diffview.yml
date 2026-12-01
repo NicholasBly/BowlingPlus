@@ -1,0 +1,97 @@
+# The diff viewer (tools/diffview): every push to test or main becomes an entry on the web page, which looks like the
+# BowlingPlus menu (red bubbles on the features a push changed, tap one for its changes and its code).
+# The entries are kept on the branch diffview-data (pushes/index.json and one file per push); the page is published to
+# GitHub Pages. One-time setup in the repo: Settings > Pages > Build and deployment > Source: GitHub Actions.
+# Optional: a repository secret ANTHROPIC_API_KEY adds a one-line plain-English description to each change.
+name: Diff viewer
+
+on:
+  push:
+    branches: [test, main]
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: "Also add the last N commits of this branch, one entry each (0: none)"
+        default: "0"
+
+permissions:
+  contents: write     # the entries, on the branch diffview-data
+  pages: write
+  id-token: write
+
+concurrency:
+  group: diffview
+  cancel-in-progress: false
+
+jobs:
+  entries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: The entries so far (branch diffview-data)
+        run: |
+          git config user.name "BowlingPlus diff viewer"
+          git config user.email "diffview@users.noreply.github.com"
+          if git fetch -q origin diffview-data:diffview-data 2>/dev/null; then
+            git worktree add -q data diffview-data
+          else
+            git worktree add -q --detach data
+            cd data && git checkout -q --orphan diffview-data && git rm -rq --cached . && git clean -fdxq && cd ..
+          fi
+
+      - name: This push
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BEFORE: ${{ github.event.before }}
+          BACKFILL: ${{ github.event.inputs.backfill || '0' }}
+        run: |
+          set -e
+          AFTER="$GITHUB_SHA"
+          # the first time (no entries yet): the 25 commits before this push too, one entry each
+          if [ ! -f data/pushes/index.json ] && [ "$BACKFILL" = "0" ]; then BACKFILL=25; fi
+          if [ "$BACKFILL" != "0" ]; then
+            FROM="$AFTER"
+            if [ "${{ github.event_name }}" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then FROM="$BEFORE"; fi
+            python3 tools/diffview/gen.py --backfill "$BACKFILL" --after "$FROM" --branch "$GITHUB_REF_NAME" --out data
+          fi
+          if [ "${{ github.event_name }}" = push ]; then
+            python3 tools/diffview/gen.py --before "$BEFORE" --after "$AFTER" --branch "$GITHUB_REF_NAME" --out data
+          fi
+
+      - name: Keep the entries
+        run: |
+          cd data
+          git add -A
+          if git diff --cached --quiet; then echo "no new entries"; exit 0; fi
+          git commit -qm "entries: ${GITHUB_REF_NAME} ${GITHUB_SHA::7}"
+          for i in 1 2 3; do git push -q origin diffview-data && break; git pull -q --rebase origin diffview-data; done
+
+      - name: The page
+        run: |
+          mkdir -p _site/data
+          cp tools/diffview/site/index.html _site/
+          cp -r data/pushes _site/data/
+          touch _site/.nojekyll
+          echo "entries: $(ls _site/data/pushes | wc -l) files"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  publish:
+    needs: entries
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: If this failed
+        if: failure()
+        run: |
+          echo "::error::GitHub Pages isn't on for this repository. Turn it on once: Settings > Pages > Build and deployment > Source: GitHub Actions. Then run this workflow again (Actions > Diff viewer > Run workflow)."
