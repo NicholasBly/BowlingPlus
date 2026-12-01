@@ -666,7 +666,7 @@ def commits_between(before, after):
     return cs
 
 
-CODE_EXT = ('.mm', '.m', '.cpp', '.cc', '.c', '.h', '.hpp', '.xm', '.java')
+CODE_EXT = ('.mm', '.m', '.cpp', '.cc', '.c', '.h', '.hpp', '.xm', '.java', '.inc')
 
 
 def md_sections(text):

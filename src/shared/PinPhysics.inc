@@ -1,0 +1,332 @@
+// Shared by src/Game.mm and android/native/Game.cpp (each includes it at the same place, so it sees the same
+// names around it). Realistic pin physics (Practice): pin friction, continuous collision, the double physics rate.
+// ---- realistic pin physics (Practice) ----
+// What the game has (1.907, scene level1 + code; see VERIFIED_NOTES 5f and tools/dev/pinlab): the pins on the lane are
+// PinsPhys/PinUnity1..10 (InventaryData.kegels), each with seven colliders (five convex hulls, two capsules) whose
+// physics materials "Pin" / "PinButtom" have friction 0.5 dynamic / 0.3 static, combined by Multiply (Unity's
+// PhysicsMaterialCombine 1) with whatever they touch: pin on pin 0.25, pin on deck 0.30, pin on ball 0.15.
+// InventaryData.ResetRigidBody rebuilds every pin's Rigidbody at each rack (DestroyImmediate + AddComponent, then
+// maxDepenetrationVelocity and maxAngularVelocity 100000); the colliders and their materials stay.
+// A PhysX 4.1 model of exactly that setup (tools/dev/pinlab), run through the US Bowling Congress's Bowlscore test
+// (23 offsets x 11 entry angles, 1,012 shots), strikes 46.5% (+-3.1) of the time; real pins strike 41.9-44.3%. With
+// the pins' material friction at 0.40 it strikes 44.0%, and with 0.25 plus the double physics rate also 44.0%; 0.25
+// at the game's own rate gives 38.4% (fewer strikes than real pins). Entry angle makes little difference either way.
+// (1.7.0-1.7.4 used 0.25 at any rate: that model combined the materials by Minimum, which was wrong, and put the game
+// at 25%. Rerun with Multiply in 1.7.5; VERIFIED_NOTES 5f.)
+// So, while it's on: every lane pin collider's material (Collider.material, a per-collider copy) gets the chosen
+// friction (static and dynamic), and the ball uses continuous collision. Off, outside Practice or on a new scene, the
+// materials get their own values back. It also counts first balls (from a full rack) with it on and off, and logs each.
+static float PinFricRecommended() { return gBF.pinRate2x ? 0.25f : 0.40f; }
+static const int kPPMax = 96;
+static Ref sPPMat[kPPMax];                    // the pin colliders' materials (per-collider copies)
+static float sPPSf0[kPPMax], sPPDf0[kPPMax];   // their own frictions
+static int sPPCount = 0, sPPSets = 0, sPPFails = 0;
+static bool sPPApplied = false;
+static Il2CppClass *sPPMatClass = nullptr, *sPPColClass = nullptr;
+static const MethodInfo *sPPGetDf = nullptr, *sPPSetDf = nullptr, *sPPGetSf = nullptr, *sPPSetSf = nullptr, *sPPColMat = nullptr;
+static bool sPPTried = false, sThrowSeen = false;
+static bool sRateOn = false;                   // (the double physics rate, below)
+struct PPStats { int balls, strikes, pins, leaves[10]; };
+static PPStats sPPStats[3];                   // [0] the game's own pins, [1] realistic, [2] realistic + double rate
+
+static float PinFriction() { return gBF.pinFric >= 0.05f && gBF.pinFric <= 1.0f ? gBF.pinFric : PinFricRecommended(); }
+
+static bool PPResolve() {
+    if (sPPTried) return sPPSetDf && sPPSetSf && sPPColMat;
+    sPPTried = true;
+    ExtraResolve();
+    sPPMatClass = FindClass("UnityEngine", "PhysicsMaterial");
+    sPPColClass = FindClass("UnityEngine", "Collider");
+    sPPGetDf = XM(sPPMatClass, "get_dynamicFriction", 0);
+    sPPSetDf = XM(sPPMatClass, "set_dynamicFriction", 1, "System.Single");
+    sPPGetSf = XM(sPPMatClass, "get_staticFriction", 0);
+    sPPSetSf = XM(sPPMatClass, "set_staticFriction", 1, "System.Single");
+    sPPColMat = XM(sPPColClass, "get_material", 0);
+    return sPPSetDf && sPPSetSf && sPPColMat;
+}
+
+static float PPFloat(const MethodInfo *m, void *obj, float def) {
+    bool ok = false;
+    Il2CppObject *b = m ? Invoke(m, obj, nullptr, &ok) : nullptr;
+    return ok && b ? *(float *)Unbox(b) : def;
+}
+
+// Every collider under the lane pins (the pin GameObject and two levels of children), and its material.
+static void PPCollect(void *tr, int depth) {
+    if (!tr || depth > 2 || sPPCount >= kPPMax) return;
+    bool ok = false;
+    void *go = (void *)Invoke(X.comp_go, tr, nullptr, &ok);
+    void *ga[] = { TypeOf(sPPColClass) };
+    void *col = ok && go ? (void *)Invoke(X.go_getComponent, go, ga, &ok) : nullptr;
+    if (ok && Alive(col)) {
+        void *mat = (void *)Invoke(sPPColMat, col, nullptr, &ok);   // (makes this collider's own copy, once)
+        if (ok && Alive(mat)) {
+            sPPSf0[sPPCount] = PPFloat(sPPGetSf, mat, 0.3f);
+            sPPDf0[sPPCount] = PPFloat(sPPGetDf, mat, 0.5f);
+            sPPMat[sPPCount++].set(mat);
+        }
+    }
+    int n = InvokeInt(X.tr_childCount, tr, nullptr, 0);
+    for (int i = 0; i < n && i < 16; i++) {
+        void *ia[] = { &i };
+        void *ch = (void *)Invoke(X.tr_child, tr, ia, &ok);
+        if (ok && ch) PPCollect(ch, depth + 1);
+    }
+}
+
+static void PPSet(int i, float sf, float df) {
+    void *mat = sPPMat[i].get();
+    if (!Alive(mat)) { sPPFails++; return; }
+    void *a[] = { &sf }, *b[] = { &df };
+    bool ok1 = false, ok2 = false;
+    Invoke(sPPSetSf, mat, a, &ok1);
+    Invoke(sPPSetDf, mat, b, &ok2);
+    if (ok1 && ok2) sPPSets++; else sPPFails++;
+}
+
+static void PPRestore() {
+    for (int i = 0; i < sPPCount; i++) PPSet(i, sPPSf0[i], sPPDf0[i]);
+    sPPApplied = false;
+}
+
+static void PinPhysTick() {
+    if (!sSettled) return;
+    // (a shot replay is still Practice: gBFStatus.offline is false while LOC_REPLAYER is up)
+    bool want = gBF.pinPhys && (gBFStatus.offline || (sMode == MODE_FUN && sLoc == LOC_REPLAYER));
+    // a real throw (the ball leaves the hand faster than 1 m/s; picking a ball up passes LOC_THROWING too)
+    if (sLoc == LOC_THROWING && !sThrowSeen && N.RB_getVel) {
+        void *rb = BallBody();
+        bool ok = false;
+        Il2CppObject *bv = rb ? Invoke(N.RB_getVel, rb, nullptr, &ok) : nullptr;
+        if (ok && bv) { BFVec3 v = *(BFVec3 *)Unbox(bv); if (v.x * v.x + v.y * v.y + v.z * v.z > 1.0f) sThrowSeen = true; }
+    }
+    if (sFrame % 30 != 0) return;
+    if (!want && !sPPApplied) return;
+    if (!PPResolve() || !X.tr_child || !X.go_getComponent || !X.comp_go) return;
+    if (sPPCount && !Alive(sPPMat[0].get())) { sPPCount = 0; sPPApplied = false; }   // a new scene: find them again
+    if (!want) { PPRestore(); BFLog(PP_LOG, "off: the game's own pin friction is back"); return; }
+    if (!sPPCount) {
+        Il2CppArray *k = TurnKegels();
+        for (size_t i = 0; k && i < Len(k); i++) {
+            void *go = Elem(k, i);
+            bool ok = false;
+            void *tr = Alive(go) ? (void *)Invoke(N.GO_getTransform, go, nullptr, &ok) : nullptr;
+            if (ok && tr) PPCollect(tr, 0);
+        }
+        if (!sPPCount) return;
+        char msg[160];
+        snprintf(msg, sizeof(msg), "found %d pin colliders (their own friction %.2f static / %.2f dynamic)", sPPCount, sPPSf0[0], sPPDf0[0]);
+        BFLog(PP_LOG, (const char *)msg);
+    }
+    float f = PinFriction();
+    for (int i = 0; i < sPPCount; i++) {                 // set, and put back if anything changed it
+        void *mat = sPPMat[i].get();
+        if (!Alive(mat)) continue;
+        if (!sPPApplied || fabsf(PPFloat(sPPGetDf, mat, f) - f) > 0.001f || fabsf(PPFloat(sPPGetSf, mat, f) - f) > 0.001f) PPSet(i, f, f);
+    }
+    if (!sPPApplied) {
+        char msg[96];
+        snprintf(msg, sizeof(msg), "on: pin friction %.2f", f);
+        BFLog(PP_LOG, (const char *)msg);
+    }
+    sPPApplied = true;
+}
+
+static void PinPhysRack(int knocked, bool fullRack, unsigned leave) {
+    if (!sThrowSeen) return;                            // a rack without a throw (picking up a ball, spare mode...)
+    sThrowSeen = false;
+    char pins[40] = "";
+    for (int i = 0; i < 10; i++)
+        if (leave >> i & 1) snprintf(pins + strlen(pins), sizeof(pins) - strlen(pins), "%s%d", pins[0] ? "-" : "", i + 1);
+    char msg[160];
+    if (!fullRack) {
+        snprintf(msg, sizeof(msg), "second ball: %d down%s%s (%s)", knocked, pins[0] ? ", left " : ", all down", pins, sPPApplied ? "realistic" : "game's own");
+        BFLog(PP_LOG, (const char *)msg);
+        return;
+    }
+    PPStats &s = sPPStats[sPPApplied ? (sRateOn ? 2 : 1) : 0];
+    s.balls++;
+    s.pins += knocked;
+    if (knocked >= 10) s.strikes++;
+    else if (knocked == 9) for (int i = 0; i < 10; i++) if (leave >> i & 1) s.leaves[i]++;
+    snprintf(msg, sizeof(msg), "first ball: %s%s%s (%s, friction %.2f)", knocked >= 10 ? "strike" : "", knocked >= 10 ? "" : "left ", knocked >= 10 ? "" : pins,
+             sPPApplied ? (sRateOn ? "realistic, double rate" : "realistic") : "game's own", sPPApplied ? PinFriction() : sPPCount ? sPPDf0[0] : 0.5f);
+    BFLog(PP_LOG, (const char *)msg);
+}
+
+// ---- double physics rate (Practice, experimental) ----
+// What the engine has (Unity 6000.0.67f1, read from libunity.so and UnityFramework; the same on both): the setter of
+// Time.fixedDeltaTime is stripped (managed and native), but the native getter survives. It calls the TimeManager getter
+// (its first BL) and reads the step as a rational: count (int64, +0x50) x denominator (u32, +0x5c) / numerator (u32,
+// +0x58) = 1058399 / 141120000 s = 7.5 ms. The TimeManager's own sync (a virtual method) copies those 16 bytes to +0x70
+// and stores 1/step as a float at +0x84. BowlingPlus writes the halved count to +0x50 and +0x70 and 2/step to +0x84 (what
+// that sync would write for half the step), only after checking all of them hold exactly the expected values and the
+// game's own getter agrees; it reads the getter back afterwards, and puts the old values back when it's off, outside
+// Practice, or on a new scene. Safety: during every throw the ball's measured speed (how far it moves per real second)
+// is compared with its own velocity; if physics runs fast or slow (ratio outside 0.8..1.25) twice in a row, it undoes the
+// change and stays off until the game restarts. In the PhysX model (PIN_PHYSICS_STUDY.md): Bowlscore 37.5% -> 40.5%,
+// pocket throws 37% -> 46% strikes, entry angle matters more, the 10 pin still the most common single-pin leave.
+typedef void *(*BFTimeMgrFn)();
+static uint8_t *sTM = nullptr;
+static bool sRateTried = false, sRateBroken = false, sRateLastThrow = false;
+static int64_t sRateCount0 = 0;
+static float sRateInv0 = 0;
+static const char *sRateWhy = "off";
+static const MethodInfo *sRateGetDt = nullptr;
+static int sRateChecks = 0, sRateBad = 0;
+static float sRateRatio = 0, sRateRatioOff = 0;
+
+static float RateManagedStep() {
+    if (!sRateGetDt) sRateGetDt = XM(FindClass("UnityEngine", "Time"), "get_fixedDeltaTime", 0);
+    return PPFloat(sRateGetDt, nullptr, -1.0f);
+}
+
+// In the native step getter's code: the first BL (the TimeManager getter), if the step is read right after it
+// (ldr x?, [x0, #0x50] and ldr w?, [x0, #0x58]) as in both builds. Returns the BL's target, or null and why.
+static const uint8_t *RateFindGetter(const uint32_t *code, const char **why) {
+    for (int i = 0; i < 6; i++) {
+        uint32_t ins = code[i];
+        if ((ins & 0xFC000000u) != 0x94000000u) continue;
+        bool r50 = false, r58 = false;
+        for (int k = i + 1; k < i + 6; k++) {
+            uint32_t c = code[k];
+            if ((c & 0xFFFFFFE0u) == (0xF9400000u | (0x50u / 8) << 10)) r50 = true;
+            if ((c & 0xFFFFFFE0u) == (0xB9400000u | (0x58u / 4) << 10)) r58 = true;
+        }
+        if (!r50 || !r58) { *why = "the step getter isn't the expected code"; return nullptr; }
+        int32_t imm = (int32_t)(ins << 6) >> 6;
+        return (const uint8_t *)(code + i) + (intptr_t)imm * 4;
+    }
+    *why = "the step getter has no call";
+    return nullptr;
+}
+
+static uint8_t *RateTimeManager() {
+    if (sTM || sRateTried) return sTM;
+    sRateTried = true;
+    typedef void *(*ResolveFn)(const char *);
+    ResolveFn resolve = (ResolveFn)Api("il2cpp_resolve_icall");
+    if (!resolve) { sRateWhy = "no il2cpp_resolve_icall"; return nullptr; }
+    const uint32_t *code = (const uint32_t *)resolve("UnityEngine.Time::get_fixedDeltaTime");
+    if (!code) code = (const uint32_t *)resolve("UnityEngine.Time::get_fixedDeltaTime()");
+    if (!code) { sRateWhy = "no native step getter"; return nullptr; }
+    const uint8_t *fn = RateFindGetter(code, &sRateWhy);
+    if (!fn) return nullptr;
+    sTM = (uint8_t *)((BFTimeMgrFn)fn)();
+    if (!sTM) sRateWhy = "no TimeManager";
+    return sTM;
+}
+
+static double RateStepAt(const uint8_t *tm, int off) {           // a rational at tm+off, in seconds
+    int64_t count = *(const int64_t *)(tm + off);
+    uint32_t num = *(const uint32_t *)(tm + off + 8), den = *(const uint32_t *)(tm + off + 12);
+    return num ? (double)count * den / num : 0.0;
+}
+
+static bool RateApply(bool on) {
+    uint8_t *tm = RateTimeManager();
+    if (!tm) return false;
+    if (on) {
+        double dt = RateStepAt(tm, 0x50);
+        float managed = RateManagedStep();
+        bool same = *(int64_t *)(tm + 0x70) == *(int64_t *)(tm + 0x50) && *(uint64_t *)(tm + 0x78) == *(uint64_t *)(tm + 0x58);
+        float inv = *(float *)(tm + 0x84);
+        if (dt < 0.002 || dt > 0.05 || fabs(managed - dt) > 1e-5 || !same || fabsf(inv - (float)(1.0 / dt)) > 0.01f * (float)(1.0 / dt)) {
+            sRateWhy = "the engine's step isn't laid out as expected (left alone)";
+            return false;
+        }
+        sRateCount0 = *(int64_t *)(tm + 0x50);
+        sRateInv0 = inv;
+        int64_t half = (sRateCount0 + 1) / 2;
+        *(int64_t *)(tm + 0x50) = half;
+        *(int64_t *)(tm + 0x70) = half;
+        *(float *)(tm + 0x84) = (float)(1.0 / RateStepAt(tm, 0x50));
+        float now = RateManagedStep();
+        if (fabs(now - dt / 2) > 1e-5) {                            // the game doesn't see it: put it back
+            *(int64_t *)(tm + 0x50) = sRateCount0;
+            *(int64_t *)(tm + 0x70) = sRateCount0;
+            *(float *)(tm + 0x84) = sRateInv0;
+            sRateWhy = "the game didn't see the new step (put back)";
+            return false;
+        }
+        sRateOn = true;
+        sRateWhy = "on";
+        char msg[120];
+        snprintf(msg, sizeof(msg), "double physics rate on: step %.3f ms -> %.3f ms", dt * 1000, now * 1000.0);
+        BFLog(PP_LOG, (const char *)msg);
+        return true;
+    }
+    if (!sRateOn) return true;
+    *(int64_t *)(tm + 0x50) = sRateCount0;
+    *(int64_t *)(tm + 0x70) = sRateCount0;
+    *(float *)(tm + 0x84) = sRateInv0;
+    sRateOn = false;
+    if (!sRateBroken) sRateWhy = "off";
+    char msg[96];
+    snprintf(msg, sizeof(msg), "double physics rate off: step back to %.3f ms", RateManagedStep() * 1000.0);
+    BFLog(PP_LOG, (const char *)msg);
+    return true;
+}
+
+// During a throw: does the ball move as fast as its velocity says? (physics time = real time)
+static double sSpdT0 = -1, sSpdY0 = 0, sSpdVSum = 0;
+static int sSpdN = 0;
+static bool sSpdDone = false;
+static void RateSpeedCheck() {
+    if (sLoc != LOC_THROWING) { sSpdT0 = -1; sSpdDone = false; return; }
+    sRateLastThrow = sRateOn;                       // the rate this throw (and so its replay) is recorded at
+    if (sSpdDone || !N.RB_getVel) return;
+    void *rb = BallBody();
+    bool ok = false;
+    Il2CppObject *bv = rb ? Invoke(N.RB_getVel, rb, nullptr, &ok) : nullptr;
+    if (!ok || !bv) return;
+    BFVec3 v = *(BFVec3 *)Unbox(bv);
+    void *tr = Invoke(N.Comp_getTransform, rb, nullptr, &ok);
+    Il2CppObject *pb = ok && tr && X.tr_getPos ? Invoke(X.tr_getPos, tr, nullptr, &ok) : nullptr;
+    if (!ok || !pb) return;
+    float y = ((BFVec3 *)Unbox(pb))->y;
+    double t = PinNow();
+    if (v.y < 3.0f || y > 16.5f) { if (sSpdT0 >= 0 && v.y < 3.0f) sSpdT0 = -1; return; }   // rolling down the lane, before the pins
+    if (sSpdT0 < 0) { sSpdT0 = t; sSpdY0 = y; sSpdVSum = 0; sSpdN = 0; return; }
+    sSpdVSum += v.y;
+    sSpdN++;
+    if (t - sSpdT0 < 0.3 || sSpdN < 8) return;
+    float ratio = (float)(((y - sSpdY0) / (t - sSpdT0)) / (sSpdVSum / sSpdN));
+    sSpdDone = true;
+    char msg[120];
+    if (!sRateOn) { sRateRatioOff = ratio; snprintf(msg, sizeof(msg), "speed check (normal rate): ball moved at %.2f x its velocity", ratio); BFLog(PP_LOG, (const char *)msg); return; }
+    sRateRatio = ratio;
+    sRateChecks++;
+    bool bad = ratio < 0.8f || ratio > 1.25f;
+    sRateBad = bad ? sRateBad + 1 : 0;
+    snprintf(msg, sizeof(msg), "speed check (double rate): ball moved at %.2f x its velocity%s", ratio, bad ? " - out of range" : "");
+    BFLog(PP_LOG, (const char *)msg);
+    if (sRateBad >= 2) {
+        sRateBroken = true;
+        sRateWhy = "switched itself off: physics ran at the wrong speed";
+        RateApply(false);
+    }
+}
+
+static void RateTick() {
+    if (!sSettled) return;
+    RateSpeedCheck();
+    if (sFrame % 30 != 0) return;
+    // A replay plays one recorded frame per physics step, so it runs at the rate its throw was recorded at (1.7.1 put
+    // the normal rate back on the replay screen, which played double-rate throws at half speed).
+    bool replay = sMode == MODE_FUN && sLoc == LOC_REPLAYER;
+    bool want = gBF.pinPhys && gBF.pinRate2x && !sRateBroken && (replay ? sRateLastThrow : gBFStatus.offline);
+    if (want && !sRateOn) RateApply(true);
+    else if (!want && sRateOn) RateApply(false);
+    else if (sRateOn && sTM && *(int64_t *)(sTM + 0x50) != (sRateCount0 + 1) / 2) {   // something put the step back
+        sRateOn = false;
+        BFLog(PP_LOG, "the engine's step changed by itself: double rate will be applied again");
+    }
+}
+
+static void RateDebug(char *buf, size_t size) {
+    snprintf(buf, size, "physics rate: want=%d on=%d step=%.3f ms (game %.3f) | %s | speed checks %d, last %.2f (normal rate %.2f)",
+             gBF.pinRate2x ? 1 : 0, sRateOn ? 1 : 0, RateManagedStep() * 1000.0f, sRateCount0 ? sRateCount0 * 1000.0 / 141120000.0 : 7.5,
+             sRateWhy, sRateChecks, sRateRatio, sRateRatioOff);
+}
+

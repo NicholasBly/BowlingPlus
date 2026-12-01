@@ -1,39 +1,27 @@
 #!/usr/bin/env python3
-"""Checks that need no compiler: the code both platforms share is byte-identical, every setting is read, saved and
+"""Checks that need no compiler: the code both platforms share (src/shared) is included by both, every setting is read, saved and
 reachable the same way on iOS and Android, the version is the same everywhere, the workflows parse and point at
 files that exist, and every Python tool compiles.
 Usage (from the repo root):  python3 tools/tests/static_checks.py"""
 import glob, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import ROOT, read, region, Checks
+from common import ROOT, IOS, ANDROID, read, region, Checks
 
 c = Checks()
 ios, android = read('src/Game.mm'), read('android/native/Game.cpp')
 
-# ---- shared native code: these sections are the same text on both platforms (per-platform bits go through macros
-# above them). A new shared section goes in this list.
-SHARED = [
-    ('// ---- 1.7.5: ball stats off, loft, game modes, ramps & obstacles ----', '// ---- platform bits for the 1.7.7 block below'),
-    ('// ---- 1.7.7: realistic oil, don\'t re-oil, oil rings ----', 'static void OilTick() {'),
-    ('// ---- 1.7.9: custom trajectory line, replay below the notch ----', '// ---- 1.7.9 block (end)'),
-    ('// ---- 1.8.1: keep board, camera stays put ----', '// ---- 1.8.1 block (end)'),
-    ('// ---- Arsenal order (1.7.5)', '// Arsenal search'),
-    ('// ---- pins keep their turn (Practice) ----', '// ---- your own pin image'),
-    ("// ---- engine methods for the two parts below", "// ---- the sweeper's banner stays in front of the bar"),
-    ('// ---- realistic pin physics (Practice) ----', "// ---- the game's own settings, for the game modes"),
-    ('// ---- 1) mirror fix ----', '// ---- 3) invisible oil'),
-]
-for a, b in SHARED:
-    try:
-        x, y = region(ios, a, b), region(android, a, b)
-    except ValueError:
-        c.ok(False, f'shared block "{a[8:50]}...": markers not found on both platforms'); continue
-    if x != y:
-        xl, yl = x.split('\n'), y.split('\n')
-        line = next((i for i in range(min(len(xl), len(yl))) if xl[i] != yl[i]), min(len(xl), len(yl)))
-        c.ok(False, f'shared block "{a[8:50]}..." differs from its line {line + 1}:\n         iOS:     {xl[line] if line < len(xl) else "(end)"}\n         Android: {yl[line] if line < len(yl) else "(end)"}')
-    else:
-        c.ok(True, f'shared block "{a[8:50]}..." identical ({x.count(chr(10))} lines)')
+# ---- shared code: src/shared/*.inc, each included once by both Game files (what used to be byte-identical blocks)
+ios_raw, and_raw = open(IOS).read(), open(ANDROID).read()
+for p in sorted(glob.glob(os.path.join(ROOT, 'src', 'shared', '*.inc'))):
+    rel = 'shared/' + os.path.basename(p)
+    line = '#include "%s"' % rel
+    n_i, n_a = ios_raw.count(line), and_raw.count(line)
+    c.ok(n_i == 1 and n_a == 1, f'shared code {rel} included once by each platform' + ('' if n_i == n_a == 1 else f' (iOS {n_i}, Android {n_a})'))
+    txt = open(p).read()
+    objc = re.search(r'@"|\bNSString\b|\[\w+ \w+:|@try|@autoreleasepool', re.sub(r'//[^\n]*', '', txt))
+    c.ok(not objc, f'shared code {rel} is plain C++ (no Objective-C)' + (f': {objc.group(0)!r}' if objc else ''))
+ios_inc = re.findall(r'#include "(shared/[\w.]+)"', ios_raw)
+c.ok(ios_inc == re.findall(r'#include "(shared/[\w.]+)"', and_raw), 'both platforms include the shared code in the same order')
 
 # ---- settings
 eng_ios, eng_and = read('src/Engine.mm'), read('android/native/Engine.cpp')

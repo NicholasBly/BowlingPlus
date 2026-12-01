@@ -156,7 +156,7 @@ jobs:
           python3 tools/dev/disasm_report.py "$UF" "$D/out/script.json" "$D/out/dump.cs" out/game-code.txt $CLASSES
           { echo "===== GAME CODE BEGIN"; cat out/game-code.txt; echo "===== GAME CODE END"; } || true
           [ -n "$DUMP_CLASSES" ] && { echo "===== GAME CLASSES BEGIN"; python3 tools/dev/dump_classes.py "$D/out/dump.cs" "$DUMP_CLASSES"; echo "===== GAME CLASSES END"; } || true
-          python3 tools/dev/verify_names.py "$D/out/dump.cs" src/Game.mm src/Engine.mm src/OilUI.mm android/native/Game.cpp android/native/Engine.cpp > out/game-names.txt || true
+          python3 tools/dev/verify_names.py "$D/out/dump.cs" src/Game.mm src/shared/*.inc src/Engine.mm src/OilUI.mm android/native/Game.cpp android/native/Engine.cpp > out/game-names.txt || true
           { echo "===== GAME NAMES BEGIN"; cat out/game-names.txt; echo "===== GAME NAMES END"; } || true
 
       - uses: actions/upload-artifact@v6

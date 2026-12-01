@@ -3,7 +3,9 @@
 test driver compiles exactly what the tweak runs. Run from the repository root:
     python3 tools/oil_verify/extract.py
 """
-src = open("src/Game.mm").read()
+import sys; sys.path.insert(0, "tools/tests")
+from common import read   # the Game file with its shared code (src/shared) in place
+src = read("src/Game.mm")
 a = src.index("struct KStep {"); b = src.index("// Step ends: exact")
 c = src.index("static const float kFilmFront"); d = src.index("static std::vector<KStep> KegelParseSteps(")
 e = src.index("static void KegelDrawExactK("); f = src.index("static NSDictionary *KegelDrawPattern(")

@@ -154,7 +154,9 @@ def main():
     ap.add_argument('--ios-addrs')
     args = ap.parse_args()
     here = os.path.dirname(os.path.abspath(__file__))
-    game = open(os.path.join(here, '../../../android/native/Game.cpp')).read()
+    sys.path.insert(0, os.path.join(here, '../../tests'))
+    from common import read   # the Game file with its shared code (src/shared) in place
+    game = read('android/native/Game.cpp')
     decoders = game[game.index('static void *RandSlotIn(const uint32_t *code) {'):game.index('static void TurnHookInstall() {')]
     ok = True
     for name, path, kind, default, override in (('Android', args.so, 'elf', ANDROID, args.android_addrs),

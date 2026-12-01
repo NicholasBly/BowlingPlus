@@ -6,7 +6,9 @@ knock pins over) and runs the checks in checks.inc.
 Usage (from the repo root):  python3 tools/dev/pinsim/run.py"""
 import os, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__))
-src = open(os.path.join(here, '../../../android/native/Game.cpp')).read()
+sys.path.insert(0, os.path.join(here, '../../tests'))
+from common import read   # the Game file with its shared code (src/shared) in place
+src = read('android/native/Game.cpp')
 a = src.index('// ---- pins keep their turn (Practice) ----')
 b = src.index('// ---- your own pin image')
 out = os.path.join(here, 'build_sim.cpp')
