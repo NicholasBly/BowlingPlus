@@ -1,5 +1,55 @@
 [
 {
+"id": "202612010132-4eef5ab",
+"branch": "test",
+"date": "2026-12-01T01:32:17Z",
+"before": "f7afdbb8a431f1bb6b0e1415738b9cd47e6099da",
+"after": "4eef5ab48242512f113e51f08ebaf700d20a32f2",
+"commits": [
+{
+"sha": "4eef5ab48242512f113e51f08ebaf700d20a32f2",
+"subject": "One copy of all the game code: src/shared runs on both platforms"
+}
+],
+"badges": {
+"spare-shooting-mode": 4,
+"auto-rack": 4,
+"keep-my-board": 1,
+"camera-stays-at-the-line": 1,
+"skip-the-pinsetter": 1,
+"oil-color": 3,
+"show-oil-thickness": 3,
+"realistic-oil": 2,
+"don-t-re-oil": 6,
+"re-oil-the-lane": 2,
+"oil-rings-on-the-ball": 2,
+"invisible-oil": 5,
+"9-pin-no-tap": 3,
+"ramps-obstacles": 9,
+"ramps": 2,
+"barstools": 2,
+"gates": 2,
+"realistic-pin-physics": 12,
+"double-physics-rate-experimental": 4,
+"fix-connection": 3,
+"match-up-skins": 10,
+"high-frame-rate": 4,
+"custom-pins": 7,
+"alley-background": 15,
+"custom-trajectory-line": 1,
+"copy-debug-info": 16,
+"copy-log": 3,
+"run-connection-test": 1
+},
+"summary": {
+"files": 46,
+"added": 4195,
+"removed": 7474,
+"features": 28,
+"other": 58
+}
+},
+{
 "id": "202612010108-f7afdbb",
 "branch": "test",
 "date": "2026-12-01T01:08:20Z",
