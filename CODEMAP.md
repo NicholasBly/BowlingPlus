@@ -35,6 +35,7 @@ Looks-only features (skins, pin pictures, the background, oil display fixes) run
 | `src/shared/` | **Game logic both platforms run** (`*.inc`, plain C++): each file is one feature area (`PinTurn`, `PinPhysics`, `OilMirror`, `ArsenalOrder`, `EngineMethods`, `PlayTools` 1.7.5, `RealisticOil` 1.7.7, `Trajectory` 1.7.9, `YourShot` 1.8.1), included by `src/Game.mm` and `android/native/Game.cpp` at the same place. |
 | `src/Game.mm` | The rest of the game logic on iOS: name resolution, game state, the per-frame tick, the features not yet in `src/shared/`, debug info. Mirrored by `android/native/Game.cpp`. |
 | `src/Il2Cpp.mm` / `.h` | The IL2CPP API wrapper: finding classes / methods / fields, `Invoke`, strings, arrays, GC handles. |
+| `src/Platform.h` / `.cpp` | The plain C++ both platforms' game code is written in: `Str` (std::string), `Fmt` (printf that takes `Str`), `BFNow` (a monotonic clock), string helpers, files, a small `Json`. Compiled into both builds. On iOS, `BFLog("...")` with C text (a template in `BFShared.h`) works as on Android, and `Text()` gives a game string as `Str` (`NSStr()` as `NSString` for the menu). |
 | `src/Menu.mm` | The shake menu (UIKit cards, switches, sliders), the pin picker. |
 | `src/OilUI.mm` | The oil pattern library, editor, Kegel import, QR, oil colour, pin library and 3D preview, alley background sheet, the game mode picker, `BFShowChoices`. |
 | `src/OilCollection.mm` | Built-in real Kegel patterns (Baton Rouge, PBA Regional 37). |
@@ -1065,7 +1066,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void LaneDebug(char *buf, size_t size)` | - |
 | `NSString *BFDebugInfo(void)` | - |
 
-#### `src/Il2Cpp.mm` (27)
+#### `src/Il2Cpp.mm` (28)
 
 | Function | What it does |
 |---|---|
@@ -1088,7 +1089,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `int IL::InvokeInt(const MethodInfo *m, void *obj, void **args, int fallback)` | - |
 | `void *IL::Unbox(Il2CppObject *boxed)` | - |
 | `Il2CppString *IL::NewString(const char *utf8)` | - |
-| `NSString *IL::Str(void *s)` | - |
+| `Str IL::Text(void *s)` | - |
+| `NSString *IL::NSStr(void *s)` | - |
 | `Il2CppArray *IL::NewArray(Il2CppClass *elementClass, size_t length)` | - |
 | `Il2CppObject *IL::NewObject(Il2CppClass *k)` | - |
 | `IL::GCHandle IL::Keep(void *obj)` | - |
@@ -1548,6 +1550,18 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void PinWrapToLayout(const uint8_t *wrap, int ww, int wh, const uint8_t *tmpl, uint8_t *out, int side)` | "Wrap" layout -> the game's pin picture. |
 | `static void PinFillAround(uint8_t *px, int side, int cleanEdges)` | Seam fix. |
 
+#### `src/Platform.h` (5)
+
+| Function | What it does |
+|---|---|
+| **printf with std::string arguments** | |
+| `template <typename T> inline T Arg(T v)` | - |
+| `inline const char *Arg(const std::string &s)` | - |
+| `inline const char *Arg(std::string &s)` | - |
+| `inline Str Fmt(const char *fmt)` | - |
+| **time** | |
+| `inline double BFNow()` | seconds, monotonic (CFAbsoluteTimeGetCurrent() on iOS) |
+
 #### `src/Privacy.mm` (12)
 
 | Function | What it does |
@@ -1979,49 +1993,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static Str TcpConnect(const struct sockaddr *sa, socklen_t len, int port, int timeoutMs)` | - |
 | `static void TestHost(const char *host, int tcpPort)` | - |
 | `void BFNetTest(void)` | - |
-
-#### `android/native/Platform.cpp` (25)
-
-| Function | What it does |
-|---|---|
-| `Str VFmt(const char *fmt, ...)` | - |
-| `bool StrHas(const Str &s, const Str &sub)` | - |
-| `bool StrHasPrefix(const Str &s, const Str &p)` | - |
-| `bool StrHasSuffix(const Str &s, const Str &p)` | - |
-| `Str StrLower(const Str &s)` | - |
-| `Str StrTrim(const Str &s, const char *chars)` | - |
-| `std::vector<Str> StrSplit(const Str &s, const Str &sep)` | - |
-| `std::vector<Str> StrSplitWS(const Str &s)` | - |
-| `Str StrJoin(const std::vector<Str> &parts, const Str &sep)` | - |
-| `Str StrLastPath(const Str &p)` | - |
-| `Str StrDelExt(const Str &p)` | - |
-| `Str StrStripTags(const Str &s)` | - |
-| `int StrInt(const Str &s)` | - |
-| `Str Utf16ToUtf8(const uint16_t *c, int n)` | - |
-| `bool ReadFile(const Str &path, std::vector<uint8_t> &out)` | - |
-| `bool WriteFile(const Str &path, const void *data, size_t n)` | - |
-| `bool FileMTime(const Str &path, double &mtime)` | - |
-| `void MakeDirs(const Str &dir)` | - |
-| `Json JNums(std::initializer_list<double> v)` | - |
-| **JSON text** | |
-| `static Str B64(const uint8_t *p, size_t n)` | - |
-| `static std::vector<uint8_t> UnB64(const Str &s)` | - |
-| `static void DumpStr(const Str &s, Str &o)` | - |
-| `static void DumpTo(const Json &j, Str &o)` | - |
-| `Str Json::Dump() const` | - |
-| `Json Json::Parse(const Str &text, bool *okOut)` | - |
-
-#### `android/native/Platform.h` (5)
-
-| Function | What it does |
-|---|---|
-| **printf with std::string arguments** | |
-| `template <typename T> inline T Arg(T v)` | - |
-| `inline const char *Arg(const std::string &s)` | - |
-| `inline const char *Arg(std::string &s)` | - |
-| `inline Str Fmt(const char *fmt)` | - |
-| **time** | |
-| `inline double BFNow()` | seconds, monotonic (CFAbsoluteTimeGetCurrent() on iOS) |
 
 ### Android Java (`android/java/com/bowlingplus/`)
 

@@ -367,7 +367,7 @@ static void *GetCompInChildren(void *go, Il2CppObject *type) {
 }
 
 static NSString *NameOf(void *unityObject) {
-    return (Alive(unityObject) && N.GetName) ? Str(Invoke(N.GetName, unityObject, nullptr)) : nil;
+    return (Alive(unityObject) && N.GetName) ? NSStr(Invoke(N.GetName, unityObject, nullptr)) : nil;
 }
 
 static void DontUnload(void *unityObject) {   // HideFlags.DontUnloadUnusedAsset
@@ -809,7 +809,7 @@ static void SpinTick() {
     for (size_t i = 0; i < Len(texts) && N.Txt_get && N.Txt_set; i++) {
         void *t = Elem(texts, i);
         if (!Alive(t)) continue;
-        NSString *cur = Str((Il2CppString *)Invoke(N.Txt_get, t, nullptr));
+        NSString *cur = NSStr((Il2CppString *)Invoke(N.Txt_get, t, nullptr));
         int shown = cur.intValue;
         if (shown <= 0) continue;
         NSString *rest = [cur substringFromIndex:[cur rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location == NSNotFound
@@ -999,7 +999,7 @@ static NSString *ItemName(void *item) {
     NSString *cached = sNames[key];
     if (cached) return cached;
     void *si = ShopItemOf(item);
-    NSString *name = si ? Str(At<void *>(si, N.shop_name)) : nil;
+    NSString *name = si ? NSStr(At<void *>(si, N.shop_name)) : nil;
     if (name.length) sNames[key] = name;
     return name;
 }
@@ -1060,7 +1060,7 @@ static NSString *DlcPath(int id) {           // the skin file's path inside the 
     if (!rec) return nil;
     static int urlOff = -2;
     if (urlOff == -2) urlOff = FieldOffset(ClassOf(rec), "dlc_url");
-    return urlOff >= 0 ? Str(At<void *>(rec, urlOff)) : nil;
+    return urlOff >= 0 ? NSStr(At<void *>(rec, urlOff)) : nil;
 }
 
 static NSSet<NSString *> *AppAssetNames() {   // file names of every asset shipped in the app's bundles
@@ -1168,7 +1168,7 @@ static void SkinDataTick() {
     for (int i = 0; i < lv.size; i++) {
         void *it = lv.items[i];
         if (!it || N.shop_name < 0) continue;
-        NSString *n = Squash(Str(At<void *>(it, N.shop_name)) ?: @"");
+        NSString *n = Squash(NSStr(At<void *>(it, N.shop_name)) ?: @"");
         if (![n hasPrefix:@"matchup"]) continue;
         if ([n isEqualToString:@"matchuppearl"]) pearl = it;
         else if ([n isEqualToString:@"matchuphybrid"]) hybrid = it;
@@ -1291,7 +1291,7 @@ static void SkinRefreshTick() {
 #include <sys/stat.h>
 #define BG_IMAGE_PATH std::string(BFBgImagePath().UTF8String ?: "")
 #define BG_LOG @"alley background: %s"
-#define BF_UTF8(s) std::string([Str(s) UTF8String] ?: "")
+#define BF_UTF8(s) std::string([NSStr(s) UTF8String] ?: "")
 NSString *BFBgImagePath(void) {
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
     return [[docs stringByAppendingPathComponent:@"BowlingPlus"] stringByAppendingPathComponent:@"bg_image.png"];
@@ -1847,7 +1847,7 @@ static int SBool(Il2CppClass *k, FieldInfo *&f, const char *name) {
 }
 static NSString *SStr(Il2CppClass *k, FieldInfo *&f, const char *name) {
     void *o = ReadStaticObj(f, k, name);
-    return o ? (Str(o) ?: @"?") : @"-";
+    return o ? (NSStr(o) ?: @"?") : @"-";
 }
 
 static NSString *QueueStrings(void *q) {   // System.Collections.Generic.Queue<string>, read by field names
@@ -1860,7 +1860,7 @@ static NSString *QueueStrings(void *q) {   // System.Collections.Generic.Queue<s
     size_t len = Len(arr);
     if (!arr || size < 0 || len == 0 || (size_t)size > len || head < 0 || (size_t)head >= len) return @"?";
     NSMutableArray *out = [NSMutableArray array];
-    for (int i = 0; i < size && i < 8; i++) [out addObject:Str(((void **)Data(arr))[((size_t)head + i) % len]) ?: @"?"];
+    for (int i = 0; i < size && i < 8; i++) [out addObject:NSStr(((void **)Data(arr))[((size_t)head + i) % len]) ?: @"?"];
     return [NSString stringWithFormat:@"[%@]", [out componentsJoinedByString:@" "]];
 }
 
@@ -1929,7 +1929,7 @@ static void DiagTick() {
             static const MethodInfo *addr = nullptr, *tp = nullptr;
             if (!addr) addr = FindMethod(ClassOf(peer), "get_ServerAddress", 0);
             if (!tp) tp = FindMethod(ClassOf(peer), "get_TransportProtocol", 0);
-            if (addr) server = Str(Invoke(addr, peer, nullptr)) ?: @"?";
+            if (addr) server = NSStr(Invoke(addr, peer, nullptr)) ?: @"?";
             if (tp) proto = InvokeInt(tp, peer, nullptr, -1);
         }
         NSString *relays = QueueStrings(ReadStaticObj(sCsRelays, N.Connector, "_relays"));
@@ -2807,7 +2807,7 @@ static NSDictionary *BuiltinSpec(int idx, void *desc) {
     NSDictionary *spec = nil;
     void *ta = sOdSrcAsset >= 0 ? At<void *>(desc, sOdSrcAsset) : nullptr;
     if (Alive(ta) && N.TA_getText) {
-        NSString *text = Str(Invoke(N.TA_getText, ta, nullptr));
+        NSString *text = NSStr(Invoke(N.TA_getText, ta, nullptr));
         if (text.length) {
             std::vector<std::string> lines;
             for (NSString *l in [text componentsSeparatedByString:@"\n"]) lines.push_back(l.UTF8String ?: "");
@@ -2816,7 +2816,7 @@ static NSDictionary *BuiltinSpec(int idx, void *desc) {
                 NSMutableArray *fw = [NSMutableArray array], *rv = [NSMutableArray array];
                 for (const KegelFileStep &k : f.fwd) [fw addObject:@[ @(k.start), @(k.stop), @(k.loads), @(k.speed), @(k.end), @(f.ul) ]];
                 for (const KegelFileStep &k : f.rev) [rv addObject:@[ @(k.start), @(k.stop), @(k.loads), @(k.speed), @(k.end), @(f.ul) ]];
-                NSString *nm = sOdName >= 0 ? Str(At<void *>(desc, sOdName)) : nil;
+                NSString *nm = sOdName >= 0 ? NSStr(At<void *>(desc, sOdName)) : nil;
                 spec = @{ @"fwd": fw, @"rev": rv, @"drop": @(f.drop), @"feet": @(f.feet), @"ul": @(f.ul), @"name": nm ?: @"pattern" };
             }
         }
@@ -2969,7 +2969,7 @@ static std::string OwBallName(void *item) { NSString *n = ItemName(item); return
 static std::string OwCustomKey() { return sCustomAppliedId.length ? std::string(sCustomAppliedId.UTF8String) : std::string(); }
 static std::string OwFilePath(const char *name) { return std::string([BFFilesDir() stringByAppendingPathComponent:@(name)].UTF8String); }
 static double OwClock() { return CFAbsoluteTimeGetCurrent(); }
-static std::string OwStr(void *s) { NSString *n = Str(s); return n.length ? std::string(n.UTF8String) : std::string(); }
+static std::string OwStr(void *s) { NSString *n = NSStr(s); return n.length ? std::string(n.UTF8String) : std::string(); }
 
 #include "shared/RealisticOil.inc"
 
@@ -3019,7 +3019,7 @@ NSArray<NSDictionary *> *BFOilBuiltins(void) {
         void *d = lv.items[i];
         if (!d) continue;
         OilDescOffsets(d);
-        NSString *nm = sOdName >= 0 ? Str(At<void *>(d, sOdName)) : nil;
+        NSString *nm = sOdName >= 0 ? NSStr(At<void *>(d, sOdName)) : nil;
         if (nm) {                                  // the game's names can carry rich-text tags: "<size=50>2011 USBC Masters</size>"
             static NSRegularExpression *tags;
             if (!tags) tags = [NSRegularExpression regularExpressionWithPattern:@"<[^>]*>" options:0 error:nil];

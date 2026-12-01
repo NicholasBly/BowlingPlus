@@ -205,3 +205,10 @@ NSData *BFMakeMatchUpBPTexturePNG(int size);
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+// BFLog with C text and std::string arguments, as on Android (the game code both platforms share is written this
+// way): BFLog("lane %d, ball %s", lane, name). A C++ overload beside the Objective-C BFLog(@"...").
+#include "Platform.h"
+template <typename... A> inline void BFLog(const char *fmt, const A &...a) { Str s = Fmt(fmt, a...); BFLog(@"%s", s.c_str()); }
+#endif

@@ -388,7 +388,7 @@ static Str Squash(const Str &s) {             // "Match-Up BP" -> "matchupbp"
     return o;
 }
 
-static const std::vector<Json> &Items(const Json *j) { return j ? j->items() : Json::Nil().items(); }
+static const std::vector<Json> &Items(const Json *j) { return j ? j->items() : Json::None().items(); }
 
 struct ListView { void **items; int size; int sizeOff; int versionOff; int version; };
 

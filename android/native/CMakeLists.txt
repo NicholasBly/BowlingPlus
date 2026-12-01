@@ -14,7 +14,7 @@ add_library(main SHARED
     Log.cpp
     Dns.cpp
     BPTexture.cpp
-    Platform.cpp
+    ../../src/Platform.cpp      # shared with iOS
 )
 
 # ../../src holds the plain C/C++ headers shared with the iOS build (KegelParse.h, PinWrap.h, PinMesh.h,

@@ -2,6 +2,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <math.h>
+#include <cmath>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -123,7 +124,12 @@ bool WriteFile(const Str &path, const void *data, size_t n) {
 bool FileMTime(const Str &path, double &mtime) {
     struct stat st;
     if (stat(path.c_str(), &st) != 0) return false;
-    mtime = st.st_mtim.tv_sec + st.st_mtim.tv_nsec * 1e-9 + st.st_size * 1e-12;   // size too, so a same-second rewrite counts
+#ifdef __APPLE__
+    const struct timespec &mt = st.st_mtimespec;     // iOS / macOS name it st_mtimespec
+#else
+    const struct timespec &mt = st.st_mtim;
+#endif
+    mtime = mt.tv_sec + mt.tv_nsec * 1e-9 + st.st_size * 1e-12;   // size too, so a same-second rewrite counts
     return true;
 }
 void MakeDirs(const Str &dir) {
