@@ -1,0 +1,585 @@
+[
+{
+"id": "202612010055-5cd7de4",
+"branch": "test",
+"date": "2026-12-01T00:55:04Z",
+"before": "441c536a74bdd58c3182f275ffcdeddd49117e94",
+"after": "5cd7de4925d15d843877c7f65053e25661a83121",
+"commits": [
+{
+"sha": "5cd7de4925d15d843877c7f65053e25661a83121",
+"subject": "The diff viewer: every push on a web page that looks like the menu"
+}
+],
+"badges": {},
+"summary": {
+"files": 8,
+"added": 1609,
+"removed": 0,
+"features": 0,
+"other": 8
+}
+},
+{
+"id": "202612010037-441c536",
+"branch": "test",
+"date": "2026-12-01T00:37:08Z",
+"before": "36142142597feb9bfbf5ce9c614ef84b7dce7256",
+"after": "441c536a74bdd58c3182f275ffcdeddd49117e94",
+"commits": [
+{
+"sha": "441c536a74bdd58c3182f275ffcdeddd49117e94",
+"subject": "Debug info names the slowest parts of each frame (the 24.6 ms spike)"
+}
+],
+"badges": {
+"copy-debug-info": 2
+},
+"summary": {
+"files": 5,
+"added": 202,
+"removed": 115,
+"features": 1,
+"other": 26
+}
+},
+{
+"id": "202611302238-3614214",
+"branch": "test",
+"date": "2026-11-30T22:38:41Z",
+"before": "9b351f670c15f36afcfae0a5b5507bd95aa57e46",
+"after": "36142142597feb9bfbf5ce9c614ef84b7dce7256",
+"commits": [
+{
+"sha": "36142142597feb9bfbf5ce9c614ef84b7dce7256",
+"subject": "Hide ball stats: the game's own level switch instead of shrinking panels"
+}
+],
+"badges": {
+"hide-ball-stats": 2,
+"copy-debug-info": 2
+},
+"summary": {
+"files": 6,
+"added": 65,
+"removed": 172,
+"features": 2,
+"other": 8
+}
+},
+{
+"id": "202611302234-9b351f6",
+"branch": "test",
+"date": "2026-11-30T22:34:45Z",
+"before": "8a61b0a56daa9287f47e61e5fb7e6006e8273248",
+"after": "9b351f670c15f36afcfae0a5b5507bd95aa57e46",
+"commits": [
+{
+"sha": "9b351f670c15f36afcfae0a5b5507bd95aa57e46",
+"subject": "Settings: drop two that did nothing (pin, pinSpec2)"
+}
+],
+"badges": {
+"copy-debug-info": 6
+},
+"summary": {
+"files": 5,
+"added": 6,
+"removed": 16,
+"features": 1,
+"other": 6
+}
+},
+{
+"id": "202611302217-8a61b0a",
+"branch": "test",
+"date": "2026-11-30T22:17:35Z",
+"before": "6fa226b13276be587c39a4a223730beb6901e597",
+"after": "8a61b0a56daa9287f47e61e5fb7e6006e8273248",
+"commits": [
+{
+"sha": "8a61b0a56daa9287f47e61e5fb7e6006e8273248",
+"subject": "Lighter start, and the tweak's own per-frame cost in debug info"
+}
+],
+"badges": {
+"copy-debug-info": 2,
+"run-connection-test": 1
+},
+"summary": {
+"files": 9,
+"added": 103,
+"removed": 9,
+"features": 2,
+"other": 18
+}
+},
+{
+"id": "202611302213-6fa226b",
+"branch": "test",
+"date": "2026-11-30T22:13:57Z",
+"before": "af018280244e9eb07a36eced1daa790f0954d705",
+"after": "6fa226b13276be587c39a4a223730beb6901e597",
+"commits": [
+{
+"sha": "6fa226b13276be587c39a4a223730beb6901e597",
+"subject": "Backup ball -> Left-handed: the game's own left / right hand setting"
+}
+],
+"badges": {
+"left-handed": 9,
+"quick-bar": 2,
+"re-oil-the-lane": 1,
+"copy-debug-info": 7,
+"run-connection-test": 1
+},
+"summary": {
+"files": 16,
+"added": 115,
+"removed": 106,
+"features": 5,
+"other": 30
+}
+},
+{
+"id": "202611301737-af01828",
+"branch": "test",
+"date": "2026-11-30T17:37:07Z",
+"before": "88ec90f6ecb3f166a9e27101adfd782108cf4318",
+"after": "af018280244e9eb07a36eced1daa790f0954d705",
+"commits": [
+{
+"sha": "af018280244e9eb07a36eced1daa790f0954d705",
+"subject": "Keep my board: your spot into the game's own save (no jump when picking a ball)"
+}
+],
+"badges": {
+"keep-my-board": 10,
+"camera-stays-at-the-line": 9,
+"skip-the-pinsetter": 9,
+"copy-debug-info": 6
+},
+"summary": {
+"files": 7,
+"added": 198,
+"removed": 13,
+"features": 4,
+"other": 12
+}
+},
+{
+"id": "202611300038-88ec90f",
+"branch": "test",
+"date": "2026-11-30T00:38:13Z",
+"before": "d23e569673ee4bfa23021e2e30da130ac9031c8a",
+"after": "88ec90f6ecb3f166a9e27101adfd782108cf4318",
+"commits": [
+{
+"sha": "88ec90f6ecb3f166a9e27101adfd782108cf4318",
+"subject": "Emulator trial: stacks of the threads that matter; note on the missing ball"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 4,
+"removed": 2,
+"features": 0,
+"other": 2
+}
+},
+{
+"id": "202611300019-d23e569",
+"branch": "test",
+"date": "2026-11-30T00:19:16Z",
+"before": "f839634bbceb4737ee0c495a050227f775e6efa3",
+"after": "d23e569673ee4bfa23021e2e30da130ac9031c8a",
+"commits": [
+{
+"sha": "d23e569673ee4bfa23021e2e30da130ac9031c8a",
+"subject": "Emulator trial: thread stacks when a command gets no answer"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 13,
+"removed": 0,
+"features": 0,
+"other": 1
+}
+},
+{
+"id": "202611292356-f839634",
+"branch": "test",
+"date": "2026-11-29T23:56:19Z",
+"before": "d070975ccf91eb7417145876a555da4abd188705",
+"after": "f839634bbceb4737ee0c495a050227f775e6efa3",
+"commits": [
+{
+"sha": "f839634bbceb4737ee0c495a050227f775e6efa3",
+"subject": "Emulator trial: cope with the seed not taking (when/unless/waitui)"
+}
+],
+"badges": {},
+"summary": {
+"files": 3,
+"added": 53,
+"removed": 18,
+"features": 0,
+"other": 7
+}
+},
+{
+"id": "202611292342-d070975",
+"branch": "test",
+"date": "2026-11-29T23:42:38Z",
+"before": "6c3e5b2eae25c30f8fb25c244a8d03cf33bce47a",
+"after": "d070975ccf91eb7417145876a555da4abd188705",
+"commits": [
+{
+"sha": "d070975ccf91eb7417145876a555da4abd188705",
+"subject": "Emulator trial: start the game again if it isn't running"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 6,
+"removed": 2,
+"features": 0,
+"other": 2
+}
+},
+{
+"id": "202611292319-6c3e5b2",
+"branch": "test",
+"date": "2026-11-29T23:19:11Z",
+"before": "1e781657d30cc7fcd53c77c0872170de2b53d4c6",
+"after": "6c3e5b2eae25c30f8fb25c244a8d03cf33bce47a",
+"commits": [
+{
+"sha": "6c3e5b2eae25c30f8fb25c244a8d03cf33bce47a",
+"subject": "Emulator trial: login screen (Play as Guest), longer wait for debug info"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 28,
+"removed": 34,
+"features": 0,
+"other": 6
+}
+},
+{
+"id": "202611292316-1e78165",
+"branch": "test",
+"date": "2026-11-29T23:16:05Z",
+"before": "8f65f622d9024afb57938da80d7ad32501686762",
+"after": "1e781657d30cc7fcd53c77c0872170de2b53d4c6",
+"commits": [
+{
+"sha": "1e781657d30cc7fcd53c77c0872170de2b53d4c6",
+"subject": "Keep my board: the camera follows a put back (the missing hands/feet/ball)"
+}
+],
+"badges": {
+"keep-my-board": 8,
+"camera-stays-at-the-line": 8,
+"skip-the-pinsetter": 8,
+"copy-debug-info": 4
+},
+"summary": {
+"files": 5,
+"added": 44,
+"removed": 15,
+"features": 4,
+"other": 3
+}
+},
+{
+"id": "202611292302-8f65f62",
+"branch": "test",
+"date": "2026-11-29T23:02:54Z",
+"before": "f29976598db11d302dfd07702861812cee5e6c23",
+"after": "8f65f622d9024afb57938da80d7ad32501686762",
+"commits": [
+{
+"sha": "8f65f622d9024afb57938da80d7ad32501686762",
+"subject": "Emulator trial: start past the tutorial (seeded save), tutorial test command"
+}
+],
+"badges": {
+"copy-debug-info": 1,
+"copy-log": 1
+},
+"summary": {
+"files": 5,
+"added": 94,
+"removed": 13,
+"features": 2,
+"other": 10
+}
+},
+{
+"id": "202611292251-f299765",
+"branch": "test",
+"date": "2026-11-29T22:51:47Z",
+"before": "1efb943a69b4581d4838bf045ab9c40b84906092",
+"after": "f29976598db11d302dfd07702861812cee5e6c23",
+"commits": [
+{
+"sha": "f29976598db11d302dfd07702861812cee5e6c23",
+"subject": "1.8.1: keep my board, seamless (the game saves your board); emulator: root and saved data"
+}
+],
+"badges": {
+"keep-my-board": 8,
+"camera-stays-at-the-line": 7,
+"skip-the-pinsetter": 7,
+"copy-debug-info": 4
+},
+"summary": {
+"files": 9,
+"added": 114,
+"removed": 37,
+"features": 4,
+"other": 13
+}
+},
+{
+"id": "202611291859-1efb943",
+"branch": "test",
+"date": "2026-11-29T18:59:31Z",
+"before": "2f9b43c67d5b2a8be754e20301ff9a9bcf7bb9ae",
+"after": "1efb943a69b4581d4838bf045ab9c40b84906092",
+"commits": [
+{
+"sha": "1efb943a69b4581d4838bf045ab9c40b84906092",
+"subject": "Emulator trial: keep the game download between runs"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 15,
+"removed": 2,
+"features": 0,
+"other": 3
+}
+},
+{
+"id": "202611291848-2f9b43c",
+"branch": "test",
+"date": "2026-11-29T18:48:28Z",
+"before": "9f21c07b213eeb78aea005c42bd019a62a3c3706",
+"after": "2f9b43c67d5b2a8be754e20301ff9a9bcf7bb9ae",
+"commits": [
+{
+"sha": "2f9b43c67d5b2a8be754e20301ff9a9bcf7bb9ae",
+"subject": "Emulator trial: past Jason's bubble at the rack, then the ball"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 12,
+"removed": 2,
+"features": 0,
+"other": 1
+}
+},
+{
+"id": "202611291838-9f21c07",
+"branch": "test",
+"date": "2026-11-29T18:38:10Z",
+"before": "dbc813ce946fd7d9d8198b5c1c7b356953c4f9c2",
+"after": "9f21c07b213eeb78aea005c42bd019a62a3c3706",
+"commits": [
+{
+"sha": "9f21c07b213eeb78aea005c42bd019a62a3c3706",
+"subject": "Emulator trial: pick the green ball on the rack, then throw from the shoes"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 10,
+"removed": 7,
+"features": 0,
+"other": 2
+}
+},
+{
+"id": "202611291826-dbc813c",
+"branch": "test",
+"date": "2026-11-29T18:26:38Z",
+"before": "9e3bc2fc0584e4823c628dec346130260d076231",
+"after": "dbc813ce946fd7d9d8198b5c1c7b356953c4f9c2",
+"commits": [
+{
+"sha": "dbc813ce946fd7d9d8198b5c1c7b356953c4f9c2",
+"subject": "Emulator trial: past the Oil Manager (Apply / Close), the rack, a throw"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 21,
+"removed": 8,
+"features": 0,
+"other": 1
+}
+},
+{
+"id": "202611291812-9e3bc2f",
+"branch": "test",
+"date": "2026-11-29T18:12:54Z",
+"before": "19bc5b8c53a09c90d2bfd8fdf8a48ce76b86f0e5",
+"after": "9e3bc2fc0584e4823c628dec346130260d076231",
+"commits": [
+{
+"sha": "9e3bc2fc0584e4823c628dec346130260d076231",
+"subject": "Emulator trial: keep agreeing to the consent dialog until the lane's up"
+}
+],
+"badges": {},
+"summary": {
+"files": 3,
+"added": 24,
+"removed": 12,
+"features": 0,
+"other": 7
+}
+},
+{
+"id": "202611291752-19bc5b8",
+"branch": "test",
+"date": "2026-11-29T17:52:57Z",
+"before": "38aea4c4495d5d7a9453643fd432a3a8bcab5cd5",
+"after": "19bc5b8c53a09c90d2bfd8fdf8a48ce76b86f0e5",
+"commits": [
+{
+"sha": "19bc5b8c53a09c90d2bfd8fdf8a48ce76b86f0e5",
+"subject": "Emulator trial: answers marked with their own id; the rack after Continue"
+}
+],
+"badges": {},
+"summary": {
+"files": 3,
+"added": 29,
+"removed": 31,
+"features": 0,
+"other": 5
+}
+},
+{
+"id": "202611291740-38aea4c",
+"branch": "test",
+"date": "2026-11-29T17:40:36Z",
+"before": "9450850621bd306802e7bab684c774129fce5faf",
+"after": "38aea4c4495d5d7a9453643fd432a3a8bcab5cd5",
+"commits": [
+{
+"sha": "38aea4c4495d5d7a9453643fd432a3a8bcab5cd5",
+"subject": "Emulator trial: the pattern screen's Continue; stale answers marked"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 12,
+"removed": 9,
+"features": 0,
+"other": 7
+}
+},
+{
+"id": "202611291730-9450850",
+"branch": "test",
+"date": "2026-11-29T17:30:27Z",
+"before": "7db595f64c4e4d6834c255b642e68d261b822d05",
+"after": "9450850621bd306802e7bab684c774129fce5faf",
+"commits": [
+{
+"sha": "9450850621bd306802e7bab684c774129fce5faf",
+"subject": "Emulator trial: into Practice by button name, then a throw"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 27,
+"removed": 9,
+"features": 0,
+"other": 1
+}
+},
+{
+"id": "202611291720-7db595f",
+"branch": "test",
+"date": "2026-11-29T17:20:33Z",
+"before": "56d0679cf016ad33f48b8a5fdb225532241151d0",
+"after": "7db595f64c4e4d6834c255b642e68d261b822d05",
+"commits": [
+{
+"sha": "7db595f64c4e4d6834c255b642e68d261b822d05",
+"subject": "Emulator trial: list the buttons on screen and press them by name (ui, click)"
+}
+],
+"badges": {
+"copy-debug-info": 1,
+"copy-log": 1
+},
+"summary": {
+"files": 5,
+"added": 105,
+"removed": 15,
+"features": 2,
+"other": 8
+}
+},
+{
+"id": "202611291708-56d0679",
+"branch": "test",
+"date": "2026-11-29T17:08:05Z",
+"before": "ce6f583f15c85bb6a8e70f6b5b1e18f72b2f63de",
+"after": "56d0679cf016ad33f48b8a5fdb225532241151d0",
+"commits": [
+{
+"sha": "56d0679cf016ad33f48b8a5fdb225532241151d0",
+"subject": "Emulator trial: past the main screen's bubble, full-size menu screenshots"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 14,
+"removed": 5,
+"features": 0,
+"other": 4
+}
+},
+{
+"id": "202611291657-ce6f583",
+"branch": "test",
+"date": "2026-11-29T16:57:57Z",
+"before": "2f2816dc541bc051c58cda0ebb6eea09ebf3da8f",
+"after": "ce6f583f15c85bb6a8e70f6b5b1e18f72b2f63de",
+"commits": [
+{
+"sha": "ce6f583f15c85bb6a8e70f6b5b1e18f72b2f63de",
+"subject": "Emulator trial: skip the tutorial with BowlingPlus's own command"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 7,
+"removed": 13,
+"features": 0,
+"other": 1
+}
+}
+]
