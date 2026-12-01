@@ -433,6 +433,17 @@ struct ObjRef {
 // Game state
 // ---------------------------------------------------------------------------
 static int sFrame = 0, sLoc = -1, sPrevLoc = -1, sMode = -1;
+
+// How long BowlingPlus's own per-frame work takes (src/TickTime.h): Copy debug info's "tick:" line, and each part on its
+// own (TIMED around every tick in BFEngineTick and its groups) so a spike has a name.
+#include "TickTime.h"
+#include <time.h>
+static BPTickWindow sTickTime;
+static BPTickParts sTickParts;
+static double TickNowUs() { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec * 1e6 + ts.tv_nsec / 1e3; }
+#define TIMED(call) do { static const int tid_ = sTickParts.Id(#call); double t0_ = TickNowUs(); call; \
+                         sTickParts.Add(tid_, TickNowUs() - t0_, sFrame); } while (0)
+
 static Ref sRPT;                        // RunPsycsTest: the game's main lane/throw controller
 static CFAbsoluteTime sRPTSince = 0;    // when the lane controller showed up
 static bool sSettled = false;           // lane up for a few seconds: safe to use game data
@@ -5858,13 +5869,13 @@ static void HandTick() {
 }
 
 static void Bp175Tick() {                         // after SpeedTick and SpinTick
-    LaneRefTick();
-    BallStatsTick();
-    LoftTick();
-    HandTick();
-    RampsTick();
-    DampTick();
-    GameModeTick();
+    TIMED(LaneRefTick());
+    TIMED(BallStatsTick());
+    TIMED(LoftTick());
+    TIMED(HandTick());
+    TIMED(RampsTick());
+    TIMED(DampTick());
+    TIMED(GameModeTick());
 }
 
 static void Bp175Debug(char *buf, size_t size) {
@@ -6542,12 +6553,12 @@ static void OwTextTick() {
 }
 
 static void Bp177Tick() {                          // after SpinTick and Bp175Tick
-    OwDispTick();
-    OwWearTick();
-    KeepOilTick();
-    OwGripTick();
-    OwRingsTick();
-    OwTextTick();
+    TIMED(OwDispTick());
+    TIMED(OwWearTick());
+    TIMED(KeepOilTick());
+    TIMED(OwGripTick());
+    TIMED(OwRingsTick());
+    TIMED(OwTextTick());
 }
 
 // Every ball in the store with its type (Copy debug info's "balls:" lines; paste them into a file for
@@ -6587,12 +6598,12 @@ void BFWipeBall(void) { sOwWipeAsk = true; }
 float BFOilBallLevel(void) { return sOwBallLevel.load(); }
 
 static void OilTick() {
-    OilBreakdownTick();                           // every frame (it watches for the end of a shot)
-    OilMirrorTick();                              // every frame (cheap texture check), full pass every 30
+    TIMED(OilBreakdownTick());                           // every frame (it watches for the end of a shot)
+    TIMED(OilMirrorTick());                              // every frame (cheap texture check), full pass every 30
     if (sFrame % 30 != 0) return;
-    OilThicknessTick();
-    OilInvisibleTick();
-    OilCustomTick();
+    TIMED(OilThicknessTick());
+    TIMED(OilInvisibleTick());
+    TIMED(OilCustomTick());
 }
 
 // ---- platform bits for the 1.7.9 block below (iOS): the top safe area and the screen's height, in points (read
@@ -6913,8 +6924,8 @@ static void NotchTick() {
 }
 
 static void Bp179Tick() {                          // after Bp177Tick
-    TrajTick();
-    NotchTick();
+    TIMED(TrajTick());
+    TIMED(NotchTick());
 }
 
 // Copy debug info's 1.7.9 line (the game's thread).
@@ -7334,8 +7345,8 @@ static void ReplaySoundTick() {
 }
 
 static void Bp181Tick() {                          // after Bp179Tick
-    ShotKeepTick();
-    ReplaySoundTick();
+    TIMED(ShotKeepTick());
+    TIMED(ReplaySoundTick());
 }
 
 // Copy debug info's 1.8.1 lines (the game's thread).
@@ -7616,12 +7627,6 @@ bool BFPinTapAt(float u, float v) {
 // ---------------------------------------------------------------------------
 // Main loop + menu text
 // ---------------------------------------------------------------------------
-// How long BowlingPlus's own per-frame work takes (src/TickTime.h), for Copy debug info's "tick:" line.
-#include "TickTime.h"
-#include <time.h>
-static BPTickWindow sTickTime;
-static double TickNowUs() { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec * 1e6 + ts.tv_nsec / 1e3; }
-
 void BFEngineTick(void) {
     sFrame++;
     if (sStartTime == 0) sStartTime = CFAbsoluteTimeGetCurrent();
@@ -7639,33 +7644,33 @@ void BFEngineTick(void) {
     double tick0 = TickNowUs();
     @try {
         try {
-            UpdateState();
-            TutorialTick();
-            StuckTick();
-            SpinnerTick();
-            DiagTick();
-            OilTick();
-            FpsTick();
-            PinTurnTick();
-            PinPhysTick();
-            RateTick();
-            NoTapTick();
-            BgTick();
-            BannerTopTick();
-            PinImageTick();
-            BallCCDTick();
-            SpeedTick();
-            SpinTick();
-            Bp175Tick();
-            Bp177Tick();
-            Bp179Tick();
-            Bp181Tick();
-            SpareTick();
-            CurrentBallTick();
-            SkinDataTick();
-            SkinRefreshTick();
-            InHandFallbackTick();
-            ArsenalTick();
+            TIMED(UpdateState());
+            TIMED(TutorialTick());
+            TIMED(StuckTick());
+            TIMED(SpinnerTick());
+            TIMED(DiagTick());
+            TIMED(OilTick());
+            TIMED(FpsTick());
+            TIMED(PinTurnTick());
+            TIMED(PinPhysTick());
+            TIMED(RateTick());
+            TIMED(NoTapTick());
+            TIMED(BgTick());
+            TIMED(BannerTopTick());
+            TIMED(PinImageTick());
+            TIMED(BallCCDTick());
+            TIMED(SpeedTick());
+            TIMED(SpinTick());
+            TIMED(Bp175Tick());
+            TIMED(Bp177Tick());
+            TIMED(Bp179Tick());
+            TIMED(Bp181Tick());
+            TIMED(SpareTick());
+            TIMED(CurrentBallTick());
+            TIMED(SkinDataTick());
+            TIMED(SkinRefreshTick());
+            TIMED(InHandFallbackTick());
+            TIMED(ArsenalTick());
         } catch (...) {
             BFLog(@"C++ exception in tick");
         }
@@ -7673,6 +7678,7 @@ void BFEngineTick(void) {
         BFLog(@"ObjC exception in tick: %@", e);
     }
     sTickTime.Add(TickNowUs() - tick0);
+    sTickParts.EndFrame();
     sPrevLoc = sLoc;
 }
 
@@ -7772,6 +7778,7 @@ NSString *BFDebugInfo(void) {
         gBFStatus.engineReady, sSettled, gBFSafeMode, sMode, sLoc, gBFStatus.offline, sInTutorial, sFrame];
     [s appendFormat:@"tick: BowlingPlus's own work each frame, avg %.0f us, slowest %.0f us (last %d frames), slowest since start %.0f us, %d frames timed\n",
         sTickTime.avgUs, sTickTime.maxUs, (int)BP_TICK_WINDOW, sTickTime.worstUs, sTickTime.frames];
+    { char tp[900]; sTickParts.Report(tp, sizeof(tp), 5); [s appendFormat:@"tick %s\n", tp]; }
     [s appendFormat:@"%s\n", BPCfgLine(gBFCfg, [UIApplication sharedApplication].applicationState != UIApplicationStateBackground,
                                         ![UIApplication sharedApplication].protectedDataAvailable).c_str()];
     { char ow[1000]; BFOilWearText(ow, sizeof(ow)); if (ow[0]) [s appendFormat:@"%s\n", ow]; }

@@ -272,7 +272,8 @@ the game, what it undoes.
 - **Menu and UI glue**: `BFMenuToggle` (shake -> `BFHandleShake`), `BFMenuVisible`, `BFOverlayVisible` (Android:
   a panel is open), `BFMenuButtonRefresh`, `BFShowChoices`, `BFStatusLine`, `BFBallLine`.
 - **Diagnostics**: `BFDebugInfo` (Copy debug info: one line per feature, the place to check anything after a
-  device test; its `tick:` line is BowlingPlus's own time per frame, `BFEngineTick` timed into `src/TickTime.h`), `BFLog` / `BFLogLine` / `BFLogEvent` / `BFLogText` (Copy log), `BFDeviceLine`, `BFAppAssetList`,
+  device test; its `tick:` line is BowlingPlus's own time per frame, `BFEngineTick` timed into `src/TickTime.h`, and the
+  `tick slowest parts` line names the slowest ticks: `TIMED(...)` wraps every call in `BFEngineTick` and its groups), `BFLog` / `BFLogLine` / `BFLogEvent` / `BFLogText` (Copy log), `BFDeviceLine`, `BFAppAssetList`,
   `BFWriteBackup`, `BFDataDir`.
 
 ## 6. Patterns used everywhere
@@ -637,6 +638,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static NSString *Squash(NSString *s)` | "Match-Up BP" -> "matchupbp" |
 | `static bool ReadList(void *list, ListView &lv)` | System.Collections.Generic.List<T> |
 | **Game state** | |
+| `static double TickNowUs()` | - |
 | `static void NotReady()` | - |
 | `static void *SeekFirst(Seek &k, Il2CppObject *type, int base, int cap)` | - |
 | `static bool AtMainMenu()` | The game's own main menu is up, so its startup (scene, data, login) is done. |
@@ -1034,8 +1036,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool ColliderRectOnScreen(void *col, float r[4])` | a collider's box on screen (the little screen under the ball return) |
 | `static bool Inside(const float r[4], float u, float v)` | with a little extra room for a fingertip |
 | `bool BFPinTapAt(float u, float v)` | u, v: the tap as 0..1 of the screen, v up. |
-| **How long BowlingPlus's own per-frame work takes (src/TickTime.h), for Copy debug info's "t** | |
-| `static double TickNowUs()` | - |
+| **Main loop + menu text** | |
 | `void BFEngineTick(void)` | - |
 | `NSString *BFStatusLine(void)` | - |
 | `NSString *BFBallLine(void)` | - |
@@ -1680,6 +1681,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static const std::vector<Json> &Items(const Json *j)` | - |
 | `static bool ReadList(void *list, ListView &lv)` | System.Collections.Generic.List<T> |
 | **Game state** | |
+| `static double TickNowUs()` | - |
 | `static void NotReady()` | - |
 | `static void *SeekFirst(Seek &k, Il2CppObject *type, int base, int cap)` | - |
 | `static bool AtMainMenu()` | The game's own main menu is up, so its startup (scene, data, login) is done. |
@@ -2082,8 +2084,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool ColliderRectOnScreen(void *col, float r[4])` | a collider's box on screen (the little screen under the ball return) |
 | `static bool Inside(const float r[4], float u, float v)` | with a little extra room for a fingertip |
 | `bool BFPinTapAt(float u, float v)` | u, v: the tap as 0..1 of the screen, v up. |
-| **How long BowlingPlus's own per-frame work takes (src/TickTime.h), for Copy debug info's "t** | |
-| `static double TickNowUs()` | - |
+| **Main loop + menu text** | |
 | `void BFEngineTick(void)` | - |
 | `Str BFStatusLine(void)` | - |
 | `Str BFBallLine(void)` | - |
