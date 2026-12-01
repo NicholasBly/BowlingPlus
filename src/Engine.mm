@@ -48,6 +48,8 @@ NSString *BFFilesDir(void) {
     return dir;
 }
 
+Str BFDataDir(void) { return StrOf(BFFilesDir()); }   // the same folder, for the shared game code (src/shared)
+
 // Writes a plist-type object (dictionary / array) as JSON, atomically, readable after the first unlock.
 bool BFWriteJsonFile(NSString *name, id obj) {
     if (!obj || ![NSJSONSerialization isValidJSONObject:obj]) return false;

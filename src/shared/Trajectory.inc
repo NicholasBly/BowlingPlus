@@ -1,7 +1,7 @@
 // Shared by src/Game.mm and android/native/Game.cpp (each includes it at the same place, so it sees the same
 // names around it). 1.7.9: the custom trajectory line, the replay below the notch.
 // ---- 1.7.9: custom trajectory line, replay below the notch ----
-// (shared by src/Game.mm and android/native/Game.cpp; NtTopInset is set just above this block.) Looks only, so they run
+// (NtTopInset, the screen's top safe area, comes from each platform's Game file.) Looks only, so they run
 // everywhere (online too). The numbers are src/Trajectory.h (tools/tests/traj).
 //  - Custom trajectory line (gBF.trajCustom): the game draws its aim line with two LineRenderers under TrajectoryHolder
 //    (_ballThrow: release to pins, _ballRunUp: the run-up), in one of its two looks (_data: the purple "Simple" material

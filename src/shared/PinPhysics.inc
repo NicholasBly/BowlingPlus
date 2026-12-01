@@ -104,7 +104,7 @@ static void PinPhysTick() {
     if (!want && !sPPApplied) return;
     if (!PPResolve() || !X.tr_child || !X.go_getComponent || !X.comp_go) return;
     if (sPPCount && !Alive(sPPMat[0].get())) { sPPCount = 0; sPPApplied = false; }   // a new scene: find them again
-    if (!want) { PPRestore(); BFLog(PP_LOG, "off: the game's own pin friction is back"); return; }
+    if (!want) { PPRestore(); BFLog("pin physics: %s", "off: the game's own pin friction is back"); return; }
     if (!sPPCount) {
         Il2CppArray *k = TurnKegels();
         for (size_t i = 0; k && i < Len(k); i++) {
@@ -116,7 +116,7 @@ static void PinPhysTick() {
         if (!sPPCount) return;
         char msg[160];
         snprintf(msg, sizeof(msg), "found %d pin colliders (their own friction %.2f static / %.2f dynamic)", sPPCount, sPPSf0[0], sPPDf0[0]);
-        BFLog(PP_LOG, (const char *)msg);
+        BFLog("pin physics: %s", (const char *)msg);
     }
     float f = PinFriction();
     for (int i = 0; i < sPPCount; i++) {                 // set, and put back if anything changed it
@@ -127,7 +127,7 @@ static void PinPhysTick() {
     if (!sPPApplied) {
         char msg[96];
         snprintf(msg, sizeof(msg), "on: pin friction %.2f", f);
-        BFLog(PP_LOG, (const char *)msg);
+        BFLog("pin physics: %s", (const char *)msg);
     }
     sPPApplied = true;
 }
@@ -141,7 +141,7 @@ static void PinPhysRack(int knocked, bool fullRack, unsigned leave) {
     char msg[160];
     if (!fullRack) {
         snprintf(msg, sizeof(msg), "second ball: %d down%s%s (%s)", knocked, pins[0] ? ", left " : ", all down", pins, sPPApplied ? "realistic" : "game's own");
-        BFLog(PP_LOG, (const char *)msg);
+        BFLog("pin physics: %s", (const char *)msg);
         return;
     }
     PPStats &s = sPPStats[sPPApplied ? (sRateOn ? 2 : 1) : 0];
@@ -151,7 +151,7 @@ static void PinPhysRack(int knocked, bool fullRack, unsigned leave) {
     else if (knocked == 9) for (int i = 0; i < 10; i++) if (leave >> i & 1) s.leaves[i]++;
     snprintf(msg, sizeof(msg), "first ball: %s%s%s (%s, friction %.2f)", knocked >= 10 ? "strike" : "", knocked >= 10 ? "" : "left ", knocked >= 10 ? "" : pins,
              sPPApplied ? (sRateOn ? "realistic, double rate" : "realistic") : "game's own", sPPApplied ? PinFriction() : sPPCount ? sPPDf0[0] : 0.5f);
-    BFLog(PP_LOG, (const char *)msg);
+    BFLog("pin physics: %s", (const char *)msg);
 }
 
 // ---- double physics rate (Practice, experimental) ----
@@ -253,7 +253,7 @@ static bool RateApply(bool on) {
         sRateWhy = "on";
         char msg[120];
         snprintf(msg, sizeof(msg), "double physics rate on: step %.3f ms -> %.3f ms", dt * 1000, now * 1000.0);
-        BFLog(PP_LOG, (const char *)msg);
+        BFLog("pin physics: %s", (const char *)msg);
         return true;
     }
     if (!sRateOn) return true;
@@ -264,7 +264,7 @@ static bool RateApply(bool on) {
     if (!sRateBroken) sRateWhy = "off";
     char msg[96];
     snprintf(msg, sizeof(msg), "double physics rate off: step back to %.3f ms", RateManagedStep() * 1000.0);
-    BFLog(PP_LOG, (const char *)msg);
+    BFLog("pin physics: %s", (const char *)msg);
     return true;
 }
 
@@ -294,13 +294,13 @@ static void RateSpeedCheck() {
     float ratio = (float)(((y - sSpdY0) / (t - sSpdT0)) / (sSpdVSum / sSpdN));
     sSpdDone = true;
     char msg[120];
-    if (!sRateOn) { sRateRatioOff = ratio; snprintf(msg, sizeof(msg), "speed check (normal rate): ball moved at %.2f x its velocity", ratio); BFLog(PP_LOG, (const char *)msg); return; }
+    if (!sRateOn) { sRateRatioOff = ratio; snprintf(msg, sizeof(msg), "speed check (normal rate): ball moved at %.2f x its velocity", ratio); BFLog("pin physics: %s", (const char *)msg); return; }
     sRateRatio = ratio;
     sRateChecks++;
     bool bad = ratio < 0.8f || ratio > 1.25f;
     sRateBad = bad ? sRateBad + 1 : 0;
     snprintf(msg, sizeof(msg), "speed check (double rate): ball moved at %.2f x its velocity%s", ratio, bad ? " - out of range" : "");
-    BFLog(PP_LOG, (const char *)msg);
+    BFLog("pin physics: %s", (const char *)msg);
     if (sRateBad >= 2) {
         sRateBroken = true;
         sRateWhy = "switched itself off: physics ran at the wrong speed";
@@ -320,7 +320,7 @@ static void RateTick() {
     else if (!want && sRateOn) RateApply(false);
     else if (sRateOn && sTM && *(int64_t *)(sTM + 0x50) != (sRateCount0 + 1) / 2) {   // something put the step back
         sRateOn = false;
-        BFLog(PP_LOG, "the engine's step changed by itself: double rate will be applied again");
+        BFLog("pin physics: %s", "the engine's step changed by itself: double rate will be applied again");
     }
 }
 
@@ -330,3 +330,30 @@ static void RateDebug(char *buf, size_t size) {
              sRateWhy, sRateChecks, sRateRatio, sRateRatioOff);
 }
 
+static void PinPhysStatus(char *buf, size_t size) {
+    char part[3][120];
+    for (int k = 0; k < 3; k++) {
+        const PPStats &s = sPPStats[k];
+        if (!s.balls) snprintf(part[k], sizeof(part[k]), "no first balls yet");
+        else snprintf(part[k], sizeof(part[k]), "%d first ball%s, %d strike%s (%.0f%%), %.1f pins", s.balls, s.balls == 1 ? "" : "s",
+                      s.strikes, s.strikes == 1 ? "" : "s", 100.0 * s.strikes / s.balls, (double)s.pins / s.balls);
+    }
+    snprintf(buf, size, "Realistic: %s\nRealistic + double rate: %s\nGame's own: %s%s%s", part[1], part[2], part[0],
+             sRateBroken ? "\nDouble rate: " : "", sRateBroken ? sRateWhy : "");
+}
+
+static void PinPhysDebug(char *buf, size_t size) {
+    int topPin = -1, topN = 0;
+    for (int i = 0; i < 10; i++) if (sPPStats[1].leaves[i] > topN) { topN = sPPStats[1].leaves[i]; topPin = i + 1; }
+    snprintf(buf, size, "pin physics: on=%d friction=%.2f (own %.2f/%.2f) colliders=%d applied=%d sets=%d fails=%d | first balls realistic %d/%d strikes %d pins (top leave %d x%d) | own %d/%d strikes %d pins",
+             gBF.pinPhys ? 1 : 0, PinFriction(), sPPCount ? sPPSf0[0] : -1.0f, sPPCount ? sPPDf0[0] : -1.0f, sPPCount, sPPApplied ? 1 : 0, sPPSets, sPPFails,
+             sPPStats[1].strikes, sPPStats[1].balls, sPPStats[1].pins, topPin, topN, sPPStats[0].strikes, sPPStats[0].balls, sPPStats[0].pins);
+    size_t used = strlen(buf);
+    if (used + 1 < size) snprintf(buf + used, size - used, " | double rate %d/%d strikes %d pins", sPPStats[2].strikes, sPPStats[2].balls, sPPStats[2].pins);
+}
+
+Str BFPinPhysStatus(void) {                       // for the menu
+    char buf[300];
+    PinPhysStatus(buf, sizeof(buf));
+    return Str(buf);
+}

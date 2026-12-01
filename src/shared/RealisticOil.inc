@@ -1,8 +1,7 @@
 // Shared by src/Game.mm and android/native/Game.cpp (each includes it at the same place, so it sees the same
 // names around it). 1.7.7: realistic oil (wear, carrydown, ball types), don't re-oil, oil rings on the ball, wipe.
 // ---- 1.7.7: realistic oil, don't re-oil, oil rings ----
-// (shared by src/Game.mm and android/native/Game.cpp; OW_LOG, OwBallName, OwCustomKey, OwFilePath, OwClock and OwStr are set
-// just above this block.) Practice only. The model is src/OilWear.h (tools/tests/oil), the ball types
+// Practice only. The model is src/OilWear.h (tools/tests/oil), the ball types
 // src/BallCovers.h (tools/tests/balls), the decisions below are checked by tools/tests/keepoil.
 //  - Realistic oil (gBF.oilReal): every frame of a throw, the ball's contact walks the current pattern's live grid
 //    (OilMatrix) through ow::Step, by the ball's cover, speed and spin; the game's own push (displacement_percent)
@@ -22,13 +21,15 @@
 #include <string>
 #include <vector>
 
+static std::string OwFilePath(const char *name) { return BFDataDir() + "/" + name; }   // files/BowlingPlus (Library/Application Support on iOS)
+
 static void OwLog(const char *fmt, ...) {
     char buf[300];
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    BFLog(OW_LOG, (const char *)buf);
+    BFLog("%s", (const char *)buf);
 }
 
 // ---- keep-oil decisions (begin)
@@ -174,7 +175,7 @@ static OwBall *OwCurrentBall() {
     }
     OwBall &b = it->second;
     if (!b.known) {
-        b.name = OwBallName(item);
+        b.name = ItemName(item);
         if (!b.name.empty()) {                              // the store data may not be ready yet: try again later
             OwYoursLoad();
             auto y = sOwYours.find(b.name);
@@ -247,7 +248,7 @@ static void OwWearTick() {
                    (sLoc == LOC_START_POS || sLoc == LOC_BALL_RETURNER || sLoc == LOC_UPPER_SCREEN);
     sOwGripActive = false;
     if (!BpPractice()) { sOwHavePrev = false; sOwBall = nullptr; return; }
-    double now = OwClock();
+    double now = BFNow();
     sOwBall = OwCurrentBall();
     OwAsks(sOwBall);
     if (!gBF.oilReal || !sOwBall) { sOwHavePrev = false; return; }
@@ -481,7 +482,7 @@ static int sKeepShots = 0, sKeepReoils = 0, sKeepReleases = 0, sKeepRestored = 0
 static std::string KeepKeyNow() {
     char b[24];
     snprintf(b, sizeof(b), "%d|", OilSelected());
-    return std::string(b) + OwCustomKey();
+    return std::string(b) + sCustomAppliedId;
 }
 static bool KeepGrids(void *d, OilGrid &src, OilGrid &live) {
     if (!d) return false;
@@ -677,7 +678,7 @@ static std::string OwBallsList() {
     for (int i = 0; i < lv.size; i++) {
         void *it = lv.items[i];
         if (!it || TexcOff(it) < 0) continue;                // balls are the store entries with a texc field
-        std::string name = OwStr(At<void *>(it, N.shop_name));
+        std::string name = Text(At<void *>(it, N.shop_name));
         if (name.empty()) continue;
         int how = BP_HOW_DEFAULT, c;
         auto y = sOwYours.find(name);

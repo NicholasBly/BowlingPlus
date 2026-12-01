@@ -24,7 +24,7 @@
 // lane at the last rack. That new turn is decided in advance (sTurnPend, BowlingPlus's own random draw; the game's
 // draw still happens and is discarded), so the pinsetter can already carry the pin with it (see the pinsetter part
 // below). Outside Practice the game's own turn is used (and remembered, so nothing jumps when you come back).
-static double PinNow() { return PIN_TURN_CLOCK; }   // seconds (platform clock for the shared pin code)
+static double PinNow() { return BFNow(); }   // seconds, monotonic
 
 struct Quat { float x, y, z, w; };
 static Ref sInvData;                       // InventaryData (also used by the pin image code and Copy debug info)
@@ -435,7 +435,7 @@ static void PinTurnTick() {
         TurnHookInstall();
         char msg[160];
         snprintf(msg, sizeof(msg), "%s (%d call site%s)", sTurnWhy, sTurnSites, sTurnSites == 1 ? "" : "s");
-        BFLog(PIN_TURN_LOG, (const char *)msg);
+        BFLog("pin turns: %s", (const char *)msg);
     }
     sTurnKeep = sTurnHook == 1 && sSettled && sMode == MODE_FUN;   // Practice, its replays included
     if (sSettled) { PinsetterTurnTick(); SweeperBannerTick(); }

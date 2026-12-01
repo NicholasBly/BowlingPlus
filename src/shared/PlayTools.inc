@@ -1,7 +1,6 @@
 // Shared by src/Game.mm and android/native/Game.cpp (each includes it at the same place, so it sees the same
 // names around it). 1.7.5: hide ball stats, loft, left or right hand, game modes (9-pin no-tap...), ramps & obstacles.
 // ---- 1.7.5: ball stats off, loft, game modes, ramps & obstacles ----
-// (shared by src/Game.mm and android/native/Game.cpp; BP175_LOG and BP175_CLOCK are set just above this block)
 #include <stdarg.h>
 
 static void Bp175Log(const char *fmt, ...) {
@@ -10,7 +9,7 @@ static void Bp175Log(const char *fmt, ...) {
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    BFLog(BP175_LOG, (const char *)buf);
+    BFLog("%s", (const char *)buf);
 }
 
 static bool BpPractice() { return InPracticeOil() && sLoc != LOC_REPLAYER; }   // Practice, not its replays or the tutorial
@@ -121,7 +120,7 @@ static int sLoftCapped = 0;
 static float sLoftLastH0 = 0;
 
 static void DampStart(double seconds) {
-    double until = BP175_CLOCK + seconds;
+    double until = BFNow() + seconds;
     if (until > sDampUntil) sDampUntil = until;
     sDampAir = false;
     sDampPrevVz = 0;
@@ -323,7 +322,7 @@ static uint32_t sRoRand = 0;
 struct BPQuat { float x, y, z, w; };
 
 static uint32_t RoRand() {                         // xorshift, seeded from the clock
-    if (!sRoRand) sRoRand = (uint32_t)fmod(BP175_CLOCK * 1000.0, 4294967296.0) | 1u;
+    if (!sRoRand) sRoRand = (uint32_t)fmod(BFNow() * 1000.0, 4294967296.0) | 1u;
     sRoRand ^= sRoRand << 13; sRoRand ^= sRoRand >> 17; sRoRand ^= sRoRand << 5;
     return sRoRand;
 }
@@ -723,7 +722,7 @@ static bool RoBuild(bool lastFrame) {              // a new random layout for a 
             sh.moveA = 0.5f - 0.5f * L.r[0].w - 0.02f;
             sh.moveBaseX = 0;
             float s0 = sh.moveA > 0.01f ? fmaxf(-1.0f, fminf(1.0f, L.r[0].x / sh.moveA)) : 0.0f;
-            sh.moveT0 = BP175_CLOCK - asinf(s0) / 6.2831853f * 7.0;   // it starts where the layout puts it
+            sh.moveT0 = BFNow() - asinf(s0) / 6.2831853f * 7.0;   // it starts where the layout puts it
         }
     } else {
         int pick;
@@ -741,7 +740,7 @@ static float RoRampX(int i) {                       // a ramp's x now (lane-rela
     const BPRampLayout &L = kRampLayouts[sRoLayout];
     if (!sRoMoving) return L.r[i].x;
     if (sRoReplayX == sRoReplayX) return sRoReplayX;   // a replay: where it was when the ball was where it is now
-    double t = BP175_CLOCK - sRoMoveT0;
+    double t = BFNow() - sRoMoveT0;
     return sRoMoveBaseX + sRoMoveA * sinf((float)(t * 6.2831853 / 7.0));
 }
 
@@ -887,7 +886,7 @@ static bool RoStoolBounce(const BFVec3 &p, int i) {
             Invoke(N.RB_setAngVel, rb, wa);
         }
     }
-    if (!sRoStoolHit) { sRoStoolHits++; sRoStoolT = BP175_CLOCK; sRoStoolV = fmaxf(0.5f * speed, 3.0f); }
+    if (!sRoStoolHit) { sRoStoolHits++; sRoStoolT = BFNow(); sRoStoolV = fmaxf(0.5f * speed, 3.0f); }
     sRoStoolHit = true;
     sRoBounces++;
     Bp175Log("ramps: bounced off barstool %d (%.2f, %.2f) -> (%.2f, %.2f), 0 for this shot", i + 1, v.x, v.y, vx, vy);
@@ -912,7 +911,7 @@ static void RoStoolsTick(const BFVec3 &p, float lx, float ly, float lz) {
         if (lz < 0.70f && d2 < kStoolReach * kStoolReach && RoStoolBounce(p, i)) break;
     }
     if (sRoBounces != bounces) return;             // just bounced: it's back on the lane at the stool
-    if (sRoStoolHit && (fabsf(lx) > 0.56f || BP175_CLOCK - sRoStoolT > 2.5)) {
+    if (sRoStoolHit && (fabsf(lx) > 0.56f || BFNow() - sRoStoolT > 2.5)) {
         sRoDecided = true;
         RoToGutter(p, "hit a barstool", sRoStoolV);
         return;
@@ -962,7 +961,7 @@ static bool RoGateBounce(const BFVec3 &p, float cx, float face, int i) {
         }
     }
     sRoGateHit = true;
-    sRoGateT = BP175_CLOCK;
+    sRoGateT = BFNow();
     sRoGateV = fmaxf(0.6f * speed, 3.0f);
     sRoGateHits++;
     Bp175Log("ramps: hit gate %d at x %.2f (%.2f m/s), off to the %s gutter, 0 for this shot", i + 1, cx, speed, side > 0 ? "2-pin side" : "7-pin side");
@@ -988,7 +987,7 @@ static void RoThrowTick() {
     }
     RoSnapSample(p);
     if (sRoGateHit && !sRoDecided) {               // bounced off a gate: once it's over the gutter, down the gutter
-        if (fabsf(p.x - sLaneX) > 0.56f || BP175_CLOCK - sRoGateT > 1.5) {
+        if (fabsf(p.x - sLaneX) > 0.56f || BFNow() - sRoGateT > 1.5) {
             sRoDecided = true;
             RoToGutter(p, "hit a gate", sRoGateV);
         }
@@ -1282,7 +1281,7 @@ static bool DampBounced(bool air, float vz, float prevVz, float h) {
 
 static void DampTick() {
     if (sLoc != LOC_THROWING && sLoc != LOC_ON_PINDECK) { sDampUntil = 0; return; }
-    if (BP175_CLOCK > sDampUntil || !N.RB_getVel || !N.RB_setVel) return;
+    if (BFNow() > sDampUntil || !N.RB_getVel || !N.RB_setVel) return;
     BFVec3 p, v;
     void *rb = BallBody();
     if (!rb || !BpBallPos(p)) return;
@@ -1386,7 +1385,7 @@ static double sRoPinT0 = 0, sRoPinAtPins = 0;
 
 static void RoPinsStart() {                        // the ball is let go
     sRoPinWatch = 0;
-    sRoPinT0 = BP175_CLOCK;
+    sRoPinT0 = BFNow();
     sRoPinAtPins = 0;
     if (!sRoRackLast) return;
     uint16_t up = RoPinsUp();
@@ -1398,7 +1397,7 @@ static void RoPinsStart() {                        // the ball is let go
 
 static void RoPinsTick() {                         // during the throw, every 5 frames
     if (!sRoPinWatch || sFrame % 5 != 0) return;
-    double now = BP175_CLOCK;
+    double now = BFNow();
     BFVec3 b;
     if (!sRoPinAtPins && BpBallPos(b) && b.y > sHeadY - 0.2f) sRoPinAtPins = now;
     if ((sRoPinAtPins && now - sRoPinAtPins > 2.0) || now - sRoPinT0 > 8.0) { sRoPinWatch = 0; return; }

@@ -37,10 +37,10 @@ static inline float Step(float e0, float e1, float x) {
     return t * t * (3.f - 2.f * t);
 }
 
-NSData *BFMakeMatchUpBPTexturePNG(int size) {
+std::vector<uint8_t> BFMakeMatchUpBPTexturePNG(int size) {
     const int W = size, H = size, half = size / 2;
     uint8_t *px = (uint8_t *)calloc((size_t)W * H * 4, 1);
-    if (!px) return nil;
+    if (!px) return {};
     const float base[3] = {6, 7, 11}, navy[3] = {16, 30, 74}, metal[3] = {58, 66, 82}, silver[3] = {152, 164, 186};
     for (int y = 0; y < H; y++) {
         for (int x = 0; x < W; x++) {
@@ -72,5 +72,7 @@ NSData *BFMakeMatchUpBPTexturePNG(int size) {
     }
     CGColorSpaceRelease(cs);
     free(px);
-    return png;
+    if (!png.length) return {};
+    const uint8_t *b = (const uint8_t *)png.bytes;
+    return std::vector<uint8_t>(b, b + png.length);
 }

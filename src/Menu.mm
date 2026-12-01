@@ -981,7 +981,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)pinLibraryTapped { [self hideMenu]; BFPinShowLibrary(); }
 - (void)bgTapped { [self hideMenu]; BFBgShowSheet(); }
 - (void)bgChanged:(UISwitch *)s {
-    if (s.on && ![[NSFileManager defaultManager] fileExistsAtPath:BFBgImagePath()]) { s.on = NO; [self bgTapped]; return; }   // nothing picked yet
+    if (s.on && ![[NSFileManager defaultManager] fileExistsAtPath:NS(BFBgImagePath())]) { s.on = NO; [self bgTapped]; return; }   // nothing picked yet
     gBF.bgImage = s.on;
     BFSaveConfig();
     [self refresh];
@@ -1074,7 +1074,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)autoChanged:(UISwitch *)s  { gBF.spareAuto = s.on; BFSaveConfig(); [self refresh]; }
 
 - (void)copyLogTapped {
-    [UIPasteboard generalPasteboard].string = [NSString stringWithFormat:@"%@\n%@", BFDebugInfo(), BFLogText()];
+    [UIPasteboard generalPasteboard].string = [NSString stringWithFormat:@"%@\n%@", NS(BFDebugInfo()), BFLogText()];
     [self.logButton setTitle:@"Copied!" forState:UIControlStateNormal];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [self.logButton setTitle:@"Copy log" forState:UIControlStateNormal];
@@ -1090,7 +1090,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 }
 
 - (void)copyDebugTapped {
-    [UIPasteboard generalPasteboard].string = BFDebugInfo();
+    [UIPasteboard generalPasteboard].string = NS(BFDebugInfo());
     [self.debugButton setTitle:@"Copied! Paste it in your message" forState:UIControlStateNormal];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [self.debugButton setTitle:@"Copy debug info" forState:UIControlStateNormal];
@@ -1168,13 +1168,13 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 
 - (void)searchTapped {
     [self.searchField resignFirstResponder];
-    BFSetArsenalQuery(self.searchField.text);
+    BFSetArsenalQuery(StrOf(self.searchField.text));
     [self hideMenu];
 }
 - (void)clearTapped {
     self.searchField.text = @"";
     [self.searchField resignFirstResponder];
-    BFSetArsenalQuery(nil);
+    BFSetArsenalQuery(Str());
     [self refresh];
 }
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {
@@ -1188,17 +1188,17 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 }
 
 - (void)refresh {
-    self.statusLabel.text = BFStatusLine();
+    self.statusLabel.text = NS(BFStatusLine());
     self.resumeButton.hidden = !gBFSafeMode;
-    NSString *ball = BFBallLine();
+    NSString *ball = NS(BFBallLine());
     self.ballLabel.text = ball;
     self.ballLabel.hidden = ball.length == 0;
-    self.arsenalLabel.text = BFArsenalLine();
-    self.fpsLabel.text = BFFpsLine();
+    self.arsenalLabel.text = NS(BFArsenalLine());
+    self.fpsLabel.text = NS(BFFpsLine());
     char ob[240];
     BFOilBallText(ob, sizeof(ob));
     self.oilBallLabel.text = ob[0] ? [@"In your hand: " stringByAppendingString:@(ob)] : @"Pick up a ball in Practice to see its type.";
-    NSString *oil = BFOilStatusLine();
+    NSString *oil = NS(BFOilStatusLine());
     self.oilLabel.text = oil;
     self.oilLabel.hidden = oil.length == 0;
     self.autoSwitch.on = gBF.spareAuto;
@@ -1220,7 +1220,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.pinRateSwitch.on = gBF.pinRate2x;
     if (!self.pinFricSlider.isTracking) self.pinFricSlider.value = gBF.pinFric >= 0.05f ? gBF.pinFric : RecommendedPinFric();
     [self updatePinFricLabel];
-    self.pinPhysStats.text = BFPinPhysStatus();
+    self.pinPhysStats.text = NS(BFPinPhysStatus());
     self.unstickSwitch.on = gBF.unstick;
     self.ipv4Switch.on = gBF.gameIPv4;
     self.menuButtonSwitch.on = gBF.menuButton;
@@ -1251,7 +1251,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.bgSwitch.on = gBF.bgImage;
     self.bgLabel.text = BFBgStatus();
     NSString *pinName = BFPinActiveName();
-    self.pinImageLabel.text = gBF.pinImage && pinName ? [NSString stringWithFormat:@"%@ \u00B7 %@", pinName, BFPinImageStatus()] : BFPinImageStatus();
+    self.pinImageLabel.text = gBF.pinImage && pinName ? [NSString stringWithFormat:@"%@ \u00B7 %@", pinName, NS(BFPinImageStatus())] : NS(BFPinImageStatus());
     self.oilColorButton.backgroundColor = gBF.oilHue < 0 ? [UIColor colorWithRed:0.86 green:0.70 blue:0.50 alpha:1]
                                                         : [UIColor colorWithHue:gBF.oilHue saturation:0.85 brightness:0.95 alpha:1];
     [self.oilColorButton setTitle:gBF.oilHue < 0 ? @"game" : @"" forState:UIControlStateNormal];

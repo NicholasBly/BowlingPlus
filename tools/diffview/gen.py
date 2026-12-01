@@ -39,7 +39,7 @@ GROUPS = [
                      'src/BPConfigStore.h', 'src/Backup.mm')),
     ('Connecting to the game', 'How BowlingPlus finds its way into the game (its classes and methods) and talks to it.',
      lambda p: p in ('src/Il2Cpp.h', 'src/Il2Cpp.mm', 'android/native/Il2Cpp.h', 'android/native/Il2Cpp.cpp', 'Tweak.xm',
-                     'android/native/Jni.cpp', 'android/native/Hooks.cpp')),
+                     'android/native/Jni.cpp', 'android/native/Hooks.cpp', 'src/Bridge.mm')),
     ('Start-up, logs & network', 'Start-up, the log behind Copy log, connection fixes (IPv4, DNS) and the privacy page.',
      lambda p: p in ('src/Log.mm', 'android/native/Log.cpp', 'src/Dns.mm', 'src/Privacy.mm', 'src/BPTexture.mm')
      or p.startswith('android/native/')),

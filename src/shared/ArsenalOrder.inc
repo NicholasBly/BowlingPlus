@@ -1,5 +1,9 @@
 // Shared by src/Game.mm and android/native/Game.cpp (each includes it at the same place, so it sees the same
 // names around it). Arsenal order (1.7.5): the Arsenal list sorted by a ball stat.
+static void ArsNameC(void *item, char *buf, size_t size) {   // (for the shared Arsenal order block below)
+    Str n = ItemName(item);
+    snprintf(buf, size, "%s", n.c_str());
+}
 // ---- Arsenal order (1.7.5) ----
 // ArsenalBallManager._ballsData holds the player's balls (mdl_Item_Ball). Their stats are plain fields: power (and
 // extraPower from upgrades), hook, lenght (sic), RPM, conditionCurrent. BowlingPlus sorts that list in place, after

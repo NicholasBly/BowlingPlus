@@ -1,5 +1,6 @@
 // Shared by src/Game.mm and android/native/Game.cpp (each includes it at the same place, so it sees the same
 // names around it). Engine methods used by the background picture and the pin image.
+Str BFBgImagePath(void) { return PictureDir() + "/bg_image.png"; }   // the alley background picture (fitted to the wall, 2820:850)
 // ---- engine methods for the two parts below, found by full signature on first use ----
 struct BFExtra {
     bool tried;
@@ -81,7 +82,7 @@ static bool NameStarts(void *obj, const char *prefix) {
     bool ok = false;
     Il2CppString *s = X.obj_name ? (Il2CppString *)Invoke(X.obj_name, obj, nullptr, &ok) : nullptr;
     if (!ok || !s) return false;
-    std::string n = BF_UTF8(s);
+    std::string n = Text(s);
     return n.compare(0, strlen(prefix), prefix) == 0;
 }
 
@@ -212,7 +213,7 @@ static void BgDropTexture() {
 }
 
 static bool BgLoad() {                                        // bg_image.png -> texture + 3 sprites (when it changed)
-    std::string path = BG_IMAGE_PATH;
+    std::string path = BFBgImagePath();
     double stamp = 0;
     if (!BgFileStamp(path, stamp)) return false;
     if (sBgTex && stamp == sBgStamp && Alive(Target(sBgTex))) return true;
@@ -233,7 +234,7 @@ static bool BgLoad() {                                        // bg_image.png ->
     Il2CppArray *bytes = ok ? NewArray(N.Byte, png.size()) : nullptr;
     if (bytes) memcpy(Data(bytes), png.data(), png.size());
     void *la[] = { tex, bytes };
-    if (!bytes || !InvokeBool(N.LoadImage, nullptr, la, false)) { sBgFails++; BFLog(BG_LOG, "couldn't load the picture"); return false; }
+    if (!bytes || !InvokeBool(N.LoadImage, nullptr, la, false)) { sBgFails++; BFLog("alley background: %s", "couldn't load the picture"); return false; }
     DontUnload(tex);
     w = InvokeInt(X.tex_w, tex, nullptr, 0);
     h = InvokeInt(X.tex_h, tex, nullptr, 0);
@@ -252,7 +253,7 @@ static bool BgLoad() {                                        // bg_image.png ->
     sBgH = h;
     sBgFails = 0;
     sBgApplied = false;                                       // put the new one on
-    BFLog(BG_LOG, "picture loaded");
+    BFLog("alley background: %s", "picture loaded");
     return true;
 }
 
@@ -267,7 +268,7 @@ static void BgFindPanels() {
         if (!Alive(img) || !NameStarts(img, "OBJ_BG_banner_")) continue;
         bool ok = false;
         Il2CppString *s = (Il2CppString *)Invoke(X.obj_name, img, nullptr, &ok);
-        std::string n = ok && s ? BF_UTF8(s) : std::string();
+        std::string n = ok && s ? Text(s) : std::string();
         int idx = n.size() > 14 ? n[14] - '1' : -1;            // OBJ_BG_banner_1_..: 0, 1, 2 from the left
         if (idx < 0 || idx > 2) continue;
         sBgPanel[sBgPanelCount].set(img);
@@ -321,7 +322,7 @@ static void BgTick() {
     for (int i = 0; i < sBgPanelCount; i++) if (!Alive(sBgPanel[i].get())) lost = true;
     if (want && (!sBgPanelCount || lost) && sFrame % 300 == 0) { BgFindPanels(); sBgApplied = false; }
     if (want && (!sBgApplied || sBgTitleShown != gBF.bgTitle)) { BgApply(true); sBgTitleShown = gBF.bgTitle; }
-    else if (!want && sBgApplied) { BgApply(false); BFLog(BG_LOG, "off: the room's own picture is back"); }
+    else if (!want && sBgApplied) { BgApply(false); BFLog("alley background: %s", "off: the room's own picture is back"); }
 }
 
 static void BgDebug(char *buf, size_t size) {

@@ -23,6 +23,15 @@ static NSString *const kPatternsKey = @"BowlingPlus.oilPatterns";
 static NSString *const kActiveKey = @"BowlingPlus.oilActive";
 static NSString *const kCodePrefix = @"BJBOIL1:";
 
+// The game side's oil engine (src/shared/OilLibrary.inc) with Foundation values: nil fwd and rev = the game's own pattern
+static NSDictionary *OilCompute(int base, NSArray *fwd, NSArray *rev, int drop, BOOL exact, int feet, BOOL precise) {
+    Json f = JsonOfNS(fwd), r = JsonOfNS(rev);
+    return NSOfJson(BFOilCompute(base, fwd ? &f : nullptr, rev ? &r : nullptr, drop, exact, feet, precise));
+}
+
+// The game's own patterns: [{index, name, feet, ml}]
+static NSArray<NSDictionary *> *OilBuiltins(void) { return NSOfJson(BFOilBuiltins()) ?: @[]; }
+
 #pragma mark - theme (the game's look: dark panels, yellow tabs, orange buttons, rounded type)
 
 static UIColor *OAccent(void) { return [UIColor colorWithRed:1.0 green:0.48 blue:0.10 alpha:1]; }
@@ -297,7 +306,7 @@ static NSDictionary *PatternById(NSString *pid) {
     for (NSDictionary *p in LoadPatterns()) if ([p[@"id"] isEqualToString:pid]) return p;
     return nil;
 }
-static void ApplyActive(void) { BFOilSetCustom(PatternById(ActiveId())); }
+static void ApplyActive(void) { Json p = JsonOfNS(PatternById(ActiveId())); BFOilSetCustom(&p); }
 static void SetActiveId(NSString *pid) {
     [[NSUserDefaults standardUserDefaults] setObject:pid ?: @"" forKey:kActiveKey];   // "" = off (so the old name isn't used)
     ApplyActive();
@@ -563,7 +572,7 @@ static BFOilEditor *sEditor;
 
 - (void)startFrom:(int)index announce:(BOOL)announce {
     self.pattern[@"base"] = @(index);
-    NSDictionary *r = BFOilReady() ? BFOilCompute(index, nil, nil, 0, NO, 0, NO) : nil;
+    NSDictionary *r = BFOilReady() ? OilCompute(index, nil, nil, 0, NO, 0, NO) : nil;
     self.pattern[@"exact"] = @(r != nil);              // keep the game's own step distances
     self.pattern[@"precise"] = @(r != nil);            // and use them as they are (the game's file values)
     if ([r[@"feet"] intValue] > 0) self.pattern[@"feet"] = r[@"feet"]; else [self.pattern removeObjectForKey:@"feet"];
@@ -672,7 +681,7 @@ static BFOilEditor *sEditor;
     NSString *from = self.pattern[@"from"];
     if (!from.length) {
         int base = [self.pattern[@"base"] intValue];
-        for (NSDictionary *b in (BFOilReady() ? BFOilBuiltins() : @[])) if ([b[@"index"] intValue] == base) from = b[@"name"];
+        for (NSDictionary *b in (BFOilReady() ? OilBuiltins() : @[])) if ([b[@"index"] intValue] == base) from = b[@"name"];
     }
     [self.baseButton setTitle:[NSString stringWithFormat:@"Start from: %@  \u25BE", from ?: @"a game pattern"] forState:UIControlStateNormal];
 }
@@ -683,7 +692,7 @@ static BFOilEditor *sEditor;
     NSMutableArray *items = [NSMutableArray array];
     for (NSDictionary *c in BFOilCollection())
         [items addObject:@{ @"title": [NSString stringWithFormat:@"\u2605 %@ \u00B7 %@ ft", c[@"name"], c[@"feet"]], @"action": ^{ [weak startFromPattern:c]; } }];
-    for (NSDictionary *b in (BFOilReady() ? BFOilBuiltins() : @[])) {
+    for (NSDictionary *b in (BFOilReady() ? OilBuiltins() : @[])) {
         int idx = [b[@"index"] intValue];
         NSString *name = b[@"name"];
         [items addObject:@{ @"title": [NSString stringWithFormat:@"%@ \u00B7 %@ ft", name, b[@"feet"]], @"action": ^{
@@ -816,7 +825,7 @@ static BFOilEditor *sEditor;
         self.stats.text = @"Preview shows up once the game has loaded a lane.";
         return;
     }
-    NSDictionary *r = BFOilCompute([self.pattern[@"base"] intValue], self.fwd, self.rev, [self.pattern[@"drop"] intValue],
+    NSDictionary *r = OilCompute([self.pattern[@"base"] intValue], self.fwd, self.rev, [self.pattern[@"drop"] intValue],
                                    [self.pattern[@"exact"] boolValue], [self.pattern[@"feet"] intValue], [self.pattern[@"precise"] boolValue]);
     if (!r) {
         self.stats.text = @"The game couldn't build this pattern. Try fewer or smaller steps.";
@@ -959,7 +968,7 @@ static void LibraryRowLayout(UIView *dot, UIView *thumb, UIView *texts, UIView *
     NSString *key = [NSString stringWithFormat:@"%@|%@|%@|%@|%@|%@", p[@"id"], p[@"base"], p[@"drop"], p[@"exact"], p[@"fwd"], p[@"rev"]];
     UIImage *img = [self.thumbs objectForKey:key];
     if (img || !BFOilReady()) return img;
-    NSDictionary *r = BFOilCompute([p[@"base"] intValue], p[@"fwd"], p[@"rev"], [p[@"drop"] intValue], [p[@"exact"] boolValue],
+    NSDictionary *r = OilCompute([p[@"base"] intValue], p[@"fwd"], p[@"rev"], [p[@"drop"] intValue], [p[@"exact"] boolValue],
                                    [p[@"feet"] intValue], [p[@"precise"] boolValue]);
     img = r ? RenderPreview(r, CGSizeMake(120, 34)) : nil;
     if (img) [self.thumbs setObject:img forKey:key];
@@ -1071,7 +1080,7 @@ static void LibraryRowLayout(UIView *dot, UIView *thumb, UIView *texts, UIView *
     for (NSDictionary *p in mine) [self.list addArrangedSubview:[self row:p]];
     if (!mine.count) [self.list addArrangedSubview:OLabel(@"None yet. Tap + New pattern, or import one with a QR code.", 12, UIFontWeightRegular, ODim(0.45))];
     NSDictionary *act = PatternById(ActiveId());
-    NSString *st = BFOilStatusLine();
+    NSString *st = NS(BFOilStatusLine());
     self.status.text = act ? [NSString stringWithFormat:@"On the lane in practice: %@", act[@"name"]]
                            : (st.length ? st : @"Using the game's patterns");
 }
@@ -2049,7 +2058,7 @@ static void ImportKegelFile(void (^done)(NSDictionary *pattern, NSString *error)
 #import "PinWrap.h"
 
 static NSString *PinSourcePath(void) {           // the picture as picked, so later fixes can redo it
-    return [[BFPinImagePath() stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"pin_image_source.png"];
+    return [[NS(BFPinImagePath()) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"pin_image_source.png"];
 }
 
 // Draw a UIImage into a w x h RGBA buffer (rows top-down) on white; transparent parts become pin white.
@@ -2124,7 +2133,7 @@ static NSString *SavePinImage(UIImage *img, BOOL turnOn) {
     NSString *msg;
     NSData *png = PinProcess(img, &msg);
     if (!png) return msg;
-    NSString *path = BFPinImagePath();
+    NSString *path = NS(BFPinImagePath());
     [[NSFileManager defaultManager] createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     if (![png writeToFile:path atomically:YES]) return @"Couldn't save the picture.";
     if (turnOn) {
@@ -2233,7 +2242,7 @@ void BFPinImageShareGuide(void) {
 static NSString *const kPinLibKey = @"BowlingPlus.pinLibrary";   // [{id, name}]: your own pictures, newest last
 static NSString *const kPinLastKey = @"BowlingPlus.pinActive";   // the last one chosen
 
-static NSString *PinLibDir(void) { return [[BFPinImagePath() stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"pins"]; }
+static NSString *PinLibDir(void) { return [[NS(BFPinImagePath()) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"pins"]; }
 static NSString *PinFile(NSString *pid) { return [PinLibDir() stringByAppendingPathComponent:[pid stringByAppendingString:@".png"]]; }
 static NSString *PinSrcFile(NSString *pid) { return [PinLibDir() stringByAppendingPathComponent:[pid stringByAppendingString:@"_src.png"]]; }
 
@@ -2288,7 +2297,7 @@ static NSString *PinUse(NSString *pid) {
     NSString *f = PinEnsureFile(pid);
     NSData *d = f ? [NSData dataWithContentsOfFile:f] : nil;
     if (!d.length) return @"Couldn't read that pin picture.";
-    NSString *path = BFPinImagePath();
+    NSString *path = NS(BFPinImagePath());
     [[NSFileManager defaultManager] createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     if (![d writeToFile:path atomically:YES]) return @"Couldn't save the pin picture.";
     PinSetLastId(pid);
@@ -2303,10 +2312,10 @@ static void PinLibMigrate(void) {
     if ([[NSUserDefaults standardUserDefaults] boolForKey:key]) return;
     [[NSUserDefaults standardUserDefaults] setBool:YES forKey:key];
     NSFileManager *fm = [NSFileManager defaultManager];
-    if (![fm fileExistsAtPath:BFPinImagePath()]) return;
+    if (![fm fileExistsAtPath:NS(BFPinImagePath())]) return;
     NSString *pid = [@"my." stringByAppendingString:NSUUID.UUID.UUIDString];
     [fm createDirectoryAtPath:PinLibDir() withIntermediateDirectories:YES attributes:nil error:nil];
-    if (![fm copyItemAtPath:BFPinImagePath() toPath:PinFile(pid) error:nil]) return;
+    if (![fm copyItemAtPath:NS(BFPinImagePath()) toPath:PinFile(pid) error:nil]) return;
     [fm copyItemAtPath:PinSourcePath() toPath:PinSrcFile(pid) error:nil];
     NSMutableArray *lib = PinLibLoad();
     [lib addObject:@{ @"id": pid, @"name": @"My pin" }];
@@ -2787,7 +2796,7 @@ void BFPinShowLibrary(void) { [[BFPinLibrary shared] show]; }
 // (bg_image.png, 2048 x 617), which is the file the game side watches.
 static NSString *const kBgFitKey = @"BowlingPlus.bgFit";   // 0 fill, 1 fit, 2 stretch, 3 tile
 static const CGFloat kBgW = 2048, kBgH = 617;
-static NSString *BgSourcePath(void) { return [[BFBgImagePath() stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"bg_source.png"]; }
+static NSString *BgSourcePath(void) { return [[NS(BFBgImagePath()) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"bg_source.png"]; }
 static NSInteger BgFitMode(void) { return [[NSUserDefaults standardUserDefaults] integerForKey:kBgFitKey]; }
 static NSArray<NSString *> *BgFitNames(void) { return @[ @"Fill", @"Fit", @"Stretch", @"Tile" ]; }
 
@@ -2831,13 +2840,13 @@ static NSString *BgSave(NSInteger mode) {             // bg_source.png -> bg_ima
     UIImage *src = [UIImage imageWithContentsOfFile:BgSourcePath()];
     if (!src) return @"Pick a picture first.";
     NSData *png = UIImagePNGRepresentation(BgFitted(src, mode));
-    [[NSFileManager defaultManager] createDirectoryAtPath:BFBgImagePath().stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-    if (!png || ![png writeToFile:BFBgImagePath() atomically:YES]) return @"Couldn't save the picture.";
+    [[NSFileManager defaultManager] createDirectoryAtPath:NS(BFBgImagePath()).stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    if (!png || ![png writeToFile:NS(BFBgImagePath()) atomically:YES]) return @"Couldn't save the picture.";
     return [NSString stringWithFormat:@"Alley background: %@", BgFitNames()[MIN(MAX(mode, 0), 3)]];
 }
 
 NSString *BFBgStatus(void) {
-    BOOL have = [[NSFileManager defaultManager] fileExistsAtPath:BFBgImagePath()];
+    BOOL have = [[NSFileManager defaultManager] fileExistsAtPath:NS(BFBgImagePath())];
     if (!gBF.bgImage || !have) return have ? @"Your picture is saved. Turn the switch on to use it." : @"The room's own picture.";
     return [NSString stringWithFormat:@"Your picture (%@)%@", BgFitNames()[MIN(MAX(BgFitMode(), 0), 3)], gBF.bgTitle ? @", with the alley name" : @""];
 }
@@ -2929,7 +2938,7 @@ static UIView *BgRow(NSString *title, NSString *help, UIView *control) {
 - (void)outside:(UITapGestureRecognizer *)g { if (![self.card pointInside:[g locationInView:self.card] withEvent:nil]) [self hide]; }
 - (void)hide { if (!self.showing) return; self.showing = NO; ODismiss(self.overlay); }
 - (void)refresh {
-    UIImage *img = [UIImage imageWithContentsOfFile:BFBgImagePath()];
+    UIImage *img = [UIImage imageWithContentsOfFile:NS(BFBgImagePath())];
     self.preview.image = img;
     self.preview.alpha = gBF.bgImage ? 1 : 0.35;
     self.empty.hidden = img != nil;
@@ -2939,7 +2948,7 @@ static UIView *BgRow(NSString *title, NSString *help, UIView *control) {
     self.status.text = BFBgStatus();
 }
 - (void)onChanged {
-    if (self.onSwitch.on && ![[NSFileManager defaultManager] fileExistsAtPath:BFBgImagePath()]) { self.onSwitch.on = NO; [self fromPhotos]; return; }
+    if (self.onSwitch.on && ![[NSFileManager defaultManager] fileExistsAtPath:NS(BFBgImagePath())]) { self.onSwitch.on = NO; [self fromPhotos]; return; }
     gBF.bgImage = self.onSwitch.on;
     BFSaveConfig();
     [self refresh];

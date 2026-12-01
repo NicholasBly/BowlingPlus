@@ -11,7 +11,9 @@ function. Facts about the game (classes, fields, what was seen on a device) are 
    `Invoke`, read and write fields. No hard-coded addresses; a missing name must turn the feature off, not crash.
 3. **Both platforms.** Every feature ships on iOS (`src/`) and Android (`android/`). Game logic goes in a plain
    header in `src/` or in shared code under `src/shared/` (`*.inc`, plain C++, included by both `src/Game.mm` and
-   `android/native/Game.cpp` at the same place; `tools/tests/static_checks.py` checks both include each once).
+   `android/native/Game.cpp` at the same place; `tools/tests/static_checks.py` checks both include each once). The
+   Game files hold only what one platform does differently, through helpers declared at the top of
+   `src/shared/Core.inc`.
 4. **A setting lives in four places**: the `BFConfig` struct in both `BFShared.h` (new fields last), `Engine.mm`
    (load and save) and `Engine.cpp` (`BFConfigJson` and `BFConfigSet`), with the same key string.
 5. **One writer** for each thing in the ownership table (`CODEMAP.md` section 7). Add a row when you add one.

@@ -50,7 +50,7 @@ c.ok(fi == fa, f'BFConfig has the same {len(fi)} fields, in the same order, on b
 v = re.search(r'^Version:\s*(\S+)', read('control'), re.M).group(1)
 found = {
     'control': v,
-    'src/BFShared.h': re.search(r'#define BF_VERSION @"([^"]+)"', read('src/BFShared.h')).group(1),
+    'src/BFShared.h': re.search(r'#define BF_VERSION_C "([^"]+)"', read('src/BFShared.h')).group(1),
     'android/native/BFShared.h': re.search(r'#define BF_VERSION "([^"]+)"', read('android/native/BFShared.h')).group(1),
     'BF.java': re.search(r'VERSION = "([^"]+)"', read('android/java/com/bowlingplus/BF.java')).group(1),
     'CHANGELOG.md (newest)': re.search(r'^## \[([^\]]+)\]', read('CHANGELOG.md'), re.M).group(1),

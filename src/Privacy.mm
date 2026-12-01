@@ -39,9 +39,8 @@ static NSString *const kProbeJS =
 static NSString *const kAcceptJS = @"(function(){if(typeof clickButton!=='function')return 'nofn';clickButton();return 'ok';})()";
 
 int BFPrivacyAcceptCount(void) { return sAccepted; }
-NSString *BFPrivacyDebug(void) {
-    return [NSString stringWithFormat:@"privacy: remembered=%d pressedForYou=%d hiddenPages=%d watching=%d",
-            gBF.privacyOK, sAccepted, sHiddenCount, sWatching];
+Str BFPrivacyDebug(void) {
+    return Fmt("privacy: remembered=%d pressedForYou=%d hiddenPages=%d watching=%d", gBF.privacyOK, sAccepted, sHiddenCount, sWatching);
 }
 
 static void CollectWebViews(UIView *v, Class wk, NSMutableArray *out) {

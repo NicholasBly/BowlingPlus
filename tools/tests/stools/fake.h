@@ -40,6 +40,6 @@ static int sRoLayout = 0, sRoStoolHits = 0, sRoBounces = 0, sRoPassed = 0, sRoLa
 static float sRoStoolMin = 9;
 static double gClock = 0, sRoStoolT = 0;
 static float sRoStoolV = 0;
-#define BP175_CLOCK gClock
+static double BFNow() { return gClock; }   // the shared code's clock (src/Platform.h), faked
 static bool sRoStoolHit = false, sRoDecided = false;
 static BFVec3 sRoPrev;
