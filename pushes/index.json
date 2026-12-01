@@ -1,5 +1,34 @@
 [
 {
+"id": "202612010108-f7afdbb",
+"branch": "test",
+"date": "2026-12-01T01:08:20Z",
+"before": "eeb05b23636c844478fdd8bf3d54e1c4e5cf83b5",
+"after": "f7afdbb8a431f1bb6b0e1415738b9cd47e6099da",
+"commits": [
+{
+"sha": "f7afdbb8a431f1bb6b0e1415738b9cd47e6099da",
+"subject": "One plain C++ layer for both platforms: src/Platform.h / .cpp"
+}
+],
+"badges": {
+"realistic-oil": 1,
+"don-t-re-oil": 1,
+"invisible-oil": 1,
+"match-up-skins": 1,
+"custom-pins": 1,
+"alley-background": 1,
+"copy-debug-info": 2
+},
+"summary": {
+"files": 12,
+"added": 69,
+"removed": 74,
+"features": 7,
+"other": 25
+}
+},
+{
 "id": "202612010102-eeb05b2",
 "branch": "test",
 "date": "2026-12-01T01:02:46Z",
