@@ -61,11 +61,14 @@ cm = [{'sha': 'a', 'subject': 's', 'body': 'Something else entirely here.\nHandT
 check(gen.note_from_commits(hk, cm) == 'HandTick caches the game value for any thread.', "descriptions: the commit's sentence about this change")
 
 head = gen.git('rev-parse', 'HEAD').strip()
-par = gen.git('rev-parse', 'HEAD~1').strip()
-d = json.loads(json.dumps(gen.build(par, head, 'test'), default=list))
-check(set(d['features']) == {r['id'] for c in d['menu']['cards'] for r in c['rows']}, 'a push: one entry per menu row')
-check(all('desc' in x and 'file' in x for x in d['hunks']), 'a push: every change described and placed')
-check(sum(len(v['changes']) for v in d['features'].values()) + d['summary']['other'] >= len([x for x in d['hunks']]) - 0,
-      'a push: every change on a feature or in a group')
+par = gen.git('rev-parse', '--verify', '-q', 'HEAD~1', ok=True).strip()   # (a clone with one commit has no parent)
+if not par:
+    print('  (no parent commit in this clone: the last-push checks are skipped)')
+else:
+    d = json.loads(json.dumps(gen.build(par, head, 'test'), default=list))
+    check(set(d['features']) == {r['id'] for c in d['menu']['cards'] for r in c['rows']}, 'a push: one entry per menu row')
+    check(all('desc' in x and 'file' in x for x in d['hunks']), 'a push: every change described and placed')
+    check(sum(len(v['changes']) for v in d['features'].values()) + d['summary']['other'] >= len([x for x in d['hunks']]) - 0,
+          'a push: every change on a feature or in a group')
 print('diff viewer: %d/%d passed' % (checks - bad, checks))
 sys.exit(1 if bad else 0)
