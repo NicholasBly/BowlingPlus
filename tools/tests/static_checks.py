@@ -84,7 +84,7 @@ for wf in sorted(glob.glob(os.path.join(ROOT, '.github/workflows/*.yml'))):
             c.ok(isinstance(doc, dict) and 'jobs' in doc, f'{name} parses')
         except Exception as e:
             c.ok(False, f'{name} does not parse: {e}')
-    refs = set(re.findall(r'(?<![\w/.-])((?:tools|android|src|layout|Port)/[\w./-]+\.(?:py|sh|json|plist|mm|cpp|h))', text))
+    refs = set(re.findall(r'(?<![\w/.-])((?:tools|android|src|layout|Port)/[\w./-]+\.(?:py|sh|json|plist|mm|cpp|html|h))(?![\w])', text))
     missing = sorted(r for r in refs if not os.path.exists(os.path.join(ROOT, r)))
     c.ok(not missing, f'{name}: the {len(refs)} repo files it names exist' + (f' (missing: {missing})' if missing else ''))
 if not yaml: print('  (PyYAML not installed: workflow parsing skipped)')
