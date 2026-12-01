@@ -13,7 +13,6 @@ add_library(main SHARED
     Il2Cpp.cpp
     Log.cpp
     Dns.cpp
-    BPTexture.cpp
     ../../src/Platform.cpp      # shared with iOS
 )
 

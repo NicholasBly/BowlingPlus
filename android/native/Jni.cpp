@@ -43,7 +43,7 @@ void BFEngineGuardTick(void);
 
 static JavaVM *sVM;
 static jclass sBP;                        // com.bowlingplus.BP (global ref)
-static jmethodID sUi, sEncodePng, sAssetList, sHttpTest, sPoke;
+static jmethodID sUi, sAssetList, sHttpTest, sPoke;
 static std::atomic<bool> sStarted{ false };
 
 // ---------------------------------------------------------------------------
@@ -157,7 +157,7 @@ static void DrainJobs() {
 }
 
 // ---------------------------------------------------------------------------
-// what Game.cpp / Log.cpp / BPTexture.cpp ask of the platform
+// what the game code (Game.cpp, src/shared) and Log.cpp ask of the platform
 // ---------------------------------------------------------------------------
 static std::atomic<bool> sOverlayVisible{ false }, sMenuVisible{ false }, sPickerVisible{ false }, sPickerOneShot{ false }, sPrivacyVisible{ false };
 static std::atomic<int> sPrivacyAccepted{ 0 };
@@ -191,24 +191,6 @@ int BFPrivacyAcceptCount(void) { return sPrivacyAccepted; }
 Str BFPrivacyDebug(void) { std::lock_guard<std::mutex> g(sStrLock); return sPrivacyDebug; }
 Str BFDeviceLine(void) { std::lock_guard<std::mutex> g(sStrLock); return sDeviceLine; }
 int BFScreenMaxHz(void) { return sMaxHz; }
-
-std::vector<uint8_t> BFEncodePNG(const uint8_t *rgba, int w, int h) {
-    std::vector<uint8_t> out;
-    Env e;
-    if (!e.env || !sBP || !sEncodePng || w <= 0 || h <= 0) return out;
-    jbyteArray in = e.env->NewByteArray(w * h * 4);
-    if (!in) { e.clear(); return out; }
-    e.env->SetByteArrayRegion(in, 0, w * h * 4, (const jbyte *)rgba);
-    jbyteArray png = (jbyteArray)e.env->CallStaticObjectMethod(sBP, sEncodePng, in, w, h);
-    if (!e.clear() && png) {
-        jsize n = e.env->GetArrayLength(png);
-        out.resize((size_t)n);
-        e.env->GetByteArrayRegion(png, 0, n, (jbyte *)out.data());
-    }
-    e.env->DeleteLocalRef(in);
-    if (png) e.env->DeleteLocalRef(png);
-    return out;
-}
 
 Str BFAppAssetList(void) {
     {
@@ -568,7 +550,6 @@ static void StartJavaSide(JNIEnv *env) {
         return m;
     };
     sUi = bridge("ui", "(Ljava/lang/String;Ljava/lang/String;)V");
-    sEncodePng = bridge("encodePng", "([BII)[B");
     sAssetList = bridge("assetList", "()Ljava/lang/String;");
     sHttpTest = bridge("httpTest", "(Ljava/lang/String;)V");
     sPoke = bridge("poke", "()V");

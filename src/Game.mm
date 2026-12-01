@@ -14,6 +14,7 @@
 #include "shared/Banner.inc"
 #include "shared/PinPhysics.inc"
 #include "shared/GameModes.inc"
+#include "shared/BPTexture.inc"
 #include "shared/SkinInHand.inc"
 #include "shared/Startup.inc"
 #include "shared/HighFps.inc"

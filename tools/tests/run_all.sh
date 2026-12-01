@@ -23,6 +23,7 @@ run "realistic oil model (lane wear, ball oil, grip)" python3 tools/tests/oil/ru
 run "ball types (reactive / urethane / plastic)" python3 tools/tests/balls/run.py
 run "don't re-oil, the oil push, the grip owner (live decisions)" python3 tools/tests/keepoil/run.py
 run "oil rings picture + PNG writer" python3 tools/tests/rings/run.py
+run "Match Up BP skin (the drawn look-alike)" python3 tools/tests/bptex/run.py
 run "Quick bar (which buttons show)" python3 tools/tests/quickbar/run.py
 run "Tick time (debug info's per-frame cost)" python3 tools/tests/ticktime/run.py
 run "Diff viewer (the menu read, changes placed)" python3 tools/tests/diffview/run.py

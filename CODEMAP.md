@@ -32,7 +32,7 @@ Looks-only features (skins, pin pictures, the background, oil display fixes) run
 |---|---|
 | `Tweak.xm` | iOS entry: a Logos `%ctor` calls `BFStart`; a UIWindow `motionEnded` swizzle calls `BFHandleShake`. |
 | `src/Engine.mm` | iOS start-up (`BFStart`, `BFEngineStart`), the per-frame timer (CADisplayLink -> `BFEngineTick`), settings load/save (`BFLoadConfig`, `BFSaveConfig`), the crash guard (`BFMarkHealthy`, `BFExitSafeMode`), `BFLog`. |
-| `src/shared/` | **All the game logic, one copy both platforms run** (`*.inc`, plain C++), each file one feature area, in this order: `Core` (names looked up in the game, helpers, game state, tick timing), `PinTurn`, `PinImage`, `SpeedSpinSpare`, `Skins` (Match Up skins), `EngineMethods` (alley background), `Banner`, `PinPhysics`, `GameModes` (9-pin no-tap), `SkinInHand`, `Startup` (skip tutorial, stuck connecting, spinner, diagnostics), `HighFps`, `ArsenalOrder`, `ArsenalSearch`, `OilLane`, `OilMirror`, `OilInvisible`, `OilCustom` (custom patterns, the Kegel drawing), `OilColors`, `PlayTools` 1.7.5, `RealisticOil` 1.7.7, `Trajectory` 1.7.9, `YourShot` 1.8.1, `OilLibrary` (for the oil UI), `PinTap`, `MainLoop` (`BFEngineTick`, the status lines), `DebugInfo`. |
+| `src/shared/` | **All the game logic, one copy both platforms run** (`*.inc`, plain C++), each file one feature area, in this order: `Core` (names looked up in the game, helpers, game state, tick timing), `PinTurn`, `PinImage`, `SpeedSpinSpare`, `Skins` (Match Up skins), `EngineMethods` (alley background), `Banner`, `PinPhysics`, `GameModes` (9-pin no-tap), `BPTexture` (the drawn Match Up BP skin), `SkinInHand`, `Startup` (skip tutorial, stuck connecting, spinner, diagnostics), `HighFps`, `ArsenalOrder`, `ArsenalSearch`, `OilLane`, `OilMirror`, `OilInvisible`, `OilCustom` (custom patterns, the Kegel drawing), `OilColors`, `PlayTools` 1.7.5, `RealisticOil` 1.7.7, `Trajectory` 1.7.9, `YourShot` 1.8.1, `OilLibrary` (for the oil UI), `PinTap`, `MainLoop` (`BFEngineTick`, the status lines), `DebugInfo`. |
 | `src/Game.mm` | iOS: includes every `src/shared/*.inc` in order, then defines what the shared code asks each platform for (the pictures folder, the screen's safe area and refresh rate, the Info.plist 120 Hz switch, the app bundle's asset list, the device line) and the iOS-only `BFGamePinPNG` and `BFOilColors`. `android/native/Game.cpp` is the same for Android (plus the emulator trial's menu tools). |
 | `src/Bridge.mm` | iOS: Foundation <-> the shared code's C++ values (`NSOfJson`, `JsonOfNS`; strings: `NS()`, `StrOf()` in `BFShared.h`). |
 | `src/Il2Cpp.mm` / `.h` | The IL2CPP API wrapper: finding classes / methods / fields, `Invoke`, strings, arrays, GC handles. |
@@ -46,9 +46,8 @@ Looks-only features (skins, pin pictures, the background, oil display fixes) run
 | `src/Dns.mm` | The IPv4-only DNS filter for the game's servers (patches `getaddrinfo` in UnityFramework's import table). |
 | `src/Log.mm` | The event log, console capture, network monitor and connection test ("Copy log"). |
 | `src/Backup.mm` | Zips the game's sandbox for the user's own records. |
-| `src/BPTexture.mm` | A drawn Match Up BP skin, used only if no real one can be found. |
 | `src/*.h` (plain C/C++) | Shared with Android and the host tests: `KegelParse.h` (pattern files), `PinWrap.h` / `PinPreview.h` / `PinMesh.h` / `PinMask.h` / `PinGuide.h` / `PinPresets.h` (pin pictures), `RampLayouts.h` (obstacle layouts and their textures), `Logo.h`, `Trajectory.h` (the trajectory line's look, the replay's notch shift), `ShotKeep.h` (keep board, camera stays put), `TickTime.h` (how long BowlingPlus's own per-frame work takes). |
-| `android/native/` | The Android port of the native side: `Jni.cpp` (start-up, the command bridge `N.call`, running menu actions on Unity's thread), `Engine.cpp`, `Game.cpp`, `Il2Cpp.cpp`, `Log.cpp`, `Dns.cpp`, `BPTexture.cpp` (the plain C++ layer is `src/Platform.cpp`). |
+| `android/native/` | The Android port of the native side: `Jni.cpp` (start-up, the command bridge `N.call`, running menu actions on Unity's thread), `Engine.cpp`, `Game.cpp`, `Il2Cpp.cpp`, `Log.cpp`, `Dns.cpp` (the plain C++ layer is `src/Platform.cpp`). |
 | `android/java/com/bowlingplus/` | The Android UI: `BP.java` (start-up, tick scheduling, shake, taps), `Menu.java`, `Oil.java` / `OilTab.java` / `Editor.java` / `Kegel.java` (oil), `Pins.java`, `Bg.java`, `MenuButton.java` / `ButtonSpot.java`, `Privacy.java`, `FbLogin.java`, `Backup.java`, `Pickers.java`, `Qr.java`, `UiKit.java`, `Config.java` (a UI-side mirror of the native settings), `N.java` (the JNI bridge), `BF.java` (shared constants). |
 | `tools/` | `inject_ipa.py` (makes the IPA), `signulous_upload.py`, `oil_verify/`, `dev/` (game-binary checks, the PhysX pin lab, generators), `tests/` (the checks), `codemap/` (this map). |
 
@@ -133,7 +132,7 @@ the game, what it undoes.
   positional).
 - **Skins** (Match Up Pearl / BP): re-links the store entries' skin ids in memory (`SkinDataTick`), refreshes the
   rack and the ball in hand (`SkinRefreshTick`, `CurrentBallTick`), last resort `InHandFallbackTick` with
-  `BFMakeMatchUpBPTexturePNG`. Off puts the game's data back.
+  `MatchUpBPTexturePNG` (`src/shared/BPTexture.inc`, a drawn look-alike). Off puts the game's data back.
 - **Pins**: `PinTurnTick` swaps the engine's `Random.Range` pointer so a standing pin keeps its turn; the
   pinsetter's copies follow (`PinsetterTurnTick`). `PinPhysTick` sets the lane pins' collider friction and the
   ball's continuous collision (`BFPinPhysStatus` counts strikes on and off). `RateTick` halves the physics step
@@ -525,6 +524,18 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFSetArsenalQuery(const Str &q)` | - |
 | `static void ResetArsenalScroll(void *ars)` | The game itself calls ResetScroll() after building the list: it re-counts the items and resizes the scroll area. |
 | `static void ArsenalTick()` | - |
+
+#### `src/shared/BPTexture.inc` (7)
+
+| Function | What it does |
+|---|---|
+| `inline float Hash(int x, int y)` | - |
+| `inline float Fade(float t)` | - |
+| `inline float Noise(float x, float y)` | - |
+| `inline float Fbm(float x, float y)` | - |
+| `inline float Mix(float a, float b, float t)` | - |
+| `inline float Step(float e0, float e1, float x)` | - |
+| `static std::vector<uint8_t> MatchUpBPTexturePNG(int size)` | - |
 
 #### `src/shared/Banner.inc` (2)
 
@@ -1080,18 +1091,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline int BPCfgPick(int file, int backup, int old, bool *loaded)` | Which candidate to load (BPCFG_*), and whether that counts as loaded (saving allowed). |
 | `inline bool BPCfgMaySave(BPCfgState &s)` | Called at the top of every save: false (and counted) until a load has finished. |
 | `inline std::string BPCfgLine(const BPCfgState &s, bool active, bool dataLocked)` | The "settings:" line for Copy debug info. |
-
-#### `src/BPTexture.mm` (7)
-
-| Function | What it does |
-|---|---|
-| `static inline float Hash(int x, int y)` | - |
-| `static inline float Fade(float t)` | - |
-| `static float Noise(float x, float y)` | - |
-| `static float Fbm(float x, float y)` | - |
-| `static inline float Mix(float a, float b, float t)` | - |
-| `static inline float Step(float e0, float e1, float x)` | - |
-| `std::vector<uint8_t> BFMakeMatchUpBPTexturePNG(int size)` | - |
 
 #### `src/Backup.mm` (1)
 
@@ -1744,18 +1743,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 
 ### Android native (`android/native/`)
 
-#### `android/native/BPTexture.cpp` (7)
-
-| Function | What it does |
-|---|---|
-| `static inline float Hash(int x, int y)` | - |
-| `static inline float Fade(float t)` | - |
-| `static float Noise(float x, float y)` | - |
-| `static float Fbm(float x, float y)` | - |
-| `static inline float Mix(float a, float b, float t)` | - |
-| `static inline float Step(float e0, float e1, float x)` | - |
-| `std::vector<uint8_t> BFMakeMatchUpBPTexturePNG(int size)` | - |
-
 #### `android/native/Dns.cpp` (8)
 
 | Function | What it does |
@@ -1843,7 +1830,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `bool IL::Alive(void *o)` | - |
 | `const MethodInfo *IL::FindMethodSig(Il2CppClass *k, const char *name, int argc, const char *const *types)` | - |
 
-#### `android/native/Jni.cpp` (37)
+#### `android/native/Jni.cpp` (36)
 
 | Function | What it does |
 |---|---|
@@ -1855,7 +1842,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | **Unity-thread job queue** | |
 | `static bool RunOnGame(std::function<void()> fn, int timeoutMs)` | Runs fn on Unity's thread. timeoutMs = 0: fire and forget. |
 | `static void DrainJobs()` | - |
-| **what Game.cpp / Log.cpp / BPTexture.cpp ask of the platform** | |
+| **what the game code (Game.cpp, src/shared) and Log.cpp ask of the platform** | |
 | `bool BFMenuVisible(void)` | - |
 | `bool BFOverlayVisible(void)` | - |
 | `bool BFMenuPickerVisible(void)` | - |
@@ -1869,7 +1856,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `Str BFPrivacyDebug(void)` | - |
 | `Str BFDeviceLine(void)` | - |
 | `int BFScreenMaxHz(void)` | - |
-| `std::vector<uint8_t> BFEncodePNG(const uint8_t *rgba, int w, int h)` | - |
 | `Str BFAppAssetList(void)` | - |
 | `void BFHttpTest(const char *url)` | called on Log.cpp's worker thread |
 | **Java -> native** | |

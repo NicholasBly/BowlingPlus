@@ -173,8 +173,6 @@ bool BFMenuPickerVisible(void);
 void BFMenuSetSkipTutorialVisible(bool visible);
 
 // BPTexture.cpp + Jni.cpp
-std::vector<uint8_t> BFMakeMatchUpBPTexturePNG(int size);
-std::vector<uint8_t> BFEncodePNG(const uint8_t *rgba, int w, int h);   // Java's Bitmap.compress
 Str BFAppAssetList(void);           // every .manifest's "- Assets/..." lines, from the APK (Java)
 Str BFDeviceLine(void);             // "Android 14 (API 34) | Pixel 8"
 int BFScreenMaxHz(void);

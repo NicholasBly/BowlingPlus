@@ -23,7 +23,7 @@ static const char *FpsBlocked();                     // why this copy of the gam
 static void AppState(bool *foreground, bool *dataLocked);   // the app's state, for Copy debug info's settings line
 static void RunGuarded(void (*body)());              // runs one frame's work (iOS: also catches an Objective-C exception)
 // Also from each platform, declared in its BFShared.h: BFDataDir, BFAppAssetList, BFDeviceLine, BFScreenMaxHz,
-// BFOverlayVisible, BFMakeMatchUpBPTexturePNG, BFPrivacyDebug, BFLogEvent.
+// BFOverlayVisible, BFPrivacyDebug, BFLogEvent.
 
 // GameParams._playerLocation (enum PLAYER_STATE in the game)
 enum { LOC_UPPER_SCREEN = 0, LOC_BALL_RETURNER = 1, LOC_BOTTOM_MONITOR = 2, LOC_START_POS = 3,

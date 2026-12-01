@@ -38,7 +38,7 @@ import java.util.List;
 
 // The Android side of BowlingPlus: start-up, the per-frame tick, the shake detector (CoreMotion on iOS),
 // the pin-layout tap listener (Game.cpp BFPinTapAt), and the small bridges the native side calls back
-// into (encodePng, assetList, httpTest). The menu itself is Menu.java; the oil UI is Oil.java.
+// into (assetList, httpTest; encodePng is for Oil.java). The menu itself is Menu.java; the oil UI is Oil.java.
 //
 // Nothing here is on screen until you shake. The game's own Activity, views and threads are untouched.
 public final class BP {

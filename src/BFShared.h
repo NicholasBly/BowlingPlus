@@ -218,12 +218,11 @@ Json BFOilBuiltins(void);                         // [{index, name, feet, ml}]
 Json BFOilCompute(int templateIndex, const Json *fwd, const Json *rev, int drop, bool exact, int feet, bool precise);   // fwd and rev null: the game's own pattern; exact: each step's own end distance
 void BFOilSetCustom(const Json *pattern);         // the pattern library's active pattern (null: off)
 Json BFOilBuiltinSpec(int index);                 // a game pattern's Kegel file as steps ({fwd, rev, drop, feet, ul, name}) or null
-// What the shared code asks of iOS: Game.mm (and Engine.mm, BPTexture.mm, Privacy.mm)
+// What the shared code asks of iOS: Game.mm (and Engine.mm, Privacy.mm)
 Str BFDataDir(void);                              // Engine.mm: BFFilesDir() as a C++ string
 Str BFAppAssetList(void);                         // Game.mm: every asset bundle's .manifest lines
 Str BFDeviceLine(void);                           // Game.mm: "iOS 17.2 | iPhone14,2"
 int BFScreenMaxHz(void);                          // Game.mm: the screen's top refresh rate
 bool BFOverlayVisible(void);                      // Game.mm: false (Android caps the game to 30 FPS behind its panels)
-std::vector<uint8_t> BFMakeMatchUpBPTexturePNG(int size);   // BPTexture.mm: the Match Up BP look-alike skin, as PNG
 Str BFPrivacyDebug(void);                         // Privacy.mm: a line for Copy debug info
 #endif

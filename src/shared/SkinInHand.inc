@@ -57,7 +57,7 @@ static void *BPTexture() {
     if (sBPTex) { Release(sBPTex); sBPTex = 0; }
     if (sBPTries >= 3 || !N.Texture2D || !N.T2D_ctor || !N.LoadImage || !N.Byte) return nullptr;
     sBPTries++;
-    std::vector<uint8_t> png = BFMakeMatchUpBPTexturePNG(512);
+    std::vector<uint8_t> png = MatchUpBPTexturePNG(512);
     if (png.empty()) return nullptr;
     Il2CppObject *tex = NewObject(N.Texture2D);
     if (!tex) return nullptr;
