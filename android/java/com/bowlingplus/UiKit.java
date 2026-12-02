@@ -98,6 +98,9 @@ final class UiKit {
         track.addState(new int[]{ android.R.attr.state_checked }, onT);
         track.addState(new int[]{}, offT);
         s.setTrackDrawable(track);
+        s.setSwitchMinWidth(dp(c, 46));                           // as wide as its pill, not the system's default
+        s.setMinWidth(0);
+        s.setMinimumWidth(0);
         return s;
     }
 
