@@ -1,5 +1,48 @@
 [
 {
+"id": "202612022228-b36b89d",
+"branch": "test",
+"date": "2026-12-02T22:28:24Z",
+"before": "9cc49446e99a846af4c357206d213cdbeedff717",
+"after": "b36b89d2bbb8688a2b5b0ecc73aa1bda43e4d8a7",
+"commits": [
+{
+"sha": "b36b89d2bbb8688a2b5b0ecc73aa1bda43e4d8a7",
+"subject": "Menu: the frosted glass look (Poppins, cyan) and the revised menu text"
+}
+],
+"badges": {
+"arsenal-order": 4,
+"spare-shooting-mode": 2,
+"auto-rack": 1,
+"keep-my-board": 2,
+"camera-stays-at-the-line": 2,
+"skip-the-pinsetter": 2,
+"tuck-it-away": 2,
+"oil-color": 1,
+"wear-speed": 1,
+"re-oil-the-lane": 1,
+"ball-type": 1,
+"ramps": 2,
+"barstools": 2,
+"gates": 2,
+"game-server-over-ipv4": 2,
+"replay-scoreboard-placement-fix": 3,
+"match-up-skins": 2,
+"custom-trajectory-line": 1,
+"copy-debug-info": 2,
+"run-connection-test": 3,
+"on-screen-menu-button": 2
+},
+"summary": {
+"files": 18,
+"added": 2477,
+"removed": 152,
+"features": 21,
+"other": 62
+}
+},
+{
 "id": "202612010138-9cc4944",
 "branch": "test",
 "date": "2026-12-01T01:38:02Z",
