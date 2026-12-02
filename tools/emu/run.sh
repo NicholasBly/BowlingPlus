@@ -106,15 +106,19 @@ waitbp() {
     echo "== $(el) debug info didn't have within $2 s: $1"
     return 1
 }
-# The game's consent dialog (terms and privacy; Korean here): once it's in the log, "agree to all" and "continue"
-# every 20 s until the lane is up (settled=1 in debug info), up to $1 seconds. Start-up time varies a lot here.
+# The game's consent dialog (terms and privacy; Korean here): once it's in the log, "agree to all", "continue" and
+# the English box's "Sign up" every 20 s until the lane is up (settled=1 in debug info), up to $1 seconds. Start-up time varies a lot here.
 consent() {
     local until=$(( $(date +%s) + $1 )) seen=0
     while [ "$(date +%s)" -lt "$until" ]; do
         if [ "$seen" = 0 ] && adb logcat -d -s Unity:V | grep -q WaitGDRPCallback; then
             seen=1; echo "== $(el) the consent dialog is up"; sleep 8; shot consent
         fi
-        if [ "$seen" = 1 ]; then tap 30 183 agree-to-all; sleep 3; tap 120 357 continue; fi
+        if [ "$seen" = 1 ]; then
+            tap 30 183 agree-to-all; sleep 3; tap 120 357 continue; sleep 5
+            # then (seen from December 2026) an English "Terms and Privacy Policies" box: its Sign up, by the game's own button
+            bpcall click "Sign up"; [ "$BPFRESH" = 1 ] && printf '%s' "$BPOUT" | grep -qi "clicked" && echo "== $(el) clicked Sign up"
+        fi
         sleep 20
         # Started right as the emulator finished booting, the game once died a second in (no crash report): again.
         if [ -z "$(adb shell pidof "$PKG" | tr -d '\r')" ]; then
