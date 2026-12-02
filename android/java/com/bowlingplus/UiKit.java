@@ -19,14 +19,38 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
-// Shared look (BowlingPlus's dark panels, orange accent) and view helpers, so Menu.java and Oil.java read
-// like the iOS UIKit code. All overlays are added to the activity's content FrameLayout and sit on top of
+// Shared look ("frosted glass", from nickbly.com/Portfolio: Poppins, cyan #00aced on dark glass with a cyan glow;
+// the same values as src/Theme.h) and view helpers, so Menu.java and Oil.java read like the iOS UIKit code. All overlays are added to the activity's content FrameLayout and sit on top of
 // the game; none of the game's own views are touched.
 final class UiKit {
-    static final int ACCENT = Color.rgb(255, 123, 26);
+    static final int ACCENT = Color.rgb(0, 172, 237);         // #00aced
+    static final int ACCENT_DEEP = Color.rgb(13, 150, 224);   // #0d96e0
     static final int YELLOW = Color.rgb(255, 204, 61);
-    static final int CARD_BG = Color.argb(247, 20, 23, 28);
-    static final int PANEL_BG = Color.argb(14, 255, 255, 255);
+    static final int CARD_BG = Color.argb(214, 18, 18, 18);   // the glass (no blur behind on Android, so a little darker than iOS)
+    static final int PANEL_BG = Color.argb(26, 255, 255, 255);  // a card on the glass
+    static int accent(float a) { return Color.argb((int) (a * 255), 0, 172, 237); }
+
+    // Poppins (src/PoppinsFont.h, from the native side: N.bytes), saved once to the cache folder for Typeface; the
+    // system font if that fails
+    private static Typeface[] fonts;
+    static Typeface font(int weight) {             // 400, 500 or 600
+        if (fonts == null) {
+            fonts = new Typeface[3];
+            int[] w = { 400, 500, 600 };
+            for (int i = 0; i < 3; i++) {
+                try {
+                    java.io.File f = new java.io.File(BP.app.getCacheDir(), "BowlingPlus-poppins" + w[i] + ".ttf");
+                    byte[] b = N.bytes("poppins" + w[i]);
+                    if (b != null && (!f.exists() || f.length() != b.length)) {
+                        try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(b); }
+                    }
+                    if (f.exists()) fonts[i] = Typeface.createFromFile(f);
+                } catch (Throwable ignored) {}
+                if (fonts[i] == null) fonts[i] = i == 2 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
+            }
+        }
+        return fonts[weight >= 600 ? 2 : weight >= 500 ? 1 : 0];
+    }
 
     private UiKit() {}
 
@@ -53,7 +77,7 @@ final class UiKit {
         t.setText(text);
         t.setTextSize(sp);
         t.setTextColor(color);
-        t.setTypeface(Typeface.DEFAULT, bold ? Typeface.BOLD : Typeface.NORMAL);
+        t.setTypeface(font(bold ? 600 : 400));
         return t;
     }
 
@@ -63,7 +87,7 @@ final class UiKit {
         s.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
         s.setTrackTintList(new android.content.res.ColorStateList(
                 new int[][]{ new int[]{ android.R.attr.state_checked }, new int[]{} },
-                new int[]{ ACCENT, dim(0.3f) }));
+                new int[]{ ACCENT, dim(0.18f) }));
         return s;
     }
 
@@ -72,9 +96,9 @@ final class UiKit {
         b.setAllCaps(false);
         b.setText(title);
         b.setTextSize(small ? 13 : 15);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(filled ? Color.rgb(20, 20, 20) : Color.WHITE);
-        b.setBackground(round(filled ? ACCENT : dim(0.12f), 10, c));
+        b.setTypeface(font(600));
+        b.setTextColor(filled ? Color.WHITE : ACCENT);   // cyan pills; unfilled ones are a cyan outline
+        b.setBackground(filled ? round(ACCENT, 30, c) : roundStroke(Color.TRANSPARENT, 30, ACCENT, 1, c));
         b.setStateListAnimator(null);
         int padV = dp(c, small ? 8 : 10), padH = dp(c, small ? 8 : 14);
         b.setPadding(padH, padV, padH, padV);
@@ -103,10 +127,11 @@ final class UiKit {
         f.setHintTextColor(dim(0.35f));
         f.setTextColor(Color.WHITE);
         f.setTextSize(15);
+        f.setTypeface(font(400));
         f.setSingleLine(true);
         f.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        f.setBackground(round(dim(0.08f), 10, c));
-        f.setPadding(dp(c, 12), dp(c, 10), dp(c, 12), dp(c, 10));
+        f.setBackground(roundStroke(Color.argb(77, 0, 0, 0), 30, dim(0.15f), 1, c));
+        f.setPadding(dp(c, 14), dp(c, 10), dp(c, 14), dp(c, 10));
         return f;
     }
 
@@ -183,7 +208,7 @@ final class UiKit {
         if ((gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == 0) gravity |= Gravity.CENTER_HORIZONTAL;
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(roundStroke(CARD_BG, 20, dim(0.08f), 1, c));
+        card.setBackground(roundStroke(CARD_BG, 20, accent(0.35f), 1, c));   // the glass, with a cyan edge
         card.setClickable(true);   // taps on the card don't dismiss
         // The card used to hold a ScrollView of its own inside the height-capped ScrollView below. The inner one
         // never scrolled (it was given unlimited height) but still sat in the middle of every touch and layout
@@ -211,6 +236,14 @@ final class UiKit {
         holder.setLayoutParams(card.getLayoutParams());
         card.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         holder.addView(card);
+        // the cyan glow around the panel: a rounded shadow tinted cyan (Android 9+; grey before)
+        final float r = dp(card.getContext(), 20);
+        holder.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), r); o.setAlpha(1f); }
+        });
+        holder.setClipToOutline(true);
+        holder.setElevation(dp(card.getContext(), 16));
+        if (android.os.Build.VERSION.SDK_INT >= 28) { holder.setOutlineSpotShadowColor(ACCENT); holder.setOutlineAmbientShadowColor(ACCENT); }
         return holder;
     }
 

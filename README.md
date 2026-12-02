@@ -189,6 +189,7 @@ Short version below. Full list in [CHANGELOG.md](CHANGELOG.md).
 | `src/shared/` | All the fixes and fun features: one copy of the game code that iPhone and Android both run |
 | `src/Game.mm` | The iPhone-only parts the shared code asks for (folders, the screen) |
 | `src/Menu.mm` | The shake menu, the pin picker, and the tap listener for the pin layouts |
+| `src/Theme.mm` | The menu's look: blue frosted glass and the Poppins font |
 | `src/Privacy.mm` | Remembers the privacy page once, then hides it and presses it for you |
 | `src/KegelParse.h` | Reads Kegel's text pattern files (the game's 48 patterns and `.txt` imports) |
 | `src/Shake.mm` | Backup shake detector (accelerometer) |

@@ -10,7 +10,7 @@ import android.util.Log;
 
 // The emulator trial's way in (.github/workflows/emulator.yml, tools/emu/run.sh): on an Android emulator only, a
 // broadcast from adb runs one of BowlingPlus's own commands (N.call: "debug" for Copy debug info, "log", "set" with
-// "key=value") and prints the answer to logcat (tag BowlingPlusTest, between ===== BPTEST <cmd> <id> BEGIN/END lines;
+// "key=value"; "menu" opens the menu, on tab <arg>, and "menu close" closes it) and prints the answer to logcat (tag BowlingPlusTest, between ===== BPTEST <cmd> <id> BEGIN/END lines;
 // the id is the broadcast's "id" extra, so the trial finds its own answer in a busy log).
 //   adb shell am broadcast -a com.bowlingplus.TEST -p <game package> --es cmd debug
 //   adb shell am broadcast -a com.bowlingplus.TEST -p <game package> --es cmd set --es arg keepBoard=1
@@ -31,6 +31,17 @@ final class TestBridge {
             @Override public void onReceive(Context c, Intent i) {
                 final String cmd = i.getStringExtra("cmd"), arg = i.getStringExtra("arg"), id = i.getStringExtra("id");
                 if (cmd == null) return;
+                if (cmd.equals("menu")) {                // the trial's look at the menu: "menu" opens it on tab <arg>, "menu close" closes it
+                    final Activity a = BP.activity;
+                    BP.UI.post(() -> {
+                        try {
+                            if ("close".equals(arg)) Menu.hide();
+                            else if (a != null) { if (arg != null && !arg.isEmpty()) Config.set("menuTab", (double) Integer.parseInt(arg)); Menu.show(a); }
+                        } catch (Throwable t) { Log.e(TAG, "menu", t); }
+                        print("menu " + (id == null ? "-" : id), "ok");
+                    });
+                    return;
+                }
                 Menu.IO.execute(() -> {
                     String out;
                     try { out = N.call(cmd, arg == null ? "" : arg); } catch (Throwable t) { out = "failed: " + t; }

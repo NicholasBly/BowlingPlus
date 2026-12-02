@@ -111,20 +111,41 @@ public final class Menu {
         LinearLayout stack = UiKit.row(c, false);
         helpLabels.clear();
 
-        // header
+        // header: the title in the middle ("Plus" in glowing cyan), the (i) and close on the right, the version line and a
+        // short cyan bar under it
         LinearLayout header = UiKit.row(c, true);
-        TextView title = UiKit.label(c, "\uD83C\uDFB3 BowlingPlus", 22, Color.WHITE, true);
+        TextView title = UiKit.label(c, "", 24, Color.WHITE, true);
+        android.text.SpannableStringBuilder tt = new android.text.SpannableStringBuilder("\uD83C\uDFB3 BowlingPlus");
+        tt.setSpan(new android.text.style.ForegroundColorSpan(UiKit.ACCENT), tt.length() - 4, tt.length(), 0);
+        title.setText(tt);
+        title.setShadowLayer(UiKit.dp(c, 6), 0, 0, UiKit.accent(0.45f));
+        title.setGravity(Gravity.CENTER);
+        title.setSingleLine(true);
+        View balance = new View(c);                      // as wide as the two buttons, so the title sits in the middle
+        header.addView(balance, UiKit.lp(UiKit.dp(c, 76), 1));
         header.addView(title, UiKit.lpWeight(1));
         helpButton = UiKit.button(c, "\u24D8", false, true);
-        helpButton.setBackground(UiKit.round(UiKit.dim(0.08f), 17, c));
         helpButton.setOnClickListener(v -> toggleHelp());
-        header.addView(helpButton);
-        Button close = UiKit.button(c, "\u2715", false, false);
-        close.setBackgroundColor(Color.TRANSPARENT);
-        close.setTextColor(UiKit.dim(0.7f));
+        header.addView(helpButton, UiKit.lp(UiKit.dp(c, 34), UiKit.dp(c, 34)));
+        Button close = UiKit.button(c, "\u2715", false, true);
+        close.setTypeface(Typeface.DEFAULT_BOLD);        // (Poppins has no \u2715)
+        close.setPadding(0, 0, 0, 0);
+        close.setBackground(UiKit.round(UiKit.dim(0.1f), 17, c));
+        close.setTextColor(Color.WHITE);
         close.setOnClickListener(v -> hide());
-        header.addView(close);
+        LinearLayout.LayoutParams clp = UiKit.lp(UiKit.dp(c, 34), UiKit.dp(c, 34));
+        clp.leftMargin = UiKit.dp(c, 8);
+        header.addView(close, clp);
         stack.addView(header);
+        TextView ver = UiKit.label(c, "v" + BF.VERSION + " \u00B7 Shake again or tap outside to close", 12, UiKit.dim(0.6f), false);
+        ver.setGravity(Gravity.CENTER);
+        stack.addView(ver, mt(c, 2));
+        View bar = new View(c);
+        bar.setBackground(UiKit.round(UiKit.ACCENT_DEEP, 1.5f, c));
+        LinearLayout.LayoutParams blp = UiKit.lp(UiKit.dp(c, 56), UiKit.dp(c, 3));
+        blp.gravity = Gravity.CENTER_HORIZONTAL;
+        blp.topMargin = UiKit.dp(c, 8);
+        stack.addView(bar, blp);
 
         statusLabel = UiKit.label(c, "", 13, UiKit.ACCENT, true);
         stack.addView(statusLabel);
@@ -134,15 +155,14 @@ public final class Menu {
 
         // ---- tabs (1.7.8): Play, Oil, Look, Setup; each card belongs to one (card(tab, view)), the others hide
         tabCards.clear(); tabCardTabs.clear(); tabButtons.clear();
-        LinearLayout tabRow = UiKit.row(c, true);
+        LinearLayout tabRow = UiKit.row(c, true);          // plain words; the open one is cyan with a cyan line under it
         for (int t = 0; t < TABS.length; t++) {
             final int ft = t;
-            Button b = UiKit.button(c, TABS[t], false, true);
+            Button b = UiKit.button(c, TABS[t], false, false);
             b.setOnClickListener(v -> { Config.set("menuTab", (double) ft); showTab(ft); });
             tabButtons.add(b);
-            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, UiKit.dp(c, 36));
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, UiKit.dp(c, 40));
             tl.weight = 1;
-            if (t > 0) tl.leftMargin = UiKit.dp(c, 6);
             tabRow.addView(b, tl);
         }
         stack.addView(tabRow, mt(c, 10));
@@ -168,7 +188,7 @@ public final class Menu {
         arsSortButton.setOnClickListener(v -> pickArsenalOrder(a));
         syncArsSortButton();
         stack.addView(card(0, group(c, "\uD83D\uDD0E", "Arsenal", "search", true, new View[]{ cell(c, searchCell),
-                cell(c, rowView(c, "Arsenal order", "Every time you open the Arsenal, your balls are sorted this way: by name, or by a stat (power, hook, length, RPM, condition), high to low or low to high. Works with the search too.", arsSortButton)),
+                cell(c, rowView(c, "Arsenal order", "The arsenal will be sorted by name or stat (power, hook, length, RPM, condition), high to low or low to high. Works with the search too.", arsSortButton)),
                 cell(c, rowView(c, "Hide ball stats", "Hides the ball's stats: the style name and the axis tilt, axis rotation and RPM arcs on the ball in your hand, and the stat arcs on the balls in the ball rack. The STATS button under the LOFT slider turns this on and off too. Looks only.", toggle(c, "hideBallStats", null))) })));
 
         // ---- Practice fun
@@ -204,7 +224,7 @@ public final class Menu {
         loftSlider.setProgress((int) Math.round(Config.d("loftFt", 0) * 2));
         updateLoftLabel();
         View loftHudCell = cell(c, rowView(c, "Quick bar", "A bar on the right edge of the screen while you hold the ball in Practice, with the buttons you pick below: the LOFT slider, ball stats on or off, left or right hand, Re-oil now (fresh oil), Wipe ball (shows how oily your ball is; with Realistic oil) and Pick pins (for this shot). It hides the moment you start a throw, like the game's own buttons.", toggle(c, "loftHud", null)));
-        View loftSwipeCell = cell(c, rowView(c, "Tuck it away", "Keeps the Quick bar tucked away at the right edge (a small grip shows where): swipe in from the right edge, or tap the grip, to bring it out, and swipe it back to the right (or tap \u00BB) to put it away. It also goes away when you throw.", toggle(c, "loftSwipe", null)));
+        View loftSwipeCell = cell(c, rowView(c, "Tuck it away", "Keeps the quick bar slotted at the right edge: swipe in from the right edge, or tap the grip, to bring it out, and swipe it back to the right (or tap \u00BB) to put it away. It also goes away when you throw.", toggle(c, "loftSwipe", null)));
         handSwitch = UiKit.sw(c, lastState != null && lastState.optInt("leftHand", -1) == 1);   // the game's own setting
         handSwitch.setOnCheckedChangeListener((bv, on) -> { if (!handSyncing) IO.execute(() -> N.call("leftHand", on ? "1" : "0")); });
         View backupCell = cell(c, rowView(c, "Left-handed", "The game's own left or right hand, the same switch as in its Settings: switch hands to throw the ball the other way (a backup ball). The game saves it, so it stays until you change it here, on the Quick bar's HAND button, or in the game's settings.", handSwitch));
@@ -212,7 +232,7 @@ public final class Menu {
         autoSwitch = toggle(c, "auto", () -> tickRefresh());
         autoLabel = UiKit.label(c, "", 12, UiKit.ACCENT, true);
         View spareCell = cell(c, rowView(c, "Spare shooting mode",
-                "Pick which pins stand at the start of every frame. Tip: you don't need this on to pick pins for one shot. Tap the pin layout (top right while you hold the ball, or the little screen under the ball return in the overhead view) and the pin picker opens just for that shot. Scores in this mode are just for fun.",
+                "Pick which pins stand at the start of every frame. Tip: you don't need this on to pick pins for one shot. Tap the pin layout (top right while holding your ball, or the little screen under the ball return in the overhead view) and the pin picker opens just for that shot. Scores in this mode are just for fun.",
                 spareSwitch));
         LinearLayout autoStack = UiKit.row(c, false);
         autoStack.addView(rowView(c, "Auto-rack", "Sets up the same pins every frame without asking. Tip: pick your pins once and tap Auto in the pin picker.", autoSwitch));
@@ -220,9 +240,9 @@ public final class Menu {
         stack.addView(card(0, group(c, "\uD83C\uDFAF", "Practice fun", "fun", true, new View[]{ speedCell, spinCell, loftCell, backupCell, spareCell, cell(c, autoStack) })));
         // ---- Your shot (1.8.1)
         stack.addView(card(0, group(c, "\uD83D\uDC5F", "Your shot", "shot", true, new View[]{
-                cell(c, rowView(c, "Keep my board", "Practice: the next shot starts on the board you started this one from. The walk-up drifts your feet a board or two toward where you throw, and the game sets you up where your swipe crossed the line instead of where you stood. Dragging your shoes afterwards still moves you.", toggle(c, "keepBoard", null))),
-                cell(c, rowView(c, "Camera stays at the line", "When you let go, the camera stays where it is (behind the foul line) instead of following the ball down the lane. It follows again for the next ball. Looks only.", toggle(c, "camStill", null))),
-                cell(c, rowView(c, "Skip the pinsetter", "After each shot, straight on to your next ball instead of waiting for the pinsetter, the same as tapping the screen. The game has already counted the pins by then. Not in the tutorial.", toggle(c, "autoAdvance", null))) })));
+                cell(c, rowView(c, "Keep my board", "Practice: Records and saves your board position at the starting location of the last shot, instead of at the foul line, preventing board drift over multiple shots.", toggle(c, "keepBoard", null))),
+                cell(c, rowView(c, "Camera stays at the line", "When you let go, the camera stays where it is (behind the foul line) instead of following the ball down the lane.", toggle(c, "camStill", null))),
+                cell(c, rowView(c, "Skip the pinsetter", "Skips the pinsetter animation after throwing a shot, bringing you right back to the ball return.", toggle(c, "autoAdvance", null))) })));
 
         // ---- Quick bar (1.7.8; the LOFT panel up to 1.7.7): a switch per button (src/QuickBar.h BP_QB_*)
         LinearLayout qbStack = UiKit.row(c, false);
@@ -321,13 +341,13 @@ public final class Menu {
         // ---- Fixes
         ballLabel = UiKit.label(c, "", 12, UiKit.dim(0.5f), false);
         LinearLayout skinStack = UiKit.row(c, false);
-        skinStack.addView(rowView(c, "Match Up skins", "Fixes the Match Up Pearl/BP ball textures.", toggle(c, "tex", () -> tickRefresh())));
+        skinStack.addView(rowView(c, "Match Up skins", "Fixes the Match Up Pearl/BP missing/incorrect ball textures.", toggle(c, "tex", () -> tickRefresh())));
         skinStack.addView(ballLabel, mt(c, 6));
         stack.addView(card(3, group(c, "\uD83D\uDEE0", "Fixes", "fixes", true, new View[]{
                 cell(c, skinStack),
                 cell(c, rowView(c, "Fix connection", "If loading sits on \"connecting\" for 30 s, shows the game's gray offline button. A loading circle stuck for 30 s gets hidden so you can try again.", toggle(c, "unstick", null))),
-                cell(c, rowView(c, "Game server over IPv4", "The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4.", toggle(c, "ipv4", null))),
-                cell(c, rowView(c, "Replay below the notch", "In replays the scoreboard and Select shot sit at the very top of the screen, under the camera cut-out on many phones. This moves them down just enough to see and tap all of it. Phones without a cut-out (or where the game isn't drawn under it) are left as they are.", toggle(c, "replayNotch", null))) })));
+                cell(c, rowView(c, "Game server over IPv4", "The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4 to fix an infinite loading screen bug.", toggle(c, "ipv4", null))),
+                cell(c, rowView(c, "Replay scoreboard placement fix", "During replays the scoreboard at the very top of the screen gets cut off on phones with a camera cut-out. This moves it down to see all of it. Phones without a cut-out (or where the game isn't drawn under it) are unaffected.", toggle(c, "replayNotch", null))) })));
 
         // ---- Pins & display
         fpsLabel = UiKit.label(c, "", 12, UiKit.dim(0.5f), false);
@@ -426,7 +446,7 @@ public final class Menu {
 
         // ---- Menu button (an alternative/addition to shaking)
         LinearLayout btnStack = UiKit.row(c, false);
-        btnStack.addView(rowView(c, "On-screen menu button", "A small round button you can tap to open the menu, instead of shaking. Press and drag it to move it; it remembers where you put it. Shake and the three-finger tap keep working too.", toggle(c, "menuButton", () -> MenuButton.refresh())));
+        btnStack.addView(rowView(c, "On-screen menu button", "An on-screen button you can tap to open the menu. Press, hold, and drag it to move it; it remembers where you put it. Shake and the three-finger tap keep working too.", toggle(c, "menuButton", () -> MenuButton.refresh())));
         stack.addView(card(3, group(c, "\uD83D\uDD18", "Menu button", "menubtn", false, new View[]{ cell(c, btnStack) })));
 
         // ---- Facebook login + diagnostics
@@ -438,7 +458,7 @@ public final class Menu {
         // ---- Back up my data
         Button backup = UiKit.button(c, "\uD83D\uDCE6  Back up my data", true, false);
         backup.setOnClickListener(v -> Backup.run(act));
-        TextView backupHelp = UiKit.label(c, "Saves everything the game keeps on this phone - settings, local save data, and a cached Facebook session if you've logged in - to one file you can save to Drive, email to yourself, etc. A safety net if the game or its Facebook login ever stop working. Doesn't include anything that only lives on the game's servers. Keep the file private, like a password: the cached Facebook session in it can be used to get into your account.", 12, UiKit.dim(0.6f), false);
+        TextView backupHelp = UiKit.label(c, "Saves everything the game keeps on this phone - settings, local save data, and a cached Facebook session if you've logged in - to one file you can save to Drive, email to yourself, etc. A safety net if the game or its Facebook login ever stop working. Doesn't include anything from the game's servers. Keep the file private, like a password: the cached Facebook session in it can be used to get into your account.", 12, UiKit.dim(0.6f), false);
         stack.addView(card(3, group(c, "\uD83D\uDCBE", "Backup", "backup", false, new View[]{ cell(c, backup), cell(c, backupHelp) })));
 
         stack.addView(footer(c), mt(c, 12));
@@ -490,16 +510,16 @@ public final class Menu {
 
     static View group(Context c, String icon, String title, final String key, boolean defOpen, View[] cells) {
         final boolean[] open = { prefBool("menuOpen." + key, defOpen) };
-        LinearLayout g = UiKit.row(c, false);
+        LinearLayout g = UiKit.row(c, false);              // the card: its title (cyan) inside, then the rows
+        g.setBackground(UiKit.round(UiKit.PANEL_BG, 12, c));
         LinearLayout headRow = UiKit.row(c, true);
-        TextView head = UiKit.label(c, icon + "  " + title.toUpperCase(), 12, UiKit.dim(0.6f), true);
+        TextView head = UiKit.label(c, icon + "  " + title, 16, UiKit.ACCENT, true);
         final TextView chev = UiKit.label(c, "\u203A", 22, UiKit.dim(0.45f), true);
         headRow.addView(head, UiKit.lpWeight(1));
         headRow.addView(chev);
-        headRow.setPadding(UiKit.dp(c, 4), UiKit.dp(c, 4), UiKit.dp(c, 4), UiKit.dp(c, 4));
+        headRow.setPadding(UiKit.dp(c, 14), UiKit.dp(c, 10), UiKit.dp(c, 14), UiKit.dp(c, 4));
 
         final LinearLayout panel = UiKit.row(c, false);
-        panel.setBackground(UiKit.roundStroke(UiKit.PANEL_BG, 14, UiKit.dim(0.06f), 1, c));
         for (int i = 0; i < cells.length; i++) {
             if (i > 0) { View sep = new View(c); sep.setBackgroundColor(UiKit.dim(0.07f)); sep.setLayoutParams(UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, 1)); panel.addView(sep); }
             panel.addView(cells[i]);
@@ -512,9 +532,12 @@ public final class Menu {
             chev.setRotation(open[0] ? 90 : 0);
             panel.setVisibility(open[0] ? View.VISIBLE : View.GONE);
         });
-        g.addView(headRow, mt(c, 12));
-        g.addView(panel, mt(c, 6));
-        return g;
+        LinearLayout.LayoutParams glp = mt(c, 12);
+        g.addView(headRow);
+        g.addView(panel);
+        LinearLayout wrap = UiKit.row(c, false);           // (the gap above each card)
+        wrap.addView(g, glp);
+        return wrap;
     }
 
     static SeekBar slider(Context c, int max) {
@@ -567,10 +590,7 @@ public final class Menu {
         updateButton.setVisibility(View.GONE);
         updateButton.setOnClickListener(v -> { if (updateUrl != null) UiKit.openUrl(act, updateUrl); });
         col.addView(updateButton);
-        TextView ver = UiKit.label(c, "v" + BF.VERSION + " \u00B7 Shake again or tap outside to close", 11, UiKit.dim(0.35f), false);
-        ver.setGravity(Gravity.CENTER);
-        col.addView(ver, mt(c, 4));
-        return col;
+        return col;                                      // (the version line is in the header)
     }
 
     static Button linkButton(Context c, String title, final String url) {
@@ -682,7 +702,7 @@ public final class Menu {
         loftLabel.setText(ft < 0.25 ? "Off" : (ft == Math.floor(ft) ? String.format(java.util.Locale.US, "%.0f ft", ft) : String.format(java.util.Locale.US, "%.1f ft", ft)));
     }
 
-    static final String[] ARS_KEYS = { "The game's order", "Name", "Power", "Hook", "Length", "RPM", "Condition" };
+    static final String[] ARS_KEYS = { "Original", "Name", "Power", "Hook", "Length", "RPM", "Condition" };
 
     static void syncArsSortButton() {
         if (arsSortButton == null) return;
@@ -696,7 +716,7 @@ public final class Menu {
     static void pickArsenalOrder(Activity a) {
         final List<String> names = new ArrayList<>();
         final List<int[]> opts = new ArrayList<>();                      // {key, desc}
-        names.add("The game's order"); opts.add(new int[]{ 0, 0 });
+        names.add("Original"); opts.add(new int[]{ 0, 0 });
         names.add("Name A\u2192Z"); opts.add(new int[]{ 1, 0 });
         names.add("Name Z\u2192A"); opts.add(new int[]{ 1, 1 });
         for (int k = 2; k < ARS_KEYS.length; k++) {
@@ -745,7 +765,7 @@ public final class Menu {
         f.setSelectAllOnFocus(true);
         new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Ball spin")
-                .setMessage("The rpm for a full-spin throw (the game's top is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm.")
+                .setMessage("The rpm for a full-spin throw (the game's max is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm.")
                 .setView(f)
                 .setPositiveButton("Set", (d, w) -> {
                     String m = N.call("spinText", f.getText().toString());
@@ -794,14 +814,23 @@ public final class Menu {
         v.setVisibility(tab == curTab() ? View.VISIBLE : View.GONE);
         return v;
     }
+    // the open tab's cyan line: 2 dp along the bottom, the middle ~90% of the tab wide
+    static android.graphics.drawable.Drawable tabLine(Context c) {
+        android.graphics.drawable.GradientDrawable line = UiKit.round(UiKit.ACCENT, 1, c);
+        android.graphics.drawable.LayerDrawable l = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{ line });
+        int inset = UiKit.dp(c, 6);
+        l.setLayerInset(0, inset, UiKit.dp(c, 38), inset, 0);
+        return l;
+    }
     static int curTab() { int t = Config.i("menuTab", 0); return t < 0 || t > 3 ? 0 : t; }
     static void showTab(int tab) {
         for (int i = 0; i < tabCards.size(); i++) tabCards.get(i).setVisibility(tabCardTabs.get(i) == tab ? View.VISIBLE : View.GONE);
         for (int i = 0; i < tabButtons.size(); i++) {
             Button b = tabButtons.get(i);
             boolean on = i == tab;
-            b.setTextColor(on ? android.graphics.Color.rgb(20, 20, 20) : UiKit.dim(0.75f));
-            b.setBackground(UiKit.round(on ? UiKit.ACCENT : UiKit.dim(0.08f), 10, b.getContext()));
+            b.setTextColor(on ? UiKit.ACCENT : UiKit.dim(0.75f));
+            b.setTypeface(UiKit.font(on ? 600 : 500));
+            b.setBackground(on ? tabLine(b.getContext()) : null);
         }
         if (searchField != null) searchField.clearFocus();
     }
@@ -854,7 +883,7 @@ public final class Menu {
         boolean on = Config.b("menuHelp", false);
         helpButton.setText("\u24D8");
         helpButton.setTextColor(on ? UiKit.ACCENT : UiKit.dim(0.7f));
-        helpButton.setBackground(UiKit.round(on ? Color.argb(40, 255, 123, 26) : UiKit.dim(0.08f), 17, act));
+        helpButton.setBackground(UiKit.round(on ? UiKit.accent(0.16f) : UiKit.dim(0.1f), 17, act));
     }
 
     static void onPinPicked(String msg) { if (pinImageLabel != null) pinImageLabel.setText(msg); tickRefresh(); }

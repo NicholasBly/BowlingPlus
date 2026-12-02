@@ -34,6 +34,7 @@
 #include "PinPreview.h"
 #include "PinGuide.h"
 #include "Logo.h"
+#include "PoppinsFont.h"
 
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "BowlingPlus", __VA_ARGS__)
 
@@ -431,7 +432,7 @@ static void JNICALL N_logLine(JNIEnv *env, jclass, jstring jsource, jstring jmsg
     BFLogEvent(JStr(env, jsource), JStr(env, jmsg));
 }
 
-static jbyteArray JNICALL N_bytes(JNIEnv *env, jclass, jstring jname) {   // the embedded PNGs (PinGuide.h, Logo.h)
+static jbyteArray JNICALL N_bytes(JNIEnv *env, jclass, jstring jname) {   // the embedded PNGs (PinGuide.h, Logo.h) and fonts
     Str n = JStr(env, jname);
     const unsigned char *p = nullptr;
     unsigned int len = 0;
@@ -440,6 +441,9 @@ static jbyteArray JNICALL N_bytes(JNIEnv *env, jclass, jstring jname) {   // the
     else if (n == "wrapGuide") { p = kBPPinWrapGuidePNG; len = kBPPinWrapGuidePNGLen; }
     else if (n == "wrapTemplate") { p = kBPPinWrapTemplatePNG; len = kBPPinWrapTemplatePNGLen; }
     else if (n == "logo") { p = kBPLogoPNG; len = kBPLogoPNGLen; }
+    else if (n == "poppins400") { p = kPoppinsRegular; len = sizeof kPoppinsRegular; }     // the menu's font (PoppinsFont.h)
+    else if (n == "poppins500") { p = kPoppinsMedium; len = sizeof kPoppinsMedium; }
+    else if (n == "poppins600") { p = kPoppinsSemiBold; len = sizeof kPoppinsSemiBold; }
     else if (n.size() > 7 && n.substr(0, 7) == "preset:") {   // the pin library's built-in pictures (PinPresets.h)
         for (int i = 0; i < kBPPinPresetCount; i++)
             if (n.substr(7) == kBPPinPresets[i].id) { p = kBPPinPresets[i].png; len = kBPPinPresets[i].len; }

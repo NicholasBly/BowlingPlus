@@ -5,7 +5,8 @@
 #   waitbp <text> <s>         wait for text in BowlingPlus's Copy debug info (a grep pattern, no spaces: . for one)
 #   sleep <s> | shot <label> [box: 640 for full size] | tap <x> <y> <label> | swipe <x1> <y1> <x2> <y2> <ms> <label>
 #   bp <cmd> [arg]            a BowlingPlus command (TestBridge): debug, log, set key=value, skipTutorial,
-#                             ui (the buttons on screen), click <name or label>, tutorial state|popup|close|skip
+#                             ui (the buttons on screen), click <name or label>, tutorial state|popup|close|skip,
+#                             menu <tab> (opens the menu on that tab) | menu close
 #   watch <s> <every>         screenshots every <every> s for <s> s
 #   prefs <label>             the game's saved data (shared_prefs; the emulator's adb runs as root)
 #   seed <key=n> ...          whole numbers into the game's PlayerPrefs, before it starts
@@ -48,6 +49,17 @@ shot after-apply 640
 bp click Close
 sleep 15
 shot after-close 640
+
+# The menu's look (each tab), opened by the trial's own "menu" command; then closed again.
+bp menu 0
+sleep 4
+shot menu-play 640
+bp menu close
+bp menu 3
+sleep 4
+shot menu-setup 640
+bp menu close
+sleep 2
 bp ui
 bp debug
 

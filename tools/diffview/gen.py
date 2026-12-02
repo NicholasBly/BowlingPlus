@@ -31,7 +31,7 @@ GROUPS = [
     ('Pictures & built-in data', 'Built-in pins, the pin guide, obstacle layouts and the logo, stored as data inside the app.',
      lambda p: p in DATA_FILES or p.startswith('pins/') or p.startswith('patterns/')),
     ('iPhone menu & Quick bar', "What you see and tap on iPhone: the shake menu, the Quick bar, pickers and the menu button.",
-     lambda p: p in ('src/Menu.mm', 'src/OilUI.mm', 'src/MenuButton.mm', 'src/Shake.mm', 'src/OilCollection.mm')),
+     lambda p: p in ('src/Menu.mm', 'src/OilUI.mm', 'src/MenuButton.mm', 'src/Shake.mm', 'src/OilCollection.mm', 'src/Theme.h', 'src/Theme.mm', 'src/PoppinsFont.h', 'src/POPPINS-OFL.txt')),
     ('Android menu & Quick bar', "What you see and tap on Android (the Java side of the app).",
      lambda p: p.startswith('android/java/')),
     ('Saving your settings', 'Loading and saving the settings file, and the list of every setting.',

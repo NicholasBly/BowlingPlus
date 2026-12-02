@@ -136,7 +136,7 @@ debug info** right after it.
 3. **The game putting its own back.** With it on, change the trajectory in the game's own settings (the other look),
    start a new game, go online and back: still your line. Turn it off: the game's look you picked is back, as wide as
    before.
-4. **Replay below the notch.** On a notch / Dynamic Island iPhone, watch a replay: the scoreboard and Select shot sit
+4. **Replay scoreboard placement fix.** On a notch / Dynamic Island iPhone, watch a replay: the scoreboard and Select shot sit
    just under the notch, all of it visible; tap a frame and Select shot. Fullscreen replay: the scoreboard is below the
    notch too. Switch it off (Setup, Fixes) and open a replay: the bar is back at the very top. On an iPhone 8 / SE:
    nothing moves (debug info: `inset 20 of 667` or `inset 0`, `shift 0.0`). Android with a camera cut-out: same as a

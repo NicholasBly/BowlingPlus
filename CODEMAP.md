@@ -38,6 +38,7 @@ Looks-only features (skins, pin pictures, the background, oil display fixes) run
 | `src/Il2Cpp.mm` / `.h` | The IL2CPP API wrapper: finding classes / methods / fields, `Invoke`, strings, arrays, GC handles. |
 | `src/Platform.h` / `.cpp` | The plain C++ both platforms' game code is written in: `Str` (std::string), `Fmt` (printf that takes `Str`), `BFNow` (a monotonic clock), string helpers, files, a small `Json`. Compiled into both builds. On iOS, `BFLog("...")` with C text (a template in `BFShared.h`) works as on Android, and `Text()` gives a game string as `Str` (`NSStr()` as `NSString` for the menu). |
 | `src/Menu.mm` | The shake menu (UIKit cards, switches, sliders), the pin picker. |
+| `src/Theme.h` / `.mm` | The menu's look on iOS ("frosted glass": cyan `#00aced`, dark glass, glow) and the Poppins font (`BPFont`), from `src/PoppinsFont.h` (Latin-only Poppins, OFL: `src/POPPINS-OFL.txt`). Android: the same values in `UiKit.java`, the font from `N.bytes("poppins400")`. |
 | `src/OilUI.mm` | The oil pattern library, editor, Kegel import, QR, oil colour, pin library and 3D preview, alley background sheet, the game mode picker, `BFShowChoices`. |
 | `src/OilCollection.mm` | Built-in real Kegel patterns (Baton Rouge, PBA Regional 37). |
 | `src/MenuButton.mm` | The optional draggable on-screen menu button. |
@@ -206,7 +207,7 @@ the game, what it undoes.
   `_MainTex_ST` so it spans the lane) plus our width (`TjWidth`, start and end); hidden by the game -> stays hidden;
   off: `TjRestore` puts the game's material back with its width from `_data` (`TjGameWidth`). Android's menu gets the
   palette from `N.call("trajColors")`. Debug info line: `BFTrajText`.
-- **Replay below the notch** (1.7.9, `replayNotch`, on by default): `NotchTick`, only in the replayer
+- **Replay scoreboard placement fix** (1.7.9, `replayNotch`, on by default): `NotchTick`, only in the replayer
   (`LOC_REPLAYER`). The top bar is `GUI/Replayer/Canvas/Panel/Main/Canvas` (scoreboard `Table_main` and the Select
   shot row `Scene/Select`, both anchored to the top) and `Panel/Fullscreen/Table_main` (the fullscreen scoreboard);
   their top edge comes down by `BPNotchShift(BPNotchFraction(top inset, screen height), the panel's height)`,
@@ -1050,7 +1051,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TrajTick()` | Custom trajectory line: our look on the game's two aim lines while it's on, the game's back when it's switched off. |
 | `static bool NtResolve()` | GameObject.Find and the RectTransform accessors. |
 | `static bool NtFloats(const MethodInfo *m, void *o, float *out, int n)` | n floats from a getter that returns a struct (Vector2: 2, Rect: 4). |
-| `static void NotchTick()` | Replay below the notch: brings the replayer's top bar down below a notch / Dynamic Island, and back when it's off. |
+| `static void NotchTick()` | Replay scoreboard placement fix: brings the replayer's top bar down below a notch / Dynamic Island, and back when it's off. |
 | `static void Bp179Tick()` | after Bp177Tick |
 | `void BFTrajText(char *out, size_t n)` | Copy debug info's 1.7.9 line (the game's thread). |
 
@@ -1228,7 +1229,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (142)
+#### `src/Menu.mm` (143)
 
 | Function | What it does |
 |---|---|
@@ -1315,6 +1316,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)oilInvisChanged:(UISwitch *)s` | - |
 | `- (void)card:(UIView *)card tab:(int)tab in:(UIStackView *)stack` | A card in one of the tabs (0 Play, 1 Oil, 2 Look, 3 Setup): added to the stack, shown only on its tab. |
 | `- (void)showTab:(int)tab` | - |
+| `- (void)placeTabLine:(NSInteger)i` | the cyan line sits under tab i of 4 (its centre at (2i + 1) / 8 of the row) |
 | `- (void)tabChanged:(UISegmentedControl *)seg` | - |
 | `- (void)quickItemChanged:(UISwitch *)s` | - |
 | `- (void)oilRealChanged:(UISwitch *)s` | - |
@@ -1716,6 +1718,27 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline int BPSpinRpm(float mult)` | The rpm a full-spin throw gets with this multiplier. |
 | `inline std::string BPSpinLabel(float mult)` | The label next to the slider |
 
+#### `src/Theme.h` (4)
+
+| Function | What it does |
+|---|---|
+| `static inline UIColor *BPAccent(void)` | - |
+| `static inline UIColor *BPAccentDeep(void)` | - |
+| `static inline UIColor *BPCardColor(void)` | - |
+| `static inline UIColor *BPGlassColor(void)` | - |
+
+#### `src/Theme.mm` (7)
+
+| Function | What it does |
+|---|---|
+| `static void RegisterFont(const unsigned char *bytes, size_t len)` | - |
+| `UIFont *BPFont(CGFloat size, UIFontWeight weight)` | - |
+| `void BPGlow(UIView *v, CGFloat radius, float opacity)` | - |
+| `void BPFrost(UIView *panel, CGFloat radius)` | - |
+| `- (instancetype)initWithFrame:(CGRect)frame` | - |
+| `- (void)setOn:(BOOL)on animated:(BOOL)animated` | - |
+| `- (void)syncGlow` | - |
+
 #### `src/TinyPng.h` (4)
 
 | Function | What it does |
@@ -1867,7 +1890,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void JNICALL N_tick(JNIEnv *, jclass)` | once per frame, on Unity's thread |
 | `static void JNICALL N_drain(JNIEnv *, jclass)` | just the menu's queued actions |
 | `static void JNICALL N_logLine(JNIEnv *env, jclass, jstring jsource, jstring jmsg)` | - |
-| `static jbyteArray JNICALL N_bytes(JNIEnv *env, jclass, jstring jname)` | the embedded PNGs (PinGuide.h, Logo.h) |
+| `static jbyteArray JNICALL N_bytes(JNIEnv *env, jclass, jstring jname)` | the embedded PNGs (PinGuide.h, Logo.h) and fonts |
 | `static void JNICALL N_pinPreviewTexture(JNIEnv *env, jclass, jbyteArray jrgba, jint side)` | - |
 | `static jboolean JNICALL N_pinPreviewRender(JNIEnv *env, jclass, jfloat angle, jint w, jint h, jintArray jout)` | - |
 | `static jbyteArray JNICALL N_pinWrap(JNIEnv *env, jclass, jbyteArray jsrc, jint ww, jint wh, jbyteArray jtmp...` | OilUI.mm SavePinImage, the two pixel steps (PinWrap.h, shared with iOS). |
@@ -2066,7 +2089,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int u16(byte[] b, int o) { return (b[o] & 0xff) \| (b[o + 1] & 0xff) << 8; }` | - |
 | `static long u32(byte[] b, int o) { return (b[o] & 0xffL) \| (b[o + 1] & 0xffL) << 8 \| (b[o + 2] & 0xffL) <...` | - |
 
-#### `android/java/com/bowlingplus/Menu.java` (59)
+#### `android/java/com/bowlingplus/Menu.java` (60)
 
 | Function | What it does |
 |---|---|
@@ -2108,6 +2131,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void pickWear(Context c)` | - |
 | `static void pickCover(Context c)` | - |
 | `static View card(int tab, View v)` | a card in one of the tabs (0 Play, 1 Oil, 2 Look, 3 Setup): shown only on its tab |
+| `static android.graphics.drawable.Drawable tabLine(Context c)` | the open tab's cyan line: 2 dp along the bottom, the middle ~90% of the tab wide |
 | `static int curTab() { int t = Config.i("menuTab", 0); return t < 0 \|\| t > 3 ? 0 : t; }` | - |
 | `static void showTab(int tab)` | - |
 | `static void updateSpeedLabels()` | - |
@@ -2336,10 +2360,12 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void start(Activity act)` | - |
 | `private static void print(String cmd, String text)` | logcat keeps a line to about 4 KB: the answer in pieces, line by line. |
 
-#### `android/java/com/bowlingplus/UiKit.java` (23)
+#### `android/java/com/bowlingplus/UiKit.java` (25)
 
 | Function | What it does |
 |---|---|
+| `static int accent(float a) { return Color.argb((int) (a * 255), 0, 172, 237); }` | - |
+| `static Typeface font(int weight) {             // 400, 500 or 600` | 400, 500 or 600 |
 | `private UiKit() {}` | - |
 | `static int dim(float a) { return Color.argb((int) (a * 255), 255, 255, 255); }` | - |
 | `static int dp(Context c, float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP...` | - |

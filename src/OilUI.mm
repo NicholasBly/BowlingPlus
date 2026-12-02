@@ -6,6 +6,7 @@
 #import <objc/runtime.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <PDFKit/PDFKit.h>
+#import "Theme.h"
 #import "BFShared.h"
 #include "QuickBar.h"
 #include <string>
@@ -32,17 +33,13 @@ static NSDictionary *OilCompute(int base, NSArray *fwd, NSArray *rev, int drop, 
 // The game's own patterns: [{index, name, feet, ml}]
 static NSArray<NSDictionary *> *OilBuiltins(void) { return NSOfJson(BFOilBuiltins()) ?: @[]; }
 
-#pragma mark - theme (the game's look: dark panels, yellow tabs, orange buttons, rounded type)
+#pragma mark - theme (dark panels, the game's yellow tabs, the menu's cyan buttons and Poppins type)
 
-static UIColor *OAccent(void) { return [UIColor colorWithRed:1.0 green:0.48 blue:0.10 alpha:1]; }
+static UIColor *OAccent(void) { return BPAccent(); }   // the menu's cyan (Theme.h)
 static UIColor *OYellow(void) { return [UIColor colorWithRed:1.0 green:0.80 blue:0.24 alpha:1]; }
 static UIColor *OPanel(void) { return [UIColor colorWithRed:0.08 green:0.09 blue:0.11 alpha:0.97]; }
 static UIColor *ODim(CGFloat a) { return [UIColor colorWithWhite:1 alpha:a]; }
-static UIFont *OFont(CGFloat size, UIFontWeight w) {
-    UIFont *f = [UIFont systemFontOfSize:size weight:w];
-    UIFontDescriptor *d = [f.fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignRounded];
-    return d ? [UIFont fontWithDescriptor:d size:size] : f;
-}
+static UIFont *OFont(CGFloat size, UIFontWeight w) { return BPFont(size, w); }   // Poppins, like the menu
 
 static UIWindow *OHostWindow(void) {
     UIWindow *fallback = nil;

@@ -13,7 +13,7 @@
 //    (Mobile/Particles/Alpha Blended, queue 3100) with a BPTrajPixels picture (color, opacity; on the throw line also
 //    fade and length, tiled 1/18.3 so it spans the lane) and our width (start and end); a line the game hid stays
 //    hidden; switching off puts back the game's material and its width from _data.
-//  - Replay below the notch (gBF.replayNotch): in the replayer, the top of Panel/Main/Canvas (the scoreboard and
+//  - Replay scoreboard placement fix (gBF.replayNotch): in the replayer, the top of Panel/Main/Canvas (the scoreboard and
 //    Select shot) and of Panel/Fullscreen/Table_main (the fullscreen scoreboard) comes down by the top safe area, but
 //    only when that's taller than a status bar (BPNotchFraction; an iPhone 8 is left alone). Off: put back as it was.
 #include "Trajectory.h"
@@ -259,7 +259,7 @@ static bool NtFloats(const MethodInfo *m, void *o, float *out, int n) {
     return true;
 }
 
-// Replay below the notch: brings the replayer's top bar down below a notch / Dynamic Island, and back when it's off.
+// Replay scoreboard placement fix: brings the replayer's top bar down below a notch / Dynamic Island, and back when it's off.
 static void NotchTick() {
     if (sLoc != LOC_REPLAYER || !sSettled || sFrame % 10 != 0 || !NtResolve()) return;
     float frac = 0;

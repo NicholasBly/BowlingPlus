@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "BFShared.h"
+#import "Theme.h"
 #include "Trajectory.h"
 #import "Logo.h"
 #include "SpinInput.h"
@@ -12,9 +13,9 @@
 // Layout: one card per topic (collapsible), rows with a switch on the right. Descriptions stay hidden so the menu
 // stays short: the (i) button in the header shows all of them, and tapping a row's title shows just that one.
 
-static UIColor *Accent(void) { return [UIColor colorWithRed:1.0 green:0.48 blue:0.10 alpha:1.0]; }
+static UIColor *Accent(void) { return BPAccent(); }   // the look: Theme.h
 static UIColor *Dim(CGFloat a) { return [UIColor colorWithWhite:1.0 alpha:a]; }
-static UIColor *PanelColor(void) { return [UIColor colorWithWhite:1.0 alpha:0.055]; }
+static UIColor *PanelColor(void) { return BPCardColor(); }
 static const void *kHelpKey = &kHelpKey;          // associated-object key: a row title -> its description label
 
 NSString *BFPinsText(uint16_t mask) {             // 0x240 -> "7-10"
@@ -66,6 +67,8 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UISwitch *oilRealSwitch, *keepOilSwitch, *oilRingsSwitch, *wipeAutoSwitch;   // 1.7.7 realistic oil
 @property (nonatomic, strong) NSArray<UISwitch *> *quickSwitches;      // 1.7.8: the Quick bar's buttons (tag = BP_QB_* bit)
 @property (nonatomic, strong) UISegmentedControl *tabs;                // 1.7.8: Play / Oil / Look / Setup
+@property (nonatomic, strong) UIView *tabLine;                           // the cyan line under the open tab
+@property (nonatomic, strong) NSLayoutConstraint *tabLineX;
 @property (nonatomic, strong) UISwitch *trajSwitch, *trajFadeSwitch, *notchSwitch;      // 1.7.9 trajectory line, replay notch
 @property (nonatomic, strong) UISwitch *keepBoardSwitch, *camStillSwitch, *autoAdvanceSwitch;   // 1.8.1 keep board, camera, skip
 @property (nonatomic, strong) UISlider *trajAlphaSlider, *trajWidthSlider, *trajLengthSlider;
@@ -120,7 +123,7 @@ static UIWindow *HostWindow(void) {
 - (UILabel *)label:(NSString *)text size:(CGFloat)size weight:(UIFontWeight)weight color:(UIColor *)color {
     UILabel *l = [UILabel new];
     l.text = text;
-    l.font = [UIFont systemFontOfSize:size weight:weight];
+    l.font = BPFont(size, weight);
     l.textColor = color;
     l.numberOfLines = 0;
     return l;
@@ -147,18 +150,13 @@ static UIWindow *HostWindow(void) {
 - (UIView *)cardView {
     UIView *card = [UIView new];
     card.translatesAutoresizingMaskIntoConstraints = NO;
-    card.backgroundColor = [UIColor colorWithRed:0.08 green:0.09 blue:0.11 alpha:0.97];
-    card.layer.cornerRadius = 20;
-    card.layer.borderWidth = 1;
-    card.layer.borderColor = Dim(0.08).CGColor;
-    card.clipsToBounds = YES;
+    BPFrost(card, 20);                               // frosted glass, cyan edge and glow (Theme.mm)
     return card;
 }
 
 - (UISwitch *)switchOn:(BOOL)on action:(SEL)action {
-    UISwitch *s = [UISwitch new];
+    UISwitch *s = [BPSwitch new];                    // glows while on
     s.on = on;
-    s.onTintColor = Accent();
     [s addTarget:self action:action forControlEvents:UIControlEventValueChanged];
     return s;
 }
@@ -166,11 +164,14 @@ static UIWindow *HostWindow(void) {
 - (UIButton *)button:(NSString *)title filled:(BOOL)filled small:(BOOL)small action:(SEL)action {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
     [b setTitle:title forState:UIControlStateNormal];
-    [b setTitleColor:filled ? [UIColor colorWithWhite:0.08 alpha:1] : UIColor.whiteColor forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont systemFontOfSize:small ? 13 : 15 weight:UIFontWeightSemibold];
+    [b setTitleColor:filled ? UIColor.whiteColor : Accent() forState:UIControlStateNormal];
+    b.titleLabel.font = BPFont(small ? 13 : 15, UIFontWeightSemibold);
     b.titleLabel.adjustsFontSizeToFitWidth = YES;
-    b.backgroundColor = filled ? Accent() : Dim(0.12);
-    b.layer.cornerRadius = 10;
+    b.backgroundColor = filled ? Accent() : UIColor.clearColor;
+    b.layer.cornerRadius = small ? 16 : 19;          // pills
+    b.layer.borderWidth = filled ? 0 : 1;
+    b.layer.borderColor = Accent().CGColor;
+    if (filled) BPGlow(b, 8, 0.5);
     b.contentEdgeInsets = small ? UIEdgeInsetsMake(8, 6, 8, 6) : UIEdgeInsetsMake(10, 14, 10, 14);
     [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     return b;
@@ -178,7 +179,7 @@ static UIWindow *HostWindow(void) {
 
 - (UIButton *)linkButton:(NSString *)title url:(NSString *)url {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-    NSDictionary *attrs = @{ NSFontAttributeName: [UIFont systemFontOfSize:13 weight:UIFontWeightBold],
+    NSDictionary *attrs = @{ NSFontAttributeName: BPFont(13, UIFontWeightBold),
                              NSForegroundColorAttributeName: Accent(),
                              NSUnderlineStyleAttributeName: @(NSUnderlineStyleSingle) };
     [b setAttributedTitle:[[NSAttributedString alloc] initWithString:title attributes:attrs] forState:UIControlStateNormal];
@@ -193,12 +194,12 @@ static UIWindow *HostWindow(void) {
 // A row: title (and a dim (i) when it has a description), the control on the right. The description sits under
 // it, hidden until you ask for it: the header's (i) shows all of them, tapping this title shows just this one.
 - (UIView *)row:(NSString *)title help:(NSString *)help control:(UIView *)control {
-    UIFont *tf = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    UIFont *tf = BPFont(16, UIFontWeightSemibold);
     UILabel *t = [self label:title size:16 weight:UIFontWeightSemibold color:UIColor.whiteColor];
     UILabel *h = nil;
     if (help.length) {
         NSMutableAttributedString *as = [[NSMutableAttributedString alloc] initWithString:title attributes:@{ NSFontAttributeName: tf, NSForegroundColorAttributeName: UIColor.whiteColor }];
-        [as appendAttributedString:[[NSAttributedString alloc] initWithString:@"  \u24D8" attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightRegular], NSForegroundColorAttributeName: Dim(0.38) }]];
+        [as appendAttributedString:[[NSAttributedString alloc] initWithString:@"  \u24D8" attributes:@{ NSFontAttributeName: BPFont(14, UIFontWeightRegular), NSForegroundColorAttributeName: Dim(0.38) }]];
         t.attributedText = as;
         h = [self label:help size:12 weight:UIFontWeightRegular color:Dim(0.6)];
         h.hidden = !gBF.menuHelp;
@@ -266,7 +267,7 @@ static UIWindow *HostWindow(void) {
     NSString *dk = [@"BowlingPlus.menuOpen." stringByAppendingString:key];
     BOOL open = [ud objectForKey:dk] ? [ud boolForKey:dk] : defOpen;
 
-    UILabel *head = [self label:[NSString stringWithFormat:@"%@  %@", icon, title.uppercaseString] size:12 weight:UIFontWeightBold color:Dim(0.6)];
+    UILabel *head = [self label:[NSString stringWithFormat:@"%@  %@", icon, title] size:16 weight:UIFontWeightSemibold color:Accent()];
     UILabel *chev = [self label:@"\u203A" size:22 weight:UIFontWeightBold color:Dim(0.45)];
     chev.transform = open ? CGAffineTransformMakeRotation(M_PI_2) : CGAffineTransformIdentity;
     [chev setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -276,18 +277,16 @@ static UIWindow *HostWindow(void) {
     UIButton *headButton = [UIButton buttonWithType:UIButtonTypeCustom];
     [headButton addSubview:headRow];
     [NSLayoutConstraint activateConstraints:@[
-        [headRow.leadingAnchor constraintEqualToAnchor:headButton.leadingAnchor constant:4],
-        [headRow.trailingAnchor constraintEqualToAnchor:headButton.trailingAnchor constant:-4],
-        [headRow.topAnchor constraintEqualToAnchor:headButton.topAnchor constant:2],
-        [headRow.bottomAnchor constraintEqualToAnchor:headButton.bottomAnchor constant:-2],
-        [headButton.heightAnchor constraintGreaterThanOrEqualToConstant:30],
+        [headRow.leadingAnchor constraintEqualToAnchor:headButton.leadingAnchor constant:14],
+        [headRow.trailingAnchor constraintEqualToAnchor:headButton.trailingAnchor constant:-14],
+        [headRow.topAnchor constraintEqualToAnchor:headButton.topAnchor constant:10],
+        [headRow.bottomAnchor constraintEqualToAnchor:headButton.bottomAnchor constant:-4],
+        [headButton.heightAnchor constraintGreaterThanOrEqualToConstant:40],
     ]];
 
     UIView *panel = [UIView new];
     panel.backgroundColor = PanelColor();
-    panel.layer.cornerRadius = 14;
-    panel.layer.borderWidth = 1;
-    panel.layer.borderColor = Dim(0.06).CGColor;
+    panel.layer.cornerRadius = 12;
     panel.clipsToBounds = YES;
     UIStackView *inner = [UIStackView new];
     inner.axis = UILayoutConstraintAxisVertical;
@@ -302,28 +301,28 @@ static UIWindow *HostWindow(void) {
         }
         [inner addArrangedSubview:cells[i]];
     }
-    [panel addSubview:inner];
+    UIStackView *whole = [[UIStackView alloc] initWithArrangedSubviews:@[headButton, inner]];   // the title, then the rows
+    whole.axis = UILayoutConstraintAxisVertical;
+    whole.translatesAutoresizingMaskIntoConstraints = NO;
+    [panel addSubview:whole];
     [NSLayoutConstraint activateConstraints:@[
-        [inner.topAnchor constraintEqualToAnchor:panel.topAnchor], [inner.bottomAnchor constraintEqualToAnchor:panel.bottomAnchor],
-        [inner.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor], [inner.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor],
+        [whole.topAnchor constraintEqualToAnchor:panel.topAnchor], [whole.bottomAnchor constraintEqualToAnchor:panel.bottomAnchor],
+        [whole.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor], [whole.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor],
     ]];
-    panel.hidden = !open;
+    inner.hidden = !open;
 
     __weak BFMenu *weak = self;
     [headButton addAction:[UIAction actionWithHandler:^(UIAction *a) {
-        BOOL nowOpen = panel.hidden;
+        BOOL nowOpen = inner.hidden;
         [ud setBool:nowOpen forKey:dk];
         [UIView animateWithDuration:0.22 animations:^{
-            panel.hidden = !nowOpen;
+            inner.hidden = !nowOpen;
             chev.transform = nowOpen ? CGAffineTransformMakeRotation(M_PI_2) : CGAffineTransformIdentity;
             [weak.card layoutIfNeeded];
         }];
     }] forControlEvents:UIControlEventTouchUpInside];
 
-    UIStackView *g = [[UIStackView alloc] initWithArrangedSubviews:@[headButton, panel]];
-    g.axis = UILayoutConstraintAxisVertical;
-    g.spacing = 6;
-    return g;
+    return panel;
 }
 
 // title + live value + reset button, the slider, and a description
@@ -412,14 +411,12 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIButton *updates = [self linkButton:@"Check for updates" url:nil];
     [updates addTarget:self action:@selector(checkForUpdates) forControlEvents:UIControlEventTouchUpInside];
     self.updateButton = [UIButton buttonWithType:UIButtonTypeSystem];       // what the check found (tap it to open the release)
-    self.updateButton.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    self.updateButton.titleLabel.font = BPFont(12, UIFontWeightSemibold);
     self.updateButton.titleLabel.numberOfLines = 0;
     self.updateButton.titleLabel.textAlignment = NSTextAlignmentCenter;
     self.updateButton.hidden = YES;
     [self.updateButton addTarget:self action:@selector(openUpdate) forControlEvents:UIControlEventTouchUpInside];
-    UILabel *ver = [self label:[NSString stringWithFormat:@"v%@ \u00B7 Shake again or tap outside to close", BF_VERSION] size:11 weight:UIFontWeightRegular color:Dim(0.35)];
-    ver.textAlignment = NSTextAlignmentCenter;
-    UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[row1, updates, self.updateButton, ver]];
+    UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[row1, updates, self.updateButton]];   // (the version line is in the header)
     col.axis = UILayoutConstraintAxisVertical;
     col.alignment = UIStackViewAlignmentCenter;
     col.spacing = 4;
@@ -442,6 +439,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIScrollView *scroll = [UIScrollView new];
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
     scroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
+    scroll.layer.cornerRadius = 20;                  // the panel itself doesn't clip (its glow)
     [card addSubview:scroll];
     UIStackView *stack = [self vstack];
     stack.spacing = 12;
@@ -450,12 +448,13 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     // header: title, the (i) that shows every description, close
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
     [close setTitle:@"\u2715" forState:UIControlStateNormal];
-    close.titleLabel.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold];
-    [close setTitleColor:Dim(0.7) forState:UIControlStateNormal];
+    close.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];   // (Poppins has no \u2715)
+    [close setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     [close addTarget:self action:@selector(hideMenu) forControlEvents:UIControlEventTouchUpInside];
-    close.contentHorizontalAlignment = UIControlContentHorizontalAlignmentRight;
-    [close.widthAnchor constraintEqualToConstant:44].active = YES;
-    [close.heightAnchor constraintEqualToConstant:44].active = YES;
+    close.backgroundColor = Dim(0.1);
+    close.layer.cornerRadius = 17;
+    [close.widthAnchor constraintEqualToConstant:34].active = YES;
+    [close.heightAnchor constraintEqualToConstant:34].active = YES;
     self.helpButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.helpButton.layer.cornerRadius = 17;
     [self.helpButton.widthAnchor constraintEqualToConstant:34].active = YES;
@@ -463,13 +462,41 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     [self.helpButton addTarget:self action:@selector(helpToggled) forControlEvents:UIControlEventTouchUpInside];
     self.helpButton.accessibilityLabel = @"Show or hide the descriptions";
     [self syncHelpButton];
-    UILabel *title = [self label:@"\U0001F3B3 BowlingPlus" size:22 weight:UIFontWeightHeavy color:UIColor.whiteColor];
+    UILabel *title = [self label:@"" size:24 weight:UIFontWeightSemibold color:UIColor.whiteColor];
+    NSMutableAttributedString *tt = [[NSMutableAttributedString alloc] initWithString:@"\U0001F3B3 Bowling" attributes:@{ NSFontAttributeName: BPFont(26, UIFontWeightSemibold), NSForegroundColorAttributeName: UIColor.whiteColor }];
+    NSShadow *glow = [NSShadow new];
+    glow.shadowColor = [Accent() colorWithAlphaComponent:0.8];
+    glow.shadowBlurRadius = 10;
+    glow.shadowOffset = CGSizeZero;
+    [tt appendAttributedString:[[NSAttributedString alloc] initWithString:@"Plus" attributes:@{ NSFontAttributeName: BPFont(26, UIFontWeightSemibold), NSForegroundColorAttributeName: Accent(), NSShadowAttributeName: glow }]];
+    title.attributedText = tt;
+    title.textAlignment = NSTextAlignmentCenter;
     title.numberOfLines = 1;
     title.adjustsFontSizeToFitWidth = YES;
+    UIView *balance = [UIView new];                  // as wide as the two buttons, so the title sits in the middle
+    [balance.widthAnchor constraintEqualToConstant:76].active = YES;
     [title setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     [self.helpButton setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [close setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [stack addArrangedSubview:[self hstack:@[title, self.helpButton, close] spacing:8]];
+    [stack addArrangedSubview:[self hstack:@[balance, title, self.helpButton, close] spacing:8]];
+    UILabel *ver = [self label:[NSString stringWithFormat:@"v%@ \u00B7 Shake again or tap outside to close", BF_VERSION] size:12 weight:UIFontWeightRegular color:Dim(0.6)];
+    ver.textAlignment = NSTextAlignmentCenter;
+    UIView *bar = [UIView new];                      // the short cyan bar under the title
+    bar.backgroundColor = BPAccentDeep();
+    bar.layer.cornerRadius = 1.5;
+    bar.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *barRow = [UIView new];
+    [barRow addSubview:bar];
+    [NSLayoutConstraint activateConstraints:@[
+        [bar.widthAnchor constraintEqualToConstant:56], [bar.heightAnchor constraintEqualToConstant:3],
+        [bar.centerXAnchor constraintEqualToAnchor:barRow.centerXAnchor], [bar.topAnchor constraintEqualToAnchor:barRow.topAnchor],
+        [bar.bottomAnchor constraintEqualToAnchor:barRow.bottomAnchor],
+    ]];
+    UIStackView *verCol = [[UIStackView alloc] initWithArrangedSubviews:@[ver, barRow]];
+    verCol.axis = UILayoutConstraintAxisVertical;
+    verCol.spacing = 8;
+    [stack addArrangedSubview:verCol];
+    [stack setCustomSpacing:2 afterView:stack.arrangedSubviews[stack.arrangedSubviews.count - 2]];
     self.statusLabel = [self label:@"" size:13 weight:UIFontWeightMedium color:Accent()];
     [stack addArrangedSubview:self.statusLabel];
     self.resumeButton = [self button:@"Turn BowlingPlus back on" filled:YES small:NO action:@selector(resumeTapped)];
@@ -478,23 +505,43 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     // ---- tabs (1.7.8): Play, Oil, Look, Setup; each card belongs to one (card:tab:in:), the others hide
     self.tabCards = [NSMutableArray array];
     UISegmentedControl *tabs = [[UISegmentedControl alloc] initWithItems:@[ @"Play", @"Oil", @"Look", @"Setup" ]];
-    tabs.selectedSegmentTintColor = Accent();
-    tabs.backgroundColor = Dim(0.08);
-    [tabs setTitleTextAttributes:@{ NSForegroundColorAttributeName: Dim(0.75), NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold] } forState:UIControlStateNormal];
-    [tabs setTitleTextAttributes:@{ NSForegroundColorAttributeName: [UIColor colorWithWhite:0.08 alpha:1], NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightBold] } forState:UIControlStateSelected];
-    [tabs.heightAnchor constraintEqualToConstant:34].active = YES;
+    UIImage *none = [UIImage new];
+    for (NSNumber *st in @[ @(UIControlStateNormal), @(UIControlStateSelected), @(UIControlStateHighlighted) ])
+        [tabs setBackgroundImage:none forState:st.unsignedIntegerValue barMetrics:UIBarMetricsDefault];
+    [tabs setDividerImage:none forLeftSegmentState:UIControlStateNormal rightSegmentState:UIControlStateNormal barMetrics:UIBarMetricsDefault];
+    [tabs setTitleTextAttributes:@{ NSForegroundColorAttributeName: Dim(0.75), NSFontAttributeName: BPFont(15, UIFontWeightMedium) } forState:UIControlStateNormal];
+    [tabs setTitleTextAttributes:@{ NSForegroundColorAttributeName: Accent(), NSFontAttributeName: BPFont(15, UIFontWeightSemibold) } forState:UIControlStateSelected];
+    tabs.translatesAutoresizingMaskIntoConstraints = NO;
     tabs.selectedSegmentIndex = gBF.menuTab >= 0 && gBF.menuTab <= 3 ? gBF.menuTab : 0;
     [tabs addTarget:self action:@selector(tabChanged:) forControlEvents:UIControlEventValueChanged];
     self.tabs = tabs;
-    [stack addArrangedSubview:tabs];
+    UIView *tabBox = [UIView new];
+    [tabBox addSubview:tabs];
+    self.tabLine = [UIView new];
+    self.tabLine.backgroundColor = Accent();
+    self.tabLine.layer.cornerRadius = 1;
+    self.tabLine.translatesAutoresizingMaskIntoConstraints = NO;
+    [tabBox addSubview:self.tabLine];
+    [NSLayoutConstraint activateConstraints:@[
+        [tabs.leadingAnchor constraintEqualToAnchor:tabBox.leadingAnchor], [tabs.trailingAnchor constraintEqualToAnchor:tabBox.trailingAnchor],
+        [tabs.topAnchor constraintEqualToAnchor:tabBox.topAnchor], [tabs.heightAnchor constraintEqualToConstant:36],
+        [self.tabLine.topAnchor constraintEqualToAnchor:tabs.bottomAnchor], [self.tabLine.heightAnchor constraintEqualToConstant:2],
+        [self.tabLine.bottomAnchor constraintEqualToAnchor:tabBox.bottomAnchor],
+        [self.tabLine.widthAnchor constraintEqualToAnchor:tabs.widthAnchor multiplier:0.22],
+    ]];
+    [self placeTabLine:tabs.selectedSegmentIndex];
+    [stack addArrangedSubview:tabBox];
 
     // ---- Arsenal search (near the top so the keyboard never covers it)
     UITextField *f = [UITextField new];
     f.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Ball name, e.g. match up" attributes:@{ NSForegroundColorAttributeName: Dim(0.35) }];
     f.textColor = UIColor.whiteColor;
-    f.backgroundColor = Dim(0.08);
-    f.layer.cornerRadius = 10;
-    f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 10, 10)];
+    f.backgroundColor = [UIColor colorWithWhite:0 alpha:0.3];
+    f.layer.cornerRadius = 20;
+    f.layer.borderWidth = 1;
+    f.layer.borderColor = Dim(0.15).CGColor;
+    f.font = BPFont(15, UIFontWeightRegular);
+    f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 14, 10)];
     f.leftViewMode = UITextFieldViewModeAlways;
     f.clearButtonMode = UITextFieldViewModeWhileEditing;
     f.returnKeyType = UIReturnKeySearch;
@@ -520,7 +567,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     [self syncArsSortButton];
     self.hideStatsSwitch = [self switchOn:gBF.hideBallStats action:@selector(hideStatsChanged:)];
     [self card:[self group:@"Arsenal" icon:@"\U0001F50E" key:@"search" open:YES cells:@[[self cell:searchCell],
-        [self cell:[self row:@"Arsenal order" help:@"Every time you open the Arsenal, your balls are sorted this way: by name, or by a stat (power, hook, length, RPM, condition), high to low or low to high. Works with the search too." control:self.arsSortButton]],
+        [self cell:[self row:@"Arsenal order" help:@"The arsenal will be sorted by name or stat (power, hook, length, RPM, condition), high to low or low to high. Works with the search too." control:self.arsSortButton]],
         [self cell:[self row:@"Hide ball stats" help:@"Hides the ball's stats: the style name and the axis tilt, axis rotation and RPM arcs on the ball in your hand, and the stat arcs on the balls in the ball rack. The STATS button under the LOFT slider turns this on and off too. Looks only." control:self.hideStatsSwitch]]]] tab:0 in:stack];
 
     // ---- Practice fun
@@ -561,13 +608,13 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     self.loftHudSwitch = [self switchOn:gBF.loftHud action:@selector(loftHudChanged:)];
     UIView *loftHudCell = [self cell:[self row:@"Quick bar" help:@"A bar on the right edge of the screen while you hold the ball in Practice, with the buttons you pick below: the LOFT slider, ball stats on or off, left or right hand, Re-oil now (fresh oil), Wipe ball (shows how oily your ball is; with Realistic oil) and Pick pins (for this shot). It hides the moment you start a throw, like the game's own buttons." control:self.loftHudSwitch]];
     self.loftSwipeSwitch = [self switchOn:gBF.loftSwipe action:@selector(loftSwipeChanged:)];
-    UIView *loftSwipeCell = [self cell:[self row:@"Tuck it away" help:@"Keeps the Quick bar tucked away at the right edge (a small grip shows where): swipe in from the right edge, or tap the grip, to bring it out, and swipe it back to the right (or tap \u00BB) to put it away. It also goes away when you throw." control:self.loftSwipeSwitch]];
+    UIView *loftSwipeCell = [self cell:[self row:@"Tuck it away" help:@"Keeps the quick bar slotted at the right edge: swipe in from the right edge, or tap the grip, to bring it out, and swipe it back to the right (or tap \u00BB) to put it away. It also goes away when you throw." control:self.loftSwipeSwitch]];
     self.backupSwitch = [self switchOn:BFLeftHand() == 1 action:@selector(backupChanged:)];
     UIView *backupCell = [self cell:[self row:@"Left-handed" help:@"The game's own left or right hand, the same switch as in its Settings: switch hands to throw the ball the other way (a backup ball). The game saves it, so it stays until you change it here, on the Quick bar's HAND button, or in the game's settings." control:self.backupSwitch]];
     self.spareSwitch = [self switchOn:gBF.spareMode action:@selector(spareChanged:)];
     self.autoSwitch = [self switchOn:gBF.spareAuto action:@selector(autoChanged:)];
     self.autoLabel = [self label:@"" size:12 weight:UIFontWeightSemibold color:Accent()];
-    UIView *spareCell = [self cell:[self row:@"Spare shooting mode" help:@"Pick which pins stand at the start of every frame. Tip: you don't need this on to pick pins for one shot. Tap the pin layout (top right while you hold the ball, or the little screen under the ball return in the overhead view) and the pin picker opens just for that shot. Scores in this mode are just for fun."
+    UIView *spareCell = [self cell:[self row:@"Spare shooting mode" help:@"Pick which pins stand at the start of every frame. Tip: you don't need this on to pick pins for one shot. Tap the pin layout (top right while holding your ball, or the little screen under the ball return in the overhead view) and the pin picker opens just for that shot. Scores in this mode are just for fun."
                                      control:self.spareSwitch]];
     UIStackView *autoStack = [[UIStackView alloc] initWithArrangedSubviews:@[[self row:@"Auto-rack" help:@"Sets up the same pins every frame without asking. Tip: pick your pins once and tap Auto in the pin picker." control:self.autoSwitch], self.autoLabel]];
     autoStack.axis = UILayoutConstraintAxisVertical;
@@ -580,9 +627,9 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     self.camStillSwitch = [self switchOn:gBF.camStill action:@selector(camStillChanged:)];
     self.autoAdvanceSwitch = [self switchOn:gBF.autoAdvance action:@selector(autoAdvanceChanged:)];
     [self card:[self group:@"Your shot" icon:@"\U0001F45F" key:@"shot" open:YES cells:@[
-        [self cell:[self row:@"Keep my board" help:@"Practice: the next shot starts on the board you started this one from. The walk-up drifts your feet a board or two toward where you throw, and the game sets you up where your swipe crossed the line instead of where you stood. Dragging your shoes afterwards still moves you." control:self.keepBoardSwitch]],
-        [self cell:[self row:@"Camera stays at the line" help:@"When you let go, the camera stays where it is (behind the foul line) instead of following the ball down the lane. It follows again for the next ball. Looks only." control:self.camStillSwitch]],
-        [self cell:[self row:@"Skip the pinsetter" help:@"After each shot, straight on to your next ball instead of waiting for the pinsetter, the same as tapping the screen. The game has already counted the pins by then. Not in the tutorial." control:self.autoAdvanceSwitch]],
+        [self cell:[self row:@"Keep my board" help:@"Practice: Records and saves your board position at the starting location of the last shot, instead of at the foul line, preventing board drift over multiple shots." control:self.keepBoardSwitch]],
+        [self cell:[self row:@"Camera stays at the line" help:@"When you let go, the camera stays where it is (behind the foul line) instead of following the ball down the lane." control:self.camStillSwitch]],
+        [self cell:[self row:@"Skip the pinsetter" help:@"Skips the pinsetter animation after throwing a shot, bringing you right back to the ball return." control:self.autoAdvanceSwitch]],
     ]] tab:0 in:stack];
 
     // ---- Quick bar (1.7.8; the LOFT panel up to 1.7.7)
@@ -696,7 +743,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     // ---- Fixes
     self.skinSwitch = [self switchOn:gBF.textureFix action:@selector(skinChanged:)];
     self.ballLabel = [self label:@"" size:12 weight:UIFontWeightRegular color:Dim(0.5)];
-    UIStackView *skinStack = [[UIStackView alloc] initWithArrangedSubviews:@[[self row:@"Match Up skins" help:@"Fixes the Match Up Pearl/BP ball textures." control:self.skinSwitch], self.ballLabel]];
+    UIStackView *skinStack = [[UIStackView alloc] initWithArrangedSubviews:@[[self row:@"Match Up skins" help:@"Fixes the Match Up Pearl/BP missing/incorrect ball textures." control:self.skinSwitch], self.ballLabel]];
     skinStack.axis = UILayoutConstraintAxisVertical;
     skinStack.spacing = 6;
     self.unstickSwitch = [self switchOn:gBF.unstick action:@selector(unstickChanged:)];
@@ -705,8 +752,8 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     [self card:[self group:@"Fixes" icon:@"\U0001F6E0" key:@"fixes" open:YES cells:@[
         [self cell:skinStack],
         [self cell:[self row:@"Fix connection" help:@"If loading sits on \"connecting\" for 30 s, shows the game's gray offline button. A loading circle stuck for 30 s gets hidden so you can try again." control:self.unstickSwitch]],
-        [self cell:[self row:@"Game server over IPv4" help:@"The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4." control:self.ipv4Switch]],
-        [self cell:[self row:@"Replay below the notch" help:@"In replays the scoreboard and Select shot sit at the very top of the screen, under the notch or Dynamic Island on newer iPhones. This moves them down just enough to see and tap all of it. iPhones without a notch (iPhone 8, SE) are left as they are." control:self.notchSwitch]],
+        [self cell:[self row:@"Game server over IPv4" help:@"The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4 to fix an infinite loading screen bug." control:self.ipv4Switch]],
+        [self cell:[self row:@"Replay scoreboard placement fix" help:@"During replays the scoreboard at the very top of the screen gets cut off on newer iPhones with a Dynamic Island or notch. This moves it down to see all of it. iPhones without a notch (iPhone 8, SE) are unaffected." control:self.notchSwitch]],
     ]] tab:3 in:stack];
 
     // ---- Pins & display
@@ -796,12 +843,12 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     // ---- Menu button (an alternative/addition to shaking)
     self.menuButtonSwitch = [self switchOn:gBF.menuButton action:@selector(menuButtonChanged:)];
     [self card:[self group:@"Menu button" icon:@"\U0001F518" key:@"menubtn" open:NO cells:@[
-        [self cell:[self row:@"On-screen menu button" help:@"A small round button you can tap to open the menu, instead of shaking. Press and drag it to move it; it remembers where you put it. Shake keeps working too." control:self.menuButtonSwitch]]
+        [self cell:[self row:@"On-screen menu button" help:@"An on-screen button you can tap to open the menu. Press, hold, and drag it to move it; it remembers where you put it. Shake keeps working too." control:self.menuButtonSwitch]]
     ]] tab:3 in:stack];
 
     // ---- Back up my data
     UIButton *backup = [self button:@"\U0001F4E6  Back up my data" filled:YES small:NO action:@selector(backupTapped)];
-    UILabel *bh = [self label:@"Saves everything the game keeps on this device - settings, save data, and cached Facebook login state - to one file you can keep in Files, AirDrop or email. A safety net if the game or its Facebook login ever stop working. Doesn't include anything that only lives on the game's servers."
+    UILabel *bh = [self label:@"Saves everything the game keeps on this device - settings, save data, and cached Facebook login state - to one file you can keep in Files, AirDrop or email. A safety net if the game or its Facebook login ever stop working. Doesn't include anything from the game's servers."
                          size:12 weight:UIFontWeightRegular color:Dim(0.6)];
     bh.hidden = !gBF.menuHelp;
     [self.helpLabels addObject:bh];
@@ -917,7 +964,7 @@ static float RecommendedPinFric(void) { return gBF.pinRate2x ? 0.25f : 0.40f; } 
     float f = rec ? RecommendedPinFric() : gBF.pinFric;
     self.pinFricLabel.text = rec ? [NSString stringWithFormat:@"%.2f \u2605", f] : [NSString stringWithFormat:@"%.2f", f];
 }
-static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @"Hook", @"Length", @"RPM", @"Condition" };
+static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", @"Length", @"RPM", @"Condition" };
 - (void)syncArsSortButton {
     int k = gBF.arsSort >= 0 && gBF.arsSort < 7 ? gBF.arsSort : 0;
     NSString *dir = k == 0 ? @"" : k == 1 ? (gBF.arsDesc ? @" Z\u2192A" : @" A\u2192Z") : (gBF.arsDesc ? @" \u2193" : @" \u2191");
@@ -926,7 +973,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)arsSortTapped {                         // our own panel: iOS pop-up menus don't open inside the game
     NSMutableArray<NSString *> *titles = [NSMutableArray array];
     NSMutableArray<NSArray *> *opts = [NSMutableArray array];   // @[key, desc]
-    [titles addObject:@"The game's order"]; [opts addObject:@[@0, @NO]];
+    [titles addObject:@"Original"]; [opts addObject:@[@0, @NO]];
     [titles addObject:@"Name A\u2192Z"]; [opts addObject:@[@1, @NO]];
     [titles addObject:@"Name Z\u2192A"]; [opts addObject:@[@1, @YES]];
     for (int key = 2; key < 7; key++) {
@@ -1038,7 +1085,17 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     for (UIView *c in self.tabCards) c.hidden = (int)c.tag - 1000 != tab;
     [self.searchField resignFirstResponder];
 }
+// the cyan line sits under tab i of 4 (its centre at (2i + 1) / 8 of the row)
+- (void)placeTabLine:(NSInteger)i {
+    if (!self.tabLine || !self.tabs) return;
+    self.tabLineX.active = NO;
+    self.tabLineX = [NSLayoutConstraint constraintWithItem:self.tabLine attribute:NSLayoutAttributeCenterX relatedBy:NSLayoutRelationEqual
+                                                    toItem:self.tabs attribute:NSLayoutAttributeTrailing multiplier:(2 * MAX(0, i) + 1) / 8.0 constant:0];
+    self.tabLineX.active = YES;
+}
 - (void)tabChanged:(UISegmentedControl *)seg {
+    [self placeTabLine:seg.selectedSegmentIndex];
+    [UIView animateWithDuration:0.2 animations:^{ [self.tabLine.superview layoutIfNeeded]; }];
     gBF.menuTab = (int)seg.selectedSegmentIndex;
     BFSaveConfig();
     [self showTab:gBF.menuTab];
@@ -1133,7 +1190,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 // Tap the spin number: type the rpm a full-spin throw should have, or a multiplier (src/SpinInput.h reads it).
 - (void)spinTyped {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Ball spin"
-        message:@"The rpm for a full-spin throw (the game's top is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm."
+        message:@"The rpm for a full-spin throw (the game's max is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm."
         preferredStyle:UIAlertControllerStyleAlert];
     [a addTextFieldWithConfigurationHandler:^(UITextField *f) {
         f.placeholder = @"e.g. 450";
@@ -1229,7 +1286,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.oilBreakSwitch.on = gBF.oilBreakdown;
     self.oilInvisSwitch.on = gBF.oilInvisible;
     for (UISwitch *q in self.quickSwitches) q.on = (gBF.quickItems & (int)q.tag) != 0;
-    if (self.tabs && self.tabs.selectedSegmentIndex != gBF.menuTab) { self.tabs.selectedSegmentIndex = gBF.menuTab; [self showTab:gBF.menuTab]; }
+    if (self.tabs && self.tabs.selectedSegmentIndex != gBF.menuTab) { self.tabs.selectedSegmentIndex = gBF.menuTab; [self placeTabLine:gBF.menuTab]; [self showTab:gBF.menuTab]; }
     [self syncTraj];
     self.oilRealSwitch.on = gBF.oilReal; self.keepOilSwitch.on = gBF.keepOil; self.oilRingsSwitch.on = gBF.oilRings; self.wipeAutoSwitch.on = gBF.wipeAuto;
     [self syncOilWearButton];
@@ -1255,7 +1312,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.oilColorButton.backgroundColor = gBF.oilHue < 0 ? [UIColor colorWithRed:0.86 green:0.70 blue:0.50 alpha:1]
                                                         : [UIColor colorWithHue:gBF.oilHue saturation:0.85 brightness:0.95 alpha:1];
     [self.oilColorButton setTitle:gBF.oilHue < 0 ? @"game" : @"" forState:UIControlStateNormal];
-    self.oilColorButton.titleLabel.font = [UIFont systemFontOfSize:10 weight:UIFontWeightBold];
+    self.oilColorButton.titleLabel.font = BPFont(10, UIFontWeightBold);
     [self.oilColorButton setTitleColor:[UIColor colorWithWhite:0.2 alpha:1] forState:UIControlStateNormal];
     self.spareSwitch.on = gBF.spareMode;
     self.autoSwitch.on = gBF.spareAuto;
@@ -1270,7 +1327,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
     b.tag = pin;
     [b setTitle:[NSString stringWithFormat:@"%d", pin] forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+    b.titleLabel.font = BPFont(17, UIFontWeightBold);
     b.layer.cornerRadius = 23;
     b.layer.borderWidth = 2;
     b.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1292,7 +1349,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 
     UIButton *x = [UIButton buttonWithType:UIButtonTypeSystem];            // leaves without changing anything
     [x setTitle:@"\u2715" forState:UIControlStateNormal];
-    x.titleLabel.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold];
+    x.titleLabel.font = BPFont(20, UIFontWeightBold);
     [x setTitleColor:Dim(0.7) forState:UIControlStateNormal];
     x.contentHorizontalAlignment = UIControlContentHorizontalAlignmentRight;
     [x.widthAnchor constraintEqualToConstant:44].active = YES;
