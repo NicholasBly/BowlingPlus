@@ -473,12 +473,11 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     title.textAlignment = NSTextAlignmentCenter;
     title.numberOfLines = 1;
     title.adjustsFontSizeToFitWidth = YES;
-    UIView *balance = [UIView new];                  // as wide as the two buttons, so the title sits in the middle
-    [balance.widthAnchor constraintEqualToConstant:76].active = YES;
+    title.minimumScaleFactor = 0.6;
     [title setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     [self.helpButton setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [close setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [stack addArrangedSubview:[self hstack:@[balance, title, self.helpButton, close] spacing:8]];
+    [stack addArrangedSubview:[self hstack:@[self.helpButton, title, close] spacing:8]];   // (i) left, close right: the title in the middle
     UILabel *ver = [self label:[NSString stringWithFormat:@"v%@ \u00B7 Shake again or tap outside to close", BF_VERSION] size:12 weight:UIFontWeightRegular color:Dim(0.6)];
     ver.textAlignment = NSTextAlignmentCenter;
     UIView *bar = [UIView new];                      // the short cyan bar under the title

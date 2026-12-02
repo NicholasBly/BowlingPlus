@@ -120,22 +120,23 @@ public final class Menu {
         title.setText(tt);
         title.setShadowLayer(UiKit.dp(c, 6), 0, 0, UiKit.accent(0.45f));
         title.setGravity(Gravity.CENTER);
-        title.setSingleLine(true);
-        View balance = new View(c);                      // as wide as the two buttons, so the title sits in the middle
-        header.addView(balance, UiKit.lp(UiKit.dp(c, 76), 1));
-        header.addView(title, UiKit.lpWeight(1));
-        helpButton = UiKit.button(c, "\u24D8", false, true);
+        title.setMaxLines(1);
+        if (android.os.Build.VERSION.SDK_INT >= 26) title.setAutoSizeTextTypeUniformWithConfiguration(14, 24, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        helpButton = UiKit.button(c, "\u24D8", false, true);      // (i) on the left, close on the right: the title in the middle
+        helpButton.setPadding(0, 0, 0, 0);
         helpButton.setOnClickListener(v -> toggleHelp());
         header.addView(helpButton, UiKit.lp(UiKit.dp(c, 34), UiKit.dp(c, 34)));
+        LinearLayout.LayoutParams ttl = new LinearLayout.LayoutParams(0, UiKit.dp(c, 40));
+        ttl.weight = 1;
+        ttl.leftMargin = ttl.rightMargin = UiKit.dp(c, 4);
+        header.addView(title, ttl);
         Button close = UiKit.button(c, "\u2715", false, true);
         close.setTypeface(Typeface.DEFAULT_BOLD);        // (Poppins has no \u2715)
         close.setPadding(0, 0, 0, 0);
         close.setBackground(UiKit.round(UiKit.dim(0.1f), 17, c));
         close.setTextColor(Color.WHITE);
         close.setOnClickListener(v -> hide());
-        LinearLayout.LayoutParams clp = UiKit.lp(UiKit.dp(c, 34), UiKit.dp(c, 34));
-        clp.leftMargin = UiKit.dp(c, 8);
-        header.addView(close, clp);
+        header.addView(close, UiKit.lp(UiKit.dp(c, 34), UiKit.dp(c, 34)));
         stack.addView(header);
         TextView ver = UiKit.label(c, "v" + BF.VERSION + " \u00B7 Shake again or tap outside to close", 12, UiKit.dim(0.6f), false);
         ver.setGravity(Gravity.CENTER);
@@ -159,6 +160,8 @@ public final class Menu {
         for (int t = 0; t < TABS.length; t++) {
             final int ft = t;
             Button b = UiKit.button(c, TABS[t], false, false);
+            b.setPadding(0, 0, 0, 0);
+            b.setTextSize(14);
             b.setOnClickListener(v -> { Config.set("menuTab", (double) ft); showTab(ft); });
             tabButtons.add(b);
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, UiKit.dp(c, 40));
@@ -171,8 +174,8 @@ public final class Menu {
         LinearLayout searchRow = UiKit.row(c, true);
         searchField = UiKit.field(c, "Ball name, e.g. match up");
         searchRow.addView(searchField, UiKit.lpWeight(1));
-        Button go = UiKit.button(c, "Search", true, false);
-        Button clear = UiKit.button(c, "Clear", false, false);
+        Button go = UiKit.button(c, "Search", true, true);
+        Button clear = UiKit.button(c, "Clear", false, true);
         go.setOnClickListener(v -> { N.call("arsenal", searchField.getText().toString()); hide(); });
         clear.setOnClickListener(v -> { searchField.setText(""); N.call("arsenal", ""); tickRefresh(); });
         searchRow.addView(go, mlH(c, 8)); searchRow.addView(clear, mlH(c, 8));

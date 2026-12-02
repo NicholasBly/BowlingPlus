@@ -84,10 +84,20 @@ final class UiKit {
     static Switch sw(Context c, boolean on) {
         Switch s = new Switch(c);
         s.setChecked(on);
-        s.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
-        s.setTrackTintList(new android.content.res.ColorStateList(
-                new int[][]{ new int[]{ android.R.attr.state_checked }, new int[]{} },
-                new int[]{ ACCENT, dim(0.18f) }));
+        s.setShowText(false);
+        GradientDrawable knob = new GradientDrawable();          // a white knob, inset in its 26 dp track (no ON / OFF text)
+        knob.setShape(GradientDrawable.OVAL);
+        knob.setColor(Color.WHITE);
+        knob.setSize(dp(c, 26), dp(c, 26));
+        knob.setStroke(dp(c, 3), Color.TRANSPARENT);
+        s.setThumbDrawable(knob);
+        android.graphics.drawable.StateListDrawable track = new android.graphics.drawable.StateListDrawable();
+        GradientDrawable onT = round(ACCENT, 13, c), offT = round(dim(0.18f), 13, c);
+        onT.setSize(dp(c, 46), dp(c, 26));
+        offT.setSize(dp(c, 46), dp(c, 26));
+        track.addState(new int[]{ android.R.attr.state_checked }, onT);
+        track.addState(new int[]{}, offT);
+        s.setTrackDrawable(track);
         return s;
     }
 
