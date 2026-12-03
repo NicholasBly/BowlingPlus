@@ -15,7 +15,7 @@ on:
 # The group includes the workflow's name: called from a build it's the build's name, so the stand-alone run and the
 # build's own run of the checks never cancel each other.
 concurrency:
-  group: checks-${{ github.workflow }}-${{ github.ref }}
+  group: checks-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
