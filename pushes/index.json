@@ -1,23 +1,271 @@
 [
 {
 "id": "202612030327-793e42a",
-"branch": "test",
+"branch": "main",
 "date": "2026-12-03T03:27:03Z",
-"before": "b905c8b8be4385ec0172a6ae82eb8895a12d7081",
+"before": "420e8dde28783104bdbdc9219a40f13724a09ed5",
 "after": "793e42a434632f56730d6ecb418da98e8903f4a7",
 "commits": [
+{
+"sha": "24283ba9c5b4f3348cf1ff32c160e930504827cf",
+"subject": "1.8.1: Keep my board, Camera stays at the line"
+},
+{
+"sha": "601356a597622133b3045a45ac4c377f6c7f3706",
+"subject": "1.8.1: keep board and camera go by the moment your finger goes down"
+},
+{
+"sha": "aa75a2a6209a2794b757ec9b96e3b31aab05cfcd",
+"subject": "1.8.1: keep board from the moment your finger goes down; tap to skip with the camera at the line"
+},
+{
+"sha": "95fae5f8310119671b2ae8eb4228561c3ea35c64",
+"subject": "1.8.1: keep board per ball (fixes the vanishing hands after a ball switch); replay sound after a pause"
+},
+{
+"sha": "cdca29ce15463aeb9dd51de30a9ddb83e1c28fb1",
+"subject": "1.8.1: skip the pinsetter; no camera trip back after a frozen shot; recent events in debug info"
+},
+{
+"sha": "88f212283fdebdce7d4beafb3e249a98550f5200",
+"subject": "1.8.1: no flash at the pins after a frozen shot; emulator trial"
+},
+{
+"sha": "0da29370a90f2bac9fc4779d5bd2056bcab3669f",
+"subject": "Emulator trial: Android 11, 13 and 14 side by side, one relaunch"
+},
+{
+"sha": "96159f036030ec3eeae802cb2f1dfbb65670120a",
+"subject": "Emulator trial: 4 cores, tap through the game's consent dialog, fuller logs"
+},
+{
+"sha": "acc6e39fc0ed758fe21e56a739fb7d7fd31e592d",
+"subject": "Emulator trial: the game's SEVL / WFE hints made NOPs in the emulator's copy"
+},
+{
+"sha": "5e354c2342fc8628ea4a8bc14bfb9aa5eeae1084",
+"subject": "Emulator trial: scenario steps and BowlingPlus's answers (TestBridge)"
+},
+{
+"sha": "77abea3c3c113ec89ffdd6bc35e286e0c872e5cc",
+"subject": "Emulator trial: read the scenario on its own file descriptor"
+},
+{
+"sha": "014951cc829a6135096c601f757942bb37a2d2f0",
+"subject": "Emulator trial: skip the tutorial (two taps) and throw"
+},
+{
+"sha": "c9f4302e9354597d241303214e475fd45b102d22",
+"subject": "Emulator trial: close Jason's bubble before skipping; drag the shoes, then throw"
+},
+{
+"sha": "2f2816dc541bc051c58cda0ebb6eea09ebf3da8f",
+"subject": "Emulator trial: answer BowlingPlus's skip-tutorial dialog, watch the main screen"
+},
+{
+"sha": "ce6f583f15c85bb6a8e70f6b5b1e18f72b2f63de",
+"subject": "Emulator trial: skip the tutorial with BowlingPlus's own command"
+},
+{
+"sha": "56d0679cf016ad33f48b8a5fdb225532241151d0",
+"subject": "Emulator trial: past the main screen's bubble, full-size menu screenshots"
+},
+{
+"sha": "7db595f64c4e4d6834c255b642e68d261b822d05",
+"subject": "Emulator trial: list the buttons on screen and press them by name (ui, click)"
+},
+{
+"sha": "9450850621bd306802e7bab684c774129fce5faf",
+"subject": "Emulator trial: into Practice by button name, then a throw"
+},
+{
+"sha": "38aea4c4495d5d7a9453643fd432a3a8bcab5cd5",
+"subject": "Emulator trial: the pattern screen's Continue; stale answers marked"
+},
+{
+"sha": "19bc5b8c53a09c90d2bfd8fdf8a48ce76b86f0e5",
+"subject": "Emulator trial: answers marked with their own id; the rack after Continue"
+},
+{
+"sha": "9e3bc2fc0584e4823c628dec346130260d076231",
+"subject": "Emulator trial: keep agreeing to the consent dialog until the lane's up"
+},
+{
+"sha": "dbc813ce946fd7d9d8198b5c1c7b356953c4f9c2",
+"subject": "Emulator trial: past the Oil Manager (Apply / Close), the rack, a throw"
+},
+{
+"sha": "9f21c07b213eeb78aea005c42bd019a62a3c3706",
+"subject": "Emulator trial: pick the green ball on the rack, then throw from the shoes"
+},
+{
+"sha": "2f9b43c67d5b2a8be754e20301ff9a9bcf7bb9ae",
+"subject": "Emulator trial: past Jason's bubble at the rack, then the ball"
+},
+{
+"sha": "1efb943a69b4581d4838bf045ab9c40b84906092",
+"subject": "Emulator trial: keep the game download between runs"
+},
+{
+"sha": "f29976598db11d302dfd07702861812cee5e6c23",
+"subject": "1.8.1: keep my board, seamless (the game saves your board); emulator: root and saved data"
+},
+{
+"sha": "8f65f622d9024afb57938da80d7ad32501686762",
+"subject": "Emulator trial: start past the tutorial (seeded save), tutorial test command"
+},
+{
+"sha": "1e781657d30cc7fcd53c77c0872170de2b53d4c6",
+"subject": "Keep my board: the camera follows a put back (the missing hands/feet/ball)"
+},
+{
+"sha": "6c3e5b2eae25c30f8fb25c244a8d03cf33bce47a",
+"subject": "Emulator trial: login screen (Play as Guest), longer wait for debug info"
+},
+{
+"sha": "d070975ccf91eb7417145876a555da4abd188705",
+"subject": "Emulator trial: start the game again if it isn't running"
+},
+{
+"sha": "f839634bbceb4737ee0c495a050227f775e6efa3",
+"subject": "Emulator trial: cope with the seed not taking (when/unless/waitui)"
+},
+{
+"sha": "d23e569673ee4bfa23021e2e30da130ac9031c8a",
+"subject": "Emulator trial: thread stacks when a command gets no answer"
+},
+{
+"sha": "88ec90f6ecb3f166a9e27101adfd782108cf4318",
+"subject": "Emulator trial: stacks of the threads that matter; note on the missing ball"
+},
+{
+"sha": "af018280244e9eb07a36eced1daa790f0954d705",
+"subject": "Keep my board: your spot into the game's own save (no jump when picking a ball)"
+},
+{
+"sha": "6fa226b13276be587c39a4a223730beb6901e597",
+"subject": "Backup ball -> Left-handed: the game's own left / right hand setting"
+},
+{
+"sha": "8a61b0a56daa9287f47e61e5fb7e6006e8273248",
+"subject": "Lighter start, and the tweak's own per-frame cost in debug info"
+},
+{
+"sha": "9b351f670c15f36afcfae0a5b5507bd95aa57e46",
+"subject": "Settings: drop two that did nothing (pin, pinSpec2)"
+},
+{
+"sha": "36142142597feb9bfbf5ce9c614ef84b7dce7256",
+"subject": "Hide ball stats: the game's own level switch instead of shrinking panels"
+},
+{
+"sha": "441c536a74bdd58c3182f275ffcdeddd49117e94",
+"subject": "Debug info names the slowest parts of each frame (the 24.6 ms spike)"
+},
+{
+"sha": "5cd7de4925d15d843877c7f65053e25661a83121",
+"subject": "The diff viewer: every push on a web page that looks like the menu"
+},
+{
+"sha": "9c9b886d3bbbc09b3f20aab835754dbdf626fe5e",
+"subject": "Static checks: a workflow's file names end at the extension (index.html isn't index.h)"
+},
+{
+"sha": "eeb05b23636c844478fdd8bf3d54e1c4e5cf83b5",
+"subject": "One copy of the shared code: src/shared/*.inc, included by both platforms"
+},
+{
+"sha": "f7afdbb8a431f1bb6b0e1415738b9cd47e6099da",
+"subject": "One plain C++ layer for both platforms: src/Platform.h / .cpp"
+},
+{
+"sha": "4eef5ab48242512f113e51f08ebaf700d20a32f2",
+"subject": "One copy of all the game code: src/shared runs on both platforms"
+},
+{
+"sha": "0724e3084b55d3220f40acdc5422d75075a84559",
+"subject": "Checks: the diff viewer check works in a one-commit clone"
+},
+{
+"sha": "9cc49446e99a846af4c357206d213cdbeedff717",
+"subject": "The drawn Match Up BP skin is shared code too (src/shared/BPTexture.inc)"
+},
+{
+"sha": "b36b89d2bbb8688a2b5b0ecc73aa1bda43e4d8a7",
+"subject": "Menu: the frosted glass look (Poppins, cyan) and the revised menu text"
+},
+{
+"sha": "c34ae76c3432773c5595a70089979196d31b5971",
+"subject": "Emulator trial: press the game's new English Sign up box at start-up"
+},
+{
+"sha": "ffaca644dda7416d6f5adcf952dd9d9337b0c970",
+"subject": "Menu look: the title has room, tabs and search fit a narrow phone, Android switches"
+},
+{
+"sha": "039a9966a95d85712197a956961d83437318e58a",
+"subject": "Android switches: as wide as their pill"
+},
+{
+"sha": "b905c8b8be4385ec0172a6ae82eb8895a12d7081",
+"subject": "iPhone: the menu button's spot in our own file; watch the game's saved data being emptied"
+},
 {
 "sha": "793e42a434632f56730d6ecb418da98e8903f4a7",
 "subject": "Changelog: the iPhone fixes under 1.8.1"
 }
 ],
-"badges": {},
+"badges": {
+"arsenal-order": 7,
+"hide-ball-stats": 3,
+"left-handed": 7,
+"spare-shooting-mode": 6,
+"auto-rack": 5,
+"keep-my-board": 6,
+"camera-stays-at-the-line": 5,
+"skip-the-pinsetter": 5,
+"quick-bar": 5,
+"tuck-it-away": 2,
+"oil-color": 5,
+"show-oil-thickness": 3,
+"show-oil-breakdown": 3,
+"fix-oil-display-side": 3,
+"realistic-oil": 3,
+"wear-speed": 1,
+"don-t-re-oil": 5,
+"re-oil-the-lane": 7,
+"oil-rings-on-the-ball": 3,
+"wipe-the-ball": 3,
+"ball-type": 4,
+"invisible-oil": 8,
+"9-pin-no-tap": 4,
+"ramps-obstacles": 3,
+"ramps": 5,
+"barstools": 5,
+"gates": 5,
+"realistic-pin-physics": 4,
+"double-physics-rate-experimental": 3,
+"fix-connection": 3,
+"game-server-over-ipv4": 2,
+"replay-scoreboard-placement-fix": 5,
+"match-up-skins": 12,
+"high-frame-rate": 4,
+"custom-pins": 10,
+"alley-background": 9,
+"custom-trajectory-line": 3,
+"fade-toward-the-pins": 3,
+"color": 3,
+"copy-debug-info": 33,
+"copy-log": 4,
+"run-connection-test": 10,
+"on-screen-menu-button": 4
+},
 "summary": {
-"files": 1,
-"added": 4,
-"removed": 2,
-"features": 0,
-"other": 2
+"files": 101,
+"added": 15133,
+"removed": 16314,
+"features": 43,
+"other": 189
 }
 },
 {
