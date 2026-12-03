@@ -1,5 +1,26 @@
 [
 {
+"id": "202612030327-793e42a",
+"branch": "test",
+"date": "2026-12-03T03:27:03Z",
+"before": "b905c8b8be4385ec0172a6ae82eb8895a12d7081",
+"after": "793e42a434632f56730d6ecb418da98e8903f4a7",
+"commits": [
+{
+"sha": "793e42a434632f56730d6ecb418da98e8903f4a7",
+"subject": "Changelog: the iPhone fixes under 1.8.1"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 4,
+"removed": 2,
+"features": 0,
+"other": 2
+}
+},
+{
 "id": "202612030325-b905c8b",
 "branch": "test",
 "date": "2026-12-03T03:25:58Z",
