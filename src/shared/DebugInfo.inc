@@ -71,6 +71,7 @@ Str BFDebugInfo(void) {
     s += Fmt("fps: on=%d applied=%d target=%d table(orig)=%d/%d allowed=%d screenMax=%d panelCap=%d | %s\n",
         gBF.fps120, sFpsApplied, tgt, sOrigMenuFps, sOrigGameFps, FpsBlocked() ? 0 : 1, BFScreenMaxHz(), sOverlayRestoreFps,
         BFPrivacyDebug());
+    { Str sd = BFSavedDataLine(); if (!sd.empty()) s += sd + "\n"; }
     {
         ListView ol;
         int nOils = OilList(ol) ? ol.size : -1;

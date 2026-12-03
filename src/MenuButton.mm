@@ -101,12 +101,21 @@ static void BFMenuButtonSavePosition(CGPoint center, CGSize hostSize) {
     if (hostSize.width <= 0 || hostSize.height <= 0) return;
     sPosX = center.x / hostSize.width;
     sPosY = center.y / hostSize.height;
+    // Our own file first: NSUserDefaults is the game's store too, and when the game's saved data is cleared (it signs
+    // you out) the spot went with it, putting the button back at the top. The NSUserDefaults copy stays as a fallback.
+    BFWriteJsonFile(@"menu_button.json", @{ @"x": @(sPosX), @"y": @(sPosY) });
     [[NSUserDefaults standardUserDefaults] setDouble:sPosX forKey:kDefX];
     [[NSUserDefaults standardUserDefaults] setDouble:sPosY forKey:kDefY];
 }
 
 static void BFMenuButtonLoadPosition(void) {
     if (sPosX >= 0) return;
+    NSDictionary *f = BFReadJsonFile(@"menu_button.json");
+    if ([f isKindOfClass:[NSDictionary class]] && [f[@"x"] isKindOfClass:[NSNumber class]] && [f[@"y"] isKindOfClass:[NSNumber class]]) {
+        sPosX = [f[@"x"] doubleValue];
+        sPosY = [f[@"y"] doubleValue];
+        return;
+    }
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     sPosX = [d objectForKey:kDefX] ? [d doubleForKey:kDefX] : 0.5;
     sPosY = [d objectForKey:kDefY] ? [d doubleForKey:kDefY] : 0.10;   // top-center by default

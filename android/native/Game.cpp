@@ -49,6 +49,9 @@ static void AppState(bool *foreground, bool *dataLocked) { *foreground = true; *
 
 static void RunGuarded(void (*body)()) { body(); }
 
+// iOS watches the game's saved data being emptied (SavedDataWatch.mm); Android's game data isn't shared with ours
+Str BFSavedDataLine(void) { return Str(); }
+
 bool BFGamePinToFile(const Str &path) {           // the game's current pin picture (for the pin library), Unity's thread
     std::vector<uint8_t> png;
     if (!sSettled || !GamePinPNG(png)) return false;

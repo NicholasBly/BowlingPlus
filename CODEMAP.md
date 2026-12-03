@@ -38,6 +38,7 @@ Looks-only features (skins, pin pictures, the background, oil display fixes) run
 | `src/Il2Cpp.mm` / `.h` | The IL2CPP API wrapper: finding classes / methods / fields, `Invoke`, strings, arrays, GC handles. |
 | `src/Platform.h` / `.cpp` | The plain C++ both platforms' game code is written in: `Str` (std::string), `Fmt` (printf that takes `Str`), `BFNow` (a monotonic clock), string helpers, files, a small `Json`. Compiled into both builds. On iOS, `BFLog("...")` with C text (a template in `BFShared.h`) works as on Android, and `Text()` gives a game string as `Str` (`NSStr()` as `NSString` for the menu). |
 | `src/Menu.mm` | The shake menu (UIKit cards, switches, sliders), the pin picker. |
+| `src/SavedDataWatch.mm` | iOS: counts the game's own `NSUserDefaults` keys (all / Facebook / login-like) when you leave and at process start, and logs when they were emptied (the Facebook sign-outs); read only. Copy debug info's `saved data:` line (`BFSavedDataEarly` at process start from `BFStart`, `BFSavedDataCheck` once started, `BFSavedDataLine`). |
 | `src/Theme.h` / `.mm` | The menu's look on iOS ("frosted glass": cyan `#00aced`, dark glass, glow) and the Poppins font (`BPFont`), from `src/PoppinsFont.h` (Latin-only Poppins, OFL: `src/POPPINS-OFL.txt`). Android: the same values in `UiKit.java`, the font from `N.bytes("poppins400")`. |
 | `src/OilUI.mm` | The oil pattern library, editor, Kegel import, QR, oil colour, pin library and 3D preview, alley background sheet, the game mode picker, `BFShowChoices`. |
 | `src/OilCollection.mm` | Built-in real Kegel patterns (Baton Rouge, PBA Regional 37). |
@@ -1691,6 +1692,16 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline int BPQuickShown(int chosen, bool oilReal)` | The chosen buttons that can show now: unknown bits dropped, Wipe only while Realistic oil is on (there's no oil on the ball without it).... |
 | `inline const char *BPQuickName(int bit)` | The name of one button (for the menu); nullptr for an unknown one. |
 
+#### `src/SavedDataWatch.mm` (5)
+
+| Function | What it does |
+|---|---|
+| `static Counts Count(void)` | - |
+| `void BFSavedDataEarly(void)` | At process start (from BFStart, before the game runs): read only. |
+| `static void Save(Counts c)` | - |
+| `void BFSavedDataCheck(void)` | Once BowlingPlus starts (the app in front, its data readable): compare with when you last left the game. |
+| `Str BFSavedDataLine(void)` | - |
+
 #### `src/Shake.mm` (3)
 
 | Function | What it does |
@@ -1800,7 +1811,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (13)
+#### `android/native/Game.cpp` (14)
 
 | Function | What it does |
 |---|---|
@@ -1810,6 +1821,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static const char *FpsBlocked()` | Android has no Info.plist switch: a screen with a fast mode can use it (BP.java asks the window for it) |
 | `static void AppState(bool *foreground, bool *dataLocked)` | Runs on Unity's thread while the app is in front; Android has no "protected data" lock |
 | `static void RunGuarded(void (*body)())` | - |
+| `Str BFSavedDataLine(void)` | iOS watches the game's saved data being emptied (SavedDataWatch.mm); Android's game data isn't shared with ours |
 | `bool BFGamePinToFile(const Str &path)` | the game's current pin picture (for the pin library), Unity's thread |
 | `void BFSetTopInset(float top, float height)` | - |
 | `static bool NtTopInset(float *top, float *height)` | - |

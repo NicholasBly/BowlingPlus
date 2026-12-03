@@ -94,6 +94,8 @@ void BFExitSafeMode(void);
 
 void BFLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 void BFStart(void);
+void BFSavedDataEarly(void);     // SavedDataWatch.mm: at process start / once started
+void BFSavedDataCheck(void);
 void BFHandleShake(NSString *source);
 void BFLoadConfig(void);
 void BFSaveConfig(void);
@@ -225,4 +227,5 @@ Str BFDeviceLine(void);                           // Game.mm: "iOS 17.2 | iPhone
 int BFScreenMaxHz(void);                          // Game.mm: the screen's top refresh rate
 bool BFOverlayVisible(void);                      // Game.mm: false (Android caps the game to 30 FPS behind its panels)
 Str BFPrivacyDebug(void);                         // Privacy.mm: a line for Copy debug info
+Str BFSavedDataLine(void);                        // SavedDataWatch.mm: was the game's saved data emptied (Copy debug info)
 #endif

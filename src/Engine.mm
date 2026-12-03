@@ -240,6 +240,7 @@ static void BFEngineStart(void) {
         return;                                    // did-become-active / protected-data-available try again
     }
     BFLoadConfig();
+    BFSavedDataCheck();      // was the game's saved data emptied since last time? (the Facebook sign-outs)
     // Crash guard: count launches that crashed before the game finished starting. After 2 in a row, BowlingPlus
     // stays out of the way so the game still works (the shake menu can turn it back on).
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
@@ -275,6 +276,7 @@ static void BFEngineStart(void) {
 void BFStart(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
+        BFSavedDataEarly();    // the game's saved data before the game can touch it (SavedDataWatch.mm)
         BFLogCaptureStart();   // record the game's console output from the very start
         BFDnsHookStart();      // before the game's first server lookup
         // runs as soon as the app's main loop starts

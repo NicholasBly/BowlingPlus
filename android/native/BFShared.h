@@ -150,6 +150,7 @@ int BFDnsHookSlots(void);
 // Privacy (Java side reports what it sees)
 int BFPrivacyAcceptCount(void);
 Str BFPrivacyDebug(void);
+Str BFSavedDataLine(void);   // iOS only (the game's NSUserDefaults being emptied); Android: nothing
 bool BFPrivacyPageVisible(void);
 
 // pin layouts + the spare picker
