@@ -1,5 +1,26 @@
 [
 {
+"id": "202612030407-9460ee4",
+"branch": "test",
+"date": "2026-12-03T04:07:20Z",
+"before": "793e42a434632f56730d6ecb418da98e8903f4a7",
+"after": "9460ee4dff8bf1758b8ecbfda3f113b933656537",
+"commits": [
+{
+"sha": "9460ee4dff8bf1758b8ecbfda3f113b933656537",
+"subject": "CI: a release's tag push no longer cancels the release build"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 2,
+"removed": 2,
+"features": 0,
+"other": 2
+}
+},
+{
 "id": "202612030327-793e42a",
 "branch": "main",
 "date": "2026-12-03T03:27:03Z",
