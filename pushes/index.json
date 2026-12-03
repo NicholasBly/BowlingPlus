@@ -1,5 +1,29 @@
 [
 {
+"id": "202612030325-b905c8b",
+"branch": "test",
+"date": "2026-12-03T03:25:58Z",
+"before": "039a9966a95d85712197a956961d83437318e58a",
+"after": "b905c8b8be4385ec0172a6ae82eb8895a12d7081",
+"commits": [
+{
+"sha": "b905c8b8be4385ec0172a6ae82eb8895a12d7081",
+"subject": "iPhone: the menu button's spot in our own file; watch the game's saved data being emptied"
+}
+],
+"badges": {
+"copy-debug-info": 3,
+"on-screen-menu-button": 1
+},
+"summary": {
+"files": 10,
+"added": 113,
+"removed": 3,
+"features": 2,
+"other": 12
+}
+},
+{
 "id": "202612022339-039a996",
 "branch": "test",
 "date": "2026-12-02T23:39:37Z",
