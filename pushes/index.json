@@ -1,5 +1,29 @@
 [
 {
+"id": "202612040926-565340b",
+"branch": "test",
+"date": "2026-12-04T09:26:21Z",
+"before": "4ffe4f1de9185ca52c91da4fc8d2b26573a59d1c",
+"after": "565340baa495f534f2a8c4b0053bcf1b6ad14616",
+"commits": [
+{
+"sha": "565340baa495f534f2a8c4b0053bcf1b6ad14616",
+"subject": "Pin sounds: PhysX impulses scaled to the engine's tuning; a settling pin's repeat touches are one sound (the pit's belt)"
+}
+],
+"badges": {
+"pin-sounds": 3,
+"copy-debug-info": 1
+},
+"summary": {
+"files": 2,
+"added": 14,
+"removed": 4,
+"features": 2,
+"other": 1
+}
+},
+{
 "id": "202612040824-4ffe4f1",
 "branch": "test",
 "date": "2026-12-04T08:24:48Z",
