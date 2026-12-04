@@ -1,5 +1,33 @@
 [
 {
+"id": "202612040632-e4966a2",
+"branch": "test",
+"date": "2026-12-04T06:32:21Z",
+"before": "9460ee4dff8bf1758b8ecbfda3f113b933656537",
+"after": "e4966a23e611638cd4f4937c47ec9a3f618e547e",
+"commits": [
+{
+"sha": "e4966a23e611638cd4f4937c47ec9a3f618e547e",
+"subject": "iPhone: the game's sound with the ringer off"
+}
+],
+"badges": {
+"sound-with-the-ringer-off": 4,
+"fix-connection": 1,
+"game-server-over-ipv4": 1,
+"high-frame-rate": 1,
+"copy-debug-info": 6,
+"on-screen-menu-button": 1
+},
+"summary": {
+"files": 11,
+"added": 120,
+"removed": 6,
+"features": 6,
+"other": 15
+}
+},
+{
 "id": "202612030407-9460ee4",
 "branch": "test",
 "date": "2026-12-03T04:07:20Z",
