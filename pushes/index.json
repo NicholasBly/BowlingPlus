@@ -1,5 +1,29 @@
 [
 {
+"id": "202612040741-c377d83",
+"branch": "test",
+"date": "2026-12-04T07:41:59Z",
+"before": "6a0461d4b83783e0153c6a79c24b4fa10ed578ad",
+"after": "c377d83c04bd4b286a37459919838408c3d15bd5",
+"commits": [
+{
+"sha": "c377d83c04bd4b286a37459919838408c3d15bd5",
+"subject": "Emulator trial: push the head pin into the others to test the pin sound hook (no ball there)"
+}
+],
+"badges": {
+"pin-sounds": 3,
+"copy-debug-info": 1
+},
+"summary": {
+"files": 6,
+"added": 36,
+"removed": 4,
+"features": 2,
+"other": 8
+}
+},
+{
 "id": "202612040726-6a0461d",
 "branch": "test",
 "date": "2026-12-04T07:26:11Z",
