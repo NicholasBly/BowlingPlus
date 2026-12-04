@@ -72,6 +72,7 @@ typedef struct {
     bool     keepBoard;    // 1.8.1: the next shot starts on the board you started this one from (Practice; src/ShotKeep.h)
     bool     camStill;     // 1.8.1: the camera stays where it was when the ball left your hand (looks only, everywhere)
     bool     autoAdvance;  // 1.8.1: skip the pinsetter after each shot (the game's own tap to skip; not in the tutorial)
+    bool     ringerOff;    // iPhone: the game's sound plays with the ringer (silent) switch off (on, set in BFLoadConfig; Android: unused)
 } BFConfig;
 
 // Live game status for the menu
@@ -150,6 +151,7 @@ int BFDnsHookSlots(void);
 // Privacy (Java side reports what it sees)
 int BFPrivacyAcceptCount(void);
 Str BFPrivacyDebug(void);
+Str BFRingerLine(void);      // iOS only (sound with the ringer off); Android: nothing
 Str BFSavedDataLine(void);   // iOS only (the game's NSUserDefaults being emptied); Android: nothing
 bool BFPrivacyPageVisible(void);
 

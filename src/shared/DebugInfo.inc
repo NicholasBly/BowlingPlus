@@ -72,6 +72,7 @@ Str BFDebugInfo(void) {
         gBF.fps120, sFpsApplied, tgt, sOrigMenuFps, sOrigGameFps, FpsBlocked() ? 0 : 1, BFScreenMaxHz(), sOverlayRestoreFps,
         BFPrivacyDebug());
     { Str sd = BFSavedDataLine(); if (!sd.empty()) s += sd + "\n"; }
+    { Str rg = BFRingerLine(); if (!rg.empty()) s += rg + "\n"; }
     {
         ListView ol;
         int nOils = OilList(ol) ? ol.size : -1;

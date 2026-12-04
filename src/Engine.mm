@@ -87,6 +87,7 @@ void BFLoadConfig(void) {
     gBF.trajWidth = BP_TRAJ_WIDTH_DEFAULT;
     gBF.trajLength = 1;
     gBF.replayNotch = true;
+    gBF.ringerOff = true;
     gBF.roRamps = gBF.roStools = gBF.roGates = true;
     NSString *file = [BFFilesDir() stringByAppendingPathComponent:@"config.json"];
     NSString *bak = [BFFilesDir() stringByAppendingPathComponent:@"config.bak.json"];
@@ -175,6 +176,7 @@ void BFLoadConfig(void) {
     if (d[@"keepBoard"]) gBF.keepBoard = [d[@"keepBoard"] boolValue];
     if (d[@"camStill"]) gBF.camStill = [d[@"camStill"] boolValue];
     if (d[@"autoAdvance"]) gBF.autoAdvance = [d[@"autoAdvance"] boolValue];
+    if (d[@"ringerOff"]) gBF.ringerOff = [d[@"ringerOff"] boolValue];
     if (d[@"privacyOK"]) gBF.privacyOK = [d[@"privacyOK"] boolValue];
     else if ([d[@"privacy"] boolValue]) gBF.privacyOK = true;     // auto-accept was on: you had accepted before
     if (isnan(gBF.speedMult) || gBF.speedMult < 1.f) gBF.speedMult = 1.f;
@@ -207,7 +209,7 @@ void BFSaveConfig(void) {
                          @"hideBallStats": @(gBF.hideBallStats), @"loftHud": @(gBF.loftHud), @"loftFt": @(gBF.loftFt), @"arsSort": @(gBF.arsSort), @"arsDesc": @(gBF.arsDesc), @"rampsMode": @(gBF.rampsMode), @"rampsBest": @(gBF.rampsBest), @"roRamps": @(gBF.roRamps), @"roStools": @(gBF.roStools), @"roGates": @(gBF.roGates), @"loftSwipe": @(gBF.loftSwipe),
                          @"oilReal": @(gBF.oilReal), @"oilWearX": @(gBF.oilWearX), @"keepOil": @(gBF.keepOil), @"oilRings": @(gBF.oilRings), @"wipeAuto": @(gBF.wipeAuto),
                          @"quickItems": @(gBF.quickItems), @"menuTab": @(gBF.menuTab),
-                         @"trajCustom": @(gBF.trajCustom), @"trajColor": @(gBF.trajColor), @"trajAlpha": @(gBF.trajAlpha), @"trajWidth": @(gBF.trajWidth), @"trajFade": @(gBF.trajFade), @"trajLength": @(gBF.trajLength), @"replayNotch": @(gBF.replayNotch), @"keepBoard": @(gBF.keepBoard), @"camStill": @(gBF.camStill), @"autoAdvance": @(gBF.autoAdvance), @"pinFricV2": @1 };
+                         @"trajCustom": @(gBF.trajCustom), @"trajColor": @(gBF.trajColor), @"trajAlpha": @(gBF.trajAlpha), @"trajWidth": @(gBF.trajWidth), @"trajFade": @(gBF.trajFade), @"trajLength": @(gBF.trajLength), @"replayNotch": @(gBF.replayNotch), @"keepBoard": @(gBF.keepBoard), @"camStill": @(gBF.camStill), @"autoAdvance": @(gBF.autoAdvance), @"ringerOff": @(gBF.ringerOff), @"pinFricV2": @1 };
     [[NSUserDefaults standardUserDefaults] setObject:d forKey:kCfgKey];   // kept too, so 1.7.6 and older still read them
     if (BFWriteJsonFile(@"config.json", d)) gBFCfg.saves++;
     else gBFCfg.writeFails++;
@@ -241,6 +243,7 @@ static void BFEngineStart(void) {
     }
     BFLoadConfig();
     BFSavedDataCheck();      // was the game's saved data emptied since last time? (the Facebook sign-outs)
+    BFRingerStart();         // the game's sound with the ringer off (RingerSound.mm)
     // Crash guard: count launches that crashed before the game finished starting. After 2 in a row, BowlingPlus
     // stays out of the way so the game still works (the shake menu can turn it back on).
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];

@@ -51,6 +51,7 @@ static void RunGuarded(void (*body)()) { body(); }
 
 // iOS watches the game's saved data being emptied (SavedDataWatch.mm); Android's game data isn't shared with ours
 Str BFSavedDataLine(void) { return Str(); }
+Str BFRingerLine(void) { return Str(); }     // (Android's ringer doesn't mute media sound)
 
 bool BFGamePinToFile(const Str &path) {           // the game's current pin picture (for the pin library), Unity's thread
     std::vector<uint8_t> png;

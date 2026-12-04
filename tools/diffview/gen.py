@@ -41,7 +41,7 @@ GROUPS = [
      lambda p: p in ('src/Il2Cpp.h', 'src/Il2Cpp.mm', 'android/native/Il2Cpp.h', 'android/native/Il2Cpp.cpp', 'Tweak.xm',
                      'android/native/Jni.cpp', 'android/native/Hooks.cpp', 'src/Bridge.mm')),
     ('Start-up, logs & network', 'Start-up, the log behind Copy log, connection fixes (IPv4, DNS) and the privacy page.',
-     lambda p: p in ('src/Log.mm', 'android/native/Log.cpp', 'src/Dns.mm', 'src/Privacy.mm', 'src/SavedDataWatch.mm')
+     lambda p: p in ('src/Log.mm', 'android/native/Log.cpp', 'src/Dns.mm', 'src/Privacy.mm', 'src/SavedDataWatch.mm', 'src/RingerSound.mm')
      or p.startswith('android/native/')),
     ('Automatic checks', 'The tests that run before every build: they try the logic without a phone and must all pass.',
      lambda p: p.startswith('tools/tests/')),

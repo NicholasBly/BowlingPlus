@@ -35,12 +35,13 @@ for arr in re.findall(r'String\[\] keys = \{([^}]*)\}', read('android/java/com/b
     java_keys |= set(re.findall(r'"(\w+)"', arr))
 LEGACY_IOS = {'privacy'}                     # read once to carry an old setting over, never saved
 ANDROID_ONLY = {'logHosts', 'fbWebLogin'}    # Android-only features
+IOS_ONLY = {'ringerOff'}                     # iPhone-only (the ringer switch)
 c.ok(ios_save <= ios_load, 'iOS: every saved setting is read back' + ('' if ios_save <= ios_load else f' (not read: {sorted(ios_save - ios_load)})'))
 c.ok(ios_load - LEGACY_IOS <= ios_save, 'iOS: every setting read is saved' + ('' if ios_load - LEGACY_IOS <= ios_save else f' (not saved: {sorted(ios_load - LEGACY_IOS - ios_save)})'))
 c.ok(and_save <= and_set, 'Android: every saved setting is read back' + ('' if and_save <= and_set else f' (not read: {sorted(and_save - and_set)})'))
 c.ok(and_set <= and_save, 'Android: every setting the menu can set is saved' + ('' if and_set <= and_save else f' (not saved: {sorted(and_set - and_save)})'))
 c.ok(java_keys <= and_set, f'Android: every setting the Java side uses ({len(java_keys)}) reaches the native side' + ('' if java_keys <= and_set else f' (unknown to native: {sorted(java_keys - and_set)})'))
-c.ok(ios_save == and_save - ANDROID_ONLY, f'the same {len(ios_save)} settings on both platforms' + ('' if ios_save == and_save - ANDROID_ONLY else f' (iOS only: {sorted(ios_save - and_save)}, Android only: {sorted(and_save - ANDROID_ONLY - ios_save)})'))
+c.ok(ios_save - IOS_ONLY == and_save - ANDROID_ONLY, f'the same {len(ios_save - IOS_ONLY)} settings on both platforms' + ('' if ios_save - IOS_ONLY == and_save - ANDROID_ONLY else f' (iOS only: {sorted(ios_save - IOS_ONLY - and_save)}, Android only: {sorted(and_save - ANDROID_ONLY - ios_save)})'))
 fields = lambda s: re.findall(r'^\s+(?:bool|float|int|uint16_t|uint32_t|int32_t)\s+([\w, ]+);', region(s, 'typedef struct {', '} BFConfig;'), re.M)
 fi, fa = fields(read('src/BFShared.h')), fields(read('android/native/BFShared.h'))
 fa = [f for f in fa if f not in ('logHosts', 'fbWebLogin')]   # (the Android-only settings)

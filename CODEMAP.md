@@ -38,6 +38,7 @@ Looks-only features (skins, pin pictures, the background, oil display fixes) run
 | `src/Il2Cpp.mm` / `.h` | The IL2CPP API wrapper: finding classes / methods / fields, `Invoke`, strings, arrays, GC handles. |
 | `src/Platform.h` / `.cpp` | The plain C++ both platforms' game code is written in: `Str` (std::string), `Fmt` (printf that takes `Str`), `BFNow` (a monotonic clock), string helpers, files, a small `Json`. Compiled into both builds. On iOS, `BFLog("...")` with C text (a template in `BFShared.h`) works as on Android, and `Text()` gives a game string as `Str` (`NSStr()` as `NSString` for the menu). |
 | `src/Menu.mm` | The shake menu (UIKit cards, switches, sliders), the pin picker. |
+| `src/RingerSound.mm` | iPhone: the game's sound with the ringer (silent) switch off: the audio session in Playback, mixing with other apps, checked every 2 s; the game's own category back when off (`BFRingerStart`, `BFRingerApply`, `BFRingerLine` for Copy debug info). Setting `ringerOff` (iOS only). |
 | `src/SavedDataWatch.mm` | iOS: counts the game's own `NSUserDefaults` keys (all / Facebook / login-like) when you leave and at process start, and logs when they were emptied (the Facebook sign-outs); read only. Copy debug info's `saved data:` line (`BFSavedDataEarly` at process start from `BFStart`, `BFSavedDataCheck` once started, `BFSavedDataLine`). |
 | `src/Theme.h` / `.mm` | The menu's look on iOS ("frosted glass": cyan `#00aced`, dark glass, glow) and the Poppins font (`BPFont`), from `src/PoppinsFont.h` (Latin-only Poppins, OFL: `src/POPPINS-OFL.txt`). Android: the same values in `UiKit.java`, the font from `N.bytes("poppins400")`. |
 | `src/OilUI.mm` | The oil pattern library, editor, Kegel import, QR, oil colour, pin library and 3D preview, alley background sheet, the game mode picker, `BFShowChoices`. |
@@ -1230,7 +1231,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (143)
+#### `src/Menu.mm` (144)
 
 | Function | What it does |
 |---|---|
@@ -1289,6 +1290,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)unstickChanged:(UISwitch *)s` | - |
 | `- (void)ipv4Changed:(UISwitch *)s` | - |
 | `- (void)menuButtonChanged:(UISwitch *)s` | - |
+| `- (void)ringerChanged:(UISwitch *)s` | - |
 | `- (void)fpsChanged:(UISwitch *)s` | - |
 | `- (void)spareChanged:(UISwitch *)s` | - |
 | `- (void)oilMirrorChanged:(UISwitch *)s` | - |
@@ -1692,6 +1694,17 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline int BPQuickShown(int chosen, bool oilReal)` | The chosen buttons that can show now: unknown bits dropped, Wipe only while Realistic oil is on (there's no oil on the ball without it).... |
 | `inline const char *BPQuickName(int bit)` | The name of one button (for the menu); nullptr for an unknown one. |
 
+#### `src/RingerSound.mm` (6)
+
+| Function | What it does |
+|---|---|
+| `static bool UnityBool(const void *m)` | - |
+| `static void Look(void)` | - |
+| `static void Check(void)` | - |
+| `void BFRingerStart(void)` | - |
+| `void BFRingerApply(void)` | - |
+| `Str BFRingerLine(void)` | - |
+
 #### `src/SavedDataWatch.mm` (5)
 
 | Function | What it does |
@@ -1811,7 +1824,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (14)
+#### `android/native/Game.cpp` (15)
 
 | Function | What it does |
 |---|---|
@@ -1822,6 +1835,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void AppState(bool *foreground, bool *dataLocked)` | Runs on Unity's thread while the app is in front; Android has no "protected data" lock |
 | `static void RunGuarded(void (*body)())` | - |
 | `Str BFSavedDataLine(void)` | iOS watches the game's saved data being emptied (SavedDataWatch.mm); Android's game data isn't shared with ours |
+| `Str BFRingerLine(void)` | - |
 | `bool BFGamePinToFile(const Str &path)` | the game's current pin picture (for the pin library), Unity's thread |
 | `void BFSetTopInset(float top, float height)` | - |
 | `static bool NtTopInset(float *top, float *height)` | - |

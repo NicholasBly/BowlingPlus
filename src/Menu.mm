@@ -58,7 +58,7 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UILabel *bgLabel;
 @property (nonatomic, copy) NSString *updateURL;
 @property (nonatomic, strong) UIButton *oilColorButton;
-@property (nonatomic, strong) UISwitch *specSwitch, *fpsSwitch, *unstickSwitch, *ipv4Switch, *menuButtonSwitch;
+@property (nonatomic, strong) UISwitch *specSwitch, *fpsSwitch, *unstickSwitch, *ipv4Switch, *menuButtonSwitch, *ringerSwitch;
 @property (nonatomic, strong) UIButton *autoButton, *skipButton, *debugButton, *logButton, *netButton;
 @property (nonatomic, strong) UISlider *speedSlider, *spinSlider;
 @property (nonatomic, strong) UILabel *spinLabel;
@@ -748,8 +748,10 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     self.unstickSwitch = [self switchOn:gBF.unstick action:@selector(unstickChanged:)];
     self.ipv4Switch = [self switchOn:gBF.gameIPv4 action:@selector(ipv4Changed:)];
     self.notchSwitch = [self switchOn:gBF.replayNotch action:@selector(notchChanged:)];
+    self.ringerSwitch = [self switchOn:gBF.ringerOff action:@selector(ringerChanged:)];
     [self card:[self group:@"Fixes" icon:@"\U0001F6E0" key:@"fixes" open:YES cells:@[
         [self cell:skinStack],
+        [self cell:[self row:@"Sound with the ringer off" help:@"Plays the game's sound while your iPhone is on silent. The volume buttons control it, and music from other apps keeps playing." control:self.ringerSwitch]],
         [self cell:[self row:@"Fix connection" help:@"If loading sits on \"connecting\" for 30 s, shows the game's gray offline button. A loading circle stuck for 30 s gets hidden so you can try again." control:self.unstickSwitch]],
         [self cell:[self row:@"Game server over IPv4" help:@"The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4 to fix an infinite loading screen bug." control:self.ipv4Switch]],
         [self cell:[self row:@"Replay scoreboard placement fix" help:@"During replays the scoreboard at the very top of the screen gets cut off on newer iPhones with a Dynamic Island or notch. This moves it down to see all of it. iPhones without a notch (iPhone 8, SE) are unaffected." control:self.notchSwitch]],
@@ -1009,6 +1011,7 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
 - (void)unstickChanged:(UISwitch *)s { gBF.unstick = s.on; BFSaveConfig(); }
 - (void)ipv4Changed:(UISwitch *)s  { gBF.gameIPv4 = s.on; BFSaveConfig(); }
 - (void)menuButtonChanged:(UISwitch *)s { gBF.menuButton = s.on; BFSaveConfig(); BFMenuButtonRefresh(); }
+- (void)ringerChanged:(UISwitch *)s { gBF.ringerOff = s.on; BFSaveConfig(); BFRingerApply(); }
 - (void)fpsChanged:(UISwitch *)s   { gBF.fps120 = s.on; BFSaveConfig(); [self refresh]; }
 - (void)spareChanged:(UISwitch *)s { gBF.spareMode = s.on; BFSaveConfig(); [self refresh]; }
 - (void)oilMirrorChanged:(UISwitch *)s { gBF.oilMirrorFix = s.on; BFSaveConfig(); }
@@ -1280,6 +1283,7 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
     self.unstickSwitch.on = gBF.unstick;
     self.ipv4Switch.on = gBF.gameIPv4;
     self.menuButtonSwitch.on = gBF.menuButton;
+    self.ringerSwitch.on = gBF.ringerOff;
     self.fpsSwitch.on = gBF.fps120;
     self.oilMirrorSwitch.on = gBF.oilMirrorFix;
     self.oilBreakSwitch.on = gBF.oilBreakdown;
