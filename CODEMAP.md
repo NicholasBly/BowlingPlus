@@ -1141,14 +1141,17 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 
 ### iOS (`src/`)
 
-#### `src/AudioOut.mm` (5)
+#### `src/AudioOut.mm` (8)
 
 | Function | What it does |
 |---|---|
+| `static void Watch(void)` | - |
+| `static void TearDown(void)` | - |
 | `static bool Make(void)` | - |
+| `static bool OnScreen(void)` | - |
 | `void BFAudioOutStart(void)` | - |
 | `void BFAudioOutStop(void)` | - |
-| `bool BFAudioOutRunning(void)` | - |
+| `bool BFAudioOutRunning(void)` | Playing: the engine runs and has asked for sound within the last 0.75 s |
 | `Str BFAudioOutLine(void)` | - |
 
 #### `src/BFShared.h` (3)
@@ -1723,10 +1726,12 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline void BetweenThrows(BallOil &ball, int cover)` | Between two throws: some of the surface oil soaks in; the track starts from its place again. |
 | `inline void RingTexture(const BallOil &b, int cover, unsigned char *rgba, int w, int h)` | The oil on the ball as a picture for the ring overlay: w x h RGBA, the top row first, equirectangular in the ball's frame (x across: long... |
 
-#### `src/PinAudio.h` (3)
+#### `src/PinAudio.h` (4)
 
 | Function | What it does |
 |---|---|
+| **what happened** | |
+| `static inline int Place(int surface, bool layout, float down, float across, float up)` | - |
 | **the sound packs** | |
 | `static inline float ShapeAt(int s, float h)` | - |
 | **building blocks** | |
@@ -1899,7 +1904,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void OnError(AAStream *, void *, int32_t)` | - |
 | `void BFAudioOutStart(void)` | - |
 | `void BFAudioOutStop(void)` | - |
-| `bool BFAudioOutRunning(void)` | - |
+| `bool BFAudioOutRunning(void)` | Playing: the stream is started and has asked for sound within the last 0.75 s |
 | `Str BFAudioOutLine(void)` | - |
 
 #### `android/native/Dns.cpp` (8)

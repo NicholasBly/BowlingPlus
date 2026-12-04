@@ -216,6 +216,21 @@ int main(int argc, char **argv) {
         Check(fine && e->P().id[0] == 'w', "a new pack mid-sound takes over cleanly");
         delete e;
     }
+    {   // where a hit happened -> which sound, or none: positions from the iPhone's and the emulator's debug info
+        // (metres from the head pin: down the lane, across, up)
+        Check(Place(SURF_ROAD, true, 0.70f, 0.00f, 0.00f) == PIN_DECK, "a pin on the deck: the deck");
+        Check(Place(SURF_ROAD, true, 1.40f, 0.10f, -0.20f) == PIN_PIT, "...below the deck's level: the pit");
+        Check(Place(SURF_TABLE, true, 1.28f, 0.47f, -0.14f) == PIN_PIT, "the pit's floor: the pit");
+        Check(Place(SURF_WALL, true, 0.80f, -0.60f, 0.10f) == PIN_WALL, "a wall beside the deck: a kickback");
+        Check(Place(SURF_WALL, true, 2.23f, 0.77f, -0.19f) == PIN_BACK, "a wall behind the pit: the back");
+        Check(Place(SURF_PIN, true, 0.50f, 0.10f, 0.25f) == PIN_PIN && Place(SURF_BALL, true, 0.30f, 0.0f, 0.1f) == BALL_PIN, "pins and the ball");
+        Check(Place(SURF_PIN, true, 6.21f, -0.09f, -0.48f) < 0 && Place(SURF_PIN, true, 15.16f, -0.54f, -1.26f) < 0,
+              "pins riding the pit's belt and elevator (6 and 15 m back): no sound");
+        Check(Place(SURF_ROAD, true, 0.90f, 0.10f, 3.40f) < 0 && Place(SURF_WALL, true, 1.0f, 0.2f, 6.65f) < 0,
+              "pins up in the pinsetter (3-7 m up): no sound");
+        Check(Place(SURF_ROAD, true, 0.5f, 1.8f, 0.0f) < 0, "out past the lane's sides: no sound");
+        Check(Place(SURF_ROAD, false, 15.0f, 0.0f, 6.0f) == PIN_DECK, "no layout yet: every hit plays (by its surface)");
+    }
     {   // the menu's names and limits (src/PinSoundCfg.h) match the engine's packs
         bool same = BP_PINSOUND_PACKS == kPresetCount && !strcmp(BP_PINSOUND_NAMES[0], "The game's own");
         for (int i = 0; same && i < kPresetCount; i++) same = !strcmp(BP_PINSOUND_NAMES[i + 1], kPresets[i].name);

@@ -43,7 +43,7 @@ struct PsRecent { uint8_t kind; int8_t pin; float speed, down, across, up; };
 static PsRecent sPsRecent[8];
 static int sPsRecentN = 0;
 static double sPsLastHit[10][pa::KINDS];      // each pin's last hit of each kind (repeats of a pin settling: one sound)
-static int sPsRepeats = 0;
+static int sPsRepeats = 0, sPsMachine = 0;   // (machine: hits inside the pinsetter, out of sight: no sound)
 static float sPsMaxSpeed = 0, sPsMaxImpulse = 0, sPsHMin = 9, sPsHMax = -9;
 // the lane's layout, from the pins standing on their spots: head pin, across (7 to 10) and down the lane
 static bool sPsLayout = false;
@@ -65,6 +65,8 @@ static void *sPsSrcKey = nullptr;
 // "Hear a strike"
 static const pa::Scripted *sPsDemo = nullptr;
 static volatile bool sPsDemoWant = false;
+static bool sPsDemoAsked = false;
+static int sPsDemos = 0, sPsDemoMissed = 0;
 static int sPsDemoN = 0, sPsDemoNext = 0;
 static double sPsDemoAt = 0;
 
@@ -186,31 +188,32 @@ static void PsHit(void *self, void *collision) {
     void *other = sPsCollGO ? Invoke(sPsCollGO, collision, nullptr) : nullptr;
     void *rpt = sRPT.get();
     void *ball = rpt && N.rpt_sphere >= 0 ? At<void *>(rpt, N.rpt_sphere) : nullptr;
+    int surface = -1;
     if (other && other == ball) {
-        h.kind = pa::BALL_PIN;
+        surface = pa::SURF_BALL;
     } else {
         int op = PsPinIndex(other);
         Str tag = op < 0 && other && sPsGetTag ? Text(Invoke(sPsGetTag, other, nullptr)) : Str();
         if (op >= 0) {
             if (op < pin) return;   // both pins hear it: play it once, from the lower-numbered pin
-            h.kind = pa::PIN_PIN; h.other = (int8_t)op;
+            surface = pa::SURF_PIN; h.other = (int8_t)op;
         } else if (tag == "Kegel") {
-            h.kind = pa::PIN_PIN; h.impulse *= 0.7f;   // a pin that isn't one of the ten we know: both will play it
-        // The game's surfaces (seen in the emulator, 1.8.2): "Road" is the lane and the pin deck (level with the head
-        // pin's base), "Table" the pit's floor (0.2-0.35 m below, 1.5-3.7 m behind the head pin), "Wall" the side
-        // kickbacks and the pit's walls, "Gutter" the gutters.
+            surface = pa::SURF_PIN; h.impulse *= 0.7f;   // a pin that isn't one of the ten we know: both will play it
         } else if (tag == "Road" || tag == "Gutter") {
-            h.kind = sPsLayout && upz < -0.12f ? pa::PIN_PIT : pa::PIN_DECK;
+            surface = pa::SURF_ROAD;
         } else if (tag == "Table") {
-            h.kind = pa::PIN_PIT;
+            surface = pa::SURF_TABLE;
         } else if (tag == "Wall") {
-            h.kind = !sPsLayout || down < 1.1f ? pa::PIN_WALL : pa::PIN_BACK;   // beside the deck: the kickbacks
-            if (h.kind == pa::PIN_WALL) h.pan = across < 0 ? -1.0f : 1.0f;
+            surface = pa::SURF_WALL;
         } else {
             sPsUnknown++; snprintf(sPsUnknownTag, sizeof sPsUnknownTag, "%s", tag.empty() ? "(none)" : tag.c_str());
             return;
         }
     }
+    int kind = pa::Place(surface, sPsLayout && havePoint, down, across, upz);   // (src/PinAudio.h: the surfaces, the machine)
+    if (kind < 0) { sPsMachine++; return; }
+    h.kind = (uint8_t)kind;
+    if (h.kind == pa::PIN_WALL) h.pan = across < 0 ? -1.0f : 1.0f;
     // A pin settling or carried along (the pit's belt: the same pin every few cm at 0.6 m/s, seen in the emulator)
     // touches again and again: a soft repeat within a moment of the last is the same sound
     double now = BFNow(), &last = sPsLastHit[pin][h.kind < pa::KINDS ? h.kind : 0];
@@ -480,13 +483,16 @@ static void PsKnockTick() {
 void BFPinSoundsDemo(void) { sPsDemoWant = true; }   // (any thread; played from the game's tick)
 
 static void PinSoundsDemoTick() {
-    if (sPsDemoWant) {
-        sPsDemoWant = false;
+    // (the sound may be starting up again, e.g. just back in the app: the strike waits for it, up to 3 s)
+    static double askedAt = 0;
+    if (sPsDemoWant) { sPsDemoWant = false; askedAt = BFNow(); sPsDemoAsked = true; }
+    if (sPsDemoAsked && (BFAudioOutRunning() || sPsTest) && sPA && gBF.pinSound > 0) {
+        sPsDemoAsked = false;
         static pa::Scripted s[96];
-        if (sPA && gBF.pinSound > 0) {
-            sPsDemoN = pa::MakeStrike(s, 96, (uint32_t)(sFrame * 2654435761u) | 1);
-            sPsDemoAt = BFNow(); sPsDemoNext = 0; sPsDemo = s;
-        }
+        sPsDemoN = pa::MakeStrike(s, 96, (uint32_t)(sFrame * 2654435761u) | 1);
+        sPsDemoAt = BFNow(); sPsDemoNext = 0; sPsDemo = s; sPsDemos++;
+    } else if (sPsDemoAsked && (BFNow() - askedAt > 3 || gBF.pinSound <= 0)) {
+        sPsDemoAsked = false; sPsDemoMissed++;
     }
     PsKnockTick();
     if (!sPsDemo || !sPA) return;
@@ -521,10 +527,10 @@ Str BFPinSoundsLine(void) {
     Str engine = !sPA ? Str("off") : sPAInitRate ? Fmt("%d Hz, queued %u played %u dropped %u, peak %.2f, awake %d", sPAInitRate, sPA->qHead.load(),
                                                        sPA->played.load(), sPA->dropped.load(), sPA->peak, sPA->Awake())
                                                  : Str("made, no audio yet");
-    return Fmt("pin sounds: %s (tones %d) vol %.2f room %.2f lanes %.2f | active %d%s, hook %s (%d calls)%s%s | ours %d: %s | quiet %d, repeats %d, racking %d, not a pin %d, unknown %d%s%s | "
-               "top speed %.1f m/s, impulse %.2f N s, height raw %.2f..%.2f | layout %d | where (down/across/up m) %s | last hits %s | game clips down %d of %d | replay kept %d (lost %d), played kept %d, from the game's %d | "
+    return Fmt("pin sounds: %s (tones %d) vol %.2f room %.2f lanes %.2f | active %d%s, hook %s (%d calls)%s%s | ours %d: %s | quiet %d, repeats %d, in the machine %d, racking %d, not a pin %d, unknown %d%s%s | "
+               "top speed %.1f m/s, impulse %.2f N s, height raw %.2f..%.2f | layout %d | where (down/across/up m) %s | last hits %s | game clips down %d of %d | hear a strike %d (no sound to play it %d) | replay kept %d (lost %d), played kept %d, from the game's %d | "
                "engine %s | %s",
-               pack, pa::kVoicing, gBF.pinSoundVol, gBF.pinSoundRoom, gBF.pinSoundLanes, sPsActive, sPsTest ? " (test)" : "", sPsHookWhy, sPsHookCalls, *sPsKnock ? ", knock " : "", sPsKnock, sPsCalls, hits, sPsQuiet, sPsRepeats, sPsSkippedRack, sPsNoPin,
+               pack, pa::kVoicing, gBF.pinSoundVol, gBF.pinSoundRoom, gBF.pinSoundLanes, sPsActive, sPsTest ? " (test)" : "", sPsHookWhy, sPsHookCalls, *sPsKnock ? ", knock " : "", sPsKnock, sPsCalls, hits, sPsQuiet, sPsRepeats, sPsMachine, sPsSkippedRack, sPsNoPin,
                sPsUnknown, sPsUnknown ? " last " : "", sPsUnknown ? sPsUnknownTag : "", sPsMaxSpeed, sPsMaxImpulse, sPsHMin < 9 ? sPsHMin : 0.0f, sPsHMax > -9 ? sPsHMax : 0.0f,
-               sPsLayout, where.empty() ? "-" : where.c_str(), recent.empty() ? "-" : recent.c_str(), sPsSrcDown, sPsSrcN, sPsRecN, sPsRecLost, sPsReplayKept, sPsReplayWatched, engine, BFAudioOutLine());
+               sPsLayout, where.empty() ? "-" : where.c_str(), recent.empty() ? "-" : recent.c_str(), sPsSrcDown, sPsSrcN, sPsDemos, sPsDemoMissed, sPsRecN, sPsRecLost, sPsReplayKept, sPsReplayWatched, engine, BFAudioOutLine());
 }

@@ -115,7 +115,8 @@ debug info** right after it.
    up). The replay viewer's older shots: pin sounds too (`from the game's` goes up). Switch to The game's own and
    play an old replay: the game's own sounds (its replays were never changed).
 6. **Interruptions.** A phone call or alarm mid-game, headphones in and out, the app to the background and back:
-   the pin sounds come back within 2 s (`audio out: started` counts up). Android 7 or older: the game's own sounds and
+   the pin sounds come back within 2 s (`audio out: started` counts up; `stalled` counts a restart after the sound went
+   quiet), and Hear a strike plays straight after coming back. Leave the app for a while (an hour), come back: same. Android 7 or older: the game's own sounds and
    `no AAudio` in debug info.
 
 ### Keep board and camera stays put (1.8.1)

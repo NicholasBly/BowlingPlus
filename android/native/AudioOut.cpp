@@ -1,7 +1,9 @@
 // The phone's own audio output for BowlingPlus's pin sounds (Android, 1.8.2): an AAudio stream (Android 8 and up,
 // opened through dlopen so nothing changes on older phones, which keep the game's own pin sounds) whose callback
 // asks the shared engine (BFPinSoundsRender, src/shared/PinSounds.inc) for sound on the audio thread. A disconnect
-// (headphones in or out) closes it; the game's tick opens it again (BFAudioOutStart, at most every 2 s).
+// (headphones in or out) closes it, and so does a stream that says it's started but hasn't asked for sound in a
+// second (as an iPhone's did after coming back to the app); the game's tick opens it again (BFAudioOutStart).
+// Until it plays again BFAudioOutRunning says no, so the game's own pin sounds come back meanwhile.
 #include "BFShared.h"
 #include <dlfcn.h>
 #include <stdint.h>
@@ -36,7 +38,8 @@ static AAStream *sStream = nullptr;
 static std::atomic<bool> sLost{false};
 static int sRate = 0, sStarts = 0, sFails = 0, sStops = 0, sLosts = 0;
 static std::atomic<int> sCallbacks{0};
-static double sTryAt = -10;
+static double sTryAt = -10, sLastProgress = -10;
+static int sSeenCallbacks = -1, sStalls = 0;
 static float sL[1024], sR[1024];
 
 static bool Load() {
@@ -74,10 +77,16 @@ static int32_t OnData(AAStream *, void *, void *data, int32_t frames) {
 static void OnError(AAStream *, void *, int32_t) { sLost = true; }   // (closed from the game thread, not from here)
 
 void BFAudioOutStart(void) {
-    if (sLost.exchange(false) && sStream) { A.close(sStream); sStream = nullptr; sLosts++; }
-    if (sStream && A.state(sStream) == AA_STATE_STARTED) return;
     double now = BFNow();
-    if (now - sTryAt < 2) return;
+    int cb = sCallbacks.load();
+    if (cb != sSeenCallbacks) { sSeenCallbacks = cb; sLastProgress = now; }
+    if (sLost.exchange(false) && sStream) { A.close(sStream); sStream = nullptr; sLosts++; }
+    if (sStream && A.state(sStream) == AA_STATE_STARTED) {
+        if (now - sLastProgress < 1.0) return;   // playing
+        A.close(sStream); sStream = nullptr; sStalls++; sTryAt = -10;   // started but silent for a second: open it again
+        if (sStalls <= 3) BFLog("pin sounds: audio out stopped asking for sound: opening it again");
+    }
+    if (now - sTryAt < 1) return;
     sTryAt = now;
     if (!Load()) return;
     if (!sStream) {
@@ -97,7 +106,7 @@ void BFAudioOutStart(void) {
     }
     int s = A.state(sStream);
     if (s == AA_STATE_STARTED || s == AA_STATE_STARTING) return;
-    if (A.start(sStream) == 0) { sStarts++; if (sStarts == 1) BFLog("pin sounds: audio out started (%d Hz)", sRate); }
+    if (A.start(sStream) == 0) { sStarts++; sLastProgress = now; if (sStarts == 1) BFLog("pin sounds: audio out started (%d Hz)", sRate); }
     else sFails++;
 }
 
@@ -105,10 +114,11 @@ void BFAudioOutStop(void) {
     if (sStream && A.pause && A.state(sStream) == AA_STATE_STARTED) { A.pause(sStream); sStops++; }
 }
 
-bool BFAudioOutRunning(void) { return sStream && sLoaded > 0 && A.state(sStream) == AA_STATE_STARTED; }
+// Playing: the stream is started and has asked for sound within the last 0.75 s
+bool BFAudioOutRunning(void) { return sStream && sLoaded > 0 && A.state(sStream) == AA_STATE_STARTED && BFNow() - sLastProgress < 0.75; }
 
 Str BFAudioOutLine(void) {
-    return Fmt("audio out: %s %d Hz, started %d, stopped %d, lost %d, failed %d, callbacks %d",
+    return Fmt("audio out: %s %d Hz, started %d, stopped %d, lost %d, stalled %d, failed %d, callbacks %d (last %.1f s ago)",
                sLoaded < 0 ? "no AAudio (Android 7 or older: the game's own pin sounds)" : BFAudioOutRunning() ? "running" : sStream ? "idle" : "none",
-               sRate, sStarts, sStops, sLosts, sFails, sCallbacks.load());
+               sRate, sStarts, sStops, sLosts, sStalls, sFails, sCallbacks.load(), BFNow() - sLastProgress);
 }

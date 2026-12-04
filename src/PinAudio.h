@@ -19,6 +19,25 @@ namespace pa {
 // ---- what happened -------------------------------------------------------------------------------------------------
 enum Kind { PIN_PIN, PIN_DECK, PIN_WALL, PIN_TABLE, BALL_PIN, PIN_PIT, PIN_BACK, KINDS };
 
+// What a pin hit, and where (metres from the head pin's base: down the lane, across, up), -> the sound to play, or -1
+// for none. The game's surfaces (seen in the emulator and on an iPhone, 1.8.2): "Road" is the lane and the pin deck,
+// "Table" the pit's floor, "Wall" the kickbacks beside the deck and the pit's walls behind it; "Gutter" counts as Road.
+// Pins also keep colliding inside the pinsetter, out of sight: on the pit's belt (4-6 m back), in the elevator (15 m
+// back, a metre down) and up in the machine (3-7 m up): those make no sound. Without the lane's layout yet, every hit
+// plays by its surface.
+enum Surface { SURF_PIN, SURF_BALL, SURF_ROAD, SURF_TABLE, SURF_WALL };
+static inline int Place(int surface, bool layout, float down, float across, float up) {
+    if (layout && (down > 2.6f || up > 0.8f || up < -0.8f || across > 1.3f || across < -1.3f)) return -1;
+    switch (surface) {
+        case SURF_PIN: return PIN_PIN;
+        case SURF_BALL: return BALL_PIN;
+        case SURF_ROAD: return layout && up < -0.12f ? PIN_PIT : PIN_DECK;
+        case SURF_TABLE: return PIN_PIT;
+        case SURF_WALL: return !layout || down < 1.1f ? PIN_WALL : PIN_BACK;
+    }
+    return -1;
+}
+
 struct Hit {
     uint8_t kind = PIN_PIN;
     int8_t pin = 0, other = -1;   // 0..9 (other: the second pin of a pin-on-pin hit)
