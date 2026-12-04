@@ -108,3 +108,10 @@ sleep 15
 shot after-shot-2 640
 bp debug
 watch 30 15
+
+# 1.8.2 pin sounds: no ball here, so the head pin is pushed into the others; debug info's `pin sounds:` line should
+# then count hook calls and hits (pin-pin, deck), with the game's own clips turned down.
+bp soundKnock
+sleep 8
+shot knock 640
+bp debug

@@ -286,7 +286,8 @@ the game, what it undoes.
   (`BFAudioOutStart`), turns the game's own pin and ball-on-pin clips down while ours play (`PsSourcesTick`), and plays
   replays (`PsReplayTick`: the last throw's kept hits by frame; others from the game's own clips starting). The audio
   thread calls `BFPinSoundsRender`; the menu has `BFPinSoundsDemo` ("Hear a strike", `PinSoundsDemoTick`) and
-  `BFPinSoundsStatus`; Copy debug info `BFPinSoundsLine`; the emulator trial `BFPinSoundsTest`. Settings `pinSound`
+  `BFPinSoundsStatus`; Copy debug info `BFPinSoundsLine`; the emulator trial `BFPinSoundsTest` (act as if the audio were up) and
+  `BFPinSoundsKnock` (the head pin pushed into the others, `PsKnockTick`, as there's no ball there). Settings `pinSound`
   (0 the game's own, 1.. the packs), `pinSoundVol`, `pinSoundRoom`, `pinSoundLanes`.
 - **Arsenal**: `ArsenalTick` filters and orders the Arsenal list (`BFSetArsenalQuery`, `BFArsenalLine`).
 - **Startup and network**: `TutorialTick` (`BFRequestSkipTutorial`, `BFMenuSetSkipTutorialVisible`),
@@ -477,6 +478,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `RateTick` | `src/shared/PinPhysics.inc` | `TickAll` |
 | `PinSoundsDemoTick` | `src/shared/PinSounds.inc` | `TickAll` |
 | `PinSoundsTick` | `src/shared/PinSounds.inc` | `TickAll` |
+| `PsKnockTick` | `src/shared/PinSounds.inc` | `PinSoundsDemoTick` |
 | `PsLayoutTick` | `src/shared/PinSounds.inc` | `PinSoundsTick` |
 | `PsParamsTick` | `src/shared/PinSounds.inc` | `PinSoundsTick` |
 | `PsReplayTick` | `src/shared/PinSounds.inc` | `PinSoundsTick` |
@@ -803,7 +805,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void PinPhysDebug(char *buf, size_t size)` | - |
 | `Str BFPinPhysStatus(void)` | for the menu |
 
-#### `src/shared/PinSounds.inc` (29)
+#### `src/shared/PinSounds.inc` (31)
 
 | Function | What it does |
 |---|---|
@@ -833,6 +835,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void PinSoundsTick()` | - |
 | `void BFPinSoundsRender(float *left, float *right, int frames, int rate)` | The platform's audio output renders here (its own audio thread) |
 | `void BFPinSoundsTest(bool on)` | - |
+| `void BFPinSoundsKnock(void)` | - |
+| `static void PsKnockTick()` | - |
 | `void BFPinSoundsDemo(void)` | "Hear a strike" in the menu: a made-up strike through the engine |
 | `static void PinSoundsDemoTick()` | - |
 | `Str BFPinSoundsStatus(void)` | The menu's line under the sound pack |

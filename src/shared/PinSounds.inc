@@ -27,6 +27,8 @@ static const char *sPsHookWhy = "not tried yet";
 static bool sPsActive = false;                 // a pack, the hook and the phone's audio all up: ours play, the game's are down
 static volatile bool sPsTest = false;          // the emulator trial (no sound card there): act as if the audio were up
 static int sPsHookCalls = 0;                   // every call through the hook, ours or not
+static volatile bool sPsKnockWant = false;     // the emulator trial: push the head pin into the others (no ball there)
+static const char *sPsKnock = "";
 static const MethodInfo *sPsRelVel, *sPsCollGO, *sPsContacts, *sPsGetTag, *sPsTrPos, *sPsTrRot;
 static const MethodInfo *sPsSrcVol, *sPsSrcSetVol, *sPsSrcClip, *sPsSrcPlaying;
 static Il2CppClass *sPsKsm;
@@ -424,6 +426,21 @@ void BFPinSoundsRender(float *left, float *right, int frames, int rate) {
 }
 
 void BFPinSoundsTest(bool on) { sPsTest = on; }   // the emulator trial (TestBridge "soundTest 1")
+void BFPinSoundsKnock(void) { sPsKnockWant = true; }   // ...and "soundKnock": the head pin pushed down the lane
+
+static void PsKnockTick() {
+    if (!sPsKnockWant) return;
+    sPsKnockWant = false;
+    Il2CppArray *k = TurnKegels();
+    void *rb = k && Len(k) && N.tRigidbody ? GetComp(Elem(k, 0), N.tRigidbody) : nullptr;
+    if (!rb || !N.RB_setVel) { sPsKnock = "no head pin"; return; }
+    if (N.RB_isKinematic && InvokeBool(N.RB_isKinematic, rb, nullptr, false)) { sPsKnock = "the head pin is kinematic"; return; }
+    Vec3 v = sPsLayout ? V3Scale(sPsDown, 3.0f) : Vec3{ 0, 3.0f, 0 };
+    v.z += 0.5f;
+    void *a[] = { &v };
+    Invoke(N.RB_setVel, rb, a);
+    sPsKnock = "pushed";
+}
 
 // "Hear a strike" in the menu: a made-up strike through the engine
 void BFPinSoundsDemo(void) { sPsDemoWant = true; }   // (any thread; played from the game's tick)
@@ -437,6 +454,7 @@ static void PinSoundsDemoTick() {
             sPsDemoAt = BFNow(); sPsDemoNext = 0; sPsDemo = s;
         }
     }
+    PsKnockTick();
     if (!sPsDemo || !sPA) return;
     double t = BFNow() - sPsDemoAt;
     while (sPsDemoNext < sPsDemoN && sPsDemo[sPsDemoNext].t <= t) sPA->Push(sPsDemo[sPsDemoNext++].h);
@@ -462,10 +480,10 @@ Str BFPinSoundsLine(void) {
     Str engine = !sPA ? Str("off") : sPAInitRate ? Fmt("%d Hz, queued %u played %u dropped %u, peak %.2f, awake %d", sPAInitRate, sPA->qHead.load(),
                                                        sPA->played.load(), sPA->dropped.load(), sPA->peak, sPA->Awake())
                                                  : Str("made, no audio yet");
-    return Fmt("pin sounds: %s vol %.2f room %.2f lanes %.2f | active %d%s, hook %s (%d calls) | ours %d: %s | quiet %d, racking %d, not a pin %d, unknown %d%s%s | "
+    return Fmt("pin sounds: %s vol %.2f room %.2f lanes %.2f | active %d%s, hook %s (%d calls)%s%s | ours %d: %s | quiet %d, racking %d, not a pin %d, unknown %d%s%s | "
                "top speed %.1f m/s, height raw %.2f..%.2f | layout %d | game clips down %d of %d | replay kept %d (lost %d), played kept %d, from the game's %d | "
                "engine %s | %s",
-               pack, gBF.pinSoundVol, gBF.pinSoundRoom, gBF.pinSoundLanes, sPsActive, sPsTest ? " (test)" : "", sPsHookWhy, sPsHookCalls, sPsCalls, hits, sPsQuiet, sPsSkippedRack, sPsNoPin,
+               pack, gBF.pinSoundVol, gBF.pinSoundRoom, gBF.pinSoundLanes, sPsActive, sPsTest ? " (test)" : "", sPsHookWhy, sPsHookCalls, *sPsKnock ? ", knock " : "", sPsKnock, sPsCalls, hits, sPsQuiet, sPsSkippedRack, sPsNoPin,
                sPsUnknown, sPsUnknown ? " last " : "", sPsUnknown ? sPsUnknownTag : "", sPsMaxSpeed, sPsHMin < 9 ? sPsHMin : 0.0f, sPsHMax > -9 ? sPsHMax : 0.0f,
                sPsLayout, sPsSrcDown, sPsSrcN, sPsRecN, sPsRecLost, sPsReplayKept, sPsReplayWatched, engine, BFAudioOutLine());
 }

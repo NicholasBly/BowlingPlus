@@ -348,6 +348,7 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "reoil") { BFReoilNow(); return nullptr; }                                // done on the next game frame
     if (cmd == "wipe") { BFWipeBall(); return nullptr; }
     if (cmd == "soundDemo") { BFPinSoundsDemo(); return nullptr; }
+    if (cmd == "soundKnock") { BFPinSoundsKnock(); return NewJStr(env, "ok"); }       // ...and the head pin pushed (next frame)
     if (cmd == "soundTest") { BFPinSoundsTest(arg == "1"); return NewJStr(env, "ok"); }     // the emulator trial (no sound card)                      // 1.8.2: "Hear a strike" (played on the next frame)
     if (cmd == "soundPacks") {                                                          // the sound packs' names (src/PinSoundCfg.h)
         Str s;

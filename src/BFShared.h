@@ -244,6 +244,7 @@ void BFAudioOutStart(void);                       // AudioOut: start / stop the 
 void BFAudioOutStop(void);
 bool BFAudioOutRunning(void);
 Str BFAudioOutLine(void);
+void BFPinSoundsKnock(void);
 void BFPinSoundsTest(bool on);                    // (Android's emulator trial; unused on iOS)                           // RingerSound.mm: Copy debug info
 Str BFSavedDataLine(void);                        // SavedDataWatch.mm: was the game's saved data emptied (Copy debug info)
 #endif

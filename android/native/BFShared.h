@@ -165,6 +165,7 @@ void BFAudioOutStart(void);                       // AudioOut: start / stop the 
 void BFAudioOutStop(void);
 bool BFAudioOutRunning(void);
 Str BFAudioOutLine(void);
+void BFPinSoundsKnock(void);                      // ...and the head pin pushed into the others (no ball there)
 void BFPinSoundsTest(bool on);                    // the emulator trial: pin sounds act as if the phone's audio were up      // iOS only (sound with the ringer off); Android: nothing
 Str BFSavedDataLine(void);   // iOS only (the game's NSUserDefaults being emptied); Android: nothing
 bool BFPrivacyPageVisible(void);
