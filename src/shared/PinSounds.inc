@@ -42,6 +42,8 @@ static int sPsWhereN[pa::KINDS];
 struct PsRecent { uint8_t kind; int8_t pin; float speed, down, across, up; };
 static PsRecent sPsRecent[8];
 static int sPsRecentN = 0;
+static double sPsLastHit[10][pa::KINDS];      // each pin's last hit of each kind (repeats of a pin settling: one sound)
+static int sPsRepeats = 0;
 static float sPsMaxSpeed = 0, sPsMaxImpulse = 0, sPsHMin = 9, sPsHMax = -9;
 // the lane's layout, from the pins standing on their spots: head pin, across (7 to 10) and down the lane
 static bool sPsLayout = false;
@@ -164,7 +166,9 @@ static void PsHit(void *self, void *collision) {
     }
     if (impulse > sPsMaxImpulse) sPsMaxImpulse = impulse;
     pa::Hit h;
-    h.pin = (int8_t)pin; h.speed = speed; h.impulse = impulse;
+    // PhysX's impulses run about twice what the engine was tuned on (mass x speed, src/PinAudio.h): 9 N s for a pin
+    // dropped at 3.5 m/s in the emulator, where the engine's own estimate is about 4
+    h.pin = (int8_t)pin; h.speed = speed; h.impulse = impulse * 0.5f;
     Vec3 pp, up;
     if (havePoint && PsPinPose(pin, &pp, &up)) {
         float raw = V3Dot(V3Sub(point, pp), up) / 0.381f;   // the pin's origin is its base; 15 in tall
@@ -207,6 +211,12 @@ static void PsHit(void *self, void *collision) {
             return;
         }
     }
+    // A pin settling or carried along (the pit's belt: the same pin every few cm at 0.6 m/s, seen in the emulator)
+    // touches again and again: a soft repeat within a moment of the last is the same sound
+    double now = BFNow(), &last = sPsLastHit[pin][h.kind < pa::KINDS ? h.kind : 0];
+    double gap = h.kind == pa::PIN_PIT || h.kind == pa::PIN_BACK ? 0.30 : 0.06;
+    if (now - last < gap && speed < (h.kind == pa::PIN_PIT ? 1.2f : 1.5f)) { sPsRepeats++; return; }
+    last = now;
     if (havePoint && sPsLayout && h.kind < pa::KINDS) {
         sPsWhere[h.kind][0] += down; sPsWhere[h.kind][1] += across; sPsWhere[h.kind][2] += upz; sPsWhereN[h.kind]++;
         sPsRecent[sPsRecentN++ % 8] = { h.kind, h.pin, speed, down, across, upz };
@@ -511,10 +521,10 @@ Str BFPinSoundsLine(void) {
     Str engine = !sPA ? Str("off") : sPAInitRate ? Fmt("%d Hz, queued %u played %u dropped %u, peak %.2f, awake %d", sPAInitRate, sPA->qHead.load(),
                                                        sPA->played.load(), sPA->dropped.load(), sPA->peak, sPA->Awake())
                                                  : Str("made, no audio yet");
-    return Fmt("pin sounds: %s vol %.2f room %.2f lanes %.2f | active %d%s, hook %s (%d calls)%s%s | ours %d: %s | quiet %d, racking %d, not a pin %d, unknown %d%s%s | "
+    return Fmt("pin sounds: %s vol %.2f room %.2f lanes %.2f | active %d%s, hook %s (%d calls)%s%s | ours %d: %s | quiet %d, repeats %d, racking %d, not a pin %d, unknown %d%s%s | "
                "top speed %.1f m/s, impulse %.2f N s, height raw %.2f..%.2f | layout %d | where (down/across/up m) %s | last hits %s | game clips down %d of %d | replay kept %d (lost %d), played kept %d, from the game's %d | "
                "engine %s | %s",
-               pack, gBF.pinSoundVol, gBF.pinSoundRoom, gBF.pinSoundLanes, sPsActive, sPsTest ? " (test)" : "", sPsHookWhy, sPsHookCalls, *sPsKnock ? ", knock " : "", sPsKnock, sPsCalls, hits, sPsQuiet, sPsSkippedRack, sPsNoPin,
+               pack, gBF.pinSoundVol, gBF.pinSoundRoom, gBF.pinSoundLanes, sPsActive, sPsTest ? " (test)" : "", sPsHookWhy, sPsHookCalls, *sPsKnock ? ", knock " : "", sPsKnock, sPsCalls, hits, sPsQuiet, sPsRepeats, sPsSkippedRack, sPsNoPin,
                sPsUnknown, sPsUnknown ? " last " : "", sPsUnknown ? sPsUnknownTag : "", sPsMaxSpeed, sPsMaxImpulse, sPsHMin < 9 ? sPsHMin : 0.0f, sPsHMax > -9 ? sPsHMax : 0.0f,
                sPsLayout, where.empty() ? "-" : where.c_str(), recent.empty() ? "-" : recent.c_str(), sPsSrcDown, sPsSrcN, sPsRecN, sPsRecLost, sPsReplayKept, sPsReplayWatched, engine, BFAudioOutLine());
 }
