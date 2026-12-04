@@ -42,7 +42,7 @@ static int sPsWhereN[pa::KINDS];
 struct PsRecent { uint8_t kind; int8_t pin; float speed, down, across, up; };
 static PsRecent sPsRecent[8];
 static int sPsRecentN = 0;
-static float sPsMaxSpeed = 0, sPsHMin = 9, sPsHMax = -9;
+static float sPsMaxSpeed = 0, sPsMaxImpulse = 0, sPsHMin = 9, sPsHMax = -9;
 // the lane's layout, from the pins standing on their spots: head pin, across (7 to 10) and down the lane
 static bool sPsLayout = false;
 static Vec3 sPsHead, sPsAcross, sPsDown;
@@ -162,6 +162,7 @@ static void PsHit(void *self, void *collision) {
         for (size_t i = 0; i < Len(cs) && i < 8; i++) impulse += V3Len(*(Vec3 *)(base + i * 0x30 + 0x18));
         point = *(Vec3 *)base; havePoint = true;
     }
+    if (impulse > sPsMaxImpulse) sPsMaxImpulse = impulse;
     pa::Hit h;
     h.pin = (int8_t)pin; h.speed = speed; h.impulse = impulse;
     Vec3 pp, up;
@@ -171,8 +172,11 @@ static void PsHit(void *self, void *collision) {
         if (raw > sPsHMax) sPsHMax = raw;
         h.height = raw < 0 ? 0 : raw > 1 ? 1 : raw;
     }
-    float across = pa::kPinX[pin] * 0.15f, down = 0;   // (no layout yet: the pin's own spot)
-    if (havePoint && sPsLayout) { across = V3Dot(V3Sub(point, sPsHead), sPsAcross); down = V3Dot(V3Sub(point, sPsHead), sPsDown); }
+    float across = pa::kPinX[pin] * 0.15f, down = 0, upz = 0;   // (no layout yet: the pin's own spot)
+    if (havePoint && sPsLayout) {
+        Vec3 d = V3Sub(point, sPsHead);
+        across = V3Dot(d, sPsAcross); down = V3Dot(d, sPsDown); upz = d.z;   // (world Z is up)
+    }
     h.pan = across / 0.55f; if (h.pan > 1) h.pan = 1; if (h.pan < -1) h.pan = -1;
     // what it hit
     void *other = sPsCollGO ? Invoke(sPsCollGO, collision, nullptr) : nullptr;
@@ -188,20 +192,22 @@ static void PsHit(void *self, void *collision) {
             h.kind = pa::PIN_PIN; h.other = (int8_t)op;
         } else if (tag == "Kegel") {
             h.kind = pa::PIN_PIN; h.impulse *= 0.7f;   // a pin that isn't one of the ten we know: both will play it
-        } else if (tag == "Road") {
-            h.kind = sPsLayout && down > 0.95f ? pa::PIN_PIT : pa::PIN_DECK;
-        } else if (tag == "Wall") {
-            h.kind = (!sPsLayout || fabsf(across) > 0.45f) ? pa::PIN_WALL : down > 0.9f ? pa::PIN_BACK : pa::PIN_WALL;
-            if (h.kind == pa::PIN_WALL) h.pan = across < 0 ? -1.0f : 1.0f;
+        // The game's surfaces (seen in the emulator, 1.8.2): "Road" is the lane and the pin deck (level with the head
+        // pin's base), "Table" the pit's floor (0.2-0.35 m below, 1.5-3.7 m behind the head pin), "Wall" the side
+        // kickbacks and the pit's walls, "Gutter" the gutters.
+        } else if (tag == "Road" || tag == "Gutter") {
+            h.kind = sPsLayout && upz < -0.12f ? pa::PIN_PIT : pa::PIN_DECK;
         } else if (tag == "Table") {
-            h.kind = pa::PIN_TABLE;
+            h.kind = pa::PIN_PIT;
+        } else if (tag == "Wall") {
+            h.kind = !sPsLayout || down < 1.1f ? pa::PIN_WALL : pa::PIN_BACK;   // beside the deck: the kickbacks
+            if (h.kind == pa::PIN_WALL) h.pan = across < 0 ? -1.0f : 1.0f;
         } else {
             sPsUnknown++; snprintf(sPsUnknownTag, sizeof sPsUnknownTag, "%s", tag.empty() ? "(none)" : tag.c_str());
             return;
         }
     }
     if (havePoint && sPsLayout && h.kind < pa::KINDS) {
-        float upz = V3Dot(V3Sub(point, sPsHead), { 0, 0, 1 });
         sPsWhere[h.kind][0] += down; sPsWhere[h.kind][1] += across; sPsWhere[h.kind][2] += upz; sPsWhereN[h.kind]++;
         sPsRecent[sPsRecentN++ % 8] = { h.kind, h.pin, speed, down, across, upz };
     }
@@ -506,9 +512,9 @@ Str BFPinSoundsLine(void) {
                                                        sPA->played.load(), sPA->dropped.load(), sPA->peak, sPA->Awake())
                                                  : Str("made, no audio yet");
     return Fmt("pin sounds: %s vol %.2f room %.2f lanes %.2f | active %d%s, hook %s (%d calls)%s%s | ours %d: %s | quiet %d, racking %d, not a pin %d, unknown %d%s%s | "
-               "top speed %.1f m/s, height raw %.2f..%.2f | layout %d | where (down/across/up m) %s | last hits %s | game clips down %d of %d | replay kept %d (lost %d), played kept %d, from the game's %d | "
+               "top speed %.1f m/s, impulse %.2f N s, height raw %.2f..%.2f | layout %d | where (down/across/up m) %s | last hits %s | game clips down %d of %d | replay kept %d (lost %d), played kept %d, from the game's %d | "
                "engine %s | %s",
                pack, gBF.pinSoundVol, gBF.pinSoundRoom, gBF.pinSoundLanes, sPsActive, sPsTest ? " (test)" : "", sPsHookWhy, sPsHookCalls, *sPsKnock ? ", knock " : "", sPsKnock, sPsCalls, hits, sPsQuiet, sPsSkippedRack, sPsNoPin,
-               sPsUnknown, sPsUnknown ? " last " : "", sPsUnknown ? sPsUnknownTag : "", sPsMaxSpeed, sPsHMin < 9 ? sPsHMin : 0.0f, sPsHMax > -9 ? sPsHMax : 0.0f,
+               sPsUnknown, sPsUnknown ? " last " : "", sPsUnknown ? sPsUnknownTag : "", sPsMaxSpeed, sPsMaxImpulse, sPsHMin < 9 ? sPsHMin : 0.0f, sPsHMax > -9 ? sPsHMax : 0.0f,
                sPsLayout, where.empty() ? "-" : where.c_str(), recent.empty() ? "-" : recent.c_str(), sPsSrcDown, sPsSrcN, sPsRecN, sPsRecLost, sPsReplayKept, sPsReplayWatched, engine, BFAudioOutLine());
 }
