@@ -135,8 +135,8 @@ jobs:
         continue-on-error: true
         env:
           DOTNET_ROLL_FORWARD: Major
-          CLASSES: "TrajectoryHolder"
-          DUMP_CLASSES: ""        # a regex of class names to print in full (tools/dev/dump_classes.py)
+          CLASSES: "KegelSoundManager BallSoundManager"
+          DUMP_CLASSES: "Sound|Audio|Music|Volume|Mute"        # a regex of class names to print in full (tools/dev/dump_classes.py)
         run: |
           set -x
           python3 -m pip install --quiet --break-system-packages capstone numpy || true
