@@ -521,10 +521,10 @@ Str BFPinSoundsLine(void) {
     Str engine = !sPA ? Str("off") : sPAInitRate ? Fmt("%d Hz, queued %u played %u dropped %u, peak %.2f, awake %d", sPAInitRate, sPA->qHead.load(),
                                                        sPA->played.load(), sPA->dropped.load(), sPA->peak, sPA->Awake())
                                                  : Str("made, no audio yet");
-    return Fmt("pin sounds: %s vol %.2f room %.2f lanes %.2f | active %d%s, hook %s (%d calls)%s%s | ours %d: %s | quiet %d, repeats %d, racking %d, not a pin %d, unknown %d%s%s | "
+    return Fmt("pin sounds: %s (tones %d) vol %.2f room %.2f lanes %.2f | active %d%s, hook %s (%d calls)%s%s | ours %d: %s | quiet %d, repeats %d, racking %d, not a pin %d, unknown %d%s%s | "
                "top speed %.1f m/s, impulse %.2f N s, height raw %.2f..%.2f | layout %d | where (down/across/up m) %s | last hits %s | game clips down %d of %d | replay kept %d (lost %d), played kept %d, from the game's %d | "
                "engine %s | %s",
-               pack, gBF.pinSoundVol, gBF.pinSoundRoom, gBF.pinSoundLanes, sPsActive, sPsTest ? " (test)" : "", sPsHookWhy, sPsHookCalls, *sPsKnock ? ", knock " : "", sPsKnock, sPsCalls, hits, sPsQuiet, sPsRepeats, sPsSkippedRack, sPsNoPin,
+               pack, pa::kVoicing, gBF.pinSoundVol, gBF.pinSoundRoom, gBF.pinSoundLanes, sPsActive, sPsTest ? " (test)" : "", sPsHookWhy, sPsHookCalls, *sPsKnock ? ", knock " : "", sPsKnock, sPsCalls, hits, sPsQuiet, sPsRepeats, sPsSkippedRack, sPsNoPin,
                sPsUnknown, sPsUnknown ? " last " : "", sPsUnknown ? sPsUnknownTag : "", sPsMaxSpeed, sPsMaxImpulse, sPsHMin < 9 ? sPsHMin : 0.0f, sPsHMax > -9 ? sPsHMax : 0.0f,
                sPsLayout, where.empty() ? "-" : where.c_str(), recent.empty() ? "-" : recent.c_str(), sPsSrcDown, sPsSrcN, sPsRecN, sPsRecLost, sPsReplayKept, sPsReplayWatched, engine, BFAudioOutLine());
 }

@@ -110,15 +110,42 @@ int main(int argc, char **argv) {
         Engine *e = NewEngine(fs, 3); Run(e, 1.0f, L, R);
         Check(Peak(L) == 0 && Peak(R) == 0, "no hits (Close and dry: no air, no other lanes): silence, and no NaN"); delete e;
     }
-    {   // one pin on pin: a sound, with the pin's first bending mode (~1.6 kHz) on top of a nearby frequency
+    // The targets below come from the game's own recordings of real pins (Surlyn over maple), measured with
+    // tools/dev/sound_report.py (tools/dev/audio_report.py in CI): pin_to_pin_* ring at 1.07-1.12 kHz with a cluster
+    // from 850 Hz to 1.17 kHz, 2-4% to 25% of their energy at 250 Hz-1 kHz, well under 1% above 2 kHz; pin_fall_*
+    // (a pin on the deck) thump at 150-550 Hz; ball_to_pin_* carry 26-40% at 500 Hz-1 kHz.
+    {   // one pin on pin
         Engine *e = NewEngine(fs, 3); Scripted h[1] = { { 0.0f, H(PIN_PIN, 0, 3.0f, 0.3f, 1) } };
         Run(e, 1.0f, L, R, h, 1);
         float pk = Peak(L);
         Check(pk > 0.01f && pk < 1.0f, "a pin on pin: a clear sound, not clipped");
-        int a = (int)(0.01f * fs), b = (int)(0.15f * fs);
-        Check(Tone(L, a, b, 1604, fs) > 5 * Tone(L, a, b, 1100, fs), "...with the pin's 1.6 kHz ring on top");
-        Check(Energy(L, (int)(0.6f * fs), (int)fs) < 0.01 * Energy(L, 0, (int)(0.05f * fs)), "...that dies away (a pin's ring is short)");
+        int a = (int)(0.005f * fs), b = (int)(0.15f * fs);
+        double ring = Band(L, a, b, 1000, 1200, fs), old = Band(L, a, b, 1500, 1700, fs), all = Band(L, a, b, 100, 8000, fs);
+        double high = Band(L, a, b, 2000, 8000, fs), body = Band(L, a, b, 250, 1000, fs);
+        printf("    (ring 1-1.2 kHz %.0f%%, 1.5-1.7 kHz %.0f%%, body 250 Hz-1 kHz %.0f%%, above 2 kHz %.1f%%)\n",
+               100 * ring / all, 100 * old / all, 100 * body / all, 100 * high / all);
+        Check(ring > 4 * old, "...rings near 1.1 kHz like the game's recorded pins (not 1.6 kHz)");
+        Check(high < 0.03 * all, "...with almost nothing above 2 kHz (no metallic tink)");
+        Check(body > 0.05 * all && body < 0.5 * all, "...and some body under the ring (250 Hz-1 kHz)");
+        Check(Energy(L, (int)(0.6f * fs), (int)fs) < 0.01 * Energy(L, 0, (int)(0.05f * fs)), "...that dies away");
         delete e;
+    }
+    {   // no two of a pin's tones close enough to beat (a slow beat between two tones sounds like a rattle or a bell)
+        bool apart = true;
+        for (int i = 0; i < kPinModeCount; i++) for (int j = i + 1; j < kPinModeCount; j++) apart &= fabsf(kPinModes[i].f - kPinModes[j].f) >= 35;
+        Check(apart, "a pin's tones are at least 35 Hz apart (no slow beating)");
+    }
+    {   // the surfaces: a pin on the deck thumps at 150-550 Hz; the ball's hit has weight at 500 Hz-1 kHz
+        auto one = [&](Hit h, float lo, float hi, float lo2, float hi2) {
+            Engine *e = NewEngine(fs, 3); Scripted s[1] = { { 0.0f, h } }; Run(e, 0.4f, L, R, s, 1);
+            double r = Band(L, 0, (int)(0.15f * fs), lo, hi, fs) / Band(L, 0, (int)(0.15f * fs), lo2, hi2, fs); delete e; return r; };
+        double deck = one(H(PIN_DECK, 3, 2.0f, 0.02f), 150, 550, 60, 140);
+        double ball = one(H(BALL_PIN, 0, 7.0f, 0.3f), 450, 1000, 100, 2000);
+        double wall = one(H(PIN_WALL, 6, 3.0f, 0.5f), 150, 500, 50, 140);
+        printf("    (deck 150-550 / 60-140 Hz %.1f, ball 450 Hz-1 kHz share %.2f, kickback 150-500 / 50-140 Hz %.1f)\n", deck, ball, wall);
+        Check(deck > 2, "a pin falling on the deck thumps at 150-550 Hz, not a low boom");
+        Check(ball > 0.2, "the ball's hit carries weight at 500 Hz-1 kHz");
+        Check(wall > 1.5, "a pin on a kickback: a knock at 150-500 Hz, not a low boom");
     }
     {   // harder hits are louder and brighter
         float last = 0; double lastHi = 0; bool louder = true, brighter = true;
@@ -132,11 +159,12 @@ int main(int argc, char **argv) {
         Check(louder, "a faster hit is louder (1, 3, 7 m/s)");
         Check(brighter, "...and brighter (more of its sound up high)");
     }
-    {   // where on the pin: the neck rings the 6.8 kHz mode more than the belly
-        // (the FEM shapes: the belly sits near a node of both bending modes, the neck near an antinode of the second)
+    {   // where on the pin: a hit up on the head rings the main tone more than one on the belly (near its node)
         auto at = [&](float hh) { Engine *e = NewEngine(fs, 3); Scripted h[1] = { { 0.0f, H(PIN_PIN, 0, 5.0f, hh) } }; Run(e, 0.2f, L, R, h, 1);
-                                  double r = Band(L, 0, (int)(0.05f * fs), 6500, 7200, fs); delete e; return r; };
-        Check(at(0.667f) > 2 * at(0.30f), "a hit on the neck rings the pin's second mode (6.8 kHz) more than one on the belly");
+                                  double r = Band(L, 0, (int)(0.08f * fs), 1000, 1200, fs); delete e; return r; };
+        double head = at(0.9f), belly = at(0.3f);
+        printf("    (main tone, same hit: head %.2f x the belly's)\n", head / belly);
+        Check(head > belly * 1.5, "a hit on the head rings the main tone more than the same hit on the belly");
     }
     {   // a strike: loud, never past full scale, an echo after
         Scripted s[96]; int n = MakeStrike(s, 96, 7);

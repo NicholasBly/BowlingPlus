@@ -1,9 +1,11 @@
 // BowlingPlus's pin sounds, made as they play (modal synthesis). Plain C++, shared by iOS and Android, checked on a
 // computer (tools/tests/pinaudio). The game side hands over each hit (pin on pin, pin on the deck, the side walls, the
 // pinsetter's table, the pit, the back curtain, ball on pin) with its speed, impulse, where on the pin and where across
-// the lane; this rings that pin's own vibration modes (worked out from a pin's shape and maple: tools/dev/pinmodes.py),
-// rings the surface it hit (each with its own modes), adds the short click of the pins' plastic coat, the room's echo,
-// and, if asked, other lanes in the distance. The game thread only queues hits (Push); one audio thread renders
+// the lane; this rings that pin's own vibration modes, rings the surface it hit (each with its own modes), adds the
+// short knock of the contact, the room's echo, and, if asked, other lanes in the distance. The tones and how long
+// they ring are matched to the game's own recordings of real pins (Surlyn over maple; measured, never copied:
+// tools/dev/audio_report.py and sound_report.py): a pin rings at about 1.1 kHz with a cluster from 850 Hz to 1.17 kHz
+// over a body at 250 Hz-1 kHz, and its Surlyn coat soaks up nearly everything above 2 kHz. The game thread only queues hits (Push); one audio thread renders
 // (Render). No memory is allocated while rendering.
 #pragma once
 #include <math.h>
@@ -62,13 +64,16 @@ struct Params {
     bool lanesOn = true;   // other lanes only while you're at a lane
 };
 
-// ---- a pin's vibration (from tools/dev/pinmodes.py: a free-free beam with a USBC pin's profile, maple E 12.6 GPa,
-// 705 kg/m3: bending 1604 / 6847 / 12386 Hz, lengthwise 5686 Hz). Each bending mode is a near pair (a pin isn't
-// perfectly round), two weaker body modes fill in. Shapes: how much a hit at each height moves that mode.
-struct ModeDef { float f, weight, t60; int shape; };   // shape: 0 bend1, 1 bend2, 2 bend3, 3 lengthwise, 4 flat
+// ---- a pin's vibration. 1.8.2 had a bare maple beam's modes (tools/dev/pinmodes.py: 1.6, 5.7, 6.8, 12.4 kHz, each
+// bending mode a near pair): a real pin's Surlyn coat and hollow core bring them down and damp the high ones away, so
+// those sounded like a struck metal rod, and the pairs beat like a rattle. These follow the game's recorded pins
+// (pin_to_pin_*, ball_to_pin_*): the ring at ~1.1 kHz with its neighbours, a body at 300-900 Hz, a faint, short
+// overtone; no two closer than 35 Hz. Shapes: how much a hit at each height moves that mode.
+struct ModeDef { float f, weight, t60; int shape; };   // shape: 0 bend1, 1 bend2, 2 bend3, 3 lengthwise, 4 flat, 5 the ring
+static const int kVoicing = 2;   // which set of tones (Copy debug info): 1 the first test build's maple beam, 2 the recorded pins'
 static const ModeDef kPinModes[] = {
-    { 1604, 1.00f, 0.26f, 0 }, { 1611, 0.80f, 0.25f, 0 }, { 2950, 0.30f, 0.12f, 4 }, { 5686, 0.50f, 0.07f, 3 },
-    { 6847, 0.60f, 0.065f, 1 }, { 6872, 0.45f, 0.06f, 1 }, { 9300, 0.20f, 0.04f, 4 }, { 12386, 0.30f, 0.03f, 2 },
+    { 1100, 1.00f, 0.34f, 5 }, { 1165, 0.70f, 0.28f, 5 }, { 1010, 0.55f, 0.26f, 5 }, { 940, 0.50f, 0.24f, 1 },
+    { 860, 0.40f, 0.22f, 4 }, { 700, 0.30f, 0.22f, 4 }, { 540, 0.25f, 0.24f, 4 }, { 265, 0.22f, 0.25f, 4 },
 };
 static const int kPinModeCount = 8;
 // mode shape at heights 0, 2, 4.5, 7, 10, 13.5 in (of 15)
@@ -78,8 +83,10 @@ static const float kShape[3][6] = {
     { 0.48f, 0.14f, 0.14f, 0.16f, 0.57f, 0.10f },
     { 0.95f, 0.07f, 0.27f, 0.19f, 0.33f, 0.04f },
 };
+static inline float ShapeAt(int s, float h);
 static inline float ShapeAt(int s, float h) {
     if (s == 4) return 0.6f;
+    if (s == 5) return 0.6f + 0.4f * ShapeAt(0, h) / 0.53f;   // the ring: strongest from the head, weaker from the belly
     if (s == 3) return 0.3f + 0.7f * fabsf(2 * h - 1);        // lengthwise: strongest hit on an end
     if (h <= 0) return kShape[s][0];
     for (int i = 1; i < 6; i++)
@@ -87,11 +94,13 @@ static inline float ShapeAt(int s, float h) {
     return kShape[s][5];
 }
 
-// The surfaces: the pin deck (a heavy panel), the kickbacks (tall side panels, boomy), the pinsetter's metal table
-static const ModeDef kDeckModes[] = { { 92, 1.0f, 0.22f, 4 }, { 137, 0.9f, 0.20f, 4 }, { 205, 0.8f, 0.18f, 4 }, { 318, 0.6f, 0.15f, 4 },
-                                      { 455, 0.5f, 0.12f, 4 }, { 690, 0.35f, 0.09f, 4 }, { 1040, 0.25f, 0.06f, 4 } };
-static const ModeDef kWallModes[] = { { 68, 1.0f, 0.36f, 4 }, { 109, 1.0f, 0.33f, 4 }, { 152, 0.9f, 0.30f, 4 }, { 233, 0.7f, 0.26f, 4 },
-                                      { 351, 0.6f, 0.22f, 4 }, { 512, 0.45f, 0.17f, 4 }, { 760, 0.3f, 0.12f, 4 }, { 1120, 0.2f, 0.08f, 4 } };
+// The surfaces, from the game's recordings too: the pin deck (pin_fall_*: 150-550 Hz), the kickbacks and back
+// (pin_to_side_and_back_*: 75-450 Hz), the ball's own shell (ball_to_pin_*: 490-640 Hz), the pinsetter's metal table
+static const ModeDef kDeckModes[] = { { 154, 0.55f, 0.30f, 4 }, { 211, 0.5f, 0.26f, 4 }, { 273, 0.8f, 0.24f, 4 }, { 320, 0.7f, 0.22f, 4 },
+                                      { 440, 0.8f, 0.18f, 4 }, { 491, 0.6f, 0.16f, 4 }, { 542, 0.6f, 0.14f, 4 } };
+static const ModeDef kWallModes[] = { { 75, 0.2f, 0.25f, 4 }, { 111, 0.25f, 0.25f, 4 }, { 174, 0.5f, 0.24f, 4 }, { 200, 0.5f, 0.24f, 4 },
+                                      { 256, 0.6f, 0.22f, 4 }, { 302, 0.8f, 0.20f, 4 }, { 347, 0.7f, 0.18f, 4 }, { 446, 0.6f, 0.15f, 4 } };
+static const ModeDef kBallModes[] = { { 490, 0.8f, 0.20f, 4 }, { 535, 0.8f, 0.18f, 4 }, { 580, 1.0f, 0.18f, 4 }, { 640, 1.0f, 0.16f, 4 } };
 static const ModeDef kTableModes[] = { { 412, 0.8f, 0.50f, 4 }, { 827, 1.0f, 0.42f, 4 }, { 1366, 0.7f, 0.35f, 4 }, { 2081, 0.5f, 0.28f, 4 },
                                        { 2894, 0.35f, 0.22f, 4 }, { 3810, 0.25f, 0.17f, 4 } };
 
@@ -122,6 +131,7 @@ static const int kMaxModes = 8;
 static inline float PulseSpectrum(float f, float dur) { float x = f * dur / 0.6f; return 1.0f / sqrtf(1 + x * x * x * x); }
 struct Body {
     Mode m[kMaxModes];
+    float wt[kMaxModes] = {};   // a surface's modes' own weights (its table's)
     int n = 0;
     float pan = 0;
     float energy = 0; bool awake = false;
@@ -197,7 +207,7 @@ struct Reverb {
 
 // ---- the engine ----------------------------------------------------------------------------------------------------
 struct Set {           // one lane's bodies: the near lane (yours), or a lane in the distance
-    Body pins[10], deck, wall[2], table;
+    Body pins[10], deck, wall[2], table, ball;
 };
 
 struct Engine {
@@ -232,19 +242,20 @@ struct Engine {
         for (Set *s : { &near, &far }) {
             for (int p = 0; p < 10; p++) {
                 Body &b = s->pins[p]; b.n = kPinModeCount;
-                float detune = 1 + 0.03f * ((float)((p * 7919) % 101) / 100.0f - 0.5f);   // no two pins quite alike
+                float detune = 1 + 0.03f * ((float)((p * 7919) % 101) / 100.0f - 0.5f);   // no two pins quite alike (+-1.5%)
                 for (int i = 0; i < kPinModeCount; i++) b.m[i].Set(kPinModes[i].f * detune, kPinModes[i].t60, fs);
             }
             SetModes(s->deck, kDeckModes, 7, 1.0f);
             SetModes(s->wall[0], kWallModes, 8, 1.0f);
             SetModes(s->wall[1], kWallModes, 8, 1.03f);
             SetModes(s->table, kTableModes, 6, 1.0f);
+            SetModes(s->ball, kBallModes, 4, 1.0f);
         }
         rev.Clear();
         ApplyDecay(1.0f);
     }
     void SetModes(Body &b, const ModeDef *d, int n, float detune) {
-        b.n = n; for (int i = 0; i < n; i++) b.m[i].Set(d[i].f * detune, d[i].t60, fs);
+        b.n = n; for (int i = 0; i < n; i++) { b.m[i].Set(d[i].f * detune, d[i].t60, fs); b.wt[i] = d[i].weight; }
     }
     void ApplyDecay(float mul) {
         for (Set *s : { &near, &far })
@@ -282,7 +293,7 @@ struct Engine {
             b.Strike(amp, dur, w);
         };
         auto surface = [&](Body &b, float amp, float dur, float p) {
-            for (int i = 0; i < b.n; i++) w[i] = 1.0f / (1 + 0.15f * i);
+            for (int i = 0; i < b.n; i++) w[i] = b.wt[i];
             b.pan = p; b.Strike(amp, dur, w);
         };
         auto burst = [&](float a, float fc, float q, float tau, float lowpass) {
@@ -290,28 +301,31 @@ struct Engine {
         };
         float click = pr.click * powf(L, 1.2f) * 0.10f;
         switch (h.kind) {
+        // Contact times: the pins' Surlyn coat makes them longer than bare wood's (a longer contact reaches fewer high
+        // tones): about 0.7 ms pin on pin at 3 m/s, longer when slower.
         case PIN_PIN:
-            pinStrike(h.pin, L, height, 0.00025f * soft);
-            if (h.other >= 0) pinStrike(h.other, L * 0.9f, 0.25f + 0.2f * rng.Uni(), 0.00025f * soft);
-            burst(click, 3400 * pr.bright, 0.8f, 0.004f, 0);
+            pinStrike(h.pin, L, height, 0.0007f * soft);
+            if (h.other >= 0) pinStrike(h.other, L * 0.45f, 0.25f + 0.2f * rng.Uni(), 0.0007f * soft);   // (less: two equal pins beat)
+            burst(click, 1500 * pr.bright, 0.7f, 0.003f, 3000);
             break;
         case BALL_PIN:
-            pinStrike(h.pin, L * 1.6f * pr.ball, height, 0.00045f * soft);
-            burst(click * 1.4f, 3000 * pr.bright, 0.7f, 0.005f, 0);
-            burst(pr.ball * powf(L, 1.1f) * 0.22f, 160, 0.7f, 0.022f, 400);   // the heavy ball's knock
+            pinStrike(h.pin, L * 0.6f * pr.ball, height, 0.0009f * soft);
+            surface(s.ball, L * pr.ball * 0.5f, 0.0009f * soft, pan);              // the ball's shell
+            burst(click * 1.4f, 1300 * pr.bright, 0.7f, 0.004f, 2800);
+            burst(pr.ball * powf(L, 1.1f) * 0.05f, 105, 0.7f, 0.030f, 300);   // the heavy ball's knock
             break;
         case PIN_DECK:
-            pinStrike(h.pin, L * 0.7f, h.height >= 0 ? h.height : (rng.Uni() < 0.5f ? 0.02f : 0.6f), 0.0004f * soft);
-            surface(s.deck, L * pr.deck * 0.8f, 0.0012f * soft, pan);
+            pinStrike(h.pin, L * 0.9f, h.height >= 0 ? h.height : (rng.Uni() < 0.5f ? 0.02f : 0.6f), 0.0008f * soft);
+            surface(s.deck, L * pr.deck * 0.7f, 0.0012f * soft, pan);
             burst(pr.deck * powf(L, 1.1f) * 0.08f, 900, 0.6f, 0.012f, 1600);
             break;
         case PIN_WALL:
-            pinStrike(h.pin, L * 0.6f, height, 0.00035f * soft);
-            surface(s.wall[h.pan < 0 ? 0 : 1], L * pr.wall * 1.1f, 0.0014f * soft, (h.pan < 0 ? -0.85f : 0.85f) * (isFar ? 0.4f : pr.width));
+            pinStrike(h.pin, L * 0.9f, height, 0.0008f * soft);
+            surface(s.wall[h.pan < 0 ? 0 : 1], L * pr.wall * 0.45f, 0.0014f * soft, (h.pan < 0 ? -0.85f : 0.85f) * (isFar ? 0.4f : pr.width));
             burst(pr.wall * powf(L, 1.1f) * 0.08f, 700, 0.6f, 0.015f, 1400);
             break;
         case PIN_TABLE:
-            pinStrike(h.pin, L * 0.5f, height, 0.0003f * soft);
+            pinStrike(h.pin, L * 0.5f, height, 0.0007f * soft);
             surface(s.table, L * pr.table * 0.6f, 0.00015f * soft, pan);
             break;
         case PIN_PIT:          // into the pit: soft, low, no click
@@ -385,10 +399,12 @@ struct Engine {
             for (int s = 0; s < 2; s++) {
                 Set &set = s ? far : near;
                 float &L = s ? fl : nl, &R = s ? fr : nr;
-                for (int p = 0; p < 10; p++) if (set.pins[p].awake) mix(set.pins[p].Tick() * 0.16f, set.pins[p].pan, L, R);
-                if (set.deck.awake) mix(set.deck.Tick() * 0.20f, set.deck.pan, L, R);
-                for (int w = 0; w < 2; w++) if (set.wall[w].awake) mix(set.wall[w].Tick() * 0.20f, set.wall[w].pan, L, R);
+                // (levels: a single hit about as loud as 1.8.2's, whose tones sat higher, where a hit's pulse reaches less)
+                for (int p = 0; p < 10; p++) if (set.pins[p].awake) mix(set.pins[p].Tick() * 0.055f, set.pins[p].pan, L, R);
+                if (set.deck.awake) mix(set.deck.Tick() * 0.08f, set.deck.pan, L, R);
+                for (int w = 0; w < 2; w++) if (set.wall[w].awake) mix(set.wall[w].Tick() * 0.08f, set.wall[w].pan, L, R);
                 if (set.table.awake) mix(set.table.Tick() * 0.10f, set.table.pan, L, R);
+                if (set.ball.awake) mix(set.ball.Tick() * 0.06f, set.ball.pan, L, R);
             }
             for (Burst &b : bursts) if (b.on) { float y = b.Tick(rng); if (b.far) mix(y, b.pan, fl, fr); else mix(y, b.pan, nl, nr); }
             // a ball rolling on another lane: low rumble
