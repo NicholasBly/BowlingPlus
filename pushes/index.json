@@ -1,5 +1,29 @@
 [
 {
+"id": "202612041903-3621f82",
+"branch": "test",
+"date": "2026-12-04T19:03:33Z",
+"before": "bf926fbd79a0d30c5db584d33f8c61674c97ea76",
+"after": "3621f8231f7b39a3e23ffa59077e5972bae61d4e",
+"commits": [
+{
+"sha": "3621f8231f7b39a3e23ffa59077e5972bae61d4e",
+"subject": "Pin sounds: start the phone's audio again after coming back; no sound for pins inside the pinsetter"
+}
+],
+"badges": {
+"pin-sounds": 11,
+"copy-debug-info": 3
+},
+"summary": {
+"files": 8,
+"added": 155,
+"removed": 48,
+"features": 2,
+"other": 7
+}
+},
+{
 "id": "202612041624-bf926fb",
 "branch": "test",
 "date": "2026-12-04T16:24:57Z",
