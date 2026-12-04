@@ -488,8 +488,8 @@ static void PinSoundsDemoTick() {
     if (sPsDemoWant) { sPsDemoWant = false; askedAt = BFNow(); sPsDemoAsked = true; }
     if (sPsDemoAsked && (BFAudioOutRunning() || sPsTest) && sPA && gBF.pinSound > 0) {
         sPsDemoAsked = false;
-        static pa::Scripted s[96];
-        sPsDemoN = pa::MakeStrike(s, 96, (uint32_t)(sFrame * 2654435761u) | 1);
+        static pa::Scripted s[128];
+        sPsDemoN = pa::MakeStrike(s, 128, (uint32_t)(sFrame * 2654435761u) | 1);
         sPsDemoAt = BFNow(); sPsDemoNext = 0; sPsDemo = s; sPsDemos++;
     } else if (sPsDemoAsked && (BFNow() - askedAt > 3 || gBF.pinSound <= 0)) {
         sPsDemoAsked = false; sPsDemoMissed++;

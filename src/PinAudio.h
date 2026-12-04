@@ -89,10 +89,12 @@ struct Params {
 // (pin_to_pin_*, ball_to_pin_*): the ring at ~1.1 kHz with its neighbours, a body at 300-900 Hz, a faint, short
 // overtone; no two closer than 35 Hz. Shapes: how much a hit at each height moves that mode.
 struct ModeDef { float f, weight, t60; int shape; };   // shape: 0 bend1, 1 bend2, 2 bend3, 3 lengthwise, 4 flat, 5 the ring
-static const int kVoicing = 2;   // which set of tones (Copy debug info): 1 the first test build's maple beam, 2 the recorded pins'
+// Tones 3 move the ring up a little, to a TV broadcast's strike (1215 and 1265 Hz, with 1176 and 1099 Hz; the game's
+// recordings ring at 1.07-1.12 kHz), with the broadcast's 400-900 Hz body under it.
+static const int kVoicing = 3;   // which set of tones (Copy debug info): 1 a maple beam's, 2 the game's recorded pins', 3 a broadcast's
 static const ModeDef kPinModes[] = {
-    { 1100, 1.00f, 0.34f, 5 }, { 1165, 0.70f, 0.28f, 5 }, { 1010, 0.55f, 0.26f, 5 }, { 940, 0.50f, 0.24f, 1 },
-    { 860, 0.40f, 0.22f, 4 }, { 700, 0.30f, 0.22f, 4 }, { 540, 0.25f, 0.24f, 4 }, { 265, 0.22f, 0.25f, 4 },
+    { 1215, 1.00f, 0.30f, 5 }, { 1265, 0.85f, 0.28f, 5 }, { 1176, 0.55f, 0.26f, 5 }, { 1099, 0.50f, 0.24f, 1 },
+    { 884, 0.40f, 0.20f, 4 }, { 700, 0.30f, 0.24f, 4 }, { 570, 0.22f, 0.24f, 4 }, { 400, 0.18f, 0.16f, 4 },
 };
 static const int kPinModeCount = 8;
 // mode shape at heights 0, 2, 4.5, 7, 10, 13.5 in (of 15)
@@ -115,9 +117,10 @@ static inline float ShapeAt(int s, float h) {
 
 // The surfaces, from the game's recordings too: the pin deck (pin_fall_*: 150-550 Hz), the kickbacks and back
 // (pin_to_side_and_back_*: 75-450 Hz), the ball's own shell (ball_to_pin_*: 490-640 Hz), the pinsetter's metal table
-static const ModeDef kDeckModes[] = { { 154, 0.55f, 0.30f, 4 }, { 211, 0.5f, 0.26f, 4 }, { 273, 0.8f, 0.24f, 4 }, { 320, 0.7f, 0.22f, 4 },
-                                      { 440, 0.8f, 0.18f, 4 }, { 491, 0.6f, 0.16f, 4 }, { 542, 0.6f, 0.14f, 4 } };
-static const ModeDef kWallModes[] = { { 75, 0.2f, 0.25f, 4 }, { 111, 0.25f, 0.25f, 4 }, { 174, 0.5f, 0.24f, 4 }, { 200, 0.5f, 0.24f, 4 },
+// (tones 3: up a little, toward the broadcast's thuds at 290-650 Hz)
+static const ModeDef kDeckModes[] = { { 211, 0.2f, 0.26f, 4 }, { 290, 0.5f, 0.24f, 4 }, { 330, 0.7f, 0.22f, 4 }, { 365, 0.8f, 0.20f, 4 },
+                                      { 455, 0.7f, 0.18f, 4 }, { 520, 0.6f, 0.16f, 4 }, { 600, 0.5f, 0.14f, 4 } };
+static const ModeDef kWallModes[] = { { 75, 0.1f, 0.25f, 4 }, { 111, 0.12f, 0.25f, 4 }, { 174, 0.3f, 0.24f, 4 }, { 200, 0.35f, 0.24f, 4 },
                                       { 256, 0.6f, 0.22f, 4 }, { 302, 0.8f, 0.20f, 4 }, { 347, 0.7f, 0.18f, 4 }, { 446, 0.6f, 0.15f, 4 } };
 static const ModeDef kBallModes[] = { { 490, 0.8f, 0.20f, 4 }, { 535, 0.8f, 0.18f, 4 }, { 580, 1.0f, 0.18f, 4 }, { 640, 1.0f, 0.16f, 4 } };
 static const ModeDef kTableModes[] = { { 412, 0.8f, 0.50f, 4 }, { 827, 1.0f, 0.42f, 4 }, { 1366, 0.7f, 0.35f, 4 }, { 2081, 0.5f, 0.28f, 4 },
@@ -232,7 +235,7 @@ struct Set {           // one lane's bodies: the near lane (yours), or a lane in
 struct Engine {
     float fs = 48000;
     Set near, far;
-    static const int kBursts = 48;
+    static const int kBursts = 96;
     Burst bursts[kBursts];
     Reverb rev;
     Rng rng;
@@ -319,29 +322,43 @@ struct Engine {
             for (Burst &x : bursts) if (!x.on) { x.Start(a, fc, q, tau, fs, lowpass, pan, isFar); return; }
         };
         float click = pr.click * powf(L, 1.2f) * 0.10f;
+        // The crack: wood and Surlyn meeting hard, a few milliseconds of broadband noise (the broadcast's impact: 16% of
+        // its first 50 ms at 4-16 kHz). Loudest for the ball, a tick for each pin's hit (the rattle's clatter).
+        // (it grows faster than the ring: a soft touch barely cracks, a hard hit does)
+        float crack = pr.click * pr.bright * powf(L, 1.7f) * 0.6f;
+        auto cracks = [&](float a) { burst(a * 0.5f, 6000, 0.5f, 0.0022f, 0); burst(a * 1.1f, 3000, 0.6f, 0.0035f, 0); };
+        // ...and every hit's tick, which grows only with the hit (the rattle's clatter: the broadcast's 2-5 kHz sits
+        // 17-22 dB under its ring all through the rattle)
+        float tick = pr.click * L * 0.045f;
         switch (h.kind) {
         // Contact times: the pins' Surlyn coat makes them longer than bare wood's (a longer contact reaches fewer high
         // tones): about 0.7 ms pin on pin at 3 m/s, longer when slower.
         case PIN_PIN:
             pinStrike(h.pin, L, height, 0.0007f * soft);
             if (h.other >= 0) pinStrike(h.other, L * 0.45f, 0.25f + 0.2f * rng.Uni(), 0.0007f * soft);   // (less: two equal pins beat)
-            burst(click, 1500 * pr.bright, 0.7f, 0.003f, 3000);
+            burst(click * 1.6f, 1500 * pr.bright, 0.7f, 0.003f, 3000);
+            cracks(crack * 0.10f);
+            burst(tick, 2600, 0.6f, 0.002f, 0);
             break;
         case BALL_PIN:
             pinStrike(h.pin, L * 0.6f * pr.ball, height, 0.0009f * soft);
             surface(s.ball, L * pr.ball * 0.5f, 0.0009f * soft, pan);              // the ball's shell
             burst(click * 1.4f, 1300 * pr.bright, 0.7f, 0.004f, 2800);
+            cracks(crack * 0.13f);   // (more and its peak meets the limiter, which then ducks the ring after it)
             burst(pr.ball * powf(L, 1.1f) * 0.05f, 105, 0.7f, 0.030f, 300);   // the heavy ball's knock
             break;
         case PIN_DECK:
             pinStrike(h.pin, L * 0.9f, h.height >= 0 ? h.height : (rng.Uni() < 0.5f ? 0.02f : 0.6f), 0.0008f * soft);
             surface(s.deck, L * pr.deck * 0.7f, 0.0012f * soft, pan);
             burst(pr.deck * powf(L, 1.1f) * 0.08f, 900, 0.6f, 0.012f, 1600);
+            cracks(crack * 0.04f);
+            burst(tick, 2600, 0.6f, 0.002f, 0);
             break;
         case PIN_WALL:
             pinStrike(h.pin, L * 0.9f, height, 0.0008f * soft);
             surface(s.wall[h.pan < 0 ? 0 : 1], L * pr.wall * 0.45f, 0.0014f * soft, (h.pan < 0 ? -0.85f : 0.85f) * (isFar ? 0.4f : pr.width));
             burst(pr.wall * powf(L, 1.1f) * 0.08f, 700, 0.6f, 0.015f, 1400);
+            cracks(crack * 0.04f);
             break;
         case PIN_TABLE:
             pinStrike(h.pin, L * 0.5f, height, 0.0007f * soft);
@@ -349,11 +366,13 @@ struct Engine {
             break;
         case PIN_PIT:          // into the pit: soft, low, no click
             pinStrike(h.pin, L * 0.25f, height, 0.0016f);
-            burst(powf(L, 1.1f) * 0.10f, 220, 0.6f, 0.030f, 320);
+            burst(powf(L, 1.1f) * 0.07f, 420, 0.5f, 0.030f, 900);
+            cracks(crack * 0.02f);
+            burst(tick * 0.7f, 2600, 0.6f, 0.002f, 0);
             break;
         case PIN_BACK:         // the back curtain: a muffled thud
             pinStrike(h.pin, L * 0.2f, height, 0.0016f);
-            burst(powf(L, 1.1f) * 0.08f, 380, 0.6f, 0.040f, 520);
+            burst(powf(L, 1.1f) * 0.08f, 450, 0.6f, 0.040f, 700);
             break;
         default: break;
         }
@@ -406,7 +425,9 @@ struct Engine {
         float volume = pr.gain * cur.volume;
         float roomSend = pr.room * cur.roomMul;
         float air = pr.air * 0.0025f;
-        float compThresh = 0.25f, compRatio = 1 + 3 * pr.punch;
+        // (a TV mix squeezes a strike into a roar that holds for a second: the broadcast stays within 3-7 dB of its
+        // peak for its first second, so the more punch, the lower the threshold and the more make-up gain)
+        float compThresh = 0.25f * (1 - 0.8f * pr.punch), compRatio = 1 + 3 * pr.punch;
         float attack = 1 - expf(-1 / (0.003f * fs)), release = 1 - expf(-1 / (0.12f * fs));
         float limRelease = 1 - expf(-1 / (0.08f * fs));
         float toneK = 1 - expf(-2 * (float)M_PI * 900 / fs);
@@ -440,7 +461,7 @@ struct Engine {
             float lvl = fabsf(nl) > fabsf(nr) ? fabsf(nl) : fabsf(nr);
             compEnv += (lvl > compEnv ? attack : release) * (lvl - compEnv);
             float cg = compEnv > compThresh ? powf(compEnv / compThresh, 1 / compRatio - 1) : 1;
-            float mk = 1 + 0.6f * pr.punch;
+            float mk = 1 + 1.4f * pr.punch;
             nl *= cg * mk; nr *= cg * mk;
             // other lanes: far (quiet), dull (the air and distance take the highs: two low-passes at ~1.4 kHz), mostly echo
             farLp[0] += farK * (fl - farLp[0]); farLp[1] += farK * (farLp[0] - farLp[1]);
@@ -500,16 +521,19 @@ static inline int MakeStrike(Scripted *out, int max, uint32_t seed, float ballSp
         t += 0.006f + 0.012f * r.Uni();
         add(t, PIN_PIN, chain[i][0], chain[i][1], (5.5f - 0.25f * i) * (0.8f + 0.4f * r.Uni()), 0.2f + 0.25f * r.Uni());
     }
-    for (int i = 0; i < 22; i++) {          // the scatter: pins on pins, on the deck, the kickbacks, the pit
-        float u = r.Uni(); t = 0.05f + 0.75f * powf(r.Uni(), 1.4f);
+    // the scatter: pins on pins, on the deck, the kickbacks, then more and more into the pit, through about a second
+    // (a real strike keeps clattering that long: the broadcast's holds for its first second)
+    for (int i = 0; i < 70; i++) {
+        float u = r.Uni(); t = 0.05f + 1.1f * powf(r.Uni(), 1.15f);
         int p = (int)(r.Next() % 10);
-        float sp = (4.5f - 4.0f * t / 0.8f) * (0.6f + 0.6f * r.Uni()); if (sp < 0.4f) sp = 0.4f;
-        uint8_t k = u < 0.35f ? PIN_PIN : u < 0.70f ? PIN_DECK : u < 0.82f ? PIN_WALL : u < 0.94f ? PIN_PIT : PIN_BACK;
+        float sp = (4.5f - 3.6f * t) * (0.6f + 0.6f * r.Uni()); if (sp < 0.5f) sp = 0.5f;
+        float pit = t * 0.45f;                // (later, more of them land in the pit)
+        uint8_t k = u < 0.34f - pit * 0.3f ? PIN_PIN : u < 0.62f - pit * 0.4f ? PIN_DECK : u < 0.76f - pit * 0.4f ? PIN_WALL : u < 0.93f ? PIN_PIT : PIN_BACK;
         add(t, k, p, k == PIN_PIN ? (p + 1 + (int)(r.Next() % 9)) % 10 : -1, sp, -1);
         if (k == PIN_WALL) out[n - 1].h.pan = kPinX[p] < 0 ? -1.0f : 1.0f;
     }
-    for (int i = 0; i < 10; i++) {          // a few last rattles as pins settle
-        t = 0.8f + 0.7f * r.Uni();
+    for (int i = 0; i < 14; i++) {          // last rattles as pins settle
+        t = 0.9f + 0.8f * r.Uni();
         add(t, r.Uni() < 0.7f ? PIN_DECK : PIN_PIN, (int)(r.Next() % 10), (int)(r.Next() % 10), 0.3f + 0.6f * r.Uni(), -1);
     }
     // in time order

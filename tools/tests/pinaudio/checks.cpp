@@ -49,6 +49,36 @@ static double HighShare(const std::vector<float> &x, int a, int b, float fs) {  
     for (int i = a; i < b; i++) { double d = x[i] - prev; prev = x[i]; hi += d * d; all += x[i] * x[i]; }
     (void)fs; return all > 0 ? hi / all : 0;
 }
+// Power spectrum of x[a, b) (Hann window, zero-padded to a power of two) and the share of it in [lo, hi) Hz
+struct Spec { std::vector<double> p; float hz; };
+static Spec Power(const std::vector<float> &x, int a, int b, float fs) {
+    int n = 1; while (n < b - a) n <<= 1;
+    std::vector<double> re(n, 0), im(n, 0);
+    for (int i = a; i < b; i++) re[i - a] = x[i] * 0.5 * (1 - cos(2 * M_PI * (i - a) / (b - a)));
+    for (int i = 1, j = 0; i < n; i++) { int bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); } }
+    for (int len = 2; len <= n; len <<= 1) {
+        double ang = -2 * M_PI / len;
+        for (int i = 0; i < n; i += len)
+            for (int k = 0; k < len / 2; k++) {
+                double wr = cos(ang * k), wi = sin(ang * k);
+                double ur = re[i + k], ui = im[i + k], vr = re[i + k + len / 2] * wr - im[i + k + len / 2] * wi, vi = re[i + k + len / 2] * wi + im[i + k + len / 2] * wr;
+                re[i + k] = ur + vr; im[i + k] = ui + vi; re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi;
+            }
+    }
+    Spec s; s.hz = fs / n; s.p.resize(n / 2);
+    for (int i = 0; i < n / 2; i++) s.p[i] = re[i] * re[i] + im[i] * im[i];
+    return s;
+}
+static double Share(const Spec &s, float lo, float hi) {   // of 60 Hz-16 kHz
+    double in = 0, all = 0;
+    for (size_t i = 0; i < s.p.size(); i++) { float f = i * s.hz; if (f >= 60 && f < 16000) { all += s.p[i]; if (f >= lo && f < hi) in += s.p[i]; } }
+    return all > 0 ? in / all : 0;
+}
+static float PeakHz(const Spec &s, float lo, float hi) {
+    size_t best = 0; for (size_t i = 0; i < s.p.size(); i++) { float f = i * s.hz; if (f >= lo && f < hi && (!best || s.p[i] > s.p[best])) best = i; }
+    return best * s.hz;
+}
+static int Onset(const std::vector<float> &x) { float pk = Peak(x); for (size_t i = 0; i < x.size(); i++) if (fabsf(x[i]) > 0.05f * pk) return (int)i; return 0; }
 static Hit H(uint8_t kind, int pin, float speed, float height = 0.3f, int other = -1) { Hit h; h.kind = kind; h.pin = pin; h.other = other; h.speed = speed; h.height = height; return h; }
 
 static void WriteWav(const char *path, const std::vector<float> &L, const std::vector<float> &R, int fs) {
@@ -66,11 +96,11 @@ int main(int argc, char **argv) {
     std::vector<float> L, R;
     if (argc > 2 && std::string(argv[1]) == "render") {   // the sample files
         std::string dir = argv[2];
-        Scripted s[96];
+        Scripted s[128];
         for (int p = 0; p < kPresetCount; p++) {
             Engine *e = NewEngine(fs, p, 1.0f);
             e->nextLane = 3.2;                                  // (one other-lane strike in the sample)
-            int n = MakeStrike(s, 96, 7);
+            int n = MakeStrike(s, 128, 7);
             for (int i = 0; i < n; i++) s[i].t += 0.5f;
             Run(e, 7.0f, L, R, s, n);
             WriteWav((dir + "/strike-" + kPresets[p].id + ".wav").c_str(), L, R, (int)fs);
@@ -120,12 +150,13 @@ int main(int argc, char **argv) {
         float pk = Peak(L);
         Check(pk > 0.01f && pk < 1.0f, "a pin on pin: a clear sound, not clipped");
         int a = (int)(0.005f * fs), b = (int)(0.15f * fs);
-        double ring = Band(L, a, b, 1000, 1200, fs), old = Band(L, a, b, 1500, 1700, fs), all = Band(L, a, b, 100, 8000, fs);
-        double high = Band(L, a, b, 2000, 8000, fs), body = Band(L, a, b, 250, 1000, fs);
-        printf("    (ring 1-1.2 kHz %.0f%%, 1.5-1.7 kHz %.0f%%, body 250 Hz-1 kHz %.0f%%, above 2 kHz %.1f%%)\n",
-               100 * ring / all, 100 * old / all, 100 * body / all, 100 * high / all);
-        Check(ring > 4 * old, "...rings near 1.1 kHz like the game's recorded pins (not 1.6 kHz)");
-        Check(high < 0.03 * all, "...with almost nothing above 2 kHz (no metallic tink)");
+        double ring = Band(L, a, b, 1040, 1300, fs), old = Band(L, a, b, 1500, 1700, fs), all = Band(L, a, b, 100, 8000, fs);
+        double body = Band(L, a, b, 250, 1000, fs);
+        Spec late = Power(L, (int)(0.03f * fs), (int)(0.15f * fs), fs);
+        printf("    (ring 1.04-1.3 kHz %.0f%%, 1.5-1.7 kHz %.0f%%, body 250 Hz-1 kHz %.0f%%, above 2 kHz after 30 ms %.1f%%)\n",
+               100 * ring / all, 100 * old / all, 100 * body / all, 100 * Share(late, 2000, 16000));
+        Check(ring > 4 * old, "...rings at 1.05-1.3 kHz like real pins (not 1.6 kHz)");
+        Check(Share(late, 2000, 16000) < 0.02, "...and nothing rings above 2 kHz (no metallic tink; a crack is over in a moment)");
         Check(body > 0.05 * all && body < 0.5 * all, "...and some body under the ring (250 Hz-1 kHz)");
         Check(Energy(L, (int)(0.6f * fs), (int)fs) < 0.01 * Energy(L, 0, (int)(0.05f * fs)), "...that dies away");
         delete e;
@@ -166,8 +197,30 @@ int main(int argc, char **argv) {
         printf("    (main tone, same hit: head %.2f x the belly's)\n", head / belly);
         Check(head > belly * 1.5, "a hit on the head rings the main tone more than the same hit on the belly");
     }
+    // A strike against a TV broadcast's (a PBA telecast's strike the user recorded, measured with tools/dev/sound_report
+    // .py-style bands: the ball's impact, first 50 ms: 15.7% at 4-16 kHz, the crack; the crash, 0-400 ms: 1-2 kHz 55%,
+    // 60-250 Hz 3.9%, 2-4 kHz 4.8%, 4-16 kHz 1.6%, ringing at 1215-1265 Hz; the rattle, 400-700 ms: 250-500 Hz 29%,
+    // 2-16 kHz 12.8%, 60-250 Hz 8.4%). The TV broadcast pack aims there.
+    {
+        Scripted s[128]; int n = MakeStrike(s, 128, 7);
+        Engine *e = NewEngine(fs, 0); Run(e, 2.0f, L, R, s, n); delete e;
+        int o = Onset(L);
+        Spec imp = Power(L, o, o + (int)(0.05f * fs), fs), crash = Power(L, o, o + (int)(0.4f * fs), fs), rat = Power(L, o + (int)(0.4f * fs), o + (int)(0.7f * fs), fs);
+        printf("    (impact 4-16 kHz %.1f%% | crash 1-2 kHz %.0f%%, 60-250 Hz %.1f%%, 2-4 kHz %.1f%%, 4-16 kHz %.1f%%, rings at %.0f Hz | "
+               "rattle 250-500 Hz %.0f%%, 2-16 kHz %.1f%%, 60-250 Hz %.1f%%)\n", 100 * Share(imp, 4000, 16000), 100 * Share(crash, 1000, 2000),
+               100 * Share(crash, 60, 250), 100 * Share(crash, 2000, 4000), 100 * Share(crash, 4000, 16000), PeakHz(crash, 900, 1500),
+               100 * Share(rat, 250, 500), 100 * Share(rat, 2000, 16000), 100 * Share(rat, 60, 250));
+        Check(Share(imp, 4000, 16000) > 0.06 && Share(imp, 4000, 16000) < 0.35, "a strike (TV broadcast): the ball's impact cracks (4-16 kHz in its first 50 ms)");
+        double c12 = Share(crash, 1000, 2000);
+        Check(c12 > 0.35 && c12 > Share(crash, 500, 1000) && c12 > Share(crash, 250, 500) && c12 > Share(crash, 60, 250), "...the crash is mostly 1-2 kHz");
+        Check(Share(crash, 60, 250) < 0.10, "...without a low boom (60-250 Hz)");
+        Check(Share(crash, 2000, 4000) > 0.02 && Share(crash, 2000, 4000) < 0.15 && Share(crash, 4000, 16000) < 0.08, "...with some edge (2-4 kHz) but no hiss");
+        float ringHz = PeakHz(crash, 900, 1500);
+        Check(ringHz > 1150 && ringHz < 1320, "...ringing at 1.15-1.32 kHz like the broadcast's pins");
+        Check(Share(rat, 250, 500) > 0.12 && Share(rat, 2000, 16000) > 0.04 && Share(rat, 60, 250) < 0.15, "...then a rattle: thuds at 250-500 Hz and clatter above 2 kHz");
+    }
     {   // a strike: loud, never past full scale, an echo after
-        Scripted s[96]; int n = MakeStrike(s, 96, 7);
+        Scripted s[128]; int n = MakeStrike(s, 128, 7);
         Check(n > 40, "a made-up strike has its cascade of hits");
         Engine *e = NewEngine(fs, 1); Run(e, 4.0f, L, R, s, n);
         Check(Peak(L) > 0.3f && Peak(L) <= 1.0f && Peak(R) <= 1.0f, "a strike: loud, never past full scale");
@@ -182,7 +235,7 @@ int main(int argc, char **argv) {
         bool fine = true;
         for (float rate : { 44100.0f, 48000.0f, 22050.0f })
             for (int p = 0; p < kPresetCount; p++) {
-                Engine *e = NewEngine(rate, p, 1.0f); e->nextLane = 0.2; Scripted s[96]; int n = MakeStrike(s, 96, 3);
+                Engine *e = NewEngine(rate, p, 1.0f); e->nextLane = 0.2; Scripted s[128]; int n = MakeStrike(s, 128, 3);
                 Run(e, 3.0f, L, R, s, n);
                 for (float v : L) fine &= v == v && fabsf(v) <= 1.0f;
                 delete e;
@@ -207,7 +260,7 @@ int main(int argc, char **argv) {
         delete e;
     }
     {   // changing pack while playing
-        Engine *e = NewEngine(fs, 0); Scripted s[96]; int n = MakeStrike(s, 96, 11);
+        Engine *e = NewEngine(fs, 0); Scripted s[128]; int n = MakeStrike(s, 128, 11);
         std::vector<float> L2, R2;
         Run(e, 0.3f, L, R, s, n);
         Params p; p.preset = 2; e->SetParams(p);
