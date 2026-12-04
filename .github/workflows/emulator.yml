@@ -18,6 +18,11 @@ on:
         description: "Name of the kept game download (change it to download the game again)"
         required: false
         default: "v1"
+      sounds_only:
+        description: "Only measure the game's own recorded sounds (tools/dev/audio_report.py; no emulator)"
+        required: false
+        type: boolean
+        default: false
   push:
     paths:
       - "tools/emu/**"
@@ -75,7 +80,18 @@ jobs:
           curl -fL --retry 3 -o "$RUNNER_TEMP/game/game_input" "$URL"
           file "$RUNNER_TEMP/game/game_input"
 
+      - name: The game's own sounds, measured
+        # Numbers only, printed between the GAME AUDIO lines (`gh run view --log`): what BowlingPlus's pin sounds
+        # (src/PinAudio.h) are tuned against. The sounds themselves are decoded to a temporary folder and deleted.
+        if: ${{ github.event.inputs.sounds_only == 'true' }}
+        run: |
+          python3 -m pip install --quiet UnityPy numpy
+          echo "===== GAME AUDIO BEGIN"
+          python3 tools/dev/audio_report.py "$RUNNER_TEMP/game/game_input" || echo "(the report failed)"
+          echo "===== GAME AUDIO END"
+
       - name: Build the patched game
+        if: ${{ github.event.inputs.sounds_only != 'true' }}
         run: |
           chmod +x android/build.sh
           android/build.sh "$RUNNER_TEMP/game/game_input"
@@ -85,6 +101,7 @@ jobs:
           which convert || (sudo apt-get update -q && sudo apt-get install -y -q imagemagick)
 
       - name: Enable KVM
+        if: ${{ github.event.inputs.sounds_only != 'true' }}
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -92,6 +109,7 @@ jobs:
           ls -la /dev/kvm || echo "no /dev/kvm"
 
       - name: Run it in the emulator
+        if: ${{ github.event.inputs.sounds_only != 'true' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}

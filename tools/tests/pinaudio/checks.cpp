@@ -87,6 +87,20 @@ int main(int argc, char **argv) {
             WriteWav((dir + "/ten-pin.wav").c_str(), L, R, (int)fs);
             delete e;
         }
+        {   // single hits, dry (no echo, no air): to measure against real pins (tools/dev/sound_report.py)
+            struct { const char *name; Hit h; } one[] = {
+                { "one-pin-pin", H(PIN_PIN, 0, 3.0f, 0.3f, 1) }, { "one-pin-pin-soft", H(PIN_PIN, 4, 1.2f, 0.4f, 7) },
+                { "one-ball-pin", H(BALL_PIN, 0, 7.0f, 0.3f) }, { "one-pin-deck", H(PIN_DECK, 3, 2.0f, 0.02f) },
+                { "one-pin-wall", H(PIN_WALL, 6, 3.0f, 0.5f) }, { "one-pin-pit", H(PIN_PIT, 5, 2.0f) } };
+            for (auto &o : one) {
+                Engine *e = new Engine(); e->Init(fs);
+                Params p; p.preset = 3; p.roomMul = 0; p.lanesMul = 0; p.lanesOn = false; e->SetParams(p);
+                Scripted h[1] = { { 0.05f, o.h } };
+                Run(e, 1.2f, L, R, h, 1);
+                WriteWav((dir + "/" + o.name + ".wav").c_str(), L, R, (int)fs);
+                delete e;
+            }
+        }
         printf("rendered into %s\n", dir.c_str());
         return 0;
     }
