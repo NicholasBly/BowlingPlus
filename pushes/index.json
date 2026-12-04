@@ -1,5 +1,26 @@
 [
 {
+"id": "202612040644-1ab92e1",
+"branch": "test",
+"date": "2026-12-04T06:44:24Z",
+"before": "e4966a23e611638cd4f4937c47ec9a3f618e547e",
+"after": "1ab92e107748cd4d8bb51827b97ecd8f68585983",
+"commits": [
+{
+"sha": "1ab92e107748cd4d8bb51827b97ecd8f68585983",
+"subject": "1.8.2; the diff viewer publishes from main; class dumps as build inputs"
+}
+],
+"badges": {},
+"summary": {
+"files": 8,
+"added": 32,
+"removed": 10,
+"features": 0,
+"other": 13
+}
+},
+{
 "id": "202612040632-e4966a2",
 "branch": "test",
 "date": "2026-12-04T06:32:21Z",
