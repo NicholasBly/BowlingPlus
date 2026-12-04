@@ -2,6 +2,11 @@
 
 Every change to BowlingFix, newest first.
 
+## [1.8.2] - 2026-12-04
+
+### Added
+- **Sound with the ringer off** (iPhone, Setup tab, Fixes; on by default): the game's sound plays while the iPhone is on silent. Unity's audio session is the Ambient kind, which the Ring/Silent switch mutes; BowlingPlus puts it in Playback, mixed with other apps (music keeps playing), and the volume buttons control it. Checked every 2 s in case the game sets its own again; off brings the game's own back. Copy debug info: `ringer:` line.
+
 ## [1.8.1] - 2026-12-03
 
 ### Added
@@ -19,9 +24,6 @@ Every change to BowlingFix, newest first.
 - **Hide ball stats uses the game's own switch**: the game shows ball stats only from a player level up, so while it's on BowlingPlus puts that level out of reach (in memory) and the game hides the stats itself, on the rack and in your hand; off puts the game's level back. Before, BowlingPlus searched for the stat panels every few seconds and shrank them to nothing.
 - **One copy of the game code**: iPhone and Android now run the very same game logic (`src/shared`): the two copies that were kept in step by hand (about 3,400 lines each) are one, so a fix lands on both at once and the two can't drift apart. Each platform keeps only what it does differently (folders, the screen's safe area and refresh rate). The drawn Match Up BP skin (the last resort) is one copy too, made with BowlingPlus's own PNG writer instead of each phone's. On iPhone, Copy debug info's first line now reads like Android's (`BowlingPlus v1.8.1 (ios) | iOS 17.2 | iPhone14,2`) and the high frame rate status says what the screen can do.
 - **Lighter**: iOS no longer runs the connection test on every launch (it's on the menu's Run connection test, as on Android), two settings that did nothing are gone, and Copy debug info's new `tick:` line shows how long BowlingPlus's own work takes each frame.
-
-### Added after the release
-- **Sound with the ringer off** (iPhone, Setup tab, Fixes; on by default): the game's sound plays while the iPhone is on silent. Unity's audio session is the Ambient kind, which the Ring/Silent switch mutes; BowlingPlus puts it in Playback, mixed with other apps (music keeps playing), and the volume buttons control it. Checked every 2 s in case the game sets its own again; off brings the game's own back. Copy debug info: `ringer:` line.
 
 ### Fixed
 - **The on-screen menu button jumped back to the top** after being signed out of Facebook (iPhone). Its spot was kept in `NSUserDefaults`, the game's own store, which is emptied when the game signs you out; now it's in BowlingPlus's own folder (`menu_button.json`), with the old copy kept as a fallback. Android already kept it in its own file.

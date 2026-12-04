@@ -49,6 +49,14 @@ on:
         required: false
         type: boolean
         default: false
+      code_classes:
+        description: "With the game report: classes to disassemble with their callers (space-separated; blank = TrajectoryHolder)"
+        required: false
+        type: string
+      dump_classes:
+        description: "With the game report: a regex of class names to print in full (fields, methods)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -135,8 +143,8 @@ jobs:
         continue-on-error: true
         env:
           DOTNET_ROLL_FORWARD: Major
-          CLASSES: "TrajectoryHolder"
-          DUMP_CLASSES: ""        # a regex of class names to print in full (tools/dev/dump_classes.py)
+          CLASSES: ${{ github.event.inputs.code_classes || 'TrajectoryHolder' }}
+          DUMP_CLASSES: ${{ github.event.inputs.dump_classes || '' }}   # a regex of class names to print in full (tools/dev/dump_classes.py)
         run: |
           set -x
           python3 -m pip install --quiet --break-system-packages capstone numpy || true

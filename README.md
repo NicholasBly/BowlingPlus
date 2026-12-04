@@ -133,6 +133,7 @@ Then sign/install `BowlingPlus.ipa`.
 
 Short version below. Full list in [CHANGELOG.md](CHANGELOG.md).
 
+- **1.8.2:** Sound with the ringer off (iPhone), and new pin sounds made by BowlingPlus (pick a sound pack).
 - **1.8.1:** Keep my board (the next shot starts on the board you started from), Camera stays at the line (no following the ball down the lane), Skip the pinsetter, and replay sound after a pause.
 - **1.8.0:** The release of 1.7.6-1.7.9 (below): realistic oil, oil rings and Don't re-oil, typed RPM, the custom trajectory line, the replay scoreboard below the notch, the Quick bar and menu tabs, settings that no longer reset.
 - **1.7.9:** A trajectory line drawn your way (color, opacity, width, length toward the pins, fade); in replays the scoreboard and Select shot come down from under the notch or Dynamic Island (iPhones without a notch are left alone; Android: the camera cut-out).
