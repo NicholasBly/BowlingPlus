@@ -35,6 +35,7 @@ run "obstacle racks (a new layout only for a new rack)" python3 tools/tests/rack
 run "barstools (bounce, never through, into the gutter)" python3 tools/tests/stools/run.py
 run "loft and landing" python3 tools/tests/ball/run.py
 run "menu button spot (iOS + Android)" python3 tools/tests/button/run.py
+run "pin sound engine (sound packs, hits, echo, the queue)" python3 tools/tests/pinaudio/run.py
 run "code map is current (CODEMAP.md)" python3 tools/codemap/gen.py --check
 if [ -n "$THEOS" ] && [ -d "$THEOS" ]; then run "iOS: Theos build (THEOS set)" sh -c 'make -s FINALPACKAGE=1 >/tmp/bp_ios_build.log 2>&1 || { tail -30 /tmp/bp_ios_build.log; exit 1; }'; fi
 find tools -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null

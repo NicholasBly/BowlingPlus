@@ -37,6 +37,8 @@ static void TickAll() {
         TIMED(Bp177Tick());
         TIMED(Bp179Tick());
         TIMED(Bp181Tick());
+        TIMED(PinSoundsTick());
+        TIMED(PinSoundsDemoTick());
         TIMED(SpareTick());
         TIMED(CurrentBallTick());
         TIMED(SkinDataTick());

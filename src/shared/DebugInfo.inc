@@ -73,6 +73,7 @@ Str BFDebugInfo(void) {
         BFPrivacyDebug());
     { Str sd = BFSavedDataLine(); if (!sd.empty()) s += sd + "\n"; }
     { Str rg = BFRingerLine(); if (!rg.empty()) s += rg + "\n"; }
+    s += BFPinSoundsLine() + "\n";
     {
         ListView ol;
         int nOils = OilList(ol) ? ol.size : -1;

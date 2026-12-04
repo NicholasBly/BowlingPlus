@@ -1,0 +1,190 @@
+// Checks for the pin sound engine (src/PinAudio.h), and the sample renders (`render <dir>`): built and run on a
+// computer by run.py. Each check prints "ok" or "FAIL".
+#include "PinAudio.h"
+#include "PinSoundCfg.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <vector>
+#include <string>
+
+using namespace pa;
+static int sChecks = 0, sBad = 0;
+static void Check(bool ok, const char *what) { sChecks++; sBad += !ok; printf("  %s %s\n", ok ? "ok  " : "FAIL", what); }
+
+static Engine *NewEngine(float fs, int preset, float lanes = 0) {
+    Engine *e = new Engine();
+    e->Init(fs);
+    Params p; p.preset = preset; p.lanesMul = lanes; p.lanesOn = lanes > 0;
+    e->SetParams(p);
+    return e;
+}
+// renders `sec` seconds (blocks of 256), hits pushed at their times
+static void Run(Engine *e, float sec, std::vector<float> &L, std::vector<float> &R, const Scripted *hits = nullptr, int nh = 0) {
+    int frames = (int)(sec * e->fs), done = 0, next = 0;
+    L.assign(frames, 0); R.assign(frames, 0);
+    while (done < frames) {
+        int n = frames - done < 256 ? frames - done : 256;
+        while (next < nh && hits[next].t * e->fs <= done + n) e->Push(hits[next++].h);
+        e->Render(&L[done], &R[done], n);
+        done += n;
+    }
+}
+static float Peak(const std::vector<float> &x, int a = 0, int b = -1) {
+    if (b < 0) b = (int)x.size();
+    float p = 0;
+    for (int i = a; i < b; i++) p = fabsf(x[i]) > p ? fabsf(x[i]) : p;
+    return p;
+}
+static double Energy(const std::vector<float> &x, int a, int b) { double s = 0; for (int i = a; i < b && i < (int)x.size(); i++) s += x[i] * x[i]; return s; }
+// energy at one frequency (Goertzel), over [a, b)
+static double Tone(const std::vector<float> &x, int a, int b, float f, float fs) {
+    double w = 2 * M_PI * f / fs, c = 2 * cos(w), s1 = 0, s2 = 0;
+    for (int i = a; i < b; i++) { double s0 = x[i] + c * s1 - s2; s2 = s1; s1 = s0; }
+    return s1 * s1 + s2 * s2 - c * s1 * s2;
+}
+// energy in a band (Goertzel every 20 Hz from lo to hi)
+static double Band(const std::vector<float> &x, int a, int b, float lo, float hi, float fs) { double e = 0; for (float f = lo; f <= hi; f += 20) e += Tone(x, a, b, f, fs); return e; }
+static double HighShare(const std::vector<float> &x, int a, int b, float fs) {   // energy above ~4 kHz / all
+    double hi = 0, all = 0, prev = 0;
+    for (int i = a; i < b; i++) { double d = x[i] - prev; prev = x[i]; hi += d * d; all += x[i] * x[i]; }
+    (void)fs; return all > 0 ? hi / all : 0;
+}
+static Hit H(uint8_t kind, int pin, float speed, float height = 0.3f, int other = -1) { Hit h; h.kind = kind; h.pin = pin; h.other = other; h.speed = speed; h.height = height; return h; }
+
+static void WriteWav(const char *path, const std::vector<float> &L, const std::vector<float> &R, int fs) {
+    FILE *f = fopen(path, "wb"); if (!f) return;
+    int n = (int)L.size(), data = n * 4;
+    auto u32 = [&](uint32_t v) { fwrite(&v, 4, 1, f); }; auto u16 = [&](uint16_t v) { fwrite(&v, 2, 1, f); };
+    fwrite("RIFF", 1, 4, f); u32(36 + data); fwrite("WAVEfmt ", 1, 8, f); u32(16); u16(1); u16(2); u32(fs); u32(fs * 4); u16(4); u16(16);
+    fwrite("data", 1, 4, f); u32(data);
+    for (int i = 0; i < n; i++) { int16_t a = (int16_t)(L[i] * 32000), b = (int16_t)(R[i] * 32000); fwrite(&a, 2, 1, f); fwrite(&b, 2, 1, f); }
+    fclose(f);
+}
+
+int main(int argc, char **argv) {
+    const float fs = 48000;
+    std::vector<float> L, R;
+    if (argc > 2 && std::string(argv[1]) == "render") {   // the sample files
+        std::string dir = argv[2];
+        Scripted s[96];
+        for (int p = 0; p < kPresetCount; p++) {
+            Engine *e = NewEngine(fs, p, 1.0f);
+            e->nextLane = 3.2;                                  // (one other-lane strike in the sample)
+            int n = MakeStrike(s, 96, 7);
+            for (int i = 0; i < n; i++) s[i].t += 0.5f;
+            Run(e, 7.0f, L, R, s, n);
+            WriteWav((dir + "/strike-" + kPresets[p].id + ".wav").c_str(), L, R, (int)fs);
+            delete e;
+        }
+        {   // a light 10-pin hit and a 7-10 split shot, TV mix
+            Engine *e = NewEngine(fs, 0);
+            Scripted h[8]; int n = 0;
+            h[n++] = { 0.4f, H(BALL_PIN, 9, 6.5f, 0.3f) }; h[n - 1].h.pan = 0.95f;
+            h[n++] = { 0.47f, H(PIN_WALL, 9, 3.0f) }; h[n - 1].h.pan = 1.0f;
+            h[n++] = { 0.62f, H(PIN_DECK, 9, 1.8f, 0.02f) }; h[n - 1].h.pan = 0.9f;
+            h[n++] = { 0.95f, H(PIN_PIT, 9, 1.2f) }; h[n - 1].h.pan = 0.9f;
+            Run(e, 3.0f, L, R, h, n);
+            WriteWav((dir + "/ten-pin.wav").c_str(), L, R, (int)fs);
+            delete e;
+        }
+        printf("rendered into %s\n", dir.c_str());
+        return 0;
+    }
+
+    printf("== pin sound engine (src/PinAudio.h)\n");
+    {   // silence in, silence out
+        Engine *e = NewEngine(fs, 3); Run(e, 1.0f, L, R);
+        Check(Peak(L) == 0 && Peak(R) == 0, "no hits (Close and dry: no air, no other lanes): silence, and no NaN"); delete e;
+    }
+    {   // one pin on pin: a sound, with the pin's first bending mode (~1.6 kHz) on top of a nearby frequency
+        Engine *e = NewEngine(fs, 3); Scripted h[1] = { { 0.0f, H(PIN_PIN, 0, 3.0f, 0.3f, 1) } };
+        Run(e, 1.0f, L, R, h, 1);
+        float pk = Peak(L);
+        Check(pk > 0.01f && pk < 1.0f, "a pin on pin: a clear sound, not clipped");
+        int a = (int)(0.01f * fs), b = (int)(0.15f * fs);
+        Check(Tone(L, a, b, 1604, fs) > 5 * Tone(L, a, b, 1100, fs), "...with the pin's 1.6 kHz ring on top");
+        Check(Energy(L, (int)(0.6f * fs), (int)fs) < 0.01 * Energy(L, 0, (int)(0.05f * fs)), "...that dies away (a pin's ring is short)");
+        delete e;
+    }
+    {   // harder hits are louder and brighter
+        float last = 0; double lastHi = 0; bool louder = true, brighter = true;
+        for (float v : { 1.0f, 3.0f, 7.0f }) {
+            Engine *e = NewEngine(fs, 3); Scripted h[1] = { { 0.0f, H(PIN_PIN, 0, v) } };
+            Run(e, 0.3f, L, R, h, 1);
+            float pk = Peak(L); double hi = HighShare(L, 0, (int)(0.05f * fs), fs);
+            printf("    (%.0f m/s: peak %.3f, high share %.3f)\n", v, pk, hi);
+            louder &= pk > last; brighter &= hi > lastHi; last = pk; lastHi = hi; delete e;
+        }
+        Check(louder, "a faster hit is louder (1, 3, 7 m/s)");
+        Check(brighter, "...and brighter (more of its sound up high)");
+    }
+    {   // where on the pin: the neck rings the 6.8 kHz mode more than the belly
+        // (the FEM shapes: the belly sits near a node of both bending modes, the neck near an antinode of the second)
+        auto at = [&](float hh) { Engine *e = NewEngine(fs, 3); Scripted h[1] = { { 0.0f, H(PIN_PIN, 0, 5.0f, hh) } }; Run(e, 0.2f, L, R, h, 1);
+                                  double r = Band(L, 0, (int)(0.05f * fs), 6500, 7200, fs); delete e; return r; };
+        Check(at(0.667f) > 2 * at(0.30f), "a hit on the neck rings the pin's second mode (6.8 kHz) more than one on the belly");
+    }
+    {   // a strike: loud, never past full scale, an echo after
+        Scripted s[96]; int n = MakeStrike(s, 96, 7);
+        Check(n > 40, "a made-up strike has its cascade of hits");
+        Engine *e = NewEngine(fs, 1); Run(e, 4.0f, L, R, s, n);
+        Check(Peak(L) > 0.3f && Peak(L) <= 1.0f && Peak(R) <= 1.0f, "a strike: loud, never past full scale");
+        Check(Energy(L, (int)(2.0f * fs), (int)(2.5f * fs)) > 0, "...with the room's echo after it");
+        Check(Energy(L, (int)(3.6f * fs), (int)(4.0f * fs)) < Energy(L, (int)(0.1f * fs), (int)(0.5f * fs)) * 0.01, "...that fades out");
+        delete e;
+        double tail[2];
+        for (int k = 0; k < 2; k++) { Engine *x = NewEngine(fs, k == 0 ? 3 : 1); Run(x, 3.0f, L, R, s, n); tail[k] = Energy(L, (int)(1.8f * fs), (int)(2.6f * fs)) / Energy(L, 0, (int)(0.6f * fs)); delete x; }
+        Check(tail[0] < tail[1] * 0.5, "Close and dry has much less echo than Bowling center");
+    }
+    {   // every pack, two sample rates: finite, and the modes above what the rate carries are skipped
+        bool fine = true;
+        for (float rate : { 44100.0f, 48000.0f, 22050.0f })
+            for (int p = 0; p < kPresetCount; p++) {
+                Engine *e = NewEngine(rate, p, 1.0f); e->nextLane = 0.2; Scripted s[96]; int n = MakeStrike(s, 96, 3);
+                Run(e, 3.0f, L, R, s, n);
+                for (float v : L) fine &= v == v && fabsf(v) <= 1.0f;
+                delete e;
+            }
+        Check(fine, "every pack at 22.05, 44.1 and 48 kHz: finite, within full scale (other lanes on)");
+    }
+    {   // other lanes: off is silent between hits, on adds something
+        Engine *e = NewEngine(fs, 1, 0); Run(e, 12.0f, L, R); bool offQuiet = Peak(L) < 0.01f; delete e;   // (just the air)
+        e = NewEngine(fs, 1, 1.0f); e->nextLane = 0.5; Run(e, 6.0f, L, R); bool onSound = Peak(L) > 0.001f; delete e;
+        Check(offQuiet, "other lanes off: nothing between your hits");
+        Check(onSound, "other lanes on: a distant ball and strike now and then");
+    }
+    {   // the queue: a flood of hits never crashes, extra ones are dropped and counted
+        Engine *e = NewEngine(fs, 0);
+        for (int i = 0; i < 5000; i++) e->Push(H(PIN_PIN, i % 10, 3.0f, 0.3f, (i + 1) % 10));
+        Check(e->dropped.load() == 5000 - Engine::kQueue, "a flood of hits: the extra ones are dropped and counted");
+        Run(e, 0.5f, L, R);
+        bool fine = true; for (float v : L) fine &= v == v && fabsf(v) <= 1.0f;
+        Check(fine && e->played.load() == (uint32_t)Engine::kQueue, "...and the queued ones play, within full scale");
+        Run(e, 3.0f, L, R);
+        Check(e->Awake() == 0, "...and everything goes quiet (bodies sleep) once the sound has died");
+        delete e;
+    }
+    {   // changing pack while playing
+        Engine *e = NewEngine(fs, 0); Scripted s[96]; int n = MakeStrike(s, 96, 11);
+        std::vector<float> L2, R2;
+        Run(e, 0.3f, L, R, s, n);
+        Params p; p.preset = 2; e->SetParams(p);
+        Run(e, 1.0f, L2, R2);
+        bool fine = true; for (float v : L2) fine &= v == v && fabsf(v) <= 1.0f;
+        Check(fine && e->P().id[0] == 'w', "a new pack mid-sound takes over cleanly");
+        delete e;
+    }
+    {   // the menu's names and limits (src/PinSoundCfg.h) match the engine's packs
+        bool same = BP_PINSOUND_PACKS == kPresetCount && !strcmp(BP_PINSOUND_NAMES[0], "The game's own");
+        for (int i = 0; same && i < kPresetCount; i++) same = !strcmp(BP_PINSOUND_NAMES[i + 1], kPresets[i].name);
+        Check(same, "the menu's sound pack names are the engine's, in order");
+        int pk = 9; float v = NAN, r = 5, l = -1;
+        BPPinSoundClamp(&pk, &v, &r, &l);
+        Check(pk == 1 && v == 1 && r == 2 && l == 1, "settings out of range (or NaN) come back sensible");
+        pk = 0; v = 0.35f; r = 0; l = 2;
+        BPPinSoundClamp(&pk, &v, &r, &l);
+        Check(pk == 0 && v == 0.35f && r == 0 && l == 2, "...and ones in range stay as they are (the game's own: 0)");
+    }
+    printf("pin sound engine: %d/%d passed\n", sChecks - sBad, sChecks);
+    return sBad ? 1 : 0;
+}

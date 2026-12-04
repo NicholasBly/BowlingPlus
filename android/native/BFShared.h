@@ -72,6 +72,10 @@ typedef struct {
     bool     keepBoard;    // 1.8.1: the next shot starts on the board you started this one from (Practice; src/ShotKeep.h)
     bool     camStill;     // 1.8.1: the camera stays where it was when the ball left your hand (looks only, everywhere)
     bool     autoAdvance;  // 1.8.1: skip the pinsetter after each shot (the game's own tap to skip; not in the tutorial)
+    int      pinSound;     // 1.8.2: pin sounds: 0 the game's own, 1.. BowlingPlus's packs (src/PinAudio.h kPresets; 1, set in BFLoadConfig)
+    float    pinSoundVol;  // ...their volume 0-1.5 (1)
+    float    pinSoundRoom; // ...x the pack's room echo 0-2 (1)
+    float    pinSoundLanes;// ...x the pack's other lanes in the distance 0-2 (1)
     bool     ringerOff;    // iPhone: the game's sound plays with the ringer (silent) switch off (on, set in BFLoadConfig; Android: unused)
 } BFConfig;
 
@@ -151,7 +155,17 @@ int BFDnsHookSlots(void);
 // Privacy (Java side reports what it sees)
 int BFPrivacyAcceptCount(void);
 Str BFPrivacyDebug(void);
-Str BFRingerLine(void);      // iOS only (sound with the ringer off); Android: nothing
+Str BFRingerLine(void);
+// 1.8.2 pin sounds: the shared code (src/shared/PinSounds.inc) and each platform's audio output (AudioOut)
+void BFPinSoundsRender(float *left, float *right, int frames, int rate);   // the audio thread asks for sound
+void BFPinSoundsDemo(void);                       // the menu's "Hear a strike"
+Str BFPinSoundsLine(void);                        // Copy debug info
+Str BFPinSoundsStatus(void);                      // the menu's line under the sound pack
+void BFAudioOutStart(void);                       // AudioOut: start / stop the output (game thread; cheap when already so)
+void BFAudioOutStop(void);
+bool BFAudioOutRunning(void);
+Str BFAudioOutLine(void);
+void BFPinSoundsTest(bool on);                    // the emulator trial: pin sounds act as if the phone's audio were up      // iOS only (sound with the ringer off); Android: nothing
 Str BFSavedDataLine(void);   // iOS only (the game's NSUserDefaults being emptied); Android: nothing
 bool BFPrivacyPageVisible(void);
 

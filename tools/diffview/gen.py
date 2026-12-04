@@ -26,7 +26,7 @@ DATA_FILES = {'src/PinPresets.h', 'src/PinGuide.h', 'src/RampLayouts.h', 'src/Lo
 # Plain-named groups for every file, first match wins: (name, what it is, test).
 GROUPS = [
     ('Game features', "The code that does what the menu's switches say, on both iPhone and Android: it runs every frame inside the game.",
-     lambda p: p in ('src/Game.mm', 'android/native/Game.cpp') or p.startswith('src/shared/') or
+     lambda p: p in ('src/Game.mm', 'android/native/Game.cpp', 'src/AudioOut.mm', 'android/native/AudioOut.cpp') or p.startswith('src/shared/') or
      (p.startswith('src/') and p.endswith('.h') and p not in DATA_FILES and p not in ('src/BFShared.h', 'src/Il2Cpp.h', 'src/BPConfigStore.h'))),
     ('Pictures & built-in data', 'Built-in pins, the pin guide, obstacle layouts and the logo, stored as data inside the app.',
      lambda p: p in DATA_FILES or p.startswith('pins/') or p.startswith('patterns/')),

@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "BFShared.h"
+#include "PinSoundCfg.h"
 #import "Theme.h"
 #include "Trajectory.h"
 #import "Logo.h"
@@ -54,6 +55,9 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UILabel *pinImageLabel;
 @property (nonatomic, strong) UISwitch *bgSwitch, *pinPhysSwitch, *pinRateSwitch, *noTapSwitch;
 @property (nonatomic, strong) UISlider *pinFricSlider;
+@property (nonatomic, strong) UIButton *soundPackButton;                // 1.8.2: Sound
+@property (nonatomic, strong) UISlider *soundVolSlider, *soundRoomSlider, *soundLanesSlider;
+@property (nonatomic, strong) UILabel *soundVolLabel, *soundRoomLabel, *soundLanesLabel, *soundStatus;
 @property (nonatomic, strong) UILabel *pinFricLabel, *pinPhysStats;
 @property (nonatomic, strong) UILabel *bgLabel;
 @property (nonatomic, copy) NSString *updateURL;
@@ -749,9 +753,43 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     self.ipv4Switch = [self switchOn:gBF.gameIPv4 action:@selector(ipv4Changed:)];
     self.notchSwitch = [self switchOn:gBF.replayNotch action:@selector(notchChanged:)];
     self.ringerSwitch = [self switchOn:gBF.ringerOff action:@selector(ringerChanged:)];
+
+    // ---- Sound (1.8.2): BowlingPlus's own pin sounds, and the ringer
+    self.soundPackButton = [self button:@"" filled:NO small:YES action:@selector(soundPackTapped)];
+    self.soundStatus = [self label:@"" size:12 weight:UIFontWeightSemibold color:Accent()];
+    self.soundStatus.numberOfLines = 0;
+    UIStackView *packStack = [[UIStackView alloc] initWithArrangedSubviews:@[
+        [self row:@"Pin sounds" help:@"BowlingPlus's own pin sounds, worked out the way real pins ring: each pin's tones come from its shape, and change with how hard and where it's hit, plus the deck, the side kickbacks and the pit, the room's echo and other lanes in the distance. Pick a sound pack, or The game's own for the game's recorded sounds. Replays play them too." control:self.soundPackButton],
+        [self button:@"\U0001F50A  Hear a strike" filled:NO small:YES action:@selector(soundDemoTapped)], self.soundStatus]];
+    packStack.axis = UILayoutConstraintAxisVertical;
+    packStack.spacing = 8;
+    UISlider *(^soundSlider)(float, float, SEL) = ^UISlider *(float lo, float hi, SEL changed) {
+        UISlider *sl = [UISlider new];
+        sl.minimumValue = lo; sl.maximumValue = hi;
+        sl.minimumTrackTintColor = Accent();
+        [sl addTarget:self action:changed forControlEvents:UIControlEventValueChanged];
+        [sl addTarget:self action:@selector(speedDone:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
+        return sl;
+    };
+    self.soundVolSlider = soundSlider(0, 1.5f, @selector(soundVolChanged:));
+    self.soundRoomSlider = soundSlider(0, 2, @selector(soundRoomChanged:));
+    self.soundLanesSlider = soundSlider(0, 2, @selector(soundLanesChanged:));
+    self.soundVolLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
+    self.soundRoomLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
+    self.soundLanesLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
+    [self card:[self group:@"Sound" icon:@"\U0001F50A" key:@"sound" open:YES cells:@[
+        [self cell:packStack],
+        [self sliderCell:@"Pin volume" value:self.soundVolLabel reset:@selector(soundVolReset) slider:self.soundVolSlider
+                    help:@"How loud BowlingPlus's pin sounds are next to the game's other sounds. The game's own Sound switch still turns everything off."],
+        [self sliderCell:@"Room echo" value:self.soundRoomLabel reset:@selector(soundRoomReset) slider:self.soundRoomSlider
+                    help:@"More or less of the sound pack's room echo (0% is dry)."],
+        [self sliderCell:@"Other lanes" value:self.soundLanesLabel reset:@selector(soundLanesReset) slider:self.soundLanesSlider
+                    help:@"Other bowlers far off: balls rolling and the odd strike in the distance, at a lane only (0% turns them off)."],
+        [self cell:[self row:@"Sound with the ringer off" help:@"Plays the game's sound while your iPhone is on silent. The volume buttons control it, and music from other apps keeps playing." control:self.ringerSwitch]],
+    ]] tab:3 in:stack];
+
     [self card:[self group:@"Fixes" icon:@"\U0001F6E0" key:@"fixes" open:YES cells:@[
         [self cell:skinStack],
-        [self cell:[self row:@"Sound with the ringer off" help:@"Plays the game's sound while your iPhone is on silent. The volume buttons control it, and music from other apps keeps playing." control:self.ringerSwitch]],
         [self cell:[self row:@"Fix connection" help:@"If loading sits on \"connecting\" for 30 s, shows the game's gray offline button. A loading circle stuck for 30 s gets hidden so you can try again." control:self.unstickSwitch]],
         [self cell:[self row:@"Game server over IPv4" help:@"The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4 to fix an infinite loading screen bug." control:self.ipv4Switch]],
         [self cell:[self row:@"Replay scoreboard placement fix" help:@"During replays the scoreboard at the very top of the screen gets cut off on newer iPhones with a Dynamic Island or notch. This moves it down to see all of it. iPhones without a notch (iPhone 8, SE) are unaffected." control:self.notchSwitch]],
@@ -1012,6 +1050,39 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
 - (void)ipv4Changed:(UISwitch *)s  { gBF.gameIPv4 = s.on; BFSaveConfig(); }
 - (void)menuButtonChanged:(UISwitch *)s { gBF.menuButton = s.on; BFSaveConfig(); BFMenuButtonRefresh(); }
 - (void)ringerChanged:(UISwitch *)s { gBF.ringerOff = s.on; BFSaveConfig(); BFRingerApply(); }
+// ---- Sound (1.8.2)
+- (void)soundPackTapped {
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (int i = 0; i <= BP_PINSOUND_PACKS; i++) [names addObject:@(BP_PINSOUND_NAMES[i])];
+    BFShowChoices(@"Pin sounds", @"BowlingPlus's sound packs, or the game's own", names, gBF.pinSound, ^(NSInteger i) {
+        gBF.pinSound = (int)i;
+        BFSaveConfig();
+        [self syncSound];
+    });
+}
+- (void)soundDemoTapped { BFPinSoundsDemo(); }
+static float SoundStep(float v) { return roundf(v * 20.0f) / 20.0f; }   // 5% steps
+- (void)soundVolChanged:(UISlider *)s { gBF.pinSoundVol = SoundStep(s.value); [self syncSoundLabels]; }
+- (void)soundRoomChanged:(UISlider *)s { gBF.pinSoundRoom = SoundStep(s.value); [self syncSoundLabels]; }
+- (void)soundLanesChanged:(UISlider *)s { gBF.pinSoundLanes = SoundStep(s.value); [self syncSoundLabels]; }
+- (void)soundVolReset { gBF.pinSoundVol = 1; BFSaveConfig(); [self syncSound]; }
+- (void)soundRoomReset { gBF.pinSoundRoom = 1; BFSaveConfig(); [self syncSound]; }
+- (void)soundLanesReset { gBF.pinSoundLanes = 1; BFSaveConfig(); [self syncSound]; }
+- (void)syncSoundLabels {
+    self.soundVolLabel.text = [NSString stringWithFormat:@"%d%%", (int)lroundf(gBF.pinSoundVol * 100)];
+    self.soundRoomLabel.text = [NSString stringWithFormat:@"%d%%", (int)lroundf(gBF.pinSoundRoom * 100)];
+    self.soundLanesLabel.text = [NSString stringWithFormat:@"%d%%", (int)lroundf(gBF.pinSoundLanes * 100)];
+}
+- (void)syncSound {
+    int p = gBF.pinSound >= 0 && gBF.pinSound <= BP_PINSOUND_PACKS ? gBF.pinSound : 0;
+    [self.soundPackButton setTitle:[NSString stringWithFormat:@"%s \u25BE", BP_PINSOUND_NAMES[p]] forState:UIControlStateNormal];
+    if (!self.soundVolSlider.isTracking) self.soundVolSlider.value = gBF.pinSoundVol;
+    if (!self.soundRoomSlider.isTracking) self.soundRoomSlider.value = gBF.pinSoundRoom;
+    if (!self.soundLanesSlider.isTracking) self.soundLanesSlider.value = gBF.pinSoundLanes;
+    for (UISlider *sl in @[ self.soundVolSlider, self.soundRoomSlider, self.soundLanesSlider ]) { sl.enabled = p > 0; sl.alpha = p > 0 ? 1 : 0.4; }
+    [self syncSoundLabels];
+    self.soundStatus.text = NS(BFPinSoundsStatus());
+}
 - (void)fpsChanged:(UISwitch *)s   { gBF.fps120 = s.on; BFSaveConfig(); [self refresh]; }
 - (void)spareChanged:(UISwitch *)s { gBF.spareMode = s.on; BFSaveConfig(); [self refresh]; }
 - (void)oilMirrorChanged:(UISwitch *)s { gBF.oilMirrorFix = s.on; BFSaveConfig(); }
@@ -1254,6 +1325,7 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
     self.ballLabel.hidden = ball.length == 0;
     self.arsenalLabel.text = NS(BFArsenalLine());
     self.fpsLabel.text = NS(BFFpsLine());
+    self.soundStatus.text = NS(BFPinSoundsStatus());
     char ob[240];
     BFOilBallText(ob, sizeof(ob));
     self.oilBallLabel.text = ob[0] ? [@"In your hand: " stringByAppendingString:@(ob)] : @"Pick up a ball in Practice to see its type.";
@@ -1284,6 +1356,7 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
     self.ipv4Switch.on = gBF.gameIPv4;
     self.menuButtonSwitch.on = gBF.menuButton;
     self.ringerSwitch.on = gBF.ringerOff;
+    [self syncSound];
     self.fpsSwitch.on = gBF.fps120;
     self.oilMirrorSwitch.on = gBF.oilMirrorFix;
     self.oilBreakSwitch.on = gBF.oilBreakdown;

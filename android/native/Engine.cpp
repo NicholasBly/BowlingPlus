@@ -1,6 +1,7 @@
 // Port of src/Engine.mm: settings, the crash guard (safe mode) and BFLog. The per-frame tick is driven from
 // Java (BP.java posts a job to Unity's main thread every screen refresh; see Jni.cpp), the Android
 // equivalent of the iOS CADisplayLink on the main thread Unity also runs on.
+#include "PinSoundCfg.h"
 #include "BFShared.h"
 #include "Trajectory.h"
 #include <android/log.h>
@@ -69,6 +70,7 @@ Json BFConfigJson(void) {
     d.set("trajCustom", Json::Bool_(gBF.trajCustom)); d.set("trajColor", gBF.trajColor); d.set("trajAlpha", gBF.trajAlpha); d.set("trajWidth", gBF.trajWidth); d.set("trajFade", Json::Bool_(gBF.trajFade)); d.set("trajLength", gBF.trajLength); d.set("replayNotch", Json::Bool_(gBF.replayNotch));
     d.set("keepBoard", Json::Bool_(gBF.keepBoard)); d.set("camStill", Json::Bool_(gBF.camStill));
     d.set("autoAdvance", Json::Bool_(gBF.autoAdvance));
+    d.set("pinSound", gBF.pinSound); d.set("pinSoundVol", gBF.pinSoundVol); d.set("pinSoundRoom", gBF.pinSoundRoom); d.set("pinSoundLanes", gBF.pinSoundLanes);
     d.set("pinFricV2", 1);
     return d;
 }
@@ -87,6 +89,7 @@ static void Clamp() {
     if (gBF.oilWearX < 0 || gBF.oilWearX > 2) gBF.oilWearX = 0;
     gBF.quickItems &= 63;
     if (gBF.menuTab < 0 || gBF.menuTab > 3) gBF.menuTab = 0;
+    BPPinSoundClamp(&gBF.pinSound, &gBF.pinSoundVol, &gBF.pinSoundRoom, &gBF.pinSoundLanes);
     BPTrajClampCfg(&gBF.trajColor, &gBF.trajAlpha, &gBF.trajWidth, &gBF.trajLength);
 }
 
@@ -147,6 +150,10 @@ bool BFConfigSet(const Str &k, double v) {
     else if (k == "keepBoard") gBF.keepBoard = on;
     else if (k == "camStill") gBF.camStill = on;
     else if (k == "autoAdvance") gBF.autoAdvance = on;
+    else if (k == "pinSound") gBF.pinSound = (int)v;
+    else if (k == "pinSoundVol") gBF.pinSoundVol = (float)v;
+    else if (k == "pinSoundRoom") gBF.pinSoundRoom = (float)v;
+    else if (k == "pinSoundLanes") gBF.pinSoundLanes = (float)v;
     else if (k == "pinFricV2") {}                  // marker: pinFric 0 means recommended (1.7.5)
     else return false;
     Clamp();
@@ -177,6 +184,7 @@ void BFLoadConfig(void) {
     gBF.trajWidth = BP_TRAJ_WIDTH_DEFAULT;
     gBF.trajLength = 1;
     gBF.replayNotch = true;
+    gBF.pinSound = 1; gBF.pinSoundVol = 1.0f; gBF.pinSoundRoom = 1.0f; gBF.pinSoundLanes = 1.0f;
     gBF.roRamps = gBF.roStools = gBF.roGates = true;
     Str file = sDataDir + "/config.json", bak = sDataDir + "/config.bak.json";
     Json f, b;

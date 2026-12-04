@@ -13,6 +13,7 @@ add_library(main SHARED
     Il2Cpp.cpp
     Log.cpp
     Dns.cpp
+    AudioOut.cpp
     ../../src/Platform.cpp      # shared with iOS
 )
 
@@ -32,4 +33,4 @@ target_compile_options(main PRIVATE
 # Keep only JNI_OnLoad exported. 16 KB page alignment so it also loads on 16 KB-page devices (Android 15+).
 target_link_options(main PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
 
-target_link_libraries(main log android)
+target_link_libraries(main log android dl)
