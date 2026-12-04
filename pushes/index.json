@@ -1,5 +1,26 @@
 [
 {
+"id": "202612041614-de0d8ce",
+"branch": "test",
+"date": "2026-12-04T16:14:46Z",
+"before": "565340baa495f534f2a8c4b0053bcf1b6ad14616",
+"after": "de0d8ced2f5301022be325ee725a06ec27f888da",
+"commits": [
+{
+"sha": "de0d8ced2f5301022be325ee725a06ec27f888da",
+"subject": "Tools to measure impact sounds: BowlingPlus's pin sounds against the game's own recorded clips (numbers only, in CI)"
+}
+],
+"badges": {},
+"summary": {
+"files": 4,
+"added": 267,
+"removed": 0,
+"features": 0,
+"other": 7
+}
+},
+{
 "id": "202612040926-565340b",
 "branch": "test",
 "date": "2026-12-04T09:26:21Z",
