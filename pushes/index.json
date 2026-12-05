@@ -1,5 +1,26 @@
 [
 {
+"id": "202612050407-00f806b",
+"branch": "test",
+"date": "2026-12-05T04:07:32Z",
+"before": "be57e5522f39e0ad904dd96733da640e2dbd606f",
+"after": "00f806baa352ebee2ecec315309fc442c7b56aa3",
+"commits": [
+{
+"sha": "00f806baa352ebee2ecec315309fc442c7b56aa3",
+"subject": "audio_report: list the engine's remaining audio functions and each clip's load type"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 21,
+"removed": 1,
+"features": 0,
+"other": 2
+}
+},
+{
 "id": "202612042232-be57e55",
 "branch": "test",
 "date": "2026-12-04T22:32:26Z",
