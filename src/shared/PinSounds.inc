@@ -304,11 +304,12 @@ static bool PsPlayOneShot(void *src, void *clip, float scale) {
     sPsOneShotFails++;
     return false;
 }
-// (at most ~40 extra recordings a second: Unity mixes 32 at once)
+// (at most ~60 extra recordings a second, 16 at once: Unity mixes 32 voices and drops the quietest past that; in the
+// emulator 3 pushed pins asked for 51 in under a second, of which the game itself played 4)
 static bool PsRealRoom() {
     double now = BFNow();
-    sPsRealBucket += (now - sPsRealBucketAt) * 40; sPsRealBucketAt = now;
-    if (sPsRealBucket > 12) sPsRealBucket = 12;
+    sPsRealBucket += (now - sPsRealBucketAt) * 60; sPsRealBucketAt = now;
+    if (sPsRealBucket > 16) sPsRealBucket = 16;
     if (sPsRealBucket < 1) { sPsRealCapped++; return false; }
     sPsRealBucket -= 1;
     return true;

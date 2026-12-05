@@ -837,7 +837,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void PsSnap(void *obj, int off, bool was[3])` | - |
 | `static bool PsStarted(void *obj, int off, const bool was[3])` | - |
 | `static bool PsPlayOneShot(void *src, void *clip, float scale)` | One recording on a source |
-| `static bool PsRealRoom()` | (at most ~40 extra recordings a second |
+| `static bool PsRealRoom()` | (at most ~60 extra recordings a second, 16 at once |
 | `static void PsRealPlay(void *obj, int off, int lvl, float scale, bool ball)` | - |
 | `static void PsKsmHook(void *self, void *collision, const MethodInfo *method)` | Ours first, then the game's own as always (its replay notes kept): with Old wood lanes its clips are turned down and the engine plays the... |
 | `static void PsBsmHook(void *self, void *collision, const MethodInfo *method)` | - |
