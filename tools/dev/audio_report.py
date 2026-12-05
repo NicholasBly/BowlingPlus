@@ -32,8 +32,27 @@ def data_files(path, tmp):
     return n
 
 
+def icall_names(path):
+    """The engine's own names for the audio functions it still has (Unity strips unused ones from libunity.so /
+    UnityFramework): whether BowlingPlus can read a clip's samples (AudioClip::GetData) or set a source's pitch."""
+    found = set()
+    def walk(z):
+        for e in z.namelist():
+            if e.endswith('.apk'):
+                walk(zipfile.ZipFile(io.BytesIO(z.read(e))))
+            elif e.endswith('libunity.so') and 'arm64' in e or e.endswith('UnityFramework.framework/UnityFramework'):
+                data = z.read(e)
+                for m in re.finditer(rb'UnityEngine\.Audio(?:Clip|Source|Listener|Settings)[A-Za-z_]*::[A-Za-z_]+(?:\([^)\x00]{0,200}\))?', data):
+                    found.add(m.group(0).decode('latin1'))
+    walk(zipfile.ZipFile(path))
+    print(f'engine audio functions still there ({len(found)}):')
+    for n in sorted(found):
+        print('  ' + n)
+
+
 def main():
     path, keys = sys.argv[1], [k.lower() for k in sys.argv[2:]] or KEYS
+    icall_names(path)
     import UnityPy
     tmp = tempfile.mkdtemp(); wavs = tempfile.mkdtemp()
     try:
@@ -51,7 +70,8 @@ def main():
         print(f'{len(clips)} AudioClips:')
         for c in sorted(clips, key=lambda c: c.m_Name.lower()):
             print(f'  {c.m_Name}: {getattr(c, "m_Length", 0):.2f} s, {getattr(c, "m_Channels", "?")} ch, {getattr(c, "m_Frequency", "?")} Hz, '
-                  f'format {getattr(c, "m_CompressionFormat", "?")}')
+                  f'format {getattr(c, "m_CompressionFormat", "?")}, load type {getattr(c, "m_LoadType", "?")} (0 decompress on load, 1 compressed in memory, 2 streaming), '
+                  f'preload {getattr(c, "m_PreloadAudioData", "?")}, in background {getattr(c, "m_LoadInBackground", "?")}')
         picked = [c for c in clips if any(k in c.m_Name.lower() for k in keys)][:60]
         print(f'\nmeasured ({len(picked)} whose names have {keys}):')
         for c in sorted(picked, key=lambda c: c.m_Name.lower()):
