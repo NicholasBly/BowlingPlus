@@ -113,7 +113,7 @@ work this frame, most check every few frames):
    `KeepOilTick` (Don't re-oil), `OwGripTick` (the one writer of `rpmFactor`), `OwRingsTick` (the oil rings drawn on
    the ball), `OwTextTick` (menu and debug text), then `Bp179Tick` (1.7.9) -> `TrajTick` (custom trajectory line),
    `NotchTick` (replay below the notch), then `Bp181Tick` (1.8.1) -> `ShotKeepTick` (keep board, camera stays put), `ReplaySoundTick` (replay sound),
-   then `PinSoundsTick` (1.8.2 pin sounds: `PsParamsTick`, `PsSourcesTick`, `PsLayoutTick`, `PsReplayTick`) and `PinSoundsDemoTick`.
+   then `PinSoundsTick` (1.8.2 pin sounds: `PsParamsTick`, `PsSourcesTick`, `PsPitTick`, `PsBallSoundsTick`, `PsLayoutTick`, `PsReplayTick`) and `PinSoundsDemoTick`.
 6. `SpareTick` (spare mode), `CurrentBallTick`, `SkinDataTick`, `SkinRefreshTick`, `InHandFallbackTick` (Match Up
    skins), `ArsenalTick` (search and order).
 
@@ -279,9 +279,14 @@ the game, what it undoes.
   `Constants.BALL_INFO_SHOW_LEVEL` out of reach while on, so the game hides them itself; the ball in hand refreshed through
   `Ball_Description.HandlelocationChange`), `FpsTick` (`BFFpsLine`,
   `BFScreenMaxHz` on Android).
-- **Pin sounds** (1.8.2, `src/shared/PinSounds.inc`): the pins' `KegelSoundManager.OnCollisionEnter` comes to
-  `PsKsmHook` first (its MethodInfo code pointer, `PsHookTry`), which reads each hit (`PsHit`: speed, impulse, where on
-  the pin, across the lane from `PsLayoutTick`, what it hit) into `src/PinAudio.h`'s queue, then calls the game's own.
+- **Pin sounds** (1.8.2, `src/shared/PinSounds.inc`; packs in `src/PinSoundCfg.h`): the pins' `KegelSoundManager.OnCollisionEnter` comes to
+  `PsKsmHook` first (its MethodInfo code pointer, `PsHookTry`), which reads each hit (`PsRead`: speed, impulse, where on
+  the pin, across the lane from `PsLayoutTick`, what it hit), then calls the game's own. Old wood lanes: the hit goes to
+  `src/PinAudio.h`'s queue. Real pins: if the game's handler started none of that pin's clips, `PsRealPlay` plays the
+  matching recording with `PlayOneShot` at the hit's strength (`PsRealLevel`). The ball's `OnCollisionEnter` comes to
+  `PsBsmHook` (`PsBallHookTry`): its hits on pins the same way, and into the pit (`BALL_PIT` / `BALL_BACK`, the
+  engine's thud); `PsPitTick` turns the game's own pit sounds down, `PsBallSoundsTick` notes which ball sounds the game
+  plays (Copy debug info).
   `PinSoundsTick` makes the engine, sends it the menu's settings (`PsParamsTick`), starts the platform's audio
   (`BFAudioOutStart`), turns the game's own pin and ball-on-pin clips down while ours play (`PsSourcesTick`), and plays
   replays (`PsReplayTick`: the last throw's kept hits by frame; others from the game's own clips starting). The audio
@@ -447,7 +452,9 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `keepBoard` | `keepBoard` | 1.8.1: the next shot starts on the board you started this one from (Practice; src/ShotKeep.h) |
 | `camStill` | `camStill` | 1.8.1: the camera stays where it was when the ball left your hand (looks only, everywhere) |
 | `autoAdvance` | `autoAdvance` | 1.8.1: skip the pinsetter after each shot (the game's own tap to skip; not in the tutorial) |
-| `pinSound` | `pinSound` | 1.8.2: pin sounds: 0 the game's own, 1.. |
+| `pinSound` | `pinSound` | 1.8.2: pin sounds: 0 the game's own, 1 Real pins, 2 Old wood lanes (1; src/PinSoundCfg.h) |
+| `ballPit` | `ballPit` | the ball into the pit: 0 the game's sound, 1 off, 2 BowlingPlus's thud (2; src/PinSoundCfg.h) |
+| `pinSoundV` | `(marker)` | - |
 | `pinSoundVol` | `pinSoundVol` | ...their volume 0-1.5 (1) |
 | `pinSoundRoom` | `pinSoundRoom` | ...x the pack's room echo 0-2 (1) |
 | `pinSoundLanes` | `pinSoundLanes` | ...x the pack's other lanes in the distance 0-2 (1) |
@@ -478,9 +485,11 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `RateTick` | `src/shared/PinPhysics.inc` | `TickAll` |
 | `PinSoundsDemoTick` | `src/shared/PinSounds.inc` | `TickAll` |
 | `PinSoundsTick` | `src/shared/PinSounds.inc` | `TickAll` |
+| `PsBallSoundsTick` | `src/shared/PinSounds.inc` | `PinSoundsTick` |
 | `PsKnockTick` | `src/shared/PinSounds.inc` | `PinSoundsDemoTick` |
 | `PsLayoutTick` | `src/shared/PinSounds.inc` | `PinSoundsTick` |
 | `PsParamsTick` | `src/shared/PinSounds.inc` | `PinSoundsTick` |
+| `PsPitTick` | `src/shared/PinSounds.inc` | `PinSoundsTick` |
 | `PsReplayTick` | `src/shared/PinSounds.inc` | `PinSoundsTick` |
 | `PsSourcesTick` | `src/shared/PinSounds.inc` | `PinSoundsTick` |
 | `PinTurnTick` | `src/shared/PinTurn.inc` | `TickAll` |
@@ -805,7 +814,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void PinPhysDebug(char *buf, size_t size)` | - |
 | `Str BFPinPhysStatus(void)` | for the menu |
 
-#### `src/shared/PinSounds.inc` (31)
+#### `src/shared/PinSounds.inc` (48)
 
 | Function | What it does |
 |---|---|
@@ -820,8 +829,19 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void PsLayoutTick()` | The pins on their spots: the head pin, across (7-pin to 10-pin, 3 ft) and down the lane (head pin to the back row, 2.6 ft). |
 | `static void *PsRecordingData(void *rm)` | the ReplayData being recorded now (null: not recording) |
 | `static void PsQueue(const pa::Hit &h)` | - |
-| `static void PsHit(void *self, void *collision)` | One pin's OnCollisionEnter, read into a hit |
-| `static void PsKsmHook(void *self, void *collision, const MethodInfo *method)` | Ours first (when a pack plays), then the game's own as always: its clips are turned down, its replay notes kept |
+| `static void PsKeepReal(void *src, void *clip, float scale)` | A Real pins recording, kept the same way (the game's own replay notes have only the clips it played itself) |
+| `static bool PsRead(void *self, void *collision, pa::Hit *out)` | One pin's OnCollisionEnter, read into a hit (false: no sound for it) |
+| `static int PsRealArray(int kind)` | - |
+| `static int PsRealLevel(float speed, bool ball, float *scale)` | soft / middle / hard by the hit's speed (pins on things at 0.25-6 m/s; the ball on pins at 3-9 m/s), and how loud within that level, so t... |
+| `static void *PsArrSource(void *obj, int off, int lvl)` | - |
+| `static void PsSnap(void *obj, int off, bool was[3])` | - |
+| `static bool PsStarted(void *obj, int off, const bool was[3])` | - |
+| `static bool PsPlayOneShot(void *src, void *clip, float scale)` | One recording on a source |
+| `static bool PsRealRoom()` | (at most ~40 extra recordings a second |
+| `static void PsRealPlay(void *obj, int off, int lvl, float scale, bool ball)` | - |
+| `static void PsKsmHook(void *self, void *collision, const MethodInfo *method)` | Ours first, then the game's own as always (its replay notes kept): with Old wood lanes its clips are turned down and the engine plays the... |
+| `static void PsBsmHook(void *self, void *collision, const MethodInfo *method)` | - |
+| `static void PsBallHookTry()` | - |
 | `static void PsHookTry()` | Point KegelSoundManager.OnCollisionEnter at PsKsmHook |
 | `static float PsGetVolume(void *src)` | ---- the game's own clips for pin hits |
 | `static void PsSetVolume(void *src, float v)` | - |
@@ -832,12 +852,18 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool PsSrcPlaying(void *src)` | - |
 | `static void PsReplayTick()` | A replay playing: the last throw's kept hits as it reaches their frames; any other replay, the game's own sound events (its turned-down c... |
 | `static void PsParamsTick()` | The menu's settings into the engine; the game's own sound switch (off: silent) and being at a lane count too |
+| `static void PsPitFind()` | - |
+| `static void PsPitTick(bool down)` | - |
+| `static void PsBallSoundsTick()` | - |
 | `static void PinSoundsTick()` | - |
 | `void BFPinSoundsRender(float *left, float *right, int frames, int rate)` | The platform's audio output renders here (its own audio thread) |
 | `void BFPinSoundsTest(bool on)` | - |
 | `void BFPinSoundsKnock(void)` | - |
 | `static void PsKnockTick()` | - |
 | `void BFPinSoundsDemo(void)` | "Hear a strike" in the menu: a made-up strike through the engine |
+| `static void *PsPinKsm(int pin)` | - |
+| `static void PsDemoRealHit(const pa::Hit &h, bool firstBall)` | - |
+| `static bool PsDemoRealReady()` | - |
 | `static void PinSoundsDemoTick()` | - |
 | `Str BFPinSoundsStatus(void)` | The menu's line under the sound pack |
 | `Str BFPinSoundsLine(void)` | - |
@@ -1306,7 +1332,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (155)
+#### `src/Menu.mm` (156)
 
 | Function | What it does |
 |---|---|
@@ -1368,6 +1394,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)ringerChanged:(UISwitch *)s` | - |
 | `- (void)soundPackTapped` | ---- Sound (1.8.2) |
 | `- (void)soundDemoTapped` | - |
+| `- (void)ballPitTapped` | - |
 | `static float SoundStep(float v)` | - |
 | `- (void)soundVolChanged:(UISlider *)s` | - |
 | `- (void)soundRoomChanged:(UISlider *)s` | - |
@@ -1747,11 +1774,15 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static inline void PinTexel(const uint8_t *tex, int side, float u, float v, float out[3])` | bilinear |
 | `static void PinPreviewRender(BPPinShade *s, const uint8_t *tex, int side, float angle, uint8_t *out, int w,...` | Draws the pin turned `angle` radians about its axis into out (w x h RGBA, rows top-down, background transparent). tex: the picture in the... |
 
-#### `src/PinSoundCfg.h` (1)
+#### `src/PinSoundCfg.h` (5)
 
 | Function | What it does |
 |---|---|
+| `static inline int BPPinSoundEnginePreset(int pack)` | - |
+| `static inline bool BPPinSoundSynth(int pack)` | - |
+| `static inline void BPPinSoundMigrate(int *pack, int version)` | - |
 | `static inline void BPPinSoundClamp(int *pack, float *vol, float *room, float *lanes)` | - |
+| `static inline void BPBallPitClamp(int *v)` | - |
 
 #### `src/PinWrap.h` (3)
 
@@ -2232,7 +2263,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int u16(byte[] b, int o) { return (b[o] & 0xff) \| (b[o + 1] & 0xff) << 8; }` | - |
 | `static long u32(byte[] b, int o) { return (b[o] & 0xffL) \| (b[o + 1] & 0xffL) << 8 \| (b[o + 2] & 0xffL) <...` | - |
 
-#### `android/java/com/bowlingplus/Menu.java` (62)
+#### `android/java/com/bowlingplus/Menu.java` (63)
 
 | Function | What it does |
 |---|---|
@@ -2272,6 +2303,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void typeSpin(Context c)` | Tap the spin number: type the rpm a full-spin throw should have, or a multiplier (src/SpinInput.h reads it). |
 | `static void syncWearButton()` | - |
 | `static void pickSoundPack(Context c)` | - |
+| `static void pickBallPit(Context c)` | - |
 | `static void syncSound()` | - |
 | `static void pickWear(Context c)` | - |
 | `static void pickCover(Context c)` | - |

@@ -1,6 +1,14 @@
 // Shared by src/Game.mm and android/native/Game.cpp (each includes it at the same place, so it sees the same
 // names around it). 1.8.2 pin sounds: BowlingPlus's own (src/PinAudio.h) in place of the game's, with sound packs.
 // ---- new pin sounds ----
+// Two packs (src/PinSoundCfg.h): Real pins plays the game's own recordings: the game's handler runs and plays its clip
+// as always, and when it played nothing (that clip still playing from the last hit, or a hit softer than it bothers
+// with) BowlingPlus plays the matching recording itself on the same pin (AudioSource.PlayOneShot, which overlaps),
+// at the strength of the hit; same for the ball's hits on pins. So a strike gets every hit, not a handful. The game
+// has no way left to read a clip's samples (Unity 6 stripped AudioClip.GetData from it), so they can't go through
+// BowlingPlus's own engine. Old wood lanes is made by that engine (src/PinAudio.h), as described below.
+// The ball into the pit: the game's sound there (ball_hit_table / ball_hit_wall) can be turned off or replaced by the
+// engine's thud (BallSoundManager.OnCollisionEnter comes to BowlingPlus first too).
 // What the game does (read from its code): every pin carries a KegelSoundManager. Its OnCollisionEnter sorts a hit by
 // what the pin touched (tag Road, Wall, Kegel or Table) and how hard (soft / middle / hard; the softest are skipped),
 // plays the matching recorded clip (AudioSource arrays hit_keg_wals / hit_keg_road / pin_to_pin_buttom, soft to hard)
@@ -17,6 +25,7 @@
 //    replay reaches them. Any other replay (the replay viewer's older shots, saved ones) gets its hits from the game's
 //    own sound events: BowlingPlus watches the turned-down clips start and plays a hit of that kind and strength.
 #include "PinAudio.h"
+#include "PinSoundCfg.h"
 
 static pa::Engine *sPA = nullptr;              // made on the game thread; the platform's audio thread renders it
 static int sPAInitRate = 0;
@@ -24,7 +33,9 @@ typedef void (*KsmCollisionFn)(void *self, void *collision, const MethodInfo *me
 static KsmCollisionFn sKsmOrig = nullptr;
 static int sPsHook = 0;                        // 0 not yet, 1 in place, -1 failed
 static const char *sPsHookWhy = "not tried yet";
-static bool sPsActive = false;                 // a pack, the hook and the phone's audio all up: ours play, the game's are down
+static bool sPsActive = false;                 // Old wood lanes, the hook and the phone's audio all up: ours play, the game's are down
+static bool sPsReal = false;                   // Real pins and the hook: the game's recordings, every hit
+static bool sPsBallOurs = false;               // the ball into the pit: BowlingPlus's thud (its hook and the phone's audio up)
 static volatile bool sPsTest = false;          // the emulator trial (no sound card there): act as if the audio were up
 static int sPsHookCalls = 0;                   // every call through the hook, ours or not
 static volatile bool sPsKnockWant = false;     // the emulator trial: push the head pin into the others (no ball there)
@@ -50,7 +61,7 @@ static bool sPsLayout = false;
 static Vec3 sPsHead, sPsAcross, sPsDown;
 static int sPsLayoutAt = -1000;
 // replays
-struct PsReplayHit { int frame; pa::Hit h; };
+struct PsReplayHit { int frame; pa::Hit h; void *src, *clip; float scale; };   // (src: a Real pins recording; else an engine hit)
 static PsReplayHit sPsRec[512];
 static int sPsRecN = 0, sPsRecLost = 0, sPsReplayKept = 0, sPsReplayWatched = 0, sPsReplayLast = -1;
 static void *sPsRecData = nullptr;             // the ReplayData those hits belong to (compared, never used)
@@ -139,23 +150,32 @@ static void PsQueue(const pa::Hit &h) {
     if (!frames) return;
     if (data != sPsRecData) { sPsRecData = data; sPsRecN = 0; }
     int size = At<int>(frames, 0x18);   // List<T>._size
-    if (sPsRecN < 512) sPsRec[sPsRecN++] = { size, h }; else sPsRecLost++;
+    if (sPsRecN < 512) sPsRec[sPsRecN++] = { size, h, nullptr, nullptr, 0 }; else sPsRecLost++;
+}
+// A Real pins recording, kept the same way (the game's own replay notes have only the clips it played itself)
+static void PsKeepReal(void *src, void *clip, float scale) {
+    void *data = PsRecordingData(sPsReplayMan.get());
+    void *frames = data && sPsOffFrames >= 0 ? At<void *>(data, sPsOffFrames) : nullptr;
+    if (!frames) return;
+    if (data != sPsRecData) { sPsRecData = data; sPsRecN = 0; }
+    pa::Hit h;
+    if (sPsRecN < 512) sPsRec[sPsRecN++] = { At<int>(frames, 0x18), h, src, clip, scale }; else sPsRecLost++;
 }
 
-// One pin's OnCollisionEnter, read into a hit
-static void PsHit(void *self, void *collision) {
+// One pin's OnCollisionEnter, read into a hit (false: no sound for it)
+static bool PsRead(void *self, void *collision, pa::Hit *out) {
     sPsCalls++;
-    if (sPsOffEnabled >= 0 && !At<bool>(self, sPsOffEnabled)) { sPsSkippedRack++; return; }   // the game is racking
+    if (sPsOffEnabled >= 0 && !At<bool>(self, sPsOffEnabled)) { sPsSkippedRack++; return false; }   // the game is racking
     void *rm = sPsOffReplay >= 0 ? At<void *>(self, sPsOffReplay) : nullptr;
     if (rm && rm != sPsReplayMan.get()) { sPsReplayMan.set(rm); PsReplayLook(rm); }   // (Practice has its own)
-    if (rm && sPsOffPlayed >= 0 && At<bool>(rm, sPsOffPlayed)) return;   // a replay: it gets its hits another way
+    if (rm && sPsOffPlayed >= 0 && At<bool>(rm, sPsOffPlayed)) return false;   // a replay: it gets its hits another way
     void *go = GameObjectOf(self);
     int pin = PsPinIndex(go);
     if (pin < 0) { sPsNoPin++; pin = (int)(((uintptr_t)go >> 4) % 10); }   // (still a pin: one of the ten sounds)
     Vec3 rv;
-    if (!PsVec3(sPsRelVel, collision, &rv)) return;
+    if (!PsVec3(sPsRelVel, collision, &rv)) return false;
     float speed = V3Len(rv);
-    if (speed < 0.25f) { sPsQuiet++; return; }   // resting contact jitter
+    if (speed < 0.25f) { sPsQuiet++; return false; }   // resting contact jitter
     if (speed > sPsMaxSpeed) sPsMaxSpeed = speed;
     // the impulse and where it touched (the first contact point)
     float impulse = 0;
@@ -195,7 +215,7 @@ static void PsHit(void *self, void *collision) {
         int op = PsPinIndex(other);
         Str tag = op < 0 && other && sPsGetTag ? Text(Invoke(sPsGetTag, other, nullptr)) : Str();
         if (op >= 0) {
-            if (op < pin) return;   // both pins hear it: play it once, from the lower-numbered pin
+            if (op < pin) return false;   // both pins hear it: play it once, from the lower-numbered pin
             surface = pa::SURF_PIN; h.other = (int8_t)op;
         } else if (tag == "Kegel") {
             surface = pa::SURF_PIN; h.impulse *= 0.7f;   // a pin that isn't one of the ten we know: both will play it
@@ -207,31 +227,183 @@ static void PsHit(void *self, void *collision) {
             surface = pa::SURF_WALL;
         } else {
             sPsUnknown++; snprintf(sPsUnknownTag, sizeof sPsUnknownTag, "%s", tag.empty() ? "(none)" : tag.c_str());
-            return;
+            return false;
         }
     }
     int kind = pa::Place(surface, sPsLayout && havePoint, down, across, upz);   // (src/PinAudio.h: the surfaces, the machine)
-    if (kind < 0) { sPsMachine++; return; }
+    if (kind < 0) { sPsMachine++; return false; }
     h.kind = (uint8_t)kind;
     if (h.kind == pa::PIN_WALL) h.pan = across < 0 ? -1.0f : 1.0f;
     // A pin settling or carried along (the pit's belt: the same pin every few cm at 0.6 m/s, seen in the emulator)
     // touches again and again: a soft repeat within a moment of the last is the same sound
     double now = BFNow(), &last = sPsLastHit[pin][h.kind < pa::KINDS ? h.kind : 0];
     double gap = h.kind == pa::PIN_PIT || h.kind == pa::PIN_BACK ? 0.30 : 0.06;
-    if (now - last < gap && speed < (h.kind == pa::PIN_PIT ? 1.2f : 1.5f)) { sPsRepeats++; return; }
+    if (now - last < gap && speed < (h.kind == pa::PIN_PIT ? 1.2f : 1.5f)) { sPsRepeats++; return false; }
     last = now;
     if (havePoint && sPsLayout && h.kind < pa::KINDS) {
         sPsWhere[h.kind][0] += down; sPsWhere[h.kind][1] += across; sPsWhere[h.kind][2] += upz; sPsWhereN[h.kind]++;
         sPsRecent[sPsRecentN++ % 8] = { h.kind, h.pin, speed, down, across, upz };
     }
-    PsQueue(h);
+    *out = h;
+    return true;
 }
 
-// Ours first (when a pack plays), then the game's own as always: its clips are turned down, its replay notes kept
+// ---- Real pins: the game's recordings, every hit
+// A pin's clips: KegelSoundManager's arrays, soft to hard: [0] hit_keg_wals (walls), [1] hit_keg_road (the deck),
+// [2] pin_to_pin_buttom (pins). The ball's: BallSoundManager's ball_hit_first_kegel / ball_hit_next_kegel.
+static int sPsOffArr[3] = { -1, -1, -1 }, sPsOffBallArr[2] = { -1, -1 }, sPsOffFirstKeg = -1;
+static const MethodInfo *sPsOneShot2, *sPsOneShot1;
+typedef void (*OneShotIcall)(void *source, void *clip, float volumeScale);
+static OneShotIcall sPsOneShotIcall;
+static int sPsOffCachedPtr = -1;
+static int sPsRealGame = 0, sPsRealExtra = 0, sPsRealBallGame = 0, sPsRealBallExtra = 0, sPsRealCapped = 0, sPsOneShotFails = 0;
+static const char *sPsOneShotHow = "-";
+static double sPsRealBucket = 0, sPsRealBucketAt = 0;
+
+static int PsRealArray(int kind) {
+    switch (kind) {
+        case pa::PIN_WALL: case pa::PIN_BACK: return 0;
+        case pa::PIN_DECK: case pa::PIN_PIT: return 1;
+        case pa::PIN_PIN: return 2;
+    }
+    return -1;
+}
+// soft / middle / hard by the hit's speed (pins on things at 0.25-6 m/s; the ball on pins at 3-9 m/s), and how loud
+// within that level, so the strength follows the hit; the Pin volume slider on top
+static int PsRealLevel(float speed, bool ball, float *scale) {
+    float lo = ball ? 4.0f : 1.5f, hi = ball ? 6.5f : 3.2f;
+    int lvl = speed < lo ? 0 : speed < hi ? 1 : 2;
+    float t = lvl == 0 ? (speed - (ball ? 1.5f : 0.4f)) / (lo - (ball ? 1.5f : 0.4f)) : lvl == 1 ? (speed - lo) / (hi - lo) : (speed - hi) / hi;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    float s = lvl == 0 ? 0.25f + 0.55f * t : lvl == 1 ? 0.6f + 0.4f * t : 0.75f + 0.25f * t;
+    *scale = s * gBF.pinSoundVol;
+    return lvl;
+}
+static void *PsArrSource(void *obj, int off, int lvl) {
+    Il2CppArray *a = obj && off >= 0 ? At<Il2CppArray *>(obj, off) : nullptr;
+    if (!a || !Len(a)) return nullptr;
+    void *s = Elem(a, (size_t)lvl < Len(a) ? (size_t)lvl : Len(a) - 1);
+    return Alive(s) ? s : nullptr;
+}
+static bool PsSrcPlaying(void *src);
+static void PsSnap(void *obj, int off, bool was[3]) { for (int l = 0; l < 3; l++) was[l] = PsSrcPlaying(PsArrSource(obj, off, l)); }
+static bool PsStarted(void *obj, int off, const bool was[3]) {
+    for (int l = 0; l < 3; l++) if (!was[l] && PsSrcPlaying(PsArrSource(obj, off, l))) return true;
+    return false;
+}
+// One recording on a source: PlayOneShot(clip, volumeScale) overlaps whatever that source is playing
+static bool PsPlayOneShot(void *src, void *clip, float scale) {
+    if (!src || !clip || !Alive(src)) return false;
+    if (scale > 1.5f) scale = 1.5f;
+    if (sPsOneShot2) { void *a[] = { clip, &scale }; Invoke(sPsOneShot2, src, a); return true; }
+    if (sPsOneShotIcall && sPsOffCachedPtr >= 0) {
+        void *s = At<void *>(src, sPsOffCachedPtr), *c = At<void *>(clip, sPsOffCachedPtr);
+        if (s && c) { sPsOneShotIcall(s, c, scale); return true; }
+    }
+    if (sPsOneShot1) { void *a[] = { clip }; Invoke(sPsOneShot1, src, a); return true; }
+    sPsOneShotFails++;
+    return false;
+}
+// (at most ~40 extra recordings a second: Unity mixes 32 at once)
+static bool PsRealRoom() {
+    double now = BFNow();
+    sPsRealBucket += (now - sPsRealBucketAt) * 40; sPsRealBucketAt = now;
+    if (sPsRealBucket > 12) sPsRealBucket = 12;
+    if (sPsRealBucket < 1) { sPsRealCapped++; return false; }
+    sPsRealBucket -= 1;
+    return true;
+}
+static void PsKeepReal(void *src, void *clip, float scale);
+static void PsRealPlay(void *obj, int off, int lvl, float scale, bool ball) {
+    void *src = PsArrSource(obj, off, lvl);
+    void *clip = src && sPsSrcClip ? Invoke(sPsSrcClip, src, nullptr) : nullptr;
+    if (!clip || !PsRealRoom()) return;
+    if (PsPlayOneShot(src, clip, scale)) { if (ball) sPsRealBallExtra++; else sPsRealExtra++; PsKeepReal(src, clip, scale); }
+}
+
+// Ours first, then the game's own as always (its replay notes kept): with Old wood lanes its clips are turned down and
+// the engine plays the hit; with Real pins its clip plays, and if it played nothing BowlingPlus plays the recording
 static void PsKsmHook(void *self, void *collision, const MethodInfo *method) {
     sPsHookCalls++;
-    if (sPsActive && self && collision) PsHit(self, collision);
+    pa::Hit h; bool have = false;
+    if ((sPsActive || sPsReal) && self && collision) have = PsRead(self, collision, &h);
+    if (have && sPsActive) PsQueue(h);
+    int arr = have && sPsReal ? PsRealArray(h.kind) : -1;
+    int off = arr >= 0 ? sPsOffArr[arr] : -1;
+    bool was[3] = {};
+    if (off >= 0) PsSnap(self, off, was);
     if (sKsmOrig) sKsmOrig(self, collision, method);
+    if (off < 0) return;
+    if (PsStarted(self, off, was)) { sPsRealGame++; sPsHits[h.kind]++; return; }
+    if (h.speed < 0.5f) return;
+    float scale; int lvl = PsRealLevel(h.speed, false, &scale);
+    PsRealPlay(self, off, lvl, scale, false);
+    sPsHits[h.kind]++;
+}
+
+// ---- the ball: its hits on pins (Real pins) and into the pit (BowlingPlus's thud)
+typedef void (*BsmCollisionFn)(void *self, void *collision, const MethodInfo *method);
+static BsmCollisionFn sBsmOrig = nullptr;
+static int sPsBallHook = 0, sPsBallCalls = 0, sPsBallPit = 0, sPsBallBack = 0;
+static const char *sPsBallHookWhy = "not tried yet";
+static double sPsBallPitAt = -10, sPsBallBackAt = -10;
+static Il2CppClass *sPsBsm;
+
+static void PsBsmHook(void *self, void *collision, const MethodInfo *method) {
+    sPsBallCalls++;
+    bool want = (sPsReal || sPsBallOurs) && self && collision;
+    void *other = want && sPsCollGO ? Invoke(sPsCollGO, collision, nullptr) : nullptr;
+    Vec3 rv = { 0, 0, 0 };
+    float speed = other && PsVec3(sPsRelVel, collision, &rv) ? V3Len(rv) : 0;
+    int pin = other ? PsPinIndex(other) : -1;
+    // the ball on a pin (Real pins): the game's first-pin or next-pin clip, or ours if it played nothing
+    int off = -1; bool was[3] = {};
+    if (pin >= 0 && sPsReal && speed > 1.0f) {
+        bool first = sPsOffFirstKeg >= 0 && !At<bool>(self, sPsOffFirstKeg);   // (no pin hit yet this throw)
+        off = sPsOffBallArr[first ? 0 : 1];
+        if (off >= 0) PsSnap(self, off, was);
+    }
+    // into the pit (BowlingPlus's): the pit's floor ("Table") or the backstop (a "Wall" behind the deck)
+    int pit = -1;
+    if (pin < 0 && other && sPsBallOurs && speed > 0.5f) {
+        Str tag = sPsGetTag ? Text(Invoke(sPsGetTag, other, nullptr)) : Str();
+        float down = 2;
+        void *rpt = sRPT.get();
+        void *ball = rpt && N.rpt_sphere >= 0 ? At<void *>(rpt, N.rpt_sphere) : nullptr;
+        Vec3 bp;
+        if (sPsLayout && ball && N.GO_getTransform && PsVec3(sPsTrPos, Invoke(N.GO_getTransform, ball, nullptr), &bp)) down = V3Dot(V3Sub(bp, sPsHead), sPsDown);
+        double now = BFNow();
+        if (tag == "Table" && now - sPsBallPitAt > 0.4) { pit = pa::BALL_PIT; sPsBallPitAt = now; }
+        else if (tag == "Wall" && down > 1.0f && now - sPsBallBackAt > 0.4) { pit = pa::BALL_BACK; sPsBallBackAt = now; }
+    }
+    if (sBsmOrig) sBsmOrig(self, collision, method);
+    if (off >= 0) {
+        if (PsStarted(self, off, was)) sPsRealBallGame++;
+        else { float scale; int lvl = PsRealLevel(speed, true, &scale); PsRealPlay(self, off, lvl, scale, true); }
+    }
+    if (pit >= 0) {
+        pa::Hit h; h.kind = (uint8_t)pit; h.pin = -1; h.speed = speed; h.pan = 0;
+        PsQueue(h);
+        if (pit == pa::BALL_PIT) sPsBallPit++; else sPsBallBack++;
+    }
+}
+
+static void PsBallHookTry() {
+    if (sPsBallHook || sPsHook != 1) return;   // (after the pins' hook: it looks up what both need)
+    sPsBsm = FindClass("", "BallSoundManager");
+    const MethodInfo *m = sPsBsm ? FindMethod(sPsBsm, "OnCollisionEnter", 1) : nullptr;
+    if (!m) { sPsBallHook = -1; sPsBallHookWhy = "no BallSoundManager.OnCollisionEnter"; return; }
+    sPsOffBallArr[0] = FieldOffset(sPsBsm, "ball_hit_first_kegel");
+    sPsOffBallArr[1] = FieldOffset(sPsBsm, "ball_hit_next_kegel");
+    sPsOffFirstKeg = FieldOffset(sPsBsm, "firstKegCollision");
+    void **mp = (void **)m;
+    if (!mp[0]) { sPsBallHook = -1; sPsBallHookWhy = "no code pointer yet"; return; }
+    sBsmOrig = (BsmCollisionFn)mp[0];
+    bool virt = mp[1] == mp[0];
+    __atomic_store_n(&mp[0], (void *)PsBsmHook, __ATOMIC_RELEASE);
+    if (virt) __atomic_store_n(&mp[1], (void *)PsBsmHook, __ATOMIC_RELEASE);
+    sPsBallHook = 1; sPsBallHookWhy = virt ? "in place (both pointers)" : "in place";
+    BFLog("pin sounds: the ball's collisions now come to BowlingPlus first (%s)", sPsBallHookWhy);
 }
 
 // Point KegelSoundManager.OnCollisionEnter at PsKsmHook: MethodInfo's first field is the method's code pointer (every
@@ -256,6 +428,15 @@ static void PsHookTry() {
     sPsSrcVol = FindMethod(as, "get_volume", 0);
     sPsSrcClip = FindMethod(as, "get_clip", 0);
     sPsSrcPlaying = FindMethod(as, "get_isPlaying", 0);
+    sPsOneShot2 = FindMethod(as, "PlayOneShot", 2);
+    sPsOneShot1 = FindMethod(as, "PlayOneShot", 1);
+    if (Il2CppClass *uo = FindClass("UnityEngine", "Object")) sPsOffCachedPtr = FieldOffset(uo, "m_CachedPtr");
+    typedef void *(*ResolveFn)(const char *);
+    if (ResolveFn resolve = (ResolveFn)Api("il2cpp_resolve_icall")) sPsOneShotIcall = (OneShotIcall)resolve("UnityEngine.AudioSource::PlayOneShotHelper_Injected");
+    sPsOneShotHow = sPsOneShot2 ? "PlayOneShot(clip, volume)" : sPsOneShotIcall && sPsOffCachedPtr >= 0 ? "the engine's PlayOneShotHelper" : sPsOneShot1 ? "PlayOneShot(clip) (no volume)" : "none";
+    sPsOffArr[0] = FieldOffset(sPsKsm, "hit_keg_wals");
+    sPsOffArr[1] = FieldOffset(sPsKsm, "hit_keg_road");
+    sPsOffArr[2] = FieldOffset(sPsKsm, "pin_to_pin_buttom");
     sPsOffEnabled = FieldOffset(sPsKsm, "enabledSound");
     sPsOffReplay = FieldOffset(sPsKsm, "replayMan");
     if (!sPsRelVel || !sPsCollGO) { sPsHook = -1; sPsHookWhy = "no Collision getters"; return; }
@@ -386,14 +567,18 @@ static void PsReplayTick() {
         if (comp < 1) comp = 1;
         int cur = At<int>(rm, sPsOffCur) * comp;
         if (sPsReplayLast < 0 || cur < sPsReplayLast) sPsReplayLast = cur - 1;   // started or rewound: from here on
-        for (int i = 0; i < sPsRecN; i++)
-            if (sPsRec[i].frame > sPsReplayLast && sPsRec[i].frame <= cur) { sPA->Push(sPsRec[i].h); sPsReplayKept++; }
+        for (int i = 0; i < sPsRecN; i++) {
+            const PsReplayHit &k = sPsRec[i];
+            if (k.frame <= sPsReplayLast || k.frame > cur) continue;
+            if (k.src) { if (sPsReal && PsPlayOneShot(k.src, k.clip, k.scale)) sPsReplayKept++; }
+            else if (sPA) { sPA->Push(k.h); sPsReplayKept++; }
+        }
         sPsReplayLast = cur;
     } else {
         sPsReplayLast = -1;
     }
-    // any other replay: watch the game's own (turned-down) clips start
-    bool watch = (play || sLoc == LOC_REPLAYER) && !kept;
+    // any other replay (Old wood lanes): watch the game's own (turned-down) clips start
+    bool watch = (play || sLoc == LOC_REPLAYER) && !kept && sPsActive;
     if (watch != sPsWatching) {
         sPsWatching = watch;
         for (int i = 0; i < sPsSrcN; i++) sPsSrc[i].was = watch && PsSrcPlaying(sPsSrc[i].src);   // (already playing: not new)
@@ -422,28 +607,121 @@ static void PsParamsTick() {
     static int last[5] = { -9, -9, -9, -9, -9 };
     static int gameSound = -1;           // G_SOUNDS: 0 off (the game's own sound switch); -1 not read yet
     if (sFrame % 30 == 0 && sMode >= 0) gameSound = GameSettingGet(0);   // (twice a second; only in a mode: it's per mode)
-    int now[5] = { gBF.pinSound, (int)(gBF.pinSoundVol * 100), (int)(gBF.pinSoundRoom * 100), (int)(gBF.pinSoundLanes * 100), gameSound * 2 + (sLoc >= 0) };
+    int now[5] = { gBF.pinSound * 4 + gBF.ballPit, (int)(gBF.pinSoundVol * 100), (int)(gBF.pinSoundRoom * 100), (int)(gBF.pinSoundLanes * 100), gameSound * 2 + (sLoc >= 0) };
     if (!memcmp(now, last, sizeof now)) return;
     memcpy(last, now, sizeof now);
     pa::Params p;
-    p.preset = gBF.pinSound - 1;
+    p.preset = BPPinSoundEnginePreset(gBF.pinSound);   // (Real pins and the game's own: Bowling center's room for the ball and other lanes)
     p.volume = gameSound == 0 ? 0.0f : gBF.pinSoundVol;
     p.roomMul = gBF.pinSoundRoom;
     p.lanesMul = gBF.pinSoundLanes;
-    p.lanesOn = sLoc >= 0;
+    p.lanesOn = sLoc >= 0 && gBF.pinSound > 0;   // (only the ball's thud with the game's own pins)
     sPA->SetParams(p);
 }
 
+// ---- the ball into the pit: the game's own sounds there, turned down unless "the game's"
+// (BallSoundManager.ball_hit_table / ball_hit_wall, and the replay's copies of them in BallSoundHolder)
+struct PsPitSrc { void *src; float orig; bool down; };
+static PsPitSrc sPsPit[8];
+static int sPsPitN = 0, sPsPitAt = -1000, sPsPitDown = 0;
+static void PsPitFind() {
+    if (!sPsBsm) sPsBsm = FindClass("", "BallSoundManager");
+    static Il2CppObject *bsmType = sPsBsm ? TypeOf(sPsBsm) : nullptr;
+    void *rpt = sRPT.get();
+    void *ball = rpt && N.rpt_sphere >= 0 ? At<void *>(rpt, N.rpt_sphere) : nullptr;
+    void *mgr = ball && bsmType ? GetComp(ball, bsmType) : nullptr;
+    if (!mgr && bsmType) mgr = FirstAlive(FindAll(bsmType));
+    void *srcs[8]; int n = 0; void *clips[4]; int cn = 0;
+    for (const char *f : { "ball_hit_table", "ball_hit_wall" }) {
+        int off = mgr ? FieldOffset(sPsBsm, f) : -1;
+        void *s = off >= 0 ? At<void *>(mgr, off) : nullptr;
+        if (!Alive(s)) continue;
+        srcs[n++] = s;
+        void *c = sPsSrcClip ? Invoke(sPsSrcClip, s, nullptr) : nullptr;
+        if (c) clips[cn++] = c;
+    }
+    static Il2CppClass *bsh = FindClass("", "BallSoundHolder");
+    static Il2CppObject *bshType = bsh ? TypeOf(bsh) : nullptr;
+    void *holder = ball && bshType ? GetComp(ball, bshType) : nullptr;
+    if (!holder && bshType) holder = FirstAlive(FindAll(bshType));
+    int offS = bsh ? FieldOffset(bsh, "_sources") : -1;
+    Il2CppArray *hs = holder && offS >= 0 ? At<Il2CppArray *>(holder, offS) : nullptr;
+    for (size_t j = 0; hs && j < Len(hs) && n < 8; j++) {
+        void *s = Elem(hs, j);
+        void *c = Alive(s) && sPsSrcClip ? Invoke(sPsSrcClip, s, nullptr) : nullptr;
+        for (int k = 0; c && k < cn; k++) if (c == clips[k]) { srcs[n++] = s; break; }
+    }
+    PsPitSrc old[8]; int oldN = sPsPitN; memcpy(old, sPsPit, sizeof old);
+    sPsPitN = 0;
+    for (int i = 0; i < n; i++) {
+        PsPitSrc e = { srcs[i], 1.0f, false };
+        bool known = false;
+        for (int k = 0; k < oldN; k++) if (old[k].src == srcs[i]) { e = old[k]; known = true; break; }
+        if (!known) e.orig = PsGetVolume(srcs[i]);
+        sPsPit[sPsPitN++] = e;
+    }
+}
+static void PsPitTick(bool down) {
+    if (down && sFrame - sPsPitAt > 300) { sPsPitAt = sFrame; PsPitFind(); }
+    int n = 0;
+    for (int i = 0; i < sPsPitN; i++) {
+        PsPitSrc &e = sPsPit[i];
+        if (e.down != down && Alive(e.src)) { PsSetVolume(e.src, down ? 0.0f : e.orig); e.down = down; }
+        n += e.down;
+    }
+    sPsPitDown = n;
+}
+
+// Which of the ball's own sounds the game plays, and where the ball is then (Copy debug info: to tell which one is
+// the "riser" at the back of the deck)
+static const char *const kPsBallSnd[6] = { "ball_hit_table", "ball_hit_wall", "ball_hit_wall_borders", "ball_hit_gutters", "fall_on_approuch", "ball_roll_gutters" };
+static int sPsBallSndN[6];
+static bool sPsBallSndWas[6];
+static char sPsBallSndLast[160] = "";
+static void PsBallSoundsTick() {
+    if (!sPsBsm) sPsBsm = FindClass("", "BallSoundManager");
+    static Il2CppObject *bsmType = sPsBsm ? TypeOf(sPsBsm) : nullptr;
+    static int offs[6] = { -2 };
+    if (offs[0] == -2) for (int i = 0; i < 6; i++) offs[i] = sPsBsm ? FieldOffset(sPsBsm, kPsBallSnd[i]) : -1;
+    void *rpt = sRPT.get();
+    void *ball = rpt && N.rpt_sphere >= 0 ? At<void *>(rpt, N.rpt_sphere) : nullptr;
+    void *mgr = ball && bsmType ? GetComp(ball, bsmType) : nullptr;
+    if (!mgr) return;
+    for (int i = 0; i < 6; i++) {
+        bool now = offs[i] >= 0 && PsSrcPlaying(At<void *>(mgr, offs[i]));
+        if (now && !sPsBallSndWas[i]) {
+            sPsBallSndN[i]++;
+            Vec3 bp; float down = 0;
+            if (sPsLayout && N.GO_getTransform && PsVec3(sPsTrPos, Invoke(N.GO_getTransform, ball, nullptr), &bp)) down = V3Dot(V3Sub(bp, sPsHead), sPsDown);
+            char add[48]; snprintf(add, sizeof add, "%s @%.1f m; ", kPsBallSnd[i] + 9, down);   // (without "ball_hit_")
+            size_t l = strlen(sPsBallSndLast), a = strlen(add);
+            if (l + a >= sizeof sPsBallSndLast) { memmove(sPsBallSndLast, sPsBallSndLast + a, l - a + 1); l -= a; }
+            memcpy(sPsBallSndLast + l, add, a + 1);
+        }
+        sPsBallSndWas[i] = now;
+    }
+}
+
 static void PinSoundsTick() {
-    bool on = gBF.pinSound > 0;
-    if (on && !sPA) sPA = new pa::Engine();
+    bool on = gBF.pinSound > 0, synth = BPPinSoundSynth(gBF.pinSound), real = gBF.pinSound == BP_PACK_REAL;
+    bool ballOurs = gBF.ballPit == BP_BALLPIT_OURS;
+    bool engine = on || ballOurs;   // (Real pins: the engine for other lanes and the ball's thud)
+    if (engine && !sPA) sPA = new pa::Engine();
     if (sPA) PsParamsTick();
-    if (on) PsHookTry();
-    if (on) BFAudioOutStart(); else BFAudioOutStop();
-    sPsActive = on && sPsHook == 1 && (BFAudioOutRunning() || sPsTest);   // (no audio out: the game's own sounds, as before)
+    if (on || ballOurs) PsHookTry();
+    if (real || ballOurs) PsBallHookTry();
+    if (engine) BFAudioOutStart(); else BFAudioOutStop();
+    bool audio = BFAudioOutRunning() || sPsTest;
+    sPsActive = synth && sPsHook == 1 && audio;   // (no audio out: the game's own sounds, as before)
+    sPsReal = real && sPsHook == 1;                // (the game's own players: no audio out needed)
+    sPsBallOurs = ballOurs && sPsBallHook == 1 && audio;
     if (!sSettled) return;
     if (sPsActive || sPsSrcDown) PsSourcesTick(sPsActive);
-    if (!sPsActive) { sPsWatching = false; return; }
+    bool pitDown = gBF.ballPit == BP_BALLPIT_OFF || sPsBallOurs;   // (BowlingPlus's but no audio: the game's plays)
+    if (pitDown || sPsPitDown) PsPitTick(pitDown);
+    if (on || gBF.ballPit != BP_BALLPIT_GAME) PsBallSoundsTick();
+    if (!sPsActive) sPsWatching = false;
+    if (!sPsActive && !sPsReal && !sPsBallOurs) return;
     PsLayoutTick();
     PsReplayTick();
 }
@@ -482,30 +760,69 @@ static void PsKnockTick() {
 // "Hear a strike" in the menu: a made-up strike through the engine
 void BFPinSoundsDemo(void) { sPsDemoWant = true; }   // (any thread; played from the game's tick)
 
+// Real pins' "Hear a strike": the same made-up strike, as the game's recordings on the lane's own pins (at a lane)
+static bool sPsDemoReal = false;
+static void *PsPinKsm(int pin) {
+    static Il2CppObject *ksmType = nullptr;
+    if (!ksmType && sPsKsm) ksmType = TypeOf(sPsKsm);
+    Il2CppArray *k = TurnKegels();
+    return k && ksmType && pin >= 0 && pin < (int)Len(k) ? GetComp(Elem(k, pin), ksmType) : nullptr;
+}
+static void PsDemoRealHit(const pa::Hit &h, bool firstBall) {
+    float scale; int lvl;
+    if (h.kind == pa::BALL_PIN) {
+        static Il2CppObject *bsmType = nullptr;
+        if (!bsmType && sPsBsm) bsmType = TypeOf(sPsBsm);
+        void *rpt = sRPT.get();
+        void *ball = rpt && N.rpt_sphere >= 0 ? At<void *>(rpt, N.rpt_sphere) : nullptr;
+        void *mgr = ball && bsmType ? GetComp(ball, bsmType) : nullptr;
+        if (!mgr && bsmType) mgr = FirstAlive(FindAll(bsmType));
+        lvl = PsRealLevel(h.speed, true, &scale);
+        if (mgr) PsRealPlay(mgr, sPsOffBallArr[firstBall ? 0 : 1], lvl, scale, true);
+        return;
+    }
+    int arr = PsRealArray(h.kind);
+    void *ksm = arr >= 0 ? PsPinKsm(h.pin) : nullptr;
+    lvl = PsRealLevel(h.speed, false, &scale);
+    if (ksm) PsRealPlay(ksm, sPsOffArr[arr], lvl, scale, false);
+}
+static bool PsDemoRealReady() { return sPsReal && sPsOffArr[2] >= 0 && PsPinKsm(0) && sLoc >= 0; }
+
 static void PinSoundsDemoTick() {
     // (the sound may be starting up again, e.g. just back in the app: the strike waits for it, up to 3 s)
     static double askedAt = 0;
+    static int ballHits = 0;
     if (sPsDemoWant) { sPsDemoWant = false; askedAt = BFNow(); sPsDemoAsked = true; }
-    if (sPsDemoAsked && (BFAudioOutRunning() || sPsTest) && sPA && gBF.pinSound > 0) {
+    bool real = gBF.pinSound == BP_PACK_REAL;
+    bool ready = real ? PsDemoRealReady() : (BFAudioOutRunning() || sPsTest) && sPA && gBF.pinSound > 0;
+    if (sPsDemoAsked && ready) {
         sPsDemoAsked = false;
         static pa::Scripted s[128];
         sPsDemoN = pa::MakeStrike(s, 128, (uint32_t)(sFrame * 2654435761u) | 1);
-        sPsDemoAt = BFNow(); sPsDemoNext = 0; sPsDemo = s; sPsDemos++;
+        sPsDemoAt = BFNow(); sPsDemoNext = 0; sPsDemo = s; sPsDemos++; sPsDemoReal = real; ballHits = 0;
     } else if (sPsDemoAsked && (BFNow() - askedAt > 3 || gBF.pinSound <= 0)) {
         sPsDemoAsked = false; sPsDemoMissed++;
     }
     PsKnockTick();
-    if (!sPsDemo || !sPA) return;
+    if (!sPsDemo || (!sPsDemoReal && !sPA)) return;
     double t = BFNow() - sPsDemoAt;
-    while (sPsDemoNext < sPsDemoN && sPsDemo[sPsDemoNext].t <= t) sPA->Push(sPsDemo[sPsDemoNext++].h);
+    while (sPsDemoNext < sPsDemoN && sPsDemo[sPsDemoNext].t <= t) {
+        const pa::Hit &h = sPsDemo[sPsDemoNext++].h;
+        if (sPsDemoReal) PsDemoRealHit(h, h.kind == pa::BALL_PIN && ballHits++ == 0);
+        else sPA->Push(h);
+    }
     if (sPsDemoNext >= sPsDemoN) sPsDemo = nullptr;
 }
 
 // The menu's line under the sound pack
 Str BFPinSoundsStatus(void) {
-    if (gBF.pinSound <= 0) return "The game's own recorded pin sounds.";
+    if (gBF.pinSound <= 0) return "The game's own pin sounds, as it always played them.";
     if (sPsHook < 0) return Fmt("Couldn't take over the pin sounds (%s): the game's own play.", sPsHookWhy);
     if (sPsHook == 0) return "Ready: takes over when the game has loaded.";
+    if (gBF.pinSound == BP_PACK_REAL) {
+        if (!strcmp(sPsOneShotHow, "none")) return "This game can't play extra recordings: the game's own play.";
+        return Fmt("On: the game's recordings, %d hits it played and %d it would have dropped.", sPsRealGame + sPsRealBallGame, sPsRealExtra + sPsRealBallExtra);
+    }
     if (!BFAudioOutRunning()) return "Starting the sound… (the game's own play until then)";
     int hits = 0;
     for (int i = 0; i < pa::KINDS; i++) hits += sPsHits[i];
@@ -513,7 +830,9 @@ Str BFPinSoundsStatus(void) {
 }
 
 Str BFPinSoundsLine(void) {
-    static const char *kNames[pa::KINDS] = { "pin-pin", "deck", "wall", "table", "ball-pin", "pit", "back" };
+    static const char *kNames[pa::KINDS] = { "pin-pin", "deck", "wall", "table", "ball-pin", "pit", "back", "ball-pit", "ball-back" };
+    Str ballSnd;
+    for (int i = 0; i < 6; i++) ballSnd += Fmt("%s%s %d", i ? ", " : "", kPsBallSnd[i] + (strncmp(kPsBallSnd[i], "ball_hit_", 9) ? 0 : 9), sPsBallSndN[i]);
     Str hits, where, recent;
     for (int i = 0; i < pa::KINDS; i++) hits += Fmt("%s%s %d", i ? ", " : "", kNames[i], sPsHits[i]);
     for (int i = 0; i < pa::KINDS; i++)
@@ -523,14 +842,17 @@ Str BFPinSoundsLine(void) {
         const PsRecent &r = sPsRecent[i % 8];
         recent += Fmt("%s%s p%d %.1f @%.2f/%.2f/%.2f", recent.empty() ? "" : "; ", kNames[r.kind], r.pin + 1, r.speed, r.down, r.across, r.up);
     }
-    const char *pack = gBF.pinSound > 0 && gBF.pinSound <= pa::kPresetCount ? pa::kPresets[gBF.pinSound - 1].name : "the game's own";
+    const char *pack = BP_PINSOUND_NAMES[gBF.pinSound >= 0 && gBF.pinSound <= BP_PINSOUND_PACKS ? gBF.pinSound : 0];
     Str engine = !sPA ? Str("off") : sPAInitRate ? Fmt("%d Hz, queued %u played %u dropped %u, peak %.2f, awake %d", sPAInitRate, sPA->qHead.load(),
                                                        sPA->played.load(), sPA->dropped.load(), sPA->peak, sPA->Awake())
                                                  : Str("made, no audio yet");
-    return Fmt("pin sounds: %s (tones %d) vol %.2f room %.2f lanes %.2f | active %d%s, hook %s (%d calls)%s%s | ours %d: %s | quiet %d, repeats %d, in the machine %d, racking %d, not a pin %d, unknown %d%s%s | "
+    return Fmt("pin sounds: %s (tones %d) vol %.2f room %.2f lanes %.2f, ball into the pit %s | real: game played %d + ball %d, ours %d + ball %d, capped %d, "
+               "via %s, fails %d | ball hook %s (%d calls), pit thuds %d, backstop %d, game's pit clips down %d of %d | ball's own sounds: %s; last %s | active %d%s, hook %s (%d calls)%s%s | ours %d: %s | quiet %d, repeats %d, in the machine %d, racking %d, not a pin %d, unknown %d%s%s | "
                "top speed %.1f m/s, impulse %.2f N s, height raw %.2f..%.2f | layout %d | where (down/across/up m) %s | last hits %s | game clips down %d of %d | hear a strike %d (no sound to play it %d) | replay kept %d (lost %d), played kept %d, from the game's %d | "
                "engine %s | %s",
-               pack, pa::kVoicing, gBF.pinSoundVol, gBF.pinSoundRoom, gBF.pinSoundLanes, sPsActive, sPsTest ? " (test)" : "", sPsHookWhy, sPsHookCalls, *sPsKnock ? ", knock " : "", sPsKnock, sPsCalls, hits, sPsQuiet, sPsRepeats, sPsMachine, sPsSkippedRack, sPsNoPin,
+               pack, pa::kVoicing, gBF.pinSoundVol, gBF.pinSoundRoom, gBF.pinSoundLanes, BP_BALLPIT_NAMES[gBF.ballPit >= 0 && gBF.ballPit <= 2 ? gBF.ballPit : 2],
+               sPsRealGame, sPsRealBallGame, sPsRealExtra, sPsRealBallExtra, sPsRealCapped, sPsOneShotHow, sPsOneShotFails, sPsBallHookWhy, sPsBallCalls,
+               sPsBallPit, sPsBallBack, sPsPitDown, sPsPitN, ballSnd, *sPsBallSndLast ? sPsBallSndLast : "-", sPsActive, sPsTest ? " (test)" : "", sPsHookWhy, sPsHookCalls, *sPsKnock ? ", knock " : "", sPsKnock, sPsCalls, hits, sPsQuiet, sPsRepeats, sPsMachine, sPsSkippedRack, sPsNoPin,
                sPsUnknown, sPsUnknown ? " last " : "", sPsUnknown ? sPsUnknownTag : "", sPsMaxSpeed, sPsMaxImpulse, sPsHMin < 9 ? sPsHMin : 0.0f, sPsHMax > -9 ? sPsHMax : 0.0f,
                sPsLayout, where.empty() ? "-" : where.c_str(), recent.empty() ? "-" : recent.c_str(), sPsSrcDown, sPsSrcN, sPsDemos, sPsDemoMissed, sPsRecN, sPsRecLost, sPsReplayKept, sPsReplayWatched, engine, BFAudioOutLine());
 }

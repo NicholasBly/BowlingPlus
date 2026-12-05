@@ -17,7 +17,7 @@
 namespace pa {
 
 // ---- what happened -------------------------------------------------------------------------------------------------
-enum Kind { PIN_PIN, PIN_DECK, PIN_WALL, PIN_TABLE, BALL_PIN, PIN_PIT, PIN_BACK, KINDS };
+enum Kind { PIN_PIN, PIN_DECK, PIN_WALL, PIN_TABLE, BALL_PIN, PIN_PIT, PIN_BACK, BALL_PIT, BALL_BACK, KINDS };
 
 // What a pin hit, and where (metres from the head pin's base: down the lane, across, up), -> the sound to play, or -1
 // for none. The game's surfaces (seen in the emulator and on an iPhone, 1.8.2): "Road" is the lane and the pin deck,
@@ -122,6 +122,10 @@ static const ModeDef kDeckModes[] = { { 211, 0.2f, 0.26f, 4 }, { 290, 0.5f, 0.24
                                       { 455, 0.7f, 0.18f, 4 }, { 520, 0.6f, 0.16f, 4 }, { 600, 0.5f, 0.14f, 4 } };
 static const ModeDef kWallModes[] = { { 75, 0.1f, 0.25f, 4 }, { 111, 0.12f, 0.25f, 4 }, { 174, 0.3f, 0.24f, 4 }, { 200, 0.35f, 0.24f, 4 },
                                       { 256, 0.6f, 0.22f, 4 }, { 302, 0.8f, 0.20f, 4 }, { 347, 0.7f, 0.18f, 4 }, { 446, 0.6f, 0.15f, 4 } };
+// The ball dropping off the deck into the pit (a heavy wooden floor under a belt) and hitting the backstop (a padded
+// cushion): deep, short thuds; the game's ball_hits_table / ball_hits_wall sit at 80-270 Hz
+static const ModeDef kPitFloorModes[] = { { 62, 0.8f, 0.16f, 4 }, { 88, 1.0f, 0.14f, 4 }, { 124, 0.9f, 0.12f, 4 }, { 170, 0.7f, 0.10f, 4 }, { 240, 0.5f, 0.08f, 4 } };
+static const ModeDef kCushionModes[] = { { 48, 0.7f, 0.20f, 4 }, { 70, 1.0f, 0.17f, 4 }, { 96, 0.9f, 0.14f, 4 }, { 132, 0.7f, 0.11f, 4 }, { 180, 0.5f, 0.09f, 4 } };
 static const ModeDef kBallModes[] = { { 490, 0.8f, 0.20f, 4 }, { 535, 0.8f, 0.18f, 4 }, { 580, 1.0f, 0.18f, 4 }, { 640, 1.0f, 0.16f, 4 } };
 static const ModeDef kTableModes[] = { { 412, 0.8f, 0.50f, 4 }, { 827, 1.0f, 0.42f, 4 }, { 1366, 0.7f, 0.35f, 4 }, { 2081, 0.5f, 0.28f, 4 },
                                        { 2894, 0.35f, 0.22f, 4 }, { 3810, 0.25f, 0.17f, 4 } };
@@ -229,7 +233,7 @@ struct Reverb {
 
 // ---- the engine ----------------------------------------------------------------------------------------------------
 struct Set {           // one lane's bodies: the near lane (yours), or a lane in the distance
-    Body pins[10], deck, wall[2], table, ball;
+    Body pins[10], deck, wall[2], table, ball, pitFloor, cushion;
 };
 
 struct Engine {
@@ -272,6 +276,8 @@ struct Engine {
             SetModes(s->wall[1], kWallModes, 8, 1.03f);
             SetModes(s->table, kTableModes, 6, 1.0f);
             SetModes(s->ball, kBallModes, 4, 1.0f);
+            SetModes(s->pitFloor, kPitFloorModes, 5, 1.0f);
+            SetModes(s->cushion, kCushionModes, 5, 1.0f);
         }
         rev.Clear();
         ApplyDecay(1.0f);
@@ -374,6 +380,17 @@ struct Engine {
             pinStrike(h.pin, L * 0.2f, height, 0.0016f);
             burst(powf(L, 1.1f) * 0.08f, 450, 0.6f, 0.040f, 700);
             break;
+        // The ball (7 kg) off the back of the deck: onto the pit's floor, then into the backstop's padded cushion.
+        // Long, soft contacts (the belt, the padding): nothing bright, just weight.
+        case BALL_PIT:
+            surface(s.pitFloor, L * pr.ball * 1.2f, 0.006f, pan);
+            burst(powf(L, 1.1f) * 0.06f, 220, 0.6f, 0.045f, 520);
+            break;
+        case BALL_BACK:
+            surface(s.cushion, L * pr.ball * 1.2f, 0.010f, pan);
+            burst(powf(L, 1.1f) * 0.06f, 160, 0.6f, 0.060f, 380);
+            burst(powf(L, 1.1f) * 0.012f, 650, 0.7f, 0.015f, 1200);   // the cushion's face
+            break;
         default: break;
         }
     }
@@ -445,6 +462,8 @@ struct Engine {
                 for (int w = 0; w < 2; w++) if (set.wall[w].awake) mix(set.wall[w].Tick() * 0.08f, set.wall[w].pan, L, R);
                 if (set.table.awake) mix(set.table.Tick() * 0.10f, set.table.pan, L, R);
                 if (set.ball.awake) mix(set.ball.Tick() * 0.06f, set.ball.pan, L, R);
+                if (set.pitFloor.awake) mix(set.pitFloor.Tick() * 0.10f, set.pitFloor.pan, L, R);
+                if (set.cushion.awake) mix(set.cushion.Tick() * 0.10f, set.cushion.pan, L, R);
             }
             for (Burst &b : bursts) if (b.on) { float y = b.Tick(rng); if (b.far) mix(y, b.pan, fl, fr); else mix(y, b.pan, nl, nr); }
             // a ball rolling on another lane: low rumble

@@ -72,10 +72,11 @@ typedef struct {
     bool     keepBoard;    // 1.8.1: the next shot starts on the board you started this one from (Practice; src/ShotKeep.h)
     bool     camStill;     // 1.8.1: the camera stays where it was when the ball left your hand (looks only, everywhere)
     bool     autoAdvance;  // 1.8.1: skip the pinsetter after each shot (the game's own tap to skip; not in the tutorial)
-    int      pinSound;     // 1.8.2: pin sounds: 0 the game's own, 1.. BowlingPlus's packs (src/PinAudio.h kPresets; 1, set in BFLoadConfig)
+    int      pinSound;     // 1.8.2: pin sounds: 0 the game's own, 1 Real pins, 2 Old wood lanes (1; src/PinSoundCfg.h)
     float    pinSoundVol;  // ...their volume 0-1.5 (1)
     float    pinSoundRoom; // ...x the pack's room echo 0-2 (1)
     float    pinSoundLanes;// ...x the pack's other lanes in the distance 0-2 (1)
+    int      ballPit;      // the ball into the pit: 0 the game's sound, 1 off, 2 BowlingPlus's thud (2; src/PinSoundCfg.h)
     bool     ringerOff;    // iPhone: the game's sound plays with the ringer (silent) switch off (on, set in BFLoadConfig; Android: unused)
 } BFConfig;
 

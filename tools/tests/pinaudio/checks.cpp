@@ -269,6 +269,23 @@ int main(int argc, char **argv) {
         Check(fine && e->P().id[0] == 'w', "a new pack mid-sound takes over cleanly");
         delete e;
     }
+    {   // the ball into the pit and against the backstop: deep, short thuds (the game's ball_hits_table / _wall carry
+        // 58-80% below 500 Hz with peaks at 80-270 Hz; a real pit cushion is a dull, heavy thump, not a boom)
+        auto thud = [&](uint8_t kind, double *low, double *high, float *ring40) {
+            Engine *e = NewEngine(fs, 1); Scripted s[1] = { { 0.0f, H(kind, -1, 7.0f, -1) } }; Run(e, 1.2f, L, R, s, 1); delete e;
+            int o = Onset(L); Spec sp = Power(L, o, o + (int)(0.3f * fs), fs);
+            *low = Share(sp, 60, 500); *high = Share(sp, 2000, 16000);
+            float pk = 0; int at = o; for (int i = o; i < o + (int)(0.1f * fs); i++) if (fabsf(L[i]) > pk) { pk = fabsf(L[i]); at = i; }
+            int k = at; for (int i = at; i < (int)L.size(); i++) if (fabsf(L[i]) > pk * 0.01f) k = i;   // last time above -40 dB
+            *ring40 = (k - at) / fs;
+        };
+        double lowP, highP, lowB, highB; float rP, rB;
+        thud(BALL_PIT, &lowP, &highP, &rP); thud(BALL_BACK, &lowB, &highB, &rB);
+        printf("    (ball into the pit: below 500 Hz %.0f%%, above 2 kHz %.1f%%, to -40 dB %.2f s | backstop: %.0f%%, %.1f%%, %.2f s)\n",
+               100 * lowP, 100 * highP, rP, 100 * lowB, 100 * highB, rB);
+        Check(lowP > 0.6 && highP < 0.05 && lowB > 0.6 && highB < 0.05, "the ball into the pit and against the backstop: deep thuds");
+        Check(rP > 0.05f && rP < 0.9f && rB > 0.05f && rB < 0.9f, "...short ones (gone well within a second; a cushion doesn't boom)");
+    }
     {   // where a hit happened -> which sound, or none: positions from the iPhone's and the emulator's debug info
         // (metres from the head pin: down the lane, across, up)
         Check(Place(SURF_ROAD, true, 0.70f, 0.00f, 0.00f) == PIN_DECK, "a pin on the deck: the deck");
@@ -284,12 +301,21 @@ int main(int argc, char **argv) {
         Check(Place(SURF_ROAD, true, 0.5f, 1.8f, 0.0f) < 0, "out past the lane's sides: no sound");
         Check(Place(SURF_ROAD, false, 15.0f, 0.0f, 6.0f) == PIN_DECK, "no layout yet: every hit plays (by its surface)");
     }
-    {   // the menu's names and limits (src/PinSoundCfg.h) match the engine's packs
-        bool same = BP_PINSOUND_PACKS == kPresetCount && !strcmp(BP_PINSOUND_NAMES[0], "The game's own");
-        for (int i = 0; same && i < kPresetCount; i++) same = !strcmp(BP_PINSOUND_NAMES[i + 1], kPresets[i].name);
-        Check(same, "the menu's sound pack names are the engine's, in order");
+    {   // the menu's packs (src/PinSoundCfg.h): the game's own, Real pins (the game's recordings), Old wood lanes (made here)
+        Check(BP_PINSOUND_PACKS == 2 && !strcmp(BP_PINSOUND_NAMES[0], "The game's own") && !strcmp(BP_PINSOUND_NAMES[1], "Real pins") &&
+              !strcmp(BP_PINSOUND_NAMES[2], "Old wood lanes"), "the menu's packs: the game's own, Real pins, Old wood lanes");
+        Check(!strcmp(kPresets[BPPinSoundEnginePreset(2)].name, "Old wood lanes") && !strcmp(kPresets[BPPinSoundEnginePreset(1)].name, "Bowling center"),
+              "...Old wood lanes is the engine's own; Real pins' room and other lanes are Bowling center's");
+        Check(BPPinSoundSynth(2) && !BPPinSoundSynth(1) && !BPPinSoundSynth(0), "...only Old wood lanes is made by the engine");
+        int m[5] = { 0, 1, 2, 3, 4 };
+        for (int &v : m) BPPinSoundMigrate(&v, 0);
+        Check(m[0] == 0 && m[1] == 1 && m[2] == 1 && m[3] == 2 && m[4] == 1, "settings from before: TV, Bowling center and Close and dry become Real pins; Old wood lanes stays");
+        int keep = 2; BPPinSoundMigrate(&keep, 2);
+        Check(keep == 2, "...and settings saved since are left alone");
         int pk = 9; float v = NAN, r = 5, l = -1;
         BPPinSoundClamp(&pk, &v, &r, &l);
+        int bp = 7; BPBallPitClamp(&bp);
+        Check(bp == 2, "the ball-into-the-pit setting out of range comes back as BowlingPlus's");
         Check(pk == 1 && v == 1 && r == 2 && l == 1, "settings out of range (or NaN) come back sensible");
         pk = 0; v = 0.35f; r = 0; l = 2;
         BPPinSoundClamp(&pk, &v, &r, &l);

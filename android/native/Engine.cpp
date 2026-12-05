@@ -70,7 +70,7 @@ Json BFConfigJson(void) {
     d.set("trajCustom", Json::Bool_(gBF.trajCustom)); d.set("trajColor", gBF.trajColor); d.set("trajAlpha", gBF.trajAlpha); d.set("trajWidth", gBF.trajWidth); d.set("trajFade", Json::Bool_(gBF.trajFade)); d.set("trajLength", gBF.trajLength); d.set("replayNotch", Json::Bool_(gBF.replayNotch));
     d.set("keepBoard", Json::Bool_(gBF.keepBoard)); d.set("camStill", Json::Bool_(gBF.camStill));
     d.set("autoAdvance", Json::Bool_(gBF.autoAdvance));
-    d.set("pinSound", gBF.pinSound); d.set("pinSoundVol", gBF.pinSoundVol); d.set("pinSoundRoom", gBF.pinSoundRoom); d.set("pinSoundLanes", gBF.pinSoundLanes);
+    d.set("pinSound", gBF.pinSound); d.set("pinSoundV", BP_PINSOUND_VERSION); d.set("ballPit", gBF.ballPit); d.set("pinSoundVol", gBF.pinSoundVol); d.set("pinSoundRoom", gBF.pinSoundRoom); d.set("pinSoundLanes", gBF.pinSoundLanes);
     d.set("pinFricV2", 1);
     return d;
 }
@@ -90,6 +90,7 @@ static void Clamp() {
     gBF.quickItems &= 63;
     if (gBF.menuTab < 0 || gBF.menuTab > 3) gBF.menuTab = 0;
     BPPinSoundClamp(&gBF.pinSound, &gBF.pinSoundVol, &gBF.pinSoundRoom, &gBF.pinSoundLanes);
+    BPBallPitClamp(&gBF.ballPit);
     BPTrajClampCfg(&gBF.trajColor, &gBF.trajAlpha, &gBF.trajWidth, &gBF.trajLength);
 }
 
@@ -151,6 +152,8 @@ bool BFConfigSet(const Str &k, double v) {
     else if (k == "camStill") gBF.camStill = on;
     else if (k == "autoAdvance") gBF.autoAdvance = on;
     else if (k == "pinSound") gBF.pinSound = (int)v;
+    else if (k == "ballPit") gBF.ballPit = (int)v;
+    else if (k == "pinSoundV") {}   // (read in BFLoadConfig: which numbering "pinSound" was saved in)
     else if (k == "pinSoundVol") gBF.pinSoundVol = (float)v;
     else if (k == "pinSoundRoom") gBF.pinSoundRoom = (float)v;
     else if (k == "pinSoundLanes") gBF.pinSoundLanes = (float)v;
@@ -184,7 +187,7 @@ void BFLoadConfig(void) {
     gBF.trajWidth = BP_TRAJ_WIDTH_DEFAULT;
     gBF.trajLength = 1;
     gBF.replayNotch = true;
-    gBF.pinSound = 1; gBF.pinSoundVol = 1.0f; gBF.pinSoundRoom = 1.0f; gBF.pinSoundLanes = 1.0f;
+    gBF.pinSound = BP_PACK_REAL; gBF.ballPit = BP_BALLPIT_OURS; gBF.pinSoundVol = 1.0f; gBF.pinSoundRoom = 1.0f; gBF.pinSoundLanes = 1.0f;
     gBF.roRamps = gBF.roStools = gBF.roGates = true;
     Str file = sDataDir + "/config.json", bak = sDataDir + "/config.bak.json";
     Json f, b;
@@ -207,6 +210,8 @@ void BFLoadConfig(void) {
         for (auto &kv : d->o) BFConfigSet(kv.first, kv.second.num());
         // 1.7.0-1.7.4 stored 0.25 for "recommended"; since 1.7.5 0 means recommended (0.40, or 0.25 with the double rate)
         if (!d->has("pinFricV2") && fabsf(gBF.pinFric - 0.25f) < 0.001f) gBF.pinFric = 0;
+        // the first 1.8.2 test builds' packs (src/PinSoundCfg.h)
+        if (d->has("pinSound")) BPPinSoundMigrate(&gBF.pinSound, (*d)["pinSoundV"].i());
         gBFCfg.keys = (int)d->o.size();
     }
     Clamp();

@@ -55,7 +55,7 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UILabel *pinImageLabel;
 @property (nonatomic, strong) UISwitch *bgSwitch, *pinPhysSwitch, *pinRateSwitch, *noTapSwitch;
 @property (nonatomic, strong) UISlider *pinFricSlider;
-@property (nonatomic, strong) UIButton *soundPackButton;                // 1.8.2: Sound
+@property (nonatomic, strong) UIButton *soundPackButton, *ballPitButton; // 1.8.2: Sound
 @property (nonatomic, strong) UISlider *soundVolSlider, *soundRoomSlider, *soundLanesSlider;
 @property (nonatomic, strong) UILabel *soundVolLabel, *soundRoomLabel, *soundLanesLabel, *soundStatus;
 @property (nonatomic, strong) UILabel *pinFricLabel, *pinPhysStats;
@@ -756,10 +756,12 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
 
     // ---- Sound (1.8.2): BowlingPlus's own pin sounds, and the ringer
     self.soundPackButton = [self button:@"" filled:NO small:YES action:@selector(soundPackTapped)];
+    self.ballPitButton = [self button:@"" filled:NO small:YES action:@selector(ballPitTapped)];
     self.soundStatus = [self label:@"" size:12 weight:UIFontWeightSemibold color:Accent()];
     self.soundStatus.numberOfLines = 0;
     UIStackView *packStack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        [self row:@"Pin sounds" help:@"BowlingPlus's own pin sounds, worked out the way real pins ring: each pin's tones come from its shape, and change with how hard and where it's hit, plus the deck, the side kickbacks and the pit, the room's echo and other lanes in the distance. Pick a sound pack, or The game's own for the game's recorded sounds. Replays play them too." control:self.soundPackButton],
+        [self row:@"Pin sounds" help:@"Real pins: the game's own recordings of real pins, on every hit. The game plays a pin's sound only if that one isn't still playing, so a strike got just a handful; now each hit gets its recording, as loud as the hit was. Old wood lanes: pin sounds made by BowlingPlus, darker and woodier, with a room's echo. The game's own: as the game always played them. Replays play them too." control:self.soundPackButton],
+        [self row:@"Ball into the pit" help:@"The sound when the ball drops off the back of the pin deck and hits the backstop. BowlingPlus's: a deep, short thud, like a heavy ball into a padded pit. Off: nothing. The game's: its own." control:self.ballPitButton],
         [self button:@"\U0001F50A  Hear a strike" filled:NO small:YES action:@selector(soundDemoTapped)], self.soundStatus]];
     packStack.axis = UILayoutConstraintAxisVertical;
     packStack.spacing = 8;
@@ -780,9 +782,9 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     [self card:[self group:@"Sound" icon:@"\U0001F50A" key:@"sound" open:YES cells:@[
         [self cell:packStack],
         [self sliderCell:@"Pin volume" value:self.soundVolLabel reset:@selector(soundVolReset) slider:self.soundVolSlider
-                    help:@"How loud BowlingPlus's pin sounds are next to the game's other sounds. The game's own Sound switch still turns everything off."],
+                    help:@"How loud BowlingPlus's pin sounds are next to the game's other sounds (Real pins: the hits BowlingPlus adds). The game's own Sound switch still turns everything off."],
         [self sliderCell:@"Room echo" value:self.soundRoomLabel reset:@selector(soundRoomReset) slider:self.soundRoomSlider
-                    help:@"More or less of the sound pack's room echo (0% is dry)."],
+                    help:@"More or less of the room's echo (0% is dry): Old wood lanes and BowlingPlus's ball into the pit."],
         [self sliderCell:@"Other lanes" value:self.soundLanesLabel reset:@selector(soundLanesReset) slider:self.soundLanesSlider
                     help:@"Other bowlers far off: balls rolling and the odd strike in the distance, at a lane only (0% turns them off)."],
         [self cell:[self row:@"Sound with the ringer off" help:@"Plays the game's sound while your iPhone is on silent. The volume buttons control it, and music from other apps keeps playing." control:self.ringerSwitch]],
@@ -1061,6 +1063,16 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
     });
 }
 - (void)soundDemoTapped { BFPinSoundsDemo(); }
+- (void)ballPitTapped {
+    NSArray<NSString *> *names = @[ @(BP_BALLPIT_NAMES[BP_BALLPIT_OURS]), @(BP_BALLPIT_NAMES[BP_BALLPIT_GAME]), @(BP_BALLPIT_NAMES[BP_BALLPIT_OFF]) ];
+    static const int kValue[3] = { BP_BALLPIT_OURS, BP_BALLPIT_GAME, BP_BALLPIT_OFF };
+    NSInteger cur = gBF.ballPit == BP_BALLPIT_GAME ? 1 : gBF.ballPit == BP_BALLPIT_OFF ? 2 : 0;
+    BFShowChoices(@"Ball into the pit", @"When the ball drops off the back of the deck", names, cur, ^(NSInteger i) {
+        gBF.ballPit = kValue[i < 0 || i > 2 ? 0 : i];
+        BFSaveConfig();
+        [self syncSound];
+    });
+}
 static float SoundStep(float v) { return roundf(v * 20.0f) / 20.0f; }   // 5% steps
 - (void)soundVolChanged:(UISlider *)s { gBF.pinSoundVol = SoundStep(s.value); [self syncSoundLabels]; }
 - (void)soundRoomChanged:(UISlider *)s { gBF.pinSoundRoom = SoundStep(s.value); [self syncSoundLabels]; }
@@ -1079,7 +1091,11 @@ static float SoundStep(float v) { return roundf(v * 20.0f) / 20.0f; }   // 5% st
     if (!self.soundVolSlider.isTracking) self.soundVolSlider.value = gBF.pinSoundVol;
     if (!self.soundRoomSlider.isTracking) self.soundRoomSlider.value = gBF.pinSoundRoom;
     if (!self.soundLanesSlider.isTracking) self.soundLanesSlider.value = gBF.pinSoundLanes;
-    for (UISlider *sl in @[ self.soundVolSlider, self.soundRoomSlider, self.soundLanesSlider ]) { sl.enabled = p > 0; sl.alpha = p > 0 ? 1 : 0.4; }
+    int bp = gBF.ballPit >= 0 && gBF.ballPit <= 2 ? gBF.ballPit : BP_BALLPIT_OURS;
+    [self.ballPitButton setTitle:[NSString stringWithFormat:@"%s \u25BE", BP_BALLPIT_NAMES[bp]] forState:UIControlStateNormal];
+    for (UISlider *sl in @[ self.soundVolSlider, self.soundLanesSlider ]) { sl.enabled = p > 0; sl.alpha = p > 0 ? 1 : 0.4; }
+    bool room = BPPinSoundSynth(p) || bp == BP_BALLPIT_OURS;   // (the game's own players have no echo to add)
+    self.soundRoomSlider.enabled = room; self.soundRoomSlider.alpha = room ? 1 : 0.4;
     [self syncSoundLabels];
     self.soundStatus.text = NS(BFPinSoundsStatus());
 }

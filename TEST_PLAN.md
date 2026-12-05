@@ -100,15 +100,16 @@ debug info** right after it.
 1. **Ringer (iPhone).** Ringer switch on silent, Sound with the ringer off on: the game's sound plays, the volume
    buttons change it, music from another app keeps playing. Off: silent on silent, as the game does. Debug info's
    `ringer:` line.
-2. **A sound pack.** Pin sounds TV broadcast (the default): Hear a strike plays a strike from the menu. In Practice,
-   throw: the pins sound like BowlingPlus's (no recorded clips under them), louder for a hard hit, a light tap on a
-   corner pin quieter and higher; pins flying into the side walls come from that side. Debug info's `pin sounds:`
-   line: `active 1`, `hook in place`, `ours N` going up with each throw, the kinds (pin-pin, deck, wall, ball-pin...)
-   counting, `game clips down` the same as the number found, `engine 48000 Hz` (or the phone's rate), `dropped 0`,
-   `audio out: running`. If `unknown` counts, note its `last` tag.
-3. **The others.** Bowling center, Old wood lanes, Close and dry each sound different (more echo, darker, drier).
-   Room echo 0 %: dry. Other lanes 0 %: no far-off rolling; 200 %: plainly there between your shots, at a lane only.
-   Pin volume follows its slider while a strike rings. The game's own Sound switch off: silent.
+2. **Real pins** (the default). In Practice, throw: the game's own pin sounds, but every hit sounds (a strike is a
+   full crash, not a handful of clicks), harder hits louder. Hear a strike (at a lane) plays one on the lane's pins.
+   Debug info's `pin sounds:` line: `real: game played N + ball N, ours N + ball N` both counting up, `via
+   PlayOneShot(clip, volume)`, `fails 0`; `hook in place`, `ball hook in place`.
+3. **Old wood lanes.** Made by BowlingPlus: darker, woodier, with echo; no game pin clips under it (`game clips down`
+   the same as the number found), `engine 48000 Hz`, `audio out: running`. Room echo 0 %: dry. Other lanes 0 %: no
+   far-off rolling; 200 %: plainly there between shots, at a lane only. The game's own Sound switch off: silent.
+   **Ball into the pit**: BowlingPlus's: a deep thud as the ball drops off the deck and hits the backstop, the game's
+   own sound there gone (`pit thuds`, `backstop` count, `game's pit clips down 2 of 2` or more); Off: nothing there;
+   The game's: its own. `ball's own sounds` shows which of the game's ball sounds played and where the ball was.
 4. **The game's own.** Pick The game's own: the game's recorded pin sounds are back at their normal volume straight
    away (debug info: `game clips down 0`), `audio out: idle`.
 5. **Replays.** After a throw, the instant replay plays the same pin sounds at the right moments (`played kept` goes

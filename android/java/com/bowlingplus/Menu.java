@@ -44,7 +44,10 @@ public final class Menu {
     static Button soundPackButton;                                   // 1.8.2: Sound
     static SeekBar soundVolSlider, soundRoomSlider, soundLanesSlider;
     static TextView soundVolLabel, soundRoomLabel, soundLanesLabel, soundStatus;
-    static String[] soundPacks = { "The game's own", "TV broadcast", "Bowling center", "Old wood lanes", "Close and dry" };   // src/PinSoundCfg.h
+    static String[] soundPacks = { "The game's own", "Real pins", "Old wood lanes" };   // src/PinSoundCfg.h
+    static Button ballPitButton;
+    static final String[] BALL_PIT = { "BowlingPlus's", "The game's", "Off" };   // shown in this order; saved as 2, 0, 1 (src/PinSoundCfg.h)
+    static final int[] BALL_PIT_VALUE = { 2, 0, 1 };
     static TextView loftLabel, rampsLabel;
     static Button arsSortButton;
     static Switch spareSwitch, autoSwitch;
@@ -353,7 +356,10 @@ public final class Menu {
         Button demo = UiKit.button(c, "\uD83D\uDD0A  Hear a strike", false, true);
         demo.setOnClickListener(v -> N.call("soundDemo", ""));
         LinearLayout packStack = UiKit.row(c, false);
-        packStack.addView(rowView(c, "Pin sounds", "BowlingPlus's own pin sounds, worked out the way real pins ring: each pin's tones come from its shape, and change with how hard and where it's hit, plus the deck, the side kickbacks and the pit, the room's echo and other lanes in the distance. Pick a sound pack, or The game's own for the game's recorded sounds. Replays play them too. Needs Android 8 or newer (older phones keep the game's own).", soundPackButton));
+        packStack.addView(rowView(c, "Pin sounds", "Real pins: the game's own recordings of real pins, on every hit. The game plays a pin's sound only if that one isn't still playing, so a strike got just a handful; now each hit gets its recording, as loud as the hit was. Old wood lanes: pin sounds made by BowlingPlus, darker and woodier, with a room's echo (Android 8 or newer). The game's own: as the game always played them. Replays play them too.", soundPackButton));
+        ballPitButton = UiKit.button(c, "", false, true);
+        ballPitButton.setOnClickListener(v -> pickBallPit(c));
+        packStack.addView(rowView(c, "Ball into the pit", "The sound when the ball drops off the back of the pin deck and hits the backstop. BowlingPlus's: a deep, short thud, like a heavy ball into a padded pit (Android 8 or newer). Off: nothing. The game's: its own.", ballPitButton), mt(c, 8));
         packStack.addView(demo, mt(c, 8));
         packStack.addView(soundStatus, mt(c, 6));
         soundVolLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
@@ -367,8 +373,8 @@ public final class Menu {
         soundLanesSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("pinSoundLanes", soundLanesSlider.getProgress() * 0.05); syncSound(); }));
         stack.addView(card(3, group(c, "\uD83D\uDD0A", "Sound", "sound", true, new View[]{
                 cell(c, packStack),
-                sliderCell(c, "Pin volume", soundVolLabel, soundVolSlider, "How loud BowlingPlus's pin sounds are next to the game's other sounds. The game's own Sound switch still turns everything off.", () -> { Config.set("pinSoundVol", 1.0); syncSound(); }),
-                sliderCell(c, "Room echo", soundRoomLabel, soundRoomSlider, "More or less of the sound pack's room echo (0 % is dry).", () -> { Config.set("pinSoundRoom", 1.0); syncSound(); }),
+                sliderCell(c, "Pin volume", soundVolLabel, soundVolSlider, "How loud BowlingPlus's pin sounds are next to the game's other sounds (Real pins: the hits BowlingPlus adds). The game's own Sound switch still turns everything off.", () -> { Config.set("pinSoundVol", 1.0); syncSound(); }),
+                sliderCell(c, "Room echo", soundRoomLabel, soundRoomSlider, "More or less of the room's echo (0 % is dry): Old wood lanes and BowlingPlus's ball into the pit.", () -> { Config.set("pinSoundRoom", 1.0); syncSound(); }),
                 sliderCell(c, "Other lanes", soundLanesLabel, soundLanesSlider, "Other bowlers far off: balls rolling and the odd strike in the distance, at a lane only (0 % turns them off).", () -> { Config.set("pinSoundLanes", 1.0); syncSound(); }) })));
         syncSound();
 
@@ -832,6 +838,19 @@ public final class Menu {
                 .setNegativeButton("Cancel", null)
                 .show();
     }
+    static void pickBallPit(Context c) {
+        int v = Config.i("ballPit", 2), cur = v == 0 ? 1 : v == 1 ? 2 : 0;
+        new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Ball into the pit")
+                .setSingleChoiceItems(BALL_PIT, cur, (dlg, which) -> {
+                    Config.set("ballPit", (double) BALL_PIT_VALUE[Math.max(0, Math.min(2, which))]);
+                    syncSound();
+                    tickRefresh();
+                    dlg.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
     static void syncSound() {
         if (soundPackButton == null) return;
         int p = Math.max(0, Math.min(soundPacks.length - 1, Config.i("pinSound", 1)));
@@ -843,7 +862,11 @@ public final class Menu {
         soundVolLabel.setText(Math.round(v * 100) + " %");
         soundRoomLabel.setText(Math.round(r * 100) + " %");
         soundLanesLabel.setText(Math.round(l * 100) + " %");
-        for (SeekBar s : new SeekBar[]{ soundVolSlider, soundRoomSlider, soundLanesSlider }) { s.setEnabled(p > 0); s.setAlpha(p > 0 ? 1f : 0.4f); }
+        int bp = Config.i("ballPit", 2);
+        if (ballPitButton != null) ballPitButton.setText(BALL_PIT[bp == 0 ? 1 : bp == 1 ? 2 : 0] + " \u25BE");
+        for (SeekBar s : new SeekBar[]{ soundVolSlider, soundLanesSlider }) { s.setEnabled(p > 0); s.setAlpha(p > 0 ? 1f : 0.4f); }
+        boolean room = p == 2 || bp == 2;   // (Old wood lanes or BowlingPlus's ball: the game's own players have no echo to add)
+        soundRoomSlider.setEnabled(room); soundRoomSlider.setAlpha(room ? 1f : 0.4f);
     }
     static void pickWear(Context c) {
         new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
