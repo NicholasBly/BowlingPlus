@@ -1,0 +1,103 @@
+# Research runs (by hand only): looks at the game and at web pages from GitHub's machines, which can reach both, and
+# prints what it finds into the job log (`gh run view <id> --log`, between the ===== lines). Nothing is built or
+# uploaded, and nothing of the game leaves the run but numbers and names.
+#   pages        product pages to read the way the custom ball import would (tools/dev/balls/ball_pages.py)
+#   game         the game's balls measured from its files: texture layout, sheets, friction tables (ball_assets.py)
+#   code_classes classes or Class$$Method to disassemble with their callers (tools/dev/disasm_report.py)
+#   dump_classes a regex of class names to print in full (tools/dev/dump_classes.py)
+#   field_scan   offsets of float fields: which methods read them (tools/dev/field_scan.py; 0xe8 0x68+0x6c ...)
+# The game is the decrypted IPA from the GAME_IPA_URL secret (as the iOS build uses).
+name: Research
+
+on:
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: "Product pages to read (space-separated URLs; blank = none)"
+        required: false
+        type: string
+      game:
+        description: "Measure the game's balls from its files (texture layout, sheets, friction tables)"
+        required: false
+        type: boolean
+        default: false
+      code_classes:
+        description: "Classes or Class$$Method to disassemble (space-separated; blank = none)"
+        required: false
+        type: string
+      dump_classes:
+        description: "A regex of class names to print in full (blank = none)"
+        required: false
+        type: string
+      field_scan:
+        description: "Float field offsets: which methods read them (groups, e.g. 0xe8 0x68+0x6c)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Tools
+        run: python3 -m pip install --quiet capstone numpy UnityPy
+
+      - name: Product pages
+        if: ${{ github.event.inputs.pages != '' }}
+        env:
+          PAGES: ${{ github.event.inputs.pages }}
+        run: |
+          echo "===== BALL PAGES BEGIN"
+          python3 tools/dev/balls/ball_pages.py $PAGES || echo "(failed)"
+          echo "===== BALL PAGES END"
+
+      - name: Get the game
+        if: ${{ github.event.inputs.game == 'true' || github.event.inputs.code_classes != '' || github.event.inputs.dump_classes != '' || github.event.inputs.field_scan != '' }}
+        env:
+          GAME_IPA_URL: ${{ secrets.GAME_IPA_URL }}
+        run: |
+          if [ -z "$GAME_IPA_URL" ]; then echo "::error::No GAME_IPA_URL secret"; exit 1; fi
+          curl -fL --retry 3 -o "$RUNNER_TEMP/game.ipa" "$GAME_IPA_URL"
+          ls -la "$RUNNER_TEMP/game.ipa"
+
+      - name: The game's balls, measured
+        if: ${{ github.event.inputs.game == 'true' }}
+        run: |
+          echo "===== BALL ASSETS BEGIN"
+          python3 tools/dev/balls/ball_assets.py "$RUNNER_TEMP/game.ipa" || echo "(failed)"
+          echo "===== BALL ASSETS END"
+
+      - name: The game's code
+        if: ${{ github.event.inputs.code_classes != '' || github.event.inputs.dump_classes != '' || github.event.inputs.field_scan != '' }}
+        env:
+          DOTNET_ROLL_FORWARD: Major
+          CLASSES: ${{ github.event.inputs.code_classes }}
+          DUMP_CLASSES: ${{ github.event.inputs.dump_classes }}
+          FIELD_SCAN: ${{ github.event.inputs.field_scan }}
+        run: |
+          D="$RUNNER_TEMP/dump"; mkdir -p "$D/out"
+          curl -fsSL -o "$D/dumper.zip" https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-net6-v6.7.46.zip
+          (cd "$D" && unzip -q dumper.zip -d dumper)
+          python3 - "$D/dumper/config.json" <<'PY'
+          import json, sys
+          p = sys.argv[1]; c = json.load(open(p)); c['RequireAnyKey'] = False; c['GenerateDummyDll'] = False
+          json.dump(c, open(p, 'w'))
+          PY
+          unzip -q -o "$RUNNER_TEMP/game.ipa" 'Payload/*/Frameworks/UnityFramework.framework/UnityFramework' 'Payload/*/Data/Managed/Metadata/global-metadata.dat' -d "$D/ipa"
+          UF="$(ls "$D"/ipa/Payload/*/Frameworks/UnityFramework.framework/UnityFramework)"; MD="$(ls "$D"/ipa/Payload/*/Data/Managed/Metadata/global-metadata.dat)"
+          dotnet "$D/dumper/Il2CppDumper.dll" "$UF" "$MD" "$D/out" < /dev/null | tail -5
+          if [ -n "$CLASSES" ]; then
+            python3 tools/dev/disasm_report.py "$UF" "$D/out/script.json" "$D/out/dump.cs" "$D/code.txt" $CLASSES
+            echo "===== GAME CODE BEGIN"; cat "$D/code.txt"; echo "===== GAME CODE END"
+          fi
+          if [ -n "$DUMP_CLASSES" ]; then
+            echo "===== GAME CLASSES BEGIN"; python3 tools/dev/dump_classes.py "$D/out/dump.cs" "$DUMP_CLASSES" 400; echo "===== GAME CLASSES END"
+          fi
+          if [ -n "$FIELD_SCAN" ]; then
+            echo "===== FIELD SCAN BEGIN"; python3 tools/dev/field_scan.py "$UF" "$D/out/script.json" $FIELD_SCAN; echo "===== FIELD SCAN END"
+          fi
