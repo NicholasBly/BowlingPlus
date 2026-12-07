@@ -929,9 +929,9 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   `ItemHolder.HandleInventoryItemUpdated()`: `GetShopItemById` and `GetItemById` find them, and the ball is on the rack
   with the next refresh. `InventaryData._ballRenderersOnReturner` (`Dictionary<int, GameObject>`) holds the rack's ball
   renderers; their `LoadDLCContentTexture.textureLoaded(our Texture2D)` shows our sheet (seen: Zero Mercy Tour dark
-  red, Pitch Black black). The arsenal's cell is `Bowling.GUI.BallCell` (`Id`, `_loadedIcon`: `LoadDLCIconuGUI` with a
+  red, Pitch Black black, Zero Mercy Solid's pour in pink, purple and white). The arsenal's cell is `Bowling.GUI.BallCell` (`Id`, `_loadedIcon`: `LoadDLCIconuGUI` with a
   `RawImage picture` and a `loading` object). Not checkable there: whether the server hears about such a ball (the
-  emulator's game is offline).
+  emulator's game is offline), and the ball in your hand (a new account's tutorial never puts one there).
 - **[emulator] Hammer's Shopify store** answered 429 to a quick second request for a product's `.json`; a retry after a
   pause worked.
 
