@@ -1,5 +1,36 @@
 [
 {
+"id": "202612070750-26ee84e",
+"branch": "test",
+"date": "2026-12-07T07:50:47Z",
+"before": "b461a580d0e1ef2e9a77b68e03a997c39957753e",
+"after": "26ee84ec08e4a6bca633e210887fcef5bc6269d9",
+"commits": [
+{
+"sha": "26ee84ec08e4a6bca633e210887fcef5bc6269d9",
+"subject": "Take the pin sounds out of 1.8.2 (kept on research-pin-sounds)"
+}
+],
+"badges": {
+"arsenal-order": 1,
+"spare-shooting-mode": 1,
+"auto-rack": 1,
+"wear-speed": 1,
+"re-oil-the-lane": 2,
+"ball-type": 1,
+"sound-with-the-ringer-off": 1,
+"alley-background": 2,
+"copy-debug-info": 12
+},
+"summary": {
+"files": 33,
+"added": 102,
+"removed": 2490,
+"features": 9,
+"other": 53
+}
+},
+{
 "id": "202612050441-b461a58",
 "branch": "test",
 "date": "2026-12-05T04:41:43Z",
