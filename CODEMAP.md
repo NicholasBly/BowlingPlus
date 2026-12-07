@@ -352,7 +352,7 @@ the game, what it undoes.
   Android-only test tools `ui`, the buttons on screen, `click <name or label>`, and `tutorial state|popup|close|skip`,
   the game's `TutorialManager` through its own methods, and `storeBalls`, every store ball with every field the game keeps for
   it (its trajectories too) plus its friction tables, `Client.Core.Constants`, the power-to-weight table
-  (`Parser.StatsParser`) and the player's strength, for the custom ball import: `BFTestUi` / `BFTestClick` / `BFTestTutorial` /
+  (`Parser.StatsParser`) and the player's strength, for the custom ball import (`docs/BALL_IMPORT.md`, `VERIFIED_NOTES.md` 11c): `BFTestUi` / `BFTestClick` / `BFTestTutorial` /
   `BFTestStoreBalls`) runs
   `N.call` and prints the answer to logcat (tag `BowlingPlusTest`). The translator stops on the game's `SEVL` (spin-wait hint, "Undefined instruction
   0xd50320bf"), so the emulator's copy has `SEVL` / `WFE` made NOPs in the arm64 libraries' code

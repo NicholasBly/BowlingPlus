@@ -876,6 +876,50 @@ Read from `global-metadata.dat` (record sizes: type 88 bytes, method 36, field 1
 
 **Startup** [device, 1.6.1]: BowlingPlus found the lane controller at 6.40 s, the core loop was in `MainMenuState` at the same moment, Practice was entered at 10.14 s, and the 4 s settle wait put the oil and ball fixes at 10.42-10.59 s. 1.6.2 settled 1.5 s after `MainMenuState` [device: better, still beatable]; 1.6.3 settles the moment the core loop is in `MainMenuState` (exact class name; any other state keeps the 4 s wait).
 
+## 11c. Ball stats and how the physics uses them [files + emulator, 1.907 build 1597]
+
+Read from the game's code (Il2CppDumper + disassembly, `.github/workflows/research.yml`) and its live data (the
+emulator trial's `storeBalls`, `BFTestStoreBalls`, game 1.907 on the emulator, 284 store balls). For the custom ball
+import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
+
+- **Where a ball's numbers live.** `Models.mdl_Shop_Item_Ball` (the store entry, from the game's server, shared by
+  every copy): `RGmin 0x60`, `RGmax 0x64`, `RGmax1 0x68`, `centerMassDisp 0x6c`, `centerMassRotation` (Vector3[4], by
+  spin type), `drillingRotation 0x78`, `angularVelocityRotation 0x90`, `ballType 0xa8` (0 REGULAR, 1 REACTIVE,
+  2 PROACTIVE), `polishing 0xac` (0..4 = 500, 1000, 2000, 3000, 4000 grit), `power 0xe8`, `hook 0xec`, `lenght 0xf0`,
+  `conditionMax 0xf4`, `maxVelocity`, `velocityPercent`, `angularVecocityDiffPercent`, `oilIdForThisBall`,
+  `ball_trajectory` (mdl_Ball_Trajectory[4]: `str brk ep` Vector2s and a `storm` List<int>, the shop's path picture,
+  empty `storm` everywhere). `Models.mdl_Item_Ball` (an owned ball, saved to the server): `polishingC 0x58`,
+  `axisTilt 0x5c`, `axisRotation 0x60`, `RPM 0x64`, `power 0x68`, `extraPower 0x6c`, `hook 0x70`, `lenght 0x74`
+  (added to the store's), `conditionMax 0x78`, `conditionCurrent 0x7c`. `BuyItem` copies the store's polishing,
+  condition and rotations into the owned ball; `InventoryItemHolder.CloneShopBall` (the game's own "custom ball
+  inventory") also copies `power` and zeroes `hook` / `lenght`.
+- **Mass** (`BallDescription.GetMass`): `Parser.StatsParser.Stats[round(power + extraPower + PlayerManager.getCurrentStrength())].power`
+  (pounds) x `POUND_TO_KILO` 0.453592. The `Stats` table (47 rows, `mdl_Stats_Data`: `id power speed`): row 1 = 8 lb,
+  then +0.5 lb a row to 12 lb at row 9, +0.2 lb a row to 18.2 lb at row 40 and after; `speed` 22.93 (row 1) to 38.62.
+  A new player's strength is 2, so a power-7 ball starts at 12 lb.
+- **Inertia** (`getInertia`, set by `RunPsycsTest.setBallPhysParams` on every reset): (Imax, Imax, Imin) with
+  I = mass x (RG x `INCH_TO_METER` 0.0254)^2, RG in inches straight from `RGmin` / `RGmax`; the local z axis has the
+  low one. `RGmax1` (an intermediate axis) is never read. `inertiaTensorRotation` is identity.
+- **Centre of mass** (`getCenterMass`): `Quaternion.Euler(centerMassRotation[spinType]) * Vector3.forward * centerMassDisp`.
+- **Lane friction** (`BallSoundManager.OnCollisionStay`, written to the lane material's static and dynamic friction
+  every contact): the table is always `GameParams.ballOilMatrix[2]` (PROACTIVE), whatever the ball's `ballType`, and
+  its column is the owned ball's `polishingC`; `getFriction(oil)` reads it at the contact's oil.
+  - oil <= 1 (dry): table x `HOOK_INFLUENCE` 2 x (hook x dur) / 10, hook = store `hook` + owned `hook`.
+  - oil > 1: table x min(|w|, BallMaxOmega) / BallMaxOmega x `rpmFactor` x `LENGTH_INFLUENCE` 2 x ((10 - length) x dur + 1) / 10.
+  - dur = `GameParams.getBallValueDurability`: log10(c) + 1 for c >= 0.15 (1 for a new ball), linear to 0 below.
+  - The PROACTIVE table, dry to oily (21 steps): 500 grit 0.573 .. 0.020, 1000 0.510 .. 0.013, 2000 0.465 .. 0.007,
+    3000 0.423 .. 0 (from step 17), 4000 0.376 .. 0 (from step 14). REGULAR is one column for every grit
+    (0.306 .. 0); REACTIVE is in between. (Text assets `proball_fric`, `reball_fric`, `regularball_fric`, rows
+    reversed by `ParseBallOil`.)
+- **Constants** (`Client.Core.Constants`): `MAX_STATS 30`, `MIN_HOOK 1`, `MAX_HOOK 10`, `MIN_LENGTH 1`,
+  `MAX_LENGTH 10`, `HOOK_INFLUENCE 2`, `LENGTH_INFLUENCE 2`, `MIN/MAX_WEIGHT_BALL_IN_POUND 8 / 17`, `MAX_RPM 2000`,
+  `MAX_TILT 90`, `BALL_RADIUS 0.10915`, `INCH_TO_METER 0.0254`, `POUND_TO_KILO 0.453592`, `BALL_INFO_SHOW_LEVEL 5`.
+- **What the 284 store balls hold.** Every ball: `RGmin 2.53`, `RGmax 2.57`, `RGmax1 2.57`, `centerMassDisp 0`
+  (so `centerMassRotation` changes nothing). `ballType` 0 or 2 (never 1; urethane balls are 2). Every ball since
+  about 2021 (ids 250+): `power 7`, `extraPowerMax 3`, `conditionMax 1000`, no trajectories. `polishing`: 4 up to
+  about 2020; from the box finish for ids 250-269 (2000 grit -> 2, 3000 -> 3, polished -> 4); 2 for everything since.
+  So in the game, balls differ only by hook, length, power and grit: the core numbers are never used.
+
 ## 12. Not verified yet
 
 - **New in 1.7.7 and not yet checked against the game:** the class that holds `displacement_percent` (BowlingPlus tries `BallSoundManager`, `OilMapGenerator`, `OilHeightToFriction`, `GameParams`, `RunPsycsTest`; Copy debug info's `1.7.7 realistic oil:` line says which, or that it wasn't found) and whether writing it changes `redistributeOil` live; the names of the `GameParams` statics for the lane's width (`0xD8`) and length (tried: `LANE_WIDTH`, `laneWidth`, `ROAD_WIDTH`... and the `_LENGTH` forms; fallbacks 1.054 and 18.288 m); whether the oil map's mapping is from world coordinates or the lane's own (BowlingPlus uses the lane's, from the head pin, which is the same for lane 1); `Shader.Find` and which transparent shaders ship (`Sprites/Default` tried first); `Transform.SetParent`, `Renderer.get_bounds`, `Transform.get_lossyScale`; which object draws the rolling ball (`sphere_render` or `sphere`); that the store's `itm_name` values are the real product names (`tools/dev/balls/list_balls.py` on `sharedassets0.assets` lists the `obj_ball_*` icons).

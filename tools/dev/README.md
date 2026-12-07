@@ -23,7 +23,8 @@ loft and landing (`ball/`), the menu button's spot (`button/`), and `static_chec
 | `balls/ball_assets.py` | The game's balls measured from its files (numbers only): how a texture sheet wraps the ball mesh (UV against direction), the sheets' sizes, the ball-on-oil friction tables, the half-sheet offsets. Run by the Research workflow. |
 | `balls/ball_specs.py` | Finds the spec sheets (maker's page) and bowlingthismonth.com reviews of the game's real balls, by in-game name, from the sites' sitemaps, and prints only their spec and rating lines. Run by the Research workflow (`specs` in the request). |
 | `balls/image_peek.py` | Small copies of pictures (product photos, performance badges, turntable frames) printed as base64 in the run's log, to look at them from a machine that can't reach the sites. Run by the Research workflow (`images` in the request). |
-| `balls/fit_balls.py` | Reads the research runs' logs back here: `images LOG DIR` cuts the pictures out. |
+| `balls/fit_balls.py` | Reads the research runs' logs back here (`images LOG DIR` cuts the pictures out, `specs LOG` the spec lines as JSON) and fits the game's Hook and Length of its real balls against their spec sheets (`fit`, `predict COVER FINISH RG DIFF [INT_DIFF]`). Standard library only. |
+| `balls/real_balls.csv` | The 107 store balls with a review found: their game Hook / Length / Power / grit and their published cover, finish, RG, differential and intermediate differential (what `fit_balls.py fit` reads; `docs/BALL_IMPORT.md`). |
 
 The iOS code compiles on Linux too: Theos from GitHub, L1ghtmann's `iOSToolchain-x86_64` release and `iPhoneOS16.5.sdk`
 from `theos/sdks` (see `VERIFIED_NOTES.md` section 10). Shared game logic still goes into `android/native/Game.cpp`
