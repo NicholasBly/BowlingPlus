@@ -1,5 +1,35 @@
 [
 {
+"id": "202612071827-cbc9f3f",
+"branch": "test",
+"date": "2026-12-07T18:27:18Z",
+"before": "a1baeb23d9c25e024ef68e6fdc57c3e61c810d84",
+"after": "cbc9f3f3537a36ee07e1ed88a4231de5335e4557",
+"commits": [
+{
+"sha": "cbc9f3f3537a36ee07e1ed88a4231de5335e4557",
+"subject": "1.8.2: Custom balls (import a real ball from its maker's page) and Real core"
+}
+],
+"badges": {
+"real-core": 5,
+"realistic-oil": 2,
+"don-t-re-oil": 1,
+"oil-rings-on-the-ball": 2,
+"alley-background": 2,
+"copy-debug-info": 9,
+"copy-log": 2,
+"run-connection-test": 2
+},
+"summary": {
+"files": 31,
+"added": 2050,
+"removed": 100,
+"features": 8,
+"other": 46
+}
+},
+{
 "id": "202612071750-a1baeb2",
 "branch": "test",
 "date": "2026-12-07T17:50:59Z",
