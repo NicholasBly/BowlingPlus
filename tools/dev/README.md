@@ -21,6 +21,9 @@ loft and landing (`ball/`), the menu button's spot (`button/`), and `static_chec
 | `field_scan.py` | Which game methods read a float field at given offsets (`ldr s` / `ldp s` in the code, numpy, no disassembler): groups of a class's offsets (`0x68+0x6c`) find that class's real users. Run by the Research workflow. |
 | `balls/ball_pages.py` | Reads bowling ball product pages the way the custom ball import would (Storm's HTML with its `S_` spec values and turntable frames, Shopify stores' `.json`): specs, pictures, downloads. Run by the Research workflow (GitHub's machines can reach the sites). |
 | `balls/ball_assets.py` | The game's balls measured from its files (numbers only): how a texture sheet wraps the ball mesh (UV against direction), the sheets' sizes, the ball-on-oil friction tables, the half-sheet offsets. Run by the Research workflow. |
+| `balls/ball_specs.py` | Finds the spec sheets (maker's page) and bowlingthismonth.com reviews of the game's real balls, by in-game name, from the sites' sitemaps, and prints only their spec and rating lines. Run by the Research workflow (`specs` in the request). |
+| `balls/image_peek.py` | Small copies of pictures (product photos, performance badges, turntable frames) printed as base64 in the run's log, to look at them from a machine that can't reach the sites. Run by the Research workflow (`images` in the request). |
+| `balls/fit_balls.py` | Reads the research runs' logs back here: `images LOG DIR` cuts the pictures out. |
 
 The iOS code compiles on Linux too: Theos from GitHub, L1ghtmann's `iOSToolchain-x86_64` release and `iPhoneOS16.5.sdk`
 from `theos/sdks` (see `VERIFIED_NOTES.md` section 10). Shared game logic still goes into `android/native/Game.cpp`

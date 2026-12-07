@@ -49,7 +49,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Tools
-        run: python3 -m pip install --quiet capstone numpy UnityPy
+        run: python3 -m pip install --quiet capstone numpy UnityPy pillow
 
       - name: What to look at
         id: req
@@ -67,12 +67,13 @@ jobs:
               r = json.load(open('tools/dev/research/request.json'))
           else:
               r = {'pages': os.environ['IN_PAGES'], 'game': os.environ['IN_GAME'] == 'true', 'code_classes': os.environ['IN_CODE'],
-                   'dump_classes': os.environ['IN_DUMP'], 'field_scan': os.environ['IN_SCAN']}
+                   'dump_classes': os.environ['IN_DUMP'], 'field_scan': os.environ['IN_SCAN'], 'specs': [], 'images': []}
           j = lambda v: ' '.join(v) if isinstance(v, list) else (v or '')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as o:
-              for k in ('pages', 'code_classes', 'field_scan'):
+              for k in ('pages', 'code_classes', 'field_scan', 'images'):
                   o.write(f'{k}={j(r.get(k))}\n')
               o.write(f"dump_classes={r.get('dump_classes') or ''}\n")
+              o.write(f"specs={';'.join(r.get('specs') or [])}\n")   # in-game ball names (they have spaces)
               o.write(f"game={'true' if r.get('game') else 'false'}\n")
           print(json.dumps(r, indent=1))
           PY
@@ -85,6 +86,21 @@ jobs:
           echo "===== BALL PAGES BEGIN"
           python3 tools/dev/balls/ball_pages.py $PAGES || echo "(failed)"
           echo "===== BALL PAGES END"
+
+      - name: Spec sheets and reviews
+        if: ${{ steps.req.outputs.specs != '' }}
+        env:
+          SPECS: ${{ steps.req.outputs.specs }}
+        run: |
+          echo "===== BALL SPECS BEGIN"
+          python3 tools/dev/balls/ball_specs.py --names "$SPECS" || echo "(failed)"
+          echo "===== BALL SPECS END"
+
+      - name: Pictures
+        if: ${{ steps.req.outputs.images != '' }}
+        env:
+          IMAGES: ${{ steps.req.outputs.images }}
+        run: set -f; python3 tools/dev/balls/image_peek.py $IMAGES || echo "(failed)"   # (no globbing: the addresses have "?")
 
       - name: Get the game
         if: ${{ steps.req.outputs.game == 'true' || steps.req.outputs.code_classes != '' || steps.req.outputs.dump_classes != '' || steps.req.outputs.field_scan != '' }}

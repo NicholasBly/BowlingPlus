@@ -215,6 +215,8 @@ static bool TestFieldsLook() {
     return sTf.fields && sTf.name && sTf.offset && sTf.type && sTf.typeName && sTf.flags;
 }
 
+static Str TestFields(void *obj, Il2CppClass *k, bool statics);
+
 static Str TestValue(const Str &t, const unsigned char *p) {   // one field's value, by its C# type name
     auto vec = [&](int n, const unsigned char *q) {
         Str s = "(";
@@ -252,6 +254,16 @@ static Str TestValue(const Str &t, const unsigned char *p) {   // one field's va
         int n = so >= 0 ? At<int>(l, so) : 0;
         Str s = "[";
         for (int i = 0; a && i < n && (size_t)i < Len(a); i++) s += Fmt(i ? " %d" : "%d", ((int *)Data(a))[i]);
+        return s + "]";
+    }
+    if (t.find("Trajectory[]") != Str::npos) {   // a store ball's mdl_Ball_Trajectory[]: each one's fields, in braces
+        Il2CppArray *a = *(Il2CppArray *const *)p;
+        if (!a) return "null";
+        Str s = "[";
+        for (size_t i = 0; i < Len(a) && i < 8; i++) {
+            void *e = ((void **)Data(a))[i];
+            s += Str(i ? " {" : "{") + (e ? TestFields(e, ClassOf(e), false) : Str("null")) + "}";
+        }
         return s + "]";
     }
     if (t.size() && t.back() == ']') { Il2CppArray *a = *(Il2CppArray *const *)p; return a ? Fmt("array(%d)", (int)Len(a)) : Str("null"); }
@@ -329,6 +341,60 @@ Str BFTestStoreBalls() {
         }
     }
     out += "Client.Core.Constants (statics): " + TestFields(nullptr, N.Constants, true) + "\n";
+    // The power table: BallDescription.GetMass reads Parser.StatsParser's Dictionary<int, mdl_Stats_Data> at the row
+    // power + extra power + the player's strength. Every int-keyed dictionary among its statics (or its instance's
+    // fields, if it keeps one), row by row, then the player's strength now.
+    auto dict = [&](const char *name, const Str &t, void *d) {
+        if (!d || t.find("Dictionary<System.Int32,") == Str::npos) return;
+        Il2CppClass *dk = ClassOf(d);
+        int eo = FieldOffset(dk, "_entries"), co = FieldOffset(dk, "_count");
+        if (eo < 0) eo = FieldOffset(dk, "entries");
+        if (co < 0) co = FieldOffset(dk, "count");
+        Il2CppArray *ents = eo >= 0 ? At<Il2CppArray *>(d, eo) : nullptr;
+        int n = co >= 0 ? At<int>(d, co) : 0;
+        out += Fmt("  %s: %d rows (%s)\n", name, n, t.c_str());
+        bool objects = t.find(",System.") == Str::npos;   // Entry<int, a class>: hashCode, next, key, (pad), value
+        for (int i = 0; objects && ents && i < n && (size_t)i < Len(ents); i++) {
+            const unsigned char *e = (const unsigned char *)Data(ents) + 24 * i;
+            if (*(const int *)e < 0) continue;   // a freed slot
+            void *v = *(void *const *)(e + 16);
+            out += Fmt("  [%d] ", *(const int *)(e + 8)) + (v ? TestFields(v, ClassOf(v), false) : Str("null")) + "\n";
+        }
+    };
+    auto dicts = [&](Il2CppClass *k, void *obj) {
+        void *iter = nullptr;
+        while (void *f = sTf.fields(k, &iter)) {
+            bool st = (sTf.flags(f) & 0x10) != 0;
+            if (st != !obj || (st && !sTf.staticGet)) continue;
+            char *tn = sTf.typeName(sTf.type(f));
+            Str t = tn ? tn : "";
+            if (tn && sTf.freeFn) sTf.freeFn(tn);
+            void *v = nullptr;
+            if (st) sTf.staticGet(f, &v);
+            else v = At<void *>(obj, (int)sTf.offset(f));
+            dict(sTf.name(f), t, v);
+        }
+    };
+    if (Il2CppClass *sp = TestFieldsLook() ? FindClass("Parser", "StatsParser") : nullptr) {
+        out += "Parser.StatsParser (statics): " + TestFields(nullptr, sp, true) + "\n";
+        dicts(sp, nullptr);
+        void *iter = nullptr;
+        while (void *f = sTf.fields(sp, &iter)) {   // a singleton keeps the table in its instance
+            if (!(sTf.flags(f) & 0x10) || !sTf.staticGet) continue;
+            const void *ty = sTf.type(f);
+            void *one = nullptr;
+            if (sTf.classFromType && sTf.classFromType(ty) == (void *)sp) sTf.staticGet(f, &one);
+            if (one) dicts(sp, one);
+        }
+    } else out += "no Parser.StatsParser\n";
+    if (Il2CppClass *pm = FindClass("Managers", "PlayerManager")) {
+        typedef uint32_t (*MFlagsFn)(const MethodInfo *, uint32_t *);
+        MFlagsFn mflags = (MFlagsFn)Api("il2cpp_method_get_flags");
+        const MethodInfo *gs = FindMethod(pm, "getCurrentStrength", 0, nullptr, nullptr);
+        uint32_t iflags = 0;
+        if (gs && mflags && (mflags(gs, &iflags) & 0x10)) out += Fmt("player strength now: %.4g\n", InvokeFloat(gs, nullptr, -1.f));
+        else out += Str("player strength: ") + (gs ? "not a static method, not called" : "no getCurrentStrength") + "\n";
+    }
     void *inv = ReadStaticObj(N.invd_instance, N.InventaryData, "_instance");
     if (inv) {
         Str all = TestFields(inv, ClassOf(inv), false), keep;
