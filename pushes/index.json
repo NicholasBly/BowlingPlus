@@ -1,5 +1,36 @@
 [
 {
+"id": "202612072127-5ddeb9b",
+"branch": "test",
+"date": "2026-12-07T21:27:45Z",
+"before": "96bf54ab202974ab67a4b671d3742501f7d44cf9",
+"after": "5ddeb9bad9bf84ea2b91d041f7e2382c8dd0a4b5",
+"commits": [
+{
+"sha": "5ddeb9bad9bf84ea2b91d041f7e2382c8dd0a4b5",
+"subject": "Custom balls: one slot from a library, no white flashes, kept release, rack-full message, 3D preview, own picture, Storm 360"
+}
+],
+"badges": {
+"real-core": 4,
+"spare-shooting-mode": 1,
+"auto-rack": 1,
+"realistic-oil": 1,
+"re-oil-the-lane": 1,
+"oil-rings-on-the-ball": 1,
+"fix-connection": 1,
+"copy-debug-info": 5,
+"run-connection-test": 14
+},
+"summary": {
+"files": 17,
+"added": 1299,
+"removed": 363,
+"features": 9,
+"other": 43
+}
+},
+{
 "id": "202612072100-96bf54a",
 "branch": "test",
 "date": "2026-12-07T21:00:42Z",
