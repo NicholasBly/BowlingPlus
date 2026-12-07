@@ -278,6 +278,7 @@ Str BFTestUi();                    // Game.cpp: the emulator trial's menu tools
 Str BFTestClick(const Str &want);
 Str BFTestTutorial(const Str &what);
 Str BFTestStoreBalls();
+Str BFTestLocalBall(const Str &arg);
 
 static bool GameCmd(const Str &cmd, const Str &arg, Str &out) {
     if (cmd == "state") { out = StateJson().Dump(); return true; }
@@ -286,6 +287,7 @@ static bool GameCmd(const Str &cmd, const Str &arg, Str &out) {
     if (cmd == "click") { out = BFTestClick(arg); return true; }   // ...and press one
     if (cmd == "tutorial") { out = BFTestTutorial(arg); return true; }   // ...and the game's tutorial
     if (cmd == "storeBalls") { out = BFTestStoreBalls(); return true; }   // ...and every store ball's data (research)
+    if (cmd == "localBall") { out = BFTestLocalBall(arg); return true; }   // ...and a device-only ball (spike)
     if (cmd == "lobby") { out = BFPracticeLobbyOpen() ? "1" : "0"; return true; }   // the practice pattern screen is open
     if (cmd == "hud") {          // flags: the practice pattern screen is open, the loft slider should show (holding the ball), in Practice
         out = Str(BFPracticeLobbyOpen() ? "1" : "0") + (BFLoftHudVisible() ? "1" : "0") + (gBFStatus.offline ? "1" : "0");
@@ -407,7 +409,7 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     // queue is first-in first-out, so they still run in the order they were sent.
     bool noReply = cmd == "pinTap" || cmd == "spare" || cmd == "spareNow" || cmd == "spareDismissed" || cmd == "arsenal" ||
                    cmd == "skipTutorial" || cmd == "applyHue" || cmd == "setCustom";
-    int timeout = noReply ? 0 : cmd == "storeBalls" ? 90000 : (cmd == "debug" || cmd == "ui" || cmd == "oilCompute" || cmd == "oilBuiltins" || cmd == "builtinSpec") ? 4000 : 1500;
+    int timeout = noReply ? 0 : cmd == "storeBalls" ? 90000 : (cmd == "debug" || cmd == "ui" || cmd == "localBall" || cmd == "oilCompute" || cmd == "oilBuiltins" || cmd == "builtinSpec") ? 4000 : 1500;
     if (timeout == 0) {
         RunOnGame([cmd, arg] { Str o; GameCmd(cmd, arg, o); }, 0);
         return nullptr;

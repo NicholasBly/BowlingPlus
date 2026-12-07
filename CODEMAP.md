@@ -352,7 +352,7 @@ the game, what it undoes.
   Android-only test tools `ui`, the buttons on screen, `click <name or label>`, and `tutorial state|popup|close|skip`,
   the game's `TutorialManager` through its own methods, and `storeBalls`, every store ball with every field the game keeps for
   it (its trajectories too) plus its friction tables, `Client.Core.Constants`, the power-to-weight table
-  (`Parser.StatsParser`) and the player's strength, for the custom ball import (`docs/BALL_IMPORT.md`, `VERIFIED_NOTES.md` 11c): `BFTestUi` / `BFTestClick` / `BFTestTutorial` /
+  (`Parser.StatsParser`) and the player's strength, for the custom ball import (`docs/BALL_IMPORT.md`, `VERIFIED_NOTES.md` 11c), and `localBall`, a spike that puts a device-only copy of a store ball into the inventory: `BFTestUi` / `BFTestClick` / `BFTestTutorial` / `BFTestLocalBall` /
   `BFTestStoreBalls`) runs
   `N.call` and prints the answer to logcat (tag `BowlingPlusTest`). The translator stops on the game's `SEVL` (spin-wait hint, "Undefined instruction
   0xd50320bf"), so the emulator's copy has `SEVL` / `WFE` made NOPs in the arm64 libraries' code
@@ -1829,7 +1829,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (19)
+#### `android/native/Game.cpp` (20)
 
 | Function | What it does |
 |---|---|
@@ -1844,7 +1844,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `bool BFGamePinToFile(const Str &path)` | the game's current pin picture (for the pin library), Unity's thread |
 | `void BFSetTopInset(float top, float height)` | - |
 | `static bool NtTopInset(float *top, float *height)` | - |
-| `static void TestUiLook()` | - |
+| `static void TestUiLook()` | The UI names, looked up until they're all found (an early call, at the login screen, used to latch a miss forever: every later ui / click... |
 | `static Str TestUiLabel(void *go)` | - |
 | `Str BFTestUi()` | Each active button on screen |
 | `Str BFTestTutorial(const Str &what)` | The game's tutorial through its own methods (Bowling.GUI.TutorialManager.Instance) |
@@ -1853,6 +1853,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static Str TestValue(const Str &t, const unsigned char *p)` | one field's value, by its C# type name |
 | `static Str TestFields(void *obj, Il2CppClass *k, bool statics)` | "name=value ..." for every instance field of obj (parents first), or of k's static fields when obj is null. |
 | `Str BFTestStoreBalls()` | - |
+| `Str BFTestLocalBall(const Str &arg)` | - |
 
 #### `android/native/Il2Cpp.cpp` (29)
 
