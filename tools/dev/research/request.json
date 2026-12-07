@@ -1,0 +1,44 @@
+{
+ "why": "Custom ball import: Storm / Hammer pages; the game's ball physics (RG, inertia, friction tables, how power/hook/length are used); the ball texture layout",
+ "pages": [
+  "https://www.stormbowling.com/storm-pitch-black-bowling-ball",
+  "https://stormproducts.nyc3.cdn.digitaloceanspaces.com/product_pages/Balls/ball-video-carousel.html?ball=pitch%20black",
+  "https://www.stormbowling.com/storm-phaze-ii-bowling-ball",
+  "https://www.stormbowling.com/storm-ion-max-bowling-ball",
+  "https://hammerbowling.com/products/zero-mercy-solid",
+  "https://hammerbowling.com/products/zero-mercy-tour"
+ ],
+ "game": true,
+ "code_classes": [
+  "BallDescription",
+  "RunPsycsTest$$setBallPhysParams",
+  "Client.Core.Constants$$.cctor",
+  "GameParams$$ParseBallOil",
+  "Models.mdl_Item_Ball$$BuyItem",
+  "Models.mdl_Item_Ball$$.ctor",
+  "Models.mdl_Shop_Item_Ball$$Init",
+  "Bowling.GUI.DrillingManager",
+  "BallSoundManager$$OnCollisionEnter",
+  "InventaryData$$get_BallMaxOmega",
+  "DragManager$$UpdateRangeForBallHook",
+  "RunPsycsTest$$ThroughtBallPractice",
+  "Bowling.GUI.ReleaseManager$$sliderRPMValue",
+  "Bowling.GUI.ReleaseManager$$sliderAxisTiltValue",
+  "Bowling.GUI.ReleaseManager$$sliderAxisRotationValue",
+  "Bowling.GUI.ReleaseManager$$Apply",
+  "Bowling.GUI.ReleaseManager$$valueChange"
+ ],
+ "dump_classes": "^(Director|.*DataObject.*|ResourceDataHolder|mdl_Shop_Item_Style|mdl_Item_Style|RarityType|mdl_Ball_Trajectory|Constants|GameData.*)$",
+ "field_scan": [
+  "0xe8+0x68",
+  "0xe8+0x6c",
+  "0x68+0x6c",
+  "0x60+0x64",
+  "0x60+0x64+0x68",
+  "0x6c+0x60",
+  "0xb0+0xb4",
+  "0xb4+0xb8",
+  "0x5c+0x60",
+  "0x60+0x64+0x5c"
+ ]
+}

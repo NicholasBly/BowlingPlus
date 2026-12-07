@@ -1,6 +1,7 @@
-# Research runs (by hand only): looks at the game and at web pages from GitHub's machines, which can reach both, and
-# prints what it finds into the job log (`gh run view <id> --log`, between the ===== lines). Nothing is built or
-# uploaded, and nothing of the game leaves the run but numbers and names.
+# Research runs: looks at the game and at web pages from GitHub's machines, which can reach both, and prints what it
+# finds into the job log (`gh run view <id> --log`, between the ===== lines). Nothing is built or uploaded, and nothing
+# of the game leaves the run but numbers and names. Started by pushing tools/dev/research/request.json (the same keys
+# as the inputs below; a workflow started by hand has to be on the default branch first), or by hand:
 #   pages        product pages to read the way the custom ball import would (tools/dev/balls/ball_pages.py)
 #   game         the game's balls measured from its files: texture layout, sheets, friction tables (ball_assets.py)
 #   code_classes classes or Class$$Method to disassemble with their callers (tools/dev/disasm_report.py)
@@ -10,6 +11,9 @@
 name: Research
 
 on:
+  push:
+    paths:
+      - "tools/dev/research/request.json"
   workflow_dispatch:
     inputs:
       pages:
@@ -47,17 +51,43 @@ jobs:
       - name: Tools
         run: python3 -m pip install --quiet capstone numpy UnityPy
 
-      - name: Product pages
-        if: ${{ github.event.inputs.pages != '' }}
+      - name: What to look at
+        id: req
         env:
-          PAGES: ${{ github.event.inputs.pages }}
+          EVENT: ${{ github.event_name }}
+          IN_PAGES: ${{ github.event.inputs.pages }}
+          IN_GAME: ${{ github.event.inputs.game }}
+          IN_CODE: ${{ github.event.inputs.code_classes }}
+          IN_DUMP: ${{ github.event.inputs.dump_classes }}
+          IN_SCAN: ${{ github.event.inputs.field_scan }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          if os.environ['EVENT'] == 'push':
+              r = json.load(open('tools/dev/research/request.json'))
+          else:
+              r = {'pages': os.environ['IN_PAGES'], 'game': os.environ['IN_GAME'] == 'true', 'code_classes': os.environ['IN_CODE'],
+                   'dump_classes': os.environ['IN_DUMP'], 'field_scan': os.environ['IN_SCAN']}
+          j = lambda v: ' '.join(v) if isinstance(v, list) else (v or '')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as o:
+              for k in ('pages', 'code_classes', 'field_scan'):
+                  o.write(f'{k}={j(r.get(k))}\n')
+              o.write(f"dump_classes={r.get('dump_classes') or ''}\n")
+              o.write(f"game={'true' if r.get('game') else 'false'}\n")
+          print(json.dumps(r, indent=1))
+          PY
+
+      - name: Product pages
+        if: ${{ steps.req.outputs.pages != '' }}
+        env:
+          PAGES: ${{ steps.req.outputs.pages }}
         run: |
           echo "===== BALL PAGES BEGIN"
           python3 tools/dev/balls/ball_pages.py $PAGES || echo "(failed)"
           echo "===== BALL PAGES END"
 
       - name: Get the game
-        if: ${{ github.event.inputs.game == 'true' || github.event.inputs.code_classes != '' || github.event.inputs.dump_classes != '' || github.event.inputs.field_scan != '' }}
+        if: ${{ steps.req.outputs.game == 'true' || steps.req.outputs.code_classes != '' || steps.req.outputs.dump_classes != '' || steps.req.outputs.field_scan != '' }}
         env:
           GAME_IPA_URL: ${{ secrets.GAME_IPA_URL }}
         run: |
@@ -66,19 +96,19 @@ jobs:
           ls -la "$RUNNER_TEMP/game.ipa"
 
       - name: The game's balls, measured
-        if: ${{ github.event.inputs.game == 'true' }}
+        if: ${{ steps.req.outputs.game == 'true' }}
         run: |
           echo "===== BALL ASSETS BEGIN"
           python3 tools/dev/balls/ball_assets.py "$RUNNER_TEMP/game.ipa" || echo "(failed)"
           echo "===== BALL ASSETS END"
 
       - name: The game's code
-        if: ${{ github.event.inputs.code_classes != '' || github.event.inputs.dump_classes != '' || github.event.inputs.field_scan != '' }}
+        if: ${{ steps.req.outputs.code_classes != '' || steps.req.outputs.dump_classes != '' || steps.req.outputs.field_scan != '' }}
         env:
           DOTNET_ROLL_FORWARD: Major
-          CLASSES: ${{ github.event.inputs.code_classes }}
-          DUMP_CLASSES: ${{ github.event.inputs.dump_classes }}
-          FIELD_SCAN: ${{ github.event.inputs.field_scan }}
+          CLASSES: ${{ steps.req.outputs.code_classes }}
+          DUMP_CLASSES: ${{ steps.req.outputs.dump_classes }}
+          FIELD_SCAN: ${{ steps.req.outputs.field_scan }}
         run: |
           D="$RUNNER_TEMP/dump"; mkdir -p "$D/out"
           curl -fsSL -o "$D/dumper.zip" https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-net6-v6.7.46.zip
