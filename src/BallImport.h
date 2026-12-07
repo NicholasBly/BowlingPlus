@@ -1,0 +1,319 @@
+// Custom ball import (plain C++, shared by iOS, Android and tools/tests/ballimport): reads a ball maker's product page
+// into its spec sheet, and maps the specs onto the game's own numbers the way the game's developers did for their
+// real balls. Research and the fit: docs/BALL_IMPORT.md, tools/dev/balls/fit_balls.py (tools/dev/balls/real_balls.csv).
+//
+// Pages read:
+//  - Storm, Roto Grip, 900 Global (one site layout): HTML with "<strong>Label:</strong> S_value" lines, the SKU in
+//    <meta itemprop="sku">, the "Ball Image" download (..._00000.png) and Storm's 30-frame turntable by SKU.
+//  - Hammer and the other Brunswick brands (Shopify): the product address + ".json"; its body_html has "LABEL value"
+//    lines and an "NN lb - RG (x) DIFF (y) ASY (z)" line per weight.
+#pragma once
+#include "BallCovers.h"
+#include "Platform.h"
+#include <math.h>
+
+struct BPBallSpec {
+    Str url, brand, name, sku, coverstock, coverType, finish, core, durometer, flare, lane, reaction, color;
+    Str image;      // the front photo
+    Str spinBase;   // Storm's turntable frames: spinBase + "00000.png" .. "00029.png" (may not exist)
+    float rg = 0, diff = 0, asym = 0;   // the 15 lb line when the page has several
+    bool asymmetric = false;
+    int weights = 0;                    // lines in a per-weight table
+    Str error;                          // why a page was refused
+};
+
+// What the game gets for it (VERIFIED_NOTES.md 11c: store fields hook, lenght, power, polishing, RGmin / RGmax).
+struct BPBallGame {
+    float hook = 5, length = 5, hookRaw = 5, lengthRaw = 5;   // nearest half, 1..10 (raw: the fit's value)
+    int power = 7;                                            // every ball the game added since 2021
+    int polishing = 2;                                        // the friction table's column: 500, 1000, 2000, 3000, 4000 grit
+    int cover = BP_REACTIVE;                                  // for realistic oil (BallCovers.h)
+    float rgMin = 2.53f, rgMax = 2.57f, rgInt = 2.57f;        // inches: low (pin) axis, high, intermediate
+};
+
+// ---- text helpers
+
+// "&ndash;" etc. in page text: the few entities product pages use; numeric ones become UTF-8.
+inline Str BPHtmlUnescape(const Str &s) {
+    Str o;
+    for (size_t i = 0; i < s.size(); i++) {
+        if (s[i] != '&') { o += s[i]; continue; }
+        size_t e = s.find(';', i);
+        if (e == Str::npos || e - i > 10) { o += s[i]; continue; }
+        Str ent = s.substr(i + 1, e - i - 1);
+        unsigned cp = 0;
+        if (ent == "amp") cp = '&'; else if (ent == "lt") cp = '<'; else if (ent == "gt") cp = '>';
+        else if (ent == "quot") cp = '"'; else if (ent == "apos" || ent == "#39") cp = '\'';
+        else if (ent == "nbsp") cp = ' '; else if (ent == "ndash") cp = 0x2013; else if (ent == "mdash") cp = 0x2014;
+        else if (ent == "trade") cp = 0x2122; else if (ent == "reg") cp = 0xAE; else if (ent == "sup2") cp = 0xB2;
+        else if (ent.size() > 1 && ent[0] == '#') cp = (unsigned)strtoul(ent.c_str() + (ent[1] == 'x' ? 2 : 1), nullptr, ent[1] == 'x' ? 16 : 10);
+        if (!cp) { o += s[i]; continue; }
+        if (cp < 0x80) o += (char)cp;
+        else if (cp < 0x800) { o += (char)(0xC0 | (cp >> 6)); o += (char)(0x80 | (cp & 0x3F)); }
+        else { o += (char)(0xE0 | (cp >> 12)); o += (char)(0x80 | ((cp >> 6) & 0x3F)); o += (char)(0x80 | (cp & 0x3F)); }
+        i = e;
+    }
+    return o;
+}
+
+// A page's visible text, one line per paragraph / row / break (table cells joined by a space), scripts dropped.
+inline std::vector<Str> BPHtmlLines(const Str &h) {
+    Str t;
+    t.reserve(h.size() / 2);
+    for (size_t i = 0; i < h.size(); i++) {
+        if (h[i] != '<') { t += h[i]; continue; }
+        size_t e = h.find('>', i);
+        if (e == Str::npos) break;
+        Str tag = StrLower(h.substr(i + 1, e - i - 1));
+        Str name = tag.substr(0, tag.find_first_of(" \t\n"));
+        if (name.size() > 1 && name.back() == '/') name.pop_back();   // "<br/>"
+        if (name == "script" || name == "style") {   // skip to the closing tag
+            size_t c = StrLower(h).find("</" + name, e);
+            e = c == Str::npos ? h.size() - 1 : h.find('>', c);
+            if (e == Str::npos) break;
+        } else if (name == "/td" || name == "/th" || name == "td" || name == "th") t += ' ';
+        else if (name == "br" || name == "/p" || name == "/tr" || name == "/li" || name == "/div" ||
+                 name == "/h1" || name == "/h2" || name == "/h3" || name == "/h4" || name == "p" || name == "li") t += '\n';
+        i = e;
+    }
+    std::vector<Str> out;
+    for (const Str &l : StrSplit(BPHtmlUnescape(t), "\n")) {
+        Str c;
+        for (char ch : l) {
+            if (ch == '\t' || ch == '\r') ch = ' ';
+            if (ch == ' ' && (c.empty() || c.back() == ' ')) continue;
+            c += ch;
+        }
+        c = StrTrim(c);
+        if (!c.empty()) out.push_back(c);
+    }
+    return out;
+}
+
+// content="..." of the first <meta itemprop="key" ...>.
+inline Str BPMetaProp(const Str &h, const char *key) {
+    Str want = Str("itemprop=\"") + key + "\"";
+    size_t at = h.find(want);
+    if (at == Str::npos) return Str();
+    size_t s = h.rfind('<', at), e = h.find('>', at);
+    if (s == Str::npos || e == Str::npos) return Str();
+    Str tag = h.substr(s, e - s);
+    size_t c = tag.find("content=\"");
+    if (c == Str::npos) return Str();
+    size_t q = tag.find('"', c + 9);
+    return q == Str::npos ? Str() : BPHtmlUnescape(tag.substr(c + 9, q - c - 9));
+}
+
+// "PITCH BLACK" -> "Pitch Black" (words in capitals only; "!Q" and "A.I." stay).
+inline Str BPTitleCase(const Str &s) {
+    Str o;
+    bool start = true;
+    for (char c : s) {
+        bool letter = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+        o += (letter && !start && c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+        start = !letter && c != '\'';
+    }
+    return o;
+}
+
+// The number after "(" in "RG (2.524)".
+inline float BPNumAfter(const Str &l, const char *key) {
+    size_t k = l.find(key);
+    if (k == Str::npos) return 0;
+    size_t p = l.find('(', k);
+    return p == Str::npos ? 0 : (float)atof(l.c_str() + p + 1);
+}
+
+inline bool BPHasWordAsym(const Str &low) {   // "asymmetric", "asymmetrical", "asym" as a word
+    return StrHas(low, "asymmetric") || StrHas(low, "asym ") || StrHas(low, " asym");
+}
+
+// ---- the two page kinds
+
+inline void BPReadWeightLine(const Str &l, BPBallSpec &s, bool &have15) {   // "15 lb - RG (2.524) DIFF (0.053) ASY (0.020)"
+    Str low = StrLower(l);
+    size_t lb = low.find(" lb");
+    if (lb == Str::npos || !StrHas(low, "rg") || !StrHas(low, "diff")) return;
+    int w = StrInt(StrTrim(low.substr(0, lb)));
+    float rg = BPNumAfter(low, "rg"), diff = BPNumAfter(low, "diff"), asym = StrHas(low, "asy") ? BPNumAfter(low, "asy") : 0;
+    if (rg < 2.0f || rg > 3.0f || diff <= 0 || diff > 0.1f) return;
+    s.weights++;
+    if (have15) return;
+    if (w == 15 || s.weights == 1) { s.rg = rg; s.diff = diff; s.asym = asym; }
+    if (w == 15) have15 = true;
+}
+
+inline bool BPParseShopify(const Str &body, BPBallSpec &s) {
+    bool ok = false;
+    Json j = Json::Parse(body, &ok);
+    if (!ok) { s.error = "the store's answer isn't JSON"; return false; }
+    const Json &p = j["product"].isObj() ? j["product"] : j;
+    s.name = StrTrim(p["title"].str());
+    s.brand = StrTrim(p["vendor"].str());
+    if (StrHasSuffix(s.brand, "Bowling")) s.brand = StrTrim(s.brand.substr(0, s.brand.size() - 7));
+    bool have15 = false;
+    struct L { const char *label; Str BPBallSpec::*field; };
+    static const L labels[] = {   // longer labels first ("COVER TYPE" before "COVER")
+        { "COVER TYPE", &BPBallSpec::coverType }, { "COVERSTOCK", &BPBallSpec::coverstock }, { "LANE CONDITION", &BPBallSpec::lane },
+        { "REACTION", &BPBallSpec::reaction }, { "FINISH", &BPBallSpec::finish }, { "CORE", &BPBallSpec::core }, { "COLOR", &BPBallSpec::color },
+    };
+    for (const Str &l : BPHtmlLines(p["body_html"].str())) {
+        BPReadWeightLine(l, s, have15);
+        for (const L &x : labels) {
+            size_t n = strlen(x.label);
+            if (l.size() > n + 1 && l.compare(0, n, x.label) == 0 && (l[n] == ' ' || l[n] == ':')) {
+                if (!(s.*(x.field)).empty()) break;
+                s.*(x.field) = StrTrim(l.substr(n), " :\t");
+                break;
+            }
+        }
+    }
+    for (const Json &im : p["images"].items()) {   // the first picture that isn't a core or a badge
+        Str src = im["src"].str(), low = StrLower(src);
+        if (src.empty() || StrHas(low, "core") || StrHas(low, "badge")) continue;
+        s.image = src;
+        break;
+    }
+    if (s.image.empty() && p["images"].size()) s.image = p["images"][0]["src"].str();
+    if (StrHasPrefix(s.image, "//")) s.image = "https:" + s.image;
+    s.asymmetric = s.asym > 0 || BPHasWordAsym(StrLower(s.core + " " + p["body_html"].str()));
+    return true;
+}
+
+inline bool BPParseCommercebuild(const Str &h, BPBallSpec &s) {
+    s.sku = BPMetaProp(h, "sku");
+    size_t h1 = h.find("<h1");
+    if (h1 != Str::npos) {
+        size_t a = h.find('>', h1), b = h.find("</h1>", h1);
+        if (a != Str::npos && b != Str::npos && b > a) s.name = BPTitleCase(StrTrim(BPHtmlUnescape(StrStripTags(h.substr(a + 1, b - a - 1)))));
+    }
+    Str low = StrLower(s.url);
+    s.brand = StrHas(low, "rotogrip") ? "Roto Grip" : StrHas(low, "900global") ? "900 Global" : "Storm";
+    Str symmetry;
+    for (const Str &l : BPHtmlLines(h)) {
+        size_t c = l.find(": ");
+        if (c == Str::npos || c > 30) continue;
+        Str k = l.substr(0, c), v = StrTrim(l.substr(c + 2));
+        if (StrHasPrefix(v, "S_")) v = v.substr(2);
+        for (char &ch : v) if (ch == '_') ch = ' ';
+        if (k == "Brand") s.brand = v;
+        else if (k == "Weight Block") s.core = v;
+        else if (k == "Finish") s.finish = v;
+        else if (k == "Durometer") s.durometer = v;
+        else if (k == "Flare Potential") s.flare = v;
+        else if (k == "Coverstock") s.coverstock = v;
+        else if (k == "Color") s.color = v;
+        else if (k == "Symmetry") symmetry = v;
+        else if (k == "Radius of Gyration" && !s.rg) s.rg = (float)atof(v.c_str());
+        else if (k == "Differential" && !s.diff) s.diff = (float)atof(v.c_str());
+        else if ((k == "Mass Bias" || k == "Intermediate Differential" || k == "Int. Diff") && !s.asym) s.asym = (float)atof(v.c_str());
+    }
+    // the front photo: the "Ball Image" download (..._00000.png), else the shop's own picture
+    for (size_t at = h.find("_00000.png"); at != Str::npos; at = h.find("_00000.png", at + 1)) {
+        size_t q = h.find_last_of("\"'", at);
+        if (q == Str::npos) break;
+        Str u = h.substr(q + 1, at + 10 - q - 1);
+        if (StrHas(u, "/Balls/") && !StrHas(u, "${") && !StrHas(u, "Coresequencing")) { s.image = u; break; }
+    }
+    if (s.image.empty()) s.image = BPMetaProp(h, "image");
+    if (!s.sku.empty())
+        s.spinBase = "https://stormproducts.nyc3.cdn.digitaloceanspaces.com/product_pages/Balls/Sequencing/" + s.sku + "/" + s.sku + "_";
+    s.asymmetric = s.asym > 0 || StrHas(StrLower(symmetry), "asym") ||
+                   (StrLower(symmetry).empty() && BPHasWordAsym(StrLower(StrJoin(BPHtmlLines(h), " "))));
+    return true;
+}
+
+// The address to fetch for a product link: a Shopify product (/products/<name>) is read as .json.
+inline Str BPBallFetchUrl(const Str &link) {
+    Str u = StrTrim(link);
+    size_t q = u.find_first_of("?#");
+    if (q != Str::npos) u = u.substr(0, q);
+    size_t p = u.find("/products/");
+    if (p != Str::npos && u.find('/', p + 10) == Str::npos && !StrHasSuffix(u, ".json")) return u + ".json";
+    return StrTrim(link);
+}
+
+// Reads a fetched page (HTML or a Shopify .json) into s. False (with s.error) when it has no RG and differential.
+inline bool BPParseBallPage(const Str &body, const Str &url, BPBallSpec &s) {
+    s = BPBallSpec();
+    s.url = url;
+    size_t first = body.find_first_not_of(" \t\r\n");
+    bool json = first != Str::npos && body[first] == '{';
+    if (json ? !BPParseShopify(body, s) : !BPParseCommercebuild(body, s)) return false;
+    if (s.asymmetric && s.asym <= 0) s.asym = 0.018f;   // the median of the game's asymmetric balls
+    if (s.rg < 2.0f || s.diff <= 0) { s.error = "no RG and differential found on the page"; return false; }
+    if (s.name.empty()) s.name = "Imported ball";
+    return true;
+}
+
+// ---- the mapping (fit_balls.py fit: 107 of the game's real balls)
+
+// The friction table's column for a finish: polished -> 4000; otherwise the nearest of 500..4000 grit (log scale).
+inline int BPGritColumn(float grit, bool polished) {
+    if (polished || grit >= 4000) return 4;
+    static const float cols[] = { 500, 1000, 2000, 3000, 4000 };
+    int best = 0;
+    for (int i = 1; i < 5; i++) if (fabsf(log2f(grit / cols[i])) < fabsf(log2f(grit / cols[best]))) best = i;
+    return best;
+}
+
+inline float BPHalfStep(float v) { return fminf(10.f, fmaxf(1.f, roundf(v * 2.f) / 2.f)); }
+
+// The finish as grit (the last step of "500, 1500 Siaair"; "4K" is 4000) and whether it's polished or a sheen.
+inline void BPFinishTerms(const Str &finish, float &grit, bool &polished, bool &sheen) {
+    Str f = StrLower(finish);
+    polished = StrHas(f, "polish") || StrHas(f, "gloss") || StrHas(f, "power edge") || StrHas(f, "compound") || StrHas(f, "fast") || StrHas(f, "shine");
+    sheen = StrHas(f, "sheen");
+    grit = 0;
+    for (size_t i = 0; i < f.size(); i++) {
+        if (f[i] < '0' || f[i] > '9' || (i && f[i - 1] >= '0' && f[i - 1] <= '9')) continue;
+        float n = (float)atof(f.c_str() + i);
+        size_t j = i;
+        while (j < f.size() && ((f[j] >= '0' && f[j] <= '9') || f[j] == '.')) j++;
+        if (j < f.size() && f[j] == 'k') n *= 1000;
+        if (n >= 100) grit = n;
+    }
+    if (grit <= 0) grit = 1500;   // a polish with no number (Reacta Gloss): what the fit's data mostly had
+}
+
+inline BPBallGame BPBallMap(const BPBallSpec &s) {
+    BPBallGame g;
+    Str cover = StrLower(s.coverType + " " + s.coverstock);
+    bool ure = StrHas(cover, "urethane");
+    bool plastic = !ure && (StrHas(cover, "polyester") || StrHas(cover, "plastic") || StrHas(cover, "poly "));
+    bool pearl = !ure && StrHas(cover, "pearl");
+    float grit; bool polished, sheen;
+    BPFinishTerms(s.finish, grit, polished, sheen);
+    g.hookRaw = -12.44f - 1.321f * ure + 6.145f * s.rg + 83.51f * s.diff + 88.25f * s.asym;
+    g.lengthRaw = -17.49f + 0.7671f * pearl + 0.8053f * polished + 0.812f * sheen + 0.2357f * log2f(grit / 1000.f) + 9.266f * s.rg;
+    g.hook = BPHalfStep(g.hookRaw);
+    g.length = BPHalfStep(g.lengthRaw);
+    g.polishing = BPGritColumn(grit, polished);
+    g.cover = ure ? BP_URETHANE : plastic ? BP_PLASTIC : BP_REACTIVE;
+    g.rgMin = s.rg;
+    g.rgMax = s.rg + s.diff;
+    g.rgInt = g.rgMax - s.asym;
+    return g;
+}
+
+// ---- saved form (balls.json): the spec sheet; the game numbers are mapped again on load
+
+inline Json BPBallSpecJson(const BPBallSpec &s) {
+    Json j = Json::Obj();
+    j.set("url", s.url); j.set("brand", s.brand); j.set("name", s.name); j.set("sku", s.sku);
+    j.set("coverstock", s.coverstock); j.set("coverType", s.coverType); j.set("finish", s.finish); j.set("core", s.core);
+    j.set("durometer", s.durometer); j.set("flare", s.flare); j.set("lane", s.lane); j.set("reaction", s.reaction);
+    j.set("color", s.color); j.set("image", s.image); j.set("spinBase", s.spinBase);
+    j.set("rg", s.rg); j.set("diff", s.diff); j.set("asym", s.asym); j.set("asymmetric", Json::Bool_(s.asymmetric));
+    return j;
+}
+
+inline BPBallSpec BPBallSpecFrom(const Json &j) {
+    BPBallSpec s;
+    s.url = j["url"].str(); s.brand = j["brand"].str(); s.name = j["name"].str(); s.sku = j["sku"].str();
+    s.coverstock = j["coverstock"].str(); s.coverType = j["coverType"].str(); s.finish = j["finish"].str(); s.core = j["core"].str();
+    s.durometer = j["durometer"].str(); s.flare = j["flare"].str(); s.lane = j["lane"].str(); s.reaction = j["reaction"].str();
+    s.color = j["color"].str(); s.image = j["image"].str(); s.spinBase = j["spinBase"].str();
+    s.rg = j["rg"].f(); s.diff = j["diff"].f(); s.asym = j["asym"].f(); s.asymmetric = j["asymmetric"].truthy();
+    return s;
+}

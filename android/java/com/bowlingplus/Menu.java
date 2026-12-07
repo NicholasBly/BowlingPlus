@@ -39,6 +39,9 @@ public final class Menu {
     static final java.util.ArrayList<Switch> quickSwitches = new java.util.ArrayList<>();
     static TextView oilBallLabel;   // 1.7.7 realistic oil: the ball in your hand and its type
     static Button oilWearButton;
+    static EditText ballField;
+    static TextView ballStatus;
+    static LinearLayout ballList;
     static TextView statusLabel, ballLabel, arsenalLabel, fpsLabel, oilLabel, autoLabel, pinImageLabel, bgLabel, speedLabel, spinLabel, pinFricLabel, pinPhysStats;
     static SeekBar pinFricSlider, loftSlider;
     static TextView loftLabel, rampsLabel;
@@ -193,6 +196,24 @@ public final class Menu {
         stack.addView(card(0, group(c, "\uD83D\uDD0E", "Arsenal", "search", true, new View[]{ cell(c, searchCell),
                 cell(c, rowView(c, "Arsenal order", "The arsenal will be sorted by name or stat (power, hook, length, RPM, condition), high to low or low to high. Works with the search too.", arsSortButton)),
                 cell(c, rowView(c, "Hide ball stats", "Hides the ball's stats: the style name and the axis tilt, axis rotation and RPM arcs on the ball in your hand, and the stat arcs on the balls in the ball rack. The STATS button under the LOFT slider turns this on and off too. Looks only.", toggle(c, "hideBallStats", null))) })));
+
+        // ---- Custom balls (1.8.2)
+        ballField = UiKit.field(c, "A ball's web page, e.g. hammerbowling.com/products/...");
+        ballField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        Button importBtn = UiKit.button(c, "Import", true, true);
+        importBtn.setOnClickListener(v -> importBall(ballField.getText().toString().trim()));
+        LinearLayout importRow = UiKit.row(c, true);
+        importRow.addView(ballField, UiKit.lpWeight(1));
+        importRow.addView(importBtn, mlH(c, 8));
+        ballStatus = UiKit.label(c, "Paste the link to a ball's page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo. It's in your arsenal in Practice only, kept on this phone, never on the game's server.", 12, UiKit.dim(0.55f), false);
+        ballList = UiKit.row(c, false);
+        LinearLayout ballCell = UiKit.row(c, false);
+        ballCell.addView(importRow);
+        ballCell.addView(ballStatus, mt(c, 8));
+        ballCell.addView(ballList, mt(c, 6));
+        stack.addView(card(0, group(c, "\uD83C\uDFB3", "Custom balls", "customBalls", true, new View[]{ cell(c, ballCell),
+                cell(c, rowView(c, "Real core", "Every ball whose real specs BowlingPlus knows (your custom balls and 107 of the game's Storm and Roto Grip balls) rolls with its real RG, differential and, for an asymmetric core, its intermediate differential. The game itself gives every ball the same core (RG 2.53, differential 0.04). Practice only.", toggle(c, "realCore", null))) })));
+        refreshBallList();
 
         // ---- Practice fun
         speedLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
@@ -906,6 +927,95 @@ public final class Menu {
         cm.setPrimaryClip(android.content.ClipData.newPlainText("BowlingPlus", text == null ? "" : text));
         b.setText("Copied!");
         BP.UI.postDelayed(() -> b.setText(reset), 2500);
+    }
+
+    // ---- custom balls: the import runs on its own thread (the page, then its photo), the native side does the rest
+    static void importBall(final String link) {
+        if (link.isEmpty()) { setText(ballStatus, "Paste a ball's page first."); return; }
+        setText(ballStatus, "Reading the page\u2026");
+        new Thread(() -> {
+            final String fm = importBallNow(link, found -> BP.UI.post(() -> setText(ballStatus, "Found " + found + ", getting its picture\u2026")));
+            BP.UI.post(() -> { setText(ballStatus, fm); refreshBallList(); });
+        }).start();
+    }
+
+    interface Found { void name(String n); }
+
+    // The whole import, blocking (the menu's thread, or the emulator trial's "importBall"): what to tell the player.
+    static String importBallNow(String link, Found found) {
+        try {
+            String url = N.call("ballUrl", link);
+            String body = new String(httpGet(url, 6 << 20), "UTF-8");
+            JSONObject p = new JSONObject(N.call("ballParse", url + "\n" + body));
+            if (!p.optBoolean("ok")) throw new Exception(p.optString("error", "nothing found"));
+            if (found != null) found.name(p.optString("name"));
+            byte[] img = httpGet(p.optString("image"), 24 << 20);
+            android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(img, 0, img.length);
+            if (bm == null) throw new Exception("its picture couldn't be read");
+            int w = bm.getWidth(), h = bm.getHeight();
+            if (Math.max(w, h) > 1600) {   // plenty for a 512 sheet
+                float k = 1600f / Math.max(w, h);
+                bm = android.graphics.Bitmap.createScaledBitmap(bm, Math.round(w * k), Math.round(h * k), true);
+                w = bm.getWidth(); h = bm.getHeight();
+            }
+            int[] argb = new int[w * h];
+            bm.getPixels(argb, 0, w, 0, 0, w, h);
+            byte[] rgba = new byte[w * h * 4];
+            for (int i = 0; i < argb.length; i++) {
+                int c = argb[i];
+                rgba[i * 4] = (byte) (c >> 16); rgba[i * 4 + 1] = (byte) (c >> 8); rgba[i * 4 + 2] = (byte) c; rgba[i * 4 + 3] = (byte) (c >>> 24);
+            }
+            JSONObject r = new JSONObject(N.ballBuild(rgba, w, h));
+            if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "it couldn't be made"));
+            return "Added " + r.optString("name") + ": " + r.optString("line") + ". It's in your arsenal in Practice.";
+        } catch (Throwable e) {
+            return "Couldn't import that ball: " + (e.getMessage() == null ? e.toString() : e.getMessage());
+        }
+    }
+
+    static byte[] httpGet(String url, int max) throws Exception {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36");
+        c.setRequestProperty("Accept", "*/*");
+        c.setConnectTimeout(20000); c.setReadTimeout(30000);
+        c.setInstanceFollowRedirects(true);
+        int code = c.getResponseCode();
+        if (code != 200) throw new Exception("the site answered " + code);
+        java.io.InputStream in = c.getInputStream();
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); if (out.size() > max) throw new Exception("the page is too big"); }
+        in.close();
+        return out.toByteArray();
+    }
+
+    // The library under the import field: each ball with its numbers and a Remove button.
+    static void refreshBallList() {
+        if (ballList == null) return;
+        IO.execute(() -> {
+            String s = N.call("ballList", "");
+            BP.UI.post(() -> {
+                ballList.removeAllViews();
+                Context c = ballList.getContext();
+                try {
+                    org.json.JSONArray a = new org.json.JSONArray(s == null ? "[]" : s);
+                    for (int i = 0; i < a.length(); i++) {
+                        JSONObject b = a.getJSONObject(i);
+                        final int id = b.optInt("id");
+                        LinearLayout row = UiKit.row(c, true);
+                        LinearLayout text = UiKit.row(c, false);
+                        text.addView(UiKit.label(c, b.optString("brand") + " " + b.optString("name"), 14, UiKit.ACCENT, true));
+                        text.addView(UiKit.label(c, b.optString("line"), 12, UiKit.dim(0.6f), false));
+                        row.addView(text, UiKit.lpWeight(1));
+                        Button rm = UiKit.button(c, "Remove", false, true);
+                        rm.setOnClickListener(v -> { N.call("ballRemove", String.valueOf(id)); refreshBallList(); });
+                        row.addView(rm, mlH(c, 8));
+                        ballList.addView(row, mt(c, 8));
+                    }
+                } catch (Throwable ignored) {}
+            });
+        });
     }
 
     static void checkForUpdates() {

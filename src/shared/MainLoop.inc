@@ -42,6 +42,7 @@ static void TickAll() {
         TIMED(SkinDataTick());
         TIMED(SkinRefreshTick());
         TIMED(InHandFallbackTick());
+        TIMED(CustomBallsTick());
         TIMED(ArsenalTick());
     } catch (...) {
         BFLog("C++ exception in tick");

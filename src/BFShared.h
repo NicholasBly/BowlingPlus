@@ -67,6 +67,7 @@ typedef struct {
     bool     camStill;     // 1.8.1: the camera stays where it was when the ball left your hand (looks only, everywhere)
     bool     autoAdvance;  // 1.8.1: skip the pinsetter after each shot (the game's own tap to skip; not in the tutorial)
     bool     ringerOff;    // iPhone: the game's sound plays with the ringer (silent) switch off (on, set in BFLoadConfig; Android: unused)
+    bool     realCore;     // 1.8.2: every ball with known specs rolls with its real RG, differential and asymmetry (Practice; src/BallCores.h)
 } BFConfig;
 
 // Live game status for the menu
@@ -213,6 +214,14 @@ Str BFFpsLine(void);               // status line under the 120 FPS switch
 Str BFStatusLine(void);
 Str BFBallLine(void);
 Str BFArsenalLine(void);
+// 1.8.2 custom balls (src/shared/CustomBalls.inc), the menu's side (any thread): the address to fetch for a product
+// link, the fetched page read (JSON: ok, error, image, summary), the photo turned into the ball (RGBA, rows top to
+// bottom; JSON: ok, error, id, summary), the library ([{id, name, line, ...}]) and removing a ball.
+Str BFBallFetchUrl(const Str &link);
+Str BFBallParse(const Str &url, const Str &body);
+Str BFBallBuild(const uint8_t *rgba, int w, int h);
+Str BFBallListJson(void);
+void BFBallRemove(int id);
 void BFSetArsenalQuery(const Str &query);         // "" = no search
 Str BFPinImagePath(void);                         // Documents/BowlingPlus/pin_image.png
 Str BFPinImageStatus(void);                       // what the pins show right now

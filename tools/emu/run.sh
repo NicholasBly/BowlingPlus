@@ -66,7 +66,7 @@ bpcall() {
     BPOUT=""
     BPWAIT=40; [ "$cmd" = debug ] && BPWAIT=${BPLONG:-120}
     [ "$cmd" = storeBalls ] && BPWAIT=200
-    [ "$cmd" = localBall ] && BPWAIT=60
+    [ "$cmd" = importBall ] && BPWAIT=150
     until=$(( $(date +%s) + BPWAIT ))
     while [ "$(date +%s)" -lt "$until" ]; do
         if adb logcat -d -v raw -s BowlingPlusTest:V | grep -q "^===== BPTEST $cmd $BPID END"; then BPFRESH=1; break; fi

@@ -42,6 +42,10 @@ final class TestBridge {
                     });
                     return;
                 }
+                if (cmd.equals("importBall")) {          // the custom ball import, as the menu's Import button does it
+                    new Thread(() -> print("importBall " + (id == null ? "-" : id), Menu.importBallNow(arg == null ? "" : arg, null))).start();
+                    return;
+                }
                 Menu.IO.execute(() -> {
                     String out;
                     try { out = N.call(cmd, arg == null ? "" : arg); } catch (Throwable t) { out = "failed: " + t; }

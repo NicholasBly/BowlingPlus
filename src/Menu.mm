@@ -80,7 +80,10 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UISlider *loftSlider;
 @property (nonatomic, strong) UILabel *loftLabel, *rampsLabel;
 @property (nonatomic, strong) UIButton *arsSortButton;
-@property (nonatomic, strong) UITextField *searchField;
+@property (nonatomic, strong) UITextField *searchField, *ballField;
+@property (nonatomic, strong) UILabel *ballStatus;
+@property (nonatomic, strong) UIStackView *ballListStack;
+@property (nonatomic, strong) UISwitch *realCoreSwitch;
 @property (nonatomic, strong) NSTimer *refreshTimer;
 @property (nonatomic, strong) NSMutableArray<UILabel *> *helpLabels;
 @property (nonatomic) BOOL menuShowing;
@@ -568,6 +571,44 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     [self card:[self group:@"Arsenal" icon:@"\U0001F50E" key:@"search" open:YES cells:@[[self cell:searchCell],
         [self cell:[self row:@"Arsenal order" help:@"The arsenal will be sorted by name or stat (power, hook, length, RPM, condition), high to low or low to high. Works with the search too." control:self.arsSortButton]],
         [self cell:[self row:@"Hide ball stats" help:@"Hides the ball's stats: the style name and the axis tilt, axis rotation and RPM arcs on the ball in your hand, and the stat arcs on the balls in the ball rack. The STATS button under the LOFT slider turns this on and off too. Looks only." control:self.hideStatsSwitch]]]] tab:0 in:stack];
+
+    // ---- Custom balls (1.8.2): a maker's product page into a device-only ball (src/shared/CustomBalls.inc)
+    UITextField *bf = [UITextField new];
+    bf.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"A ball's web page, e.g. hammerbowling.com/products/..." attributes:@{ NSForegroundColorAttributeName: Dim(0.35) }];
+    bf.textColor = UIColor.whiteColor;
+    bf.backgroundColor = [UIColor colorWithWhite:0 alpha:0.3];
+    bf.layer.cornerRadius = 20;
+    bf.layer.borderWidth = 1;
+    bf.layer.borderColor = Dim(0.15).CGColor;
+    bf.font = BPFont(15, UIFontWeightRegular);
+    bf.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 14, 10)];
+    bf.leftViewMode = UITextFieldViewModeAlways;
+    bf.clearButtonMode = UITextFieldViewModeWhileEditing;
+    bf.returnKeyType = UIReturnKeyGo;
+    bf.keyboardType = UIKeyboardTypeURL;
+    bf.autocorrectionType = UITextAutocorrectionTypeNo;
+    bf.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    bf.keyboardAppearance = UIKeyboardAppearanceDark;
+    bf.delegate = self;
+    [bf.heightAnchor constraintEqualToConstant:40].active = YES;
+    [bf setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [bf setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    self.ballField = bf;
+    UIButton *imp = [self button:@"Import" filled:YES small:NO action:@selector(importBallTapped)];
+    [imp setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [imp setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    self.ballStatus = [self label:@"Paste the link to a ball's page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo. It's in your arsenal in Practice only, kept on this phone, never on the game's server." size:12 weight:UIFontWeightRegular color:Dim(0.55)];
+    self.ballStatus.numberOfLines = 0;
+    self.ballListStack = [[UIStackView alloc] init];
+    self.ballListStack.axis = UILayoutConstraintAxisVertical;
+    self.ballListStack.spacing = 8;
+    UIStackView *ballCell = [[UIStackView alloc] initWithArrangedSubviews:@[[self hstack:@[bf, imp] spacing:8], self.ballStatus, self.ballListStack]];
+    ballCell.axis = UILayoutConstraintAxisVertical;
+    ballCell.spacing = 8;
+    self.realCoreSwitch = [self switchOn:gBF.realCore action:@selector(realCoreChanged:)];
+    [self card:[self group:@"Custom balls" icon:@"\U0001F3B3" key:@"customBalls" open:YES cells:@[[self cell:ballCell],
+        [self cell:[self row:@"Real core" help:@"Every ball whose real specs BowlingPlus knows (your custom balls and 107 of the game's Storm and Roto Grip balls) rolls with its real RG, differential and, for an asymmetric core, its intermediate differential. The game itself gives every ball the same core (RG 2.53, differential 0.04). Practice only." control:self.realCoreSwitch]]]] tab:0 in:stack];
+    [self refreshBallList];
 
     // ---- Practice fun
     self.speedLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
@@ -1237,9 +1278,90 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
     [self refresh];
 }
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {
-    [self searchTapped];
+    if (textField == self.ballField) [self importBallTapped];
+    else [self searchTapped];
     return YES;
 }
+
+- (void)realCoreChanged:(UISwitch *)s { gBF.realCore = s.on; BFSaveConfig(); }
+
+// A custom ball: the page (NSURLSession), its photo decoded to RGBA here, the rest in CustomBalls.inc.
+- (void)importBallTapped {
+    [self.ballField resignFirstResponder];
+    NSString *link = [self.ballField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!link.length) { self.ballStatus.text = @"Paste a ball's page first."; return; }
+    self.ballStatus.text = @"Reading the page\u2026";
+    __weak BFMenu *weak = self;
+    void (^done)(NSString *) = ^(NSString *msg) {
+        dispatch_async(dispatch_get_main_queue(), ^{ BFMenu *m = weak; if (!m) return; m.ballStatus.text = msg; [m refreshBallList]; });
+    };
+    NSString *url = NS(BFBallFetchUrl(StrOf(link)));
+    NSURL *u = [NSURL URLWithString:url];
+    if (!u) { done(@"Couldn't import that ball: that isn't a web address."); return; }
+    NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:u cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30];
+    [r setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" forHTTPHeaderField:@"User-Agent"];
+    [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *resp, NSError *e) {
+        NSInteger code = [resp isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)resp).statusCode : 0;
+        if (!d || code != 200) { done([NSString stringWithFormat:@"Couldn't import that ball: the site answered %ld.", (long)code]); return; }
+        Str body((const char *)d.bytes, d.length);
+        NSDictionary *p = [NSJSONSerialization JSONObjectWithData:[NS(BFBallParse(StrOf(url), body)) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        if (![p isKindOfClass:[NSDictionary class]] || ![p[@"ok"] boolValue]) {
+            done([NSString stringWithFormat:@"Couldn't import that ball: %@", [p isKindOfClass:[NSDictionary class]] ? p[@"error"] : @"nothing found"]);
+            return;
+        }
+        NSString *found = p[@"name"];
+        dispatch_async(dispatch_get_main_queue(), ^{ weak.ballStatus.text = [NSString stringWithFormat:@"Found %@, getting its picture\u2026", found]; });
+        NSURL *iu = [NSURL URLWithString:p[@"image"]];
+        if (!iu) { done(@"Couldn't import that ball: its page has no picture."); return; }
+        [[NSURLSession.sharedSession dataTaskWithURL:iu completionHandler:^(NSData *img, NSURLResponse *r2, NSError *e2) {
+            UIImage *im = img ? [UIImage imageWithData:img] : nil;
+            CGImageRef cg = im.CGImage;
+            if (!cg) { done(@"Couldn't import that ball: its picture couldn't be read."); return; }
+            size_t w = CGImageGetWidth(cg), h = CGImageGetHeight(cg);
+            if (MAX(w, h) > 1600) { double k = 1600.0 / MAX(w, h); w = (size_t)(w * k); h = (size_t)(h * k); }
+            std::vector<uint8_t> px(w * h * 4);
+            CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+            CGContextRef ctx = CGBitmapContextCreate(px.data(), w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+            CGColorSpaceRelease(cs);
+            if (!ctx) { done(@"Couldn't import that ball: out of memory for its picture."); return; }
+            CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), cg);
+            CGContextRelease(ctx);
+            for (size_t i = 0; i < w * h; i++) {   // un-premultiply (the cut-out's soft edge)
+                uint8_t *q = &px[i * 4];
+                if (q[3] && q[3] < 255) for (int k = 0; k < 3; k++) q[k] = (uint8_t)MIN(255, q[k] * 255 / q[3]);
+            }
+            NSDictionary *b = [NSJSONSerialization JSONObjectWithData:[NS(BFBallBuild(px.data(), (int)w, (int)h)) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+            if (![b isKindOfClass:[NSDictionary class]] || ![b[@"ok"] boolValue]) {
+                done([NSString stringWithFormat:@"Couldn't import that ball: %@", [b isKindOfClass:[NSDictionary class]] ? b[@"error"] : @"it couldn't be made"]);
+                return;
+            }
+            done([NSString stringWithFormat:@"Added %@: %@. It's in your arsenal in Practice.", b[@"name"], b[@"line"]]);
+        }] resume];
+    }] resume];
+}
+
+// The library under the import field: each ball with its numbers and a Remove button.
+- (void)refreshBallList {
+    for (UIView *v in self.ballListStack.arrangedSubviews) { [self.ballListStack removeArrangedSubview:v]; [v removeFromSuperview]; }
+    NSArray *a = [NSJSONSerialization JSONObjectWithData:[NS(BFBallListJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    if (![a isKindOfClass:[NSArray class]]) return;
+    for (NSDictionary *b in a) {
+        if (![b isKindOfClass:[NSDictionary class]]) continue;
+        UILabel *name = [self label:[NSString stringWithFormat:@"%@ %@", b[@"brand"], b[@"name"]] size:14 weight:UIFontWeightBold color:Accent()];
+        UILabel *line = [self label:b[@"line"] size:12 weight:UIFontWeightRegular color:Dim(0.6)];
+        line.numberOfLines = 0;
+        UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[name, line]];
+        text.axis = UILayoutConstraintAxisVertical;
+        text.spacing = 2;
+        UIButton *rm = [self button:@"Remove" filled:NO small:YES action:@selector(removeBallTapped:)];
+        rm.tag = [b[@"id"] integerValue];
+        [rm setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [rm setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [self.ballListStack addArrangedSubview:[self hstack:@[text, rm] spacing:8]];
+    }
+}
+
+- (void)removeBallTapped:(UIButton *)b { BFBallRemove((int)b.tag); [self refreshBallList]; }
 
 - (void)resumeTapped {
     BFExitSafeMode();
@@ -1300,6 +1422,7 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
     self.rampsLabel.text = gBF.rampsBest > 0 ? [NSString stringWithFormat:@"Best game: %d%@", gBF.rampsBest, lastRamps >= 0 ? [NSString stringWithFormat:@" \u00B7 last: %d", lastRamps] : @""] : @"";
     self.rampsLabel.hidden = self.rampsLabel.text.length == 0;
     self.hideStatsSwitch.on = gBF.hideBallStats;
+    self.realCoreSwitch.on = gBF.realCore;
     self.loftHudSwitch.on = gBF.loftHud;
     self.loftSwipeSwitch.on = gBF.loftSwipe;
     self.backupSwitch.on = BFLeftHand() == 1;

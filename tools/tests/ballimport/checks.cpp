@@ -1,0 +1,127 @@
+// Custom ball import: src/BallImport.h against pages shaped like the makers' (Storm's commercebuild HTML, Hammer's
+// Shopify .json) and the fit in tools/dev/balls/fit_balls.py (Zero Mercy Solid 9.5 / 6, Tour 6.5 / 5.5).
+#include "BallCores.h"
+#include "BallImport.h"
+#include <math.h>
+#include <stdio.h>
+
+static int fails = 0, checks = 0;
+static void ok(bool c, const char *what) {
+    checks++;
+    if (!c) { fails++; printf("  FAIL %s\n", what); }
+}
+static bool near(double a, double b, double e = 1e-3) { return fabs(a - b) < e; }
+
+static const char *kStorm =
+    "<html><head><meta itemprop=\"name\" content=\"Storm Pitch Black Bowling Ball &ndash; Urethane Control Weapon\">"
+    "<meta itemprop=\"sku\" content=\"BBMTUB\" /><meta itemprop=\"image\" content=\"https://assets.1.commercebuild.com/x/contents/BBMTUB/thumbnail/big_BBMTUB.png\" />"
+    "</head><body><div class=\"product-name\"><h1 itemprop=\"name\">PITCH BLACK</h1></div>"
+    "<div class=\"product-custom-fields\"> <p><strong>Brand:</strong> Storm</p><p><strong>Line:</strong> Thunder</p>"
+    "<p><strong>Core:</strong> S_Light Weight</p><p><strong>Weight Block:</strong> S_Capacitor</p>"
+    "<p><strong>Finish:</strong> S_1000 Grit</p><p><strong>Durometer:</strong> S_74-76</p>"
+    "<p><strong>Symmetry:</strong> S_Symmetric</p><p><strong>Differential:</strong> 0.023</p>"
+    "<p><strong>Flare Potential:</strong> S_Medium-Low</p><p><strong>Radius of Gyration:</strong> 2.56</p>"
+    "<p><strong>Coverstock:</strong> S_Controll Urethane</p></div>"
+    "<a href=\"https://stormproducts.nyc3.cdn.digitaloceanspaces.com/product_pages/Balls/Storm/Pitch_Black/PITCH%20BLACK_00000.png\">Ball Image</a>"
+    "</body></html>";
+
+static const char *kStormAsym =
+    "<meta itemprop=\"sku\" content=\"BBMVIO\" /><h1 itemprop=\"name\">ION MAX</h1>"
+    "<p>With the massive ellipse and low RG asymmetrical design of the Element Max weight block</p>"
+    "<p><strong>Weight Block:</strong> S_Element_Max_AI</p><p><strong>Finish:</strong> S_2000 Grit</p>"
+    "<p><strong>Differential:</strong> 0.055</p><p><strong>Radius of Gyration:</strong> 2.47</p>"
+    "<p><strong>Coverstock:</strong> S_NRG Solid</p>";
+
+static const char *kHammerSolid =
+    "{\"product\":{\"title\":\"Zero Mercy Solid\",\"vendor\":\"HammerBowling\",\"body_html\":"
+    "\"<p>The Hook King Has Arrived.</p><h3>BALL SPECS</h3><table><tr><td><strong>PERFORMANCE</strong></td><td>High</td></tr>"
+    "<tr><td><strong>COLOR</strong></td><td>Black / Purple / White / Red</td></tr>"
+    "<tr><td><strong>CORE</strong></td><td>Super Offset</td></tr>"
+    "<tr><td><strong>COVERSTOCK</strong></td><td>HK22C\\u00b2 Solid</td></tr>"
+    "<tr><td><strong>COVER TYPE</strong></td><td>Solid Reactive</td></tr>"
+    "<tr><td><strong>FINISH</strong></td><td>500, 1500 Siaair Micro Pad</td></tr>"
+    "<tr><td><strong>LANE CONDITION</strong></td><td>Heavy oil</td></tr>"
+    "<tr><td><strong>REACTION</strong></td><td>Xtreme hook</td></tr></table>"
+    "<h3>RG / DIFF</h3><p>16 lb - RG (2.535) DIFF (0.045) ASY (0.017)<br>15 lb - RG (2.524) DIFF (0.053) ASY (0.020)<br>"
+    "14 lb - RG (2.540) DIFF (0.053) ASY (0.020)</p>\","
+    "\"images\":[{\"src\":\"https://cdn.shopify.com/s/files/1/0030/3330/1104/files/Zero_Mercy_Solid_1600x1707_website.png?v=1\",\"width\":1600,\"height\":1707},"
+    "{\"src\":\"https://cdn.shopify.com/s/files/1/0030/3330/1104/files/Zero_Mercy_Line_16-14_lb_Core_1600x1707_website.png?v=2\",\"width\":1600,\"height\":1707}]}}";
+
+static const char *kHammerTour =
+    "{\"product\":{\"title\":\"Zero Mercy Tour\",\"vendor\":\"HammerBowling\",\"body_html\":"
+    "\"<p>CORE Obsession Tour</p><p>COVERSTOCK C\\u00b2 Tour Edition</p><p>COVER TYPE Solid Reactive</p>"
+    "<p>FINISH 500, 1000 Siaair Micro Pad</p><p>LANE CONDITION Medium to heavy oil</p>"
+    "<p>16 lb - RG (2.484) DIFF (0.029) ASY (0.011)</p><p>15 lb - RG (2.469) DIFF (0.034) ASY (0.013)</p>\","
+    "\"images\":[{\"src\":\"https://cdn.shopify.com/s/files/1/x/Zero_Mercy_Tour_1600x1707_website.png?v=3\"}]}}";
+
+int main() {
+    // ---- reading pages
+    BPBallSpec s;
+    ok(BPParseBallPage(kStorm, "https://www.stormbowling.com/storm-pitch-black-bowling-ball", s), "Storm page read");
+    ok(s.brand == "Storm" && s.name == "Pitch Black", "Storm brand and name (title case from the h1)");
+    ok(s.sku == "BBMTUB", "Storm SKU from the meta tag");
+    ok(s.coverstock == "Controll Urethane" && s.core == "Capacitor", "Storm coverstock and core (Weight Block)");
+    ok(s.finish == "1000 Grit" && s.durometer == "74-76" && s.flare == "Medium-Low", "Storm finish, durometer, flare (S_ dropped)");
+    ok(near(s.rg, 2.56) && near(s.diff, 0.023) && near(s.asym, 0) && !s.asymmetric, "Storm RG / diff, symmetric");
+    ok(StrHas(s.image, "PITCH%20BLACK_00000.png"), "Storm picture: the Ball Image download");
+    ok(StrHas(s.spinBase, "Sequencing/BBMTUB/BBMTUB_"), "Storm turntable address from the SKU");
+
+    BPBallSpec a;
+    ok(BPParseBallPage(kStormAsym, "https://www.stormbowling.com/storm-ion-max-bowling-ball", a), "Storm asymmetric page read");
+    ok(a.asymmetric && near(a.asym, 0.018), "asymmetric with no number: the game's median 0.018");
+    ok(a.core == "Element Max AI", "underscores in a value are spaces");
+
+    BPBallSpec h;
+    ok(BPParseBallPage(kHammerSolid, "https://hammerbowling.com/products/zero-mercy-solid", h), "Hammer .json read");
+    ok(h.brand == "Hammer" && h.name == "Zero Mercy Solid", "Hammer brand (vendor) and title");
+    ok(h.coverType == "Solid Reactive" && h.core == "Super Offset", "Hammer cover type and core");
+    ok(h.finish == "500, 1500 Siaair Micro Pad" && h.lane == "Heavy oil" && h.reaction == "Xtreme hook", "Hammer finish, lane, reaction");
+    ok(h.weights == 3, "Hammer: three weights in the table");
+    ok(near(h.rg, 2.524) && near(h.diff, 0.053) && near(h.asym, 0.020) && h.asymmetric, "Hammer: the 15 lb line is used");
+    ok(StrHas(h.image, "Zero_Mercy_Solid_1600x1707"), "Hammer picture: the first image (the ball, not the core)");
+    ok(StrHas(h.coverstock, "HK22C"), "Hammer coverstock (with its \\u00b2)");
+
+    BPBallSpec t;
+    ok(BPParseBallPage(kHammerTour, "https://hammerbowling.com/products/zero-mercy-tour", t), "Hammer Tour read (label and value in one paragraph)");
+    ok(near(t.rg, 2.469) && near(t.diff, 0.034) && near(t.asym, 0.013), "Tour: 15 lb line");
+
+    BPBallSpec bad;
+    ok(!BPParseBallPage("<html><body>Nothing here</body></html>", "https://example.com/x", bad), "a page without RG / diff is refused");
+    ok(!bad.error.empty(), "...with a reason");
+
+    // ---- where the page and its .json are
+    ok(BPBallFetchUrl("https://hammerbowling.com/products/zero-mercy-solid?variant=1") == "https://hammerbowling.com/products/zero-mercy-solid.json",
+       "Shopify product: fetch .json");
+    ok(BPBallFetchUrl("https://www.stormbowling.com/storm-pitch-black-bowling-ball") == "https://www.stormbowling.com/storm-pitch-black-bowling-ball",
+       "Storm: fetch the page itself");
+
+    // ---- the mapping (the fit: tools/dev/balls/fit_balls.py predict)
+    BPBallGame g = BPBallMap(h);
+    ok(near(g.hookRaw, 9.26, 0.02) && g.hook == 9.5f, "Zero Mercy Solid hook 9.26 -> 9.5");
+    ok(near(g.lengthRaw, 6.04, 0.02) && g.length == 6.0f, "Zero Mercy Solid length 6.04 -> 6");
+    ok(g.power == 7 && g.polishing == 2, "power 7; 500/1500 -> the 2000 column");
+    ok(g.cover == BP_REACTIVE, "solid reactive cover");
+    ok(near(g.rgMin, 2.524) && near(g.rgMax, 2.577) && near(g.rgInt, 2.557), "inertia: RG, RG + diff, RG + diff - asym");
+    BPBallGame gt = BPBallMap(t);
+    ok(near(gt.hookRaw, 6.71, 0.02) && gt.hook == 6.5f, "Tour hook 6.71 -> 6.5");
+    ok(near(gt.lengthRaw, 5.39, 0.02) && gt.length == 5.5f, "Tour length 5.39 -> 5.5");
+    ok(gt.polishing == 1, "Tour: 500/1000 -> the 1000 column");
+    BPBallGame gs = BPBallMap(s);
+    ok(gs.cover == BP_URETHANE && gs.polishing == 1, "Pitch Black: urethane, 1000 grit");
+    BPBallSpec pol = t;
+    pol.finish = "Reacta Gloss";
+    pol.coverType = "Pearl Reactive";
+    ok(BPBallMap(pol).polishing == 4, "polished -> the 4000 column");
+    ok(BPGritColumn(3000, false) == 3 && BPGritColumn(500, false) == 0 && BPGritColumn(4000, false) == 4 && BPGritColumn(6000, false) == 4,
+       "grit columns");
+
+    // ---- the store balls' real cores (BallCores.h, from real_balls.csv)
+    const BPBallCore *c = BPBallCoreFor("Phaze II");
+    ok(c && near(c->rg, 2.48) && near(c->diff, 0.051) && near(c->asym, 0), "Phaze II's real core");
+    c = BPBallCoreFor("Ion Max");
+    ok(c && near(c->asym, 0.014), "Ion Max: asymmetric");
+    ok(!BPBallCoreFor("Smilie") && !BPBallCoreFor(nullptr), "a game-only ball has none");
+
+    printf("ball import: %d/%d passed\n", checks - fails, checks);
+    return fails ? 1 : 0;
+}

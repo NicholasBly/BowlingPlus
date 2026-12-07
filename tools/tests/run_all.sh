@@ -21,6 +21,8 @@ run "settings store (never saved over before they load)" python3 tools/tests/con
 run "typed RPM (parser and label)" python3 tools/tests/spin/run.py
 run "realistic oil model (lane wear, ball oil, grip)" python3 tools/tests/oil/run.py
 run "ball types (reactive / urethane / plastic)" python3 tools/tests/balls/run.py
+run "custom ball import (pages, the spec-to-game mapping, real cores)" python3 tools/tests/ballimport/run.py
+run "custom ball texture (the logo once, one colour or a pattern, the sheet)" python3 tools/tests/balltex/run.py
 run "don't re-oil, the oil push, the grip owner (live decisions)" python3 tools/tests/keepoil/run.py
 run "oil rings picture + PNG writer" python3 tools/tests/rings/run.py
 run "Match Up BP skin (the drawn look-alike)" python3 tools/tests/bptex/run.py

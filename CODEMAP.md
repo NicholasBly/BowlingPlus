@@ -111,7 +111,7 @@ work this frame, most check every few frames):
    the ball), `OwTextTick` (menu and debug text), then `Bp179Tick` (1.7.9) -> `TrajTick` (custom trajectory line),
    `NotchTick` (replay below the notch), then `Bp181Tick` (1.8.1) -> `ShotKeepTick` (keep board, camera stays put), `ReplaySoundTick` (replay sound).
 6. `SpareTick` (spare mode), `CurrentBallTick`, `SkinDataTick`, `SkinRefreshTick`, `InHandFallbackTick` (Match Up
-   skins), `ArsenalTick` (search and order).
+   skins), `CustomBallsTick` (1.8.2 custom balls and Real core: `CbCoreTick`, `CbSkinTick`), `ArsenalTick` (search and order).
 
 Android also has `OverlayFpsTick` (asks the window for its top refresh rate while a BowlingPlus panel is open).
 iOS has `PrivacyTick` on its own timer.
@@ -277,6 +277,18 @@ the game, what it undoes.
   `BFScreenMaxHz` on Android).
 - **Pin sounds** (taken out before 1.8.2's release, to come back to later): the whole feature is kept on the branch
   `research-pin-sounds`, and what was learned is in `docs/PIN_SOUNDS.md` and `VERIFIED_NOTES.md` section 5j.
+- **Custom balls and Real core** (1.8.2, `src/shared/CustomBalls.inc`; research `docs/BALL_IMPORT.md`, `VERIFIED_NOTES.md`
+  11c; design `docs/superpowers/specs/2026-12-07-custom-ball-import-design.md`): the menu imports a ball from its maker's
+  page on its own thread (the platform fetches the page and the photo: `importBallTapped` in `Menu.mm`, `importBall` in
+  `Menu.java`); `BFBallFetchUrl` (a Shopify product is read as `.json`), `BFBallParse` (`src/BallImport.h`: the page into a
+  spec sheet, and `BPBallMap`, the fit of the game's own Hook / Length on 107 real balls), `BFBallBuild` (the photo into the
+  game's 512 sheet and an icon, `src/BallTexture.h`: light evened, the logo found and shown once, one colour or a pattern),
+  the library in `BFDataDir()/balls` (`BFBallListJson`, `BFBallRemove`). `CustomBallsTick`: in Practice each library ball is
+  a device-only ball in the arsenal (a copy of a store entry under id 900000 + n, owned through the game's own
+  `CloneShopBall` + `AddItem`), taken out when you leave Practice and at the next start if a crash left one; `CbSkinTick`
+  hands its sheet to the ball in hand and its ball on the rack; `CbCoreTick` (Real core, `realCore`): the ball in play gets
+  its real RG / differential in the store entry (`src/BallCores.h`, generated from `tools/dev/balls/real_balls.csv`) and an
+  asymmetric core its intermediate axis in the inertia tensor. Realistic oil asks `CbCoverFor` for a custom ball's cover.
 - **Arsenal**: `ArsenalTick` filters and orders the Arsenal list (`BFSetArsenalQuery`, `BFArsenalLine`).
 - **Startup and network**: `TutorialTick` (`BFRequestSkipTutorial`, `BFMenuSetSkipTutorialVisible`),
   `StuckTick`, `SpinnerTick`, `DiagTick`; `BFDnsHookStart` / `BFDnsHookSlots`; `BFNetMonitorStart`, `BFNetTest`;
@@ -326,6 +338,8 @@ the game, what it undoes.
 | `ReplayManager.playSound` (a replay's sound) | The game; `ReplaySoundTick` turns it back on for a replay playing in the replayer. |
 | `RunPsycsTest._animation`'s "toScreenBackwards" state | The game; `ShotKeepTick` (camera stays put) puts it at its end once after a frozen shot. |
 | `RunPsycsTest.curTime2ShowMenu` (through `tapToSkipPinspotterAnim`) | The game; `ShotKeepTick` (tap to skip with the camera frozen, skip the pinsetter). |
+| The inventory's custom balls (items with store ids 900001+) and their store entries | `CustomBallsTick` only (added in Practice, taken out when you leave, leftovers at the start). |
+| A store ball's `RGmin` / `RGmax` / `RGmax1`, and the ball's inertia tensor's intermediate axis | The game; `CbCoreTick` while Real core is on in Practice (keeps `sCbCoreOrig`, puts them back). |
 
 ## 8. How to...
 
@@ -352,7 +366,7 @@ the game, what it undoes.
   Android-only test tools `ui`, the buttons on screen, `click <name or label>`, and `tutorial state|popup|close|skip`,
   the game's `TutorialManager` through its own methods, and `storeBalls`, every store ball with every field the game keeps for
   it (its trajectories too) plus its friction tables, `Client.Core.Constants`, the power-to-weight table
-  (`Parser.StatsParser`) and the player's strength, for the custom ball import (`docs/BALL_IMPORT.md`, `VERIFIED_NOTES.md` 11c), and `localBall`, a spike that puts a device-only copy of a store ball into the inventory: `BFTestUi` / `BFTestClick` / `BFTestTutorial` / `BFTestLocalBall` /
+  (`Parser.StatsParser`) and the player's strength, for the custom ball import (`docs/BALL_IMPORT.md`, `VERIFIED_NOTES.md` 11c), and `importBall <link>`, the custom ball import as the menu's Import button does it (`Menu.importBallNow`): `BFTestUi` / `BFTestClick` / `BFTestTutorial` /
   `BFTestStoreBalls`) runs
   `N.call` and prints the answer to logcat (tag `BowlingPlusTest`). The translator stops on the game's `SEVL` (spin-wait hint, "Undefined instruction
   0xd50320bf"), so the emulator's copy has `SEVL` / `WFE` made NOPs in the arm64 libraries' code
@@ -438,6 +452,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `keepBoard` | `keepBoard` | 1.8.1: the next shot starts on the board you started this one from (Practice; src/ShotKeep.h) |
 | `camStill` | `camStill` | 1.8.1: the camera stays where it was when the ball left your hand (looks only, everywhere) |
 | `autoAdvance` | `autoAdvance` | 1.8.1: skip the pinsetter after each shot (the game's own tap to skip; not in the tutorial) |
+| `realCore` | `realCore` | 1.8.2: every ball with known specs rolls with its real RG, differential and asymmetry (Practice; src/BallCores.h) |
 | `pinFricV2` | `(marker)` | - |
 
 ### Per-frame ticks (who calls each)
@@ -448,6 +463,9 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `PrivacyTick` | `src/Privacy.mm` | `BFPrivacyStart` |
 | `ArsenalTick` | `src/shared/ArsenalSearch.inc` | `TickAll` |
 | `BannerTopTick` | `src/shared/Banner.inc` | `TickAll` |
+| `CbCoreTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
+| `CbSkinTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
+| `CustomBallsTick` | `src/shared/CustomBalls.inc` | `TickAll` |
 | `BgTick` | `src/shared/EngineMethods.inc` | `TickAll` |
 | `NoTapTick` | `src/shared/GameModes.inc` | `TickAll` |
 | `FpsTick` | `src/shared/HighFps.inc` | `TickAll` |
@@ -586,6 +604,41 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | **Pin physics fix** | |
 | `static void SetCDM(void *rb, int mode)` | - |
 | `static void *BallBody()` | - |
+
+#### `src/shared/CustomBalls.inc` (30)
+
+| Function | What it does |
+|---|---|
+| `static Str CbDir()` | - |
+| `static Str CbFile(int id, const char *what)` | - |
+| `static void CbReadLocked()` | balls.json -> sCbList (once) |
+| `static bool CbWriteLocked()` | - |
+| `static Json CbSummary(const BPBallSpec &s, const BPBallGame &g)` | what the menu shows for a ball |
+| `Str BFBallFetchUrl(const Str &link)` | The address to fetch for a product link (a Shopify store's product: its .json). |
+| `Str BFBallParse(const Str &url, const Str &body)` | Reads a fetched page; on success it waits for its photo (BFBallBuild). |
+| `Str BFBallBuild(const uint8_t *rgba, int w, int h)` | The photo of the page read last (RGBA, rows top to bottom): builds the ball's sheet and icon, adds it to the library. |
+| `Str BFBallListJson()` | The library for the menu: [{id, name, brand, line, ...}]. |
+| `void BFBallRemove(int id)` | - |
+| `static void *CbHolder()` | - |
+| `static void *CbInventory(void *holder)` | ItemHolder._inventory (InventoryItemHolder) |
+| `static int CbOff(void *obj, const char *name)` | - |
+| `static void CbSetF(void *obj, const char *name, float v)` | - |
+| `static void CbSetI(void *obj, const char *name, int v)` | - |
+| `static void *CbItemByShop(void *holder, int shopId)` | The item the game holds for a store id (or null). |
+| `static void CbInventoryChanged(void *holder, bool save)` | the rack and arsenal refresh; the local copy saved |
+| `static void CbLeaveCurrent(void *holder)` | The ball in your hand isn't ours any more: the game's current ball becomes another owned ball. |
+| `static void CbRemoveAll(bool leftovers)` | Takes our balls out (leaving Practice) or any left over from an earlier run. |
+| `static void *CbTemplate()` | A store ball to copy |
+| `static void CbApplyNumbers(CbLive &l, void *shop)` | our store entry's numbers (Real core decides the RG) |
+| `static bool CbAdd(CbLive &l, void *tmpl)` | Our store entry and owned ball for a library ball (Practice, at the rack or the screens above it). |
+| `static void *CbTexture(CbLive &l)` | the ball's sheet, made once from its PNG |
+| `static CbLive *CbLiveForShopId(int sid)` | - |
+| `static int CbCoverFor(const Str &name)` | The realistic-oil cover of a library ball by its name, or -1 (RealisticOil.inc asks this first). |
+| `static void CbSkinTick()` | Our sheet on the ball in your hand and on our balls on the rack. |
+| `static void CbCoreRestore()` | - |
+| `static void CbCoreTick(bool practice)` | - |
+| `static void CustomBallsTick()` | Every frame: the library into the game in Practice, out of it otherwise; the look; Real core. |
+| `static Str CustomBallsLine()` | Copy debug info's line. |
 
 #### `src/shared/DebugInfo.inc` (3)
 
@@ -1106,6 +1159,12 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 |---|---|
 | `NSString *BFWriteBackup(void)` | - |
 
+#### `src/BallCores.h` (1)
+
+| Function | What it does |
+|---|---|
+| `inline const BPBallCore *BPBallCoreFor(const char *name)` | The real core of a store ball by its in-game name (exact), or null. |
+
 #### `src/BallCovers.h` (4)
 
 | Function | What it does |
@@ -1114,6 +1173,41 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline int BPBallCover(const char *name, int *how)` | The cover for a ball name (BP_REACTIVE / BP_URETHANE / BP_PLASTIC); *how says why (BP_HOW_*). |
 | `inline const char *BPCoverName(int cover)` | - |
 | `inline const char *BPCoverHow(int how)` | - |
+
+#### `src/BallImport.h` (17)
+
+| Function | What it does |
+|---|---|
+| `inline Str BPHtmlUnescape(const Str &s)` | "&ndash;" etc. in page text: the few entities product pages use; numeric ones become UTF-8. |
+| `inline std::vector<Str> BPHtmlLines(const Str &h)` | A page's visible text, one line per paragraph / row / break (table cells joined by a space), scripts dropped. |
+| `inline Str BPMetaProp(const Str &h, const char *key)` | content="..." of the first <meta itemprop="key" ...>. |
+| `inline Str BPTitleCase(const Str &s)` | "PITCH BLACK" -> "Pitch Black" (words in capitals only; "!Q" and "A.I." stay). |
+| `inline float BPNumAfter(const Str &l, const char *key)` | The number after "(" in "RG (2.524)". |
+| `inline bool BPHasWordAsym(const Str &low)` | "asymmetric", "asymmetrical", "asym" as a word |
+| `inline void BPReadWeightLine(const Str &l, BPBallSpec &s, bool &have15)` | "15 lb - RG (2.524) DIFF (0.053) ASY (0.020)" |
+| `inline bool BPParseShopify(const Str &body, BPBallSpec &s)` | - |
+| `inline bool BPParseCommercebuild(const Str &h, BPBallSpec &s)` | - |
+| `inline Str BPBallFetchUrl(const Str &link)` | The address to fetch for a product link: a Shopify product (/products/<name>) is read as .json. |
+| `inline bool BPParseBallPage(const Str &body, const Str &url, BPBallSpec &s)` | Reads a fetched page (HTML or a Shopify .json) into s. |
+| `inline int BPGritColumn(float grit, bool polished)` | The friction table's column for a finish: polished -> 4000; otherwise the nearest of 500..4000 grit (log scale). |
+| `inline float BPHalfStep(float v)` | - |
+| `inline void BPFinishTerms(const Str &finish, float &grit, bool &polished, bool &sheen)` | The finish as grit (the last step of "500, 1500 Siaair"; "4K" is 4000) and whether it's polished or a sheen. |
+| `inline BPBallGame BPBallMap(const BPBallSpec &s)` | - |
+| `inline Json BPBallSpecJson(const BPBallSpec &s)` | - |
+| `inline BPBallSpec BPBallSpecFrom(const Json &j)` | - |
+
+#### `src/BallTexture.h` (8)
+
+| Function | What it does |
+|---|---|
+| `inline bool BPFindBallDisc(const BPImage &im, float &cx, float &cy, float &r)` | Where the ball is in the photo: from its cut-out (alpha), else from the colour that differs from the corners. |
+| `inline void BPSample(const BPImage &im, float x, float y, float out[4])` | Bilinear RGBA sample (x, y in pixels, clamped). |
+| `inline void BPBoxBlur(std::vector<float> &v, std::vector<float> &wt, int W, int H, int rad)` | A box blur of a float plane, of radius rad (three passes approximate a Gaussian); weights let masked pixels out. |
+| `inline bool BPBallLookFrom(const BPImage &photo, BPBallLook &L, int n = 384)` | The photo's ball, light evened and the logo found (work size n). |
+| `inline void BPBallLookAt(const BPBallLook &L, float f, float u, float rt, uint8_t out[4])` | The ball's colour in a direction (unit; f = towards the photo's front, u = its up, rt = its right): the photo on the front half, the same... |
+| `inline bool BPBallDirAt(float uMesh, float v, float d[3])` | The direction (in the measuring tool's OBJ frame) a texel of one ball half shows, or false off both discs. uMesh, v: the mesh's UV (u in... |
+| `inline BPImage BPBallSheet(const BPBallLook &L, const float front[3], const float up[3], bool mirror, int s...` | The game's 512 sheet for the look, both halves the same ball. front / up: where the photo's front and up go on the ball (OBJ frame, unit,... |
+| `inline BPImage BPBallIcon(const BPImage &photo, int size = 256)` | The arsenal's picture: the photo's ball, square, size x size, with its cut-out kept. |
 
 #### `src/Bridge.mm` (2)
 
@@ -1236,7 +1330,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (144)
+#### `src/Menu.mm` (148)
 
 | Function | What it does |
 |---|---|
@@ -1352,6 +1446,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)searchTapped` | - |
 | `- (void)clearTapped` | - |
 | `- (BOOL)textFieldShouldReturn:(UITextField *)textField` | - |
+| `- (void)realCoreChanged:(UISwitch *)s` | - |
+| `- (void)importBallTapped` | A custom ball: the page (NSURLSession), its photo decoded to RGBA here, the rest in CustomBalls.inc. |
+| `- (void)refreshBallList` | The library under the import field: each ball with its numbers and a Remove button. |
+| `- (void)removeBallTapped:(UIButton *)b` | - |
 | `- (void)resumeTapped` | - |
 | `- (void)refresh` | - |
 | `- (void)syncControls` | - |
@@ -1829,7 +1927,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (20)
+#### `android/native/Game.cpp` (19)
 
 | Function | What it does |
 |---|---|
@@ -1853,7 +1951,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static Str TestValue(const Str &t, const unsigned char *p)` | one field's value, by its C# type name |
 | `static Str TestFields(void *obj, Il2CppClass *k, bool statics)` | "name=value ..." for every instance field of obj (parents first), or of k's static fields when obj is null. |
 | `Str BFTestStoreBalls()` | - |
-| `Str BFTestLocalBall(const Str &arg)` | - |
 
 #### `android/native/Il2Cpp.cpp` (29)
 
@@ -1889,7 +1986,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `bool IL::Alive(void *o)` | - |
 | `const MethodInfo *IL::FindMethodSig(Il2CppClass *k, const char *name, int argc, const char *const *types)` | - |
 
-#### `android/native/Jni.cpp` (36)
+#### `android/native/Jni.cpp` (37)
 
 | Function | What it does |
 |---|---|
@@ -1930,6 +2027,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void JNICALL N_pinPreviewTexture(JNIEnv *env, jclass, jbyteArray jrgba, jint side)` | - |
 | `static jboolean JNICALL N_pinPreviewRender(JNIEnv *env, jclass, jfloat angle, jint w, jint h, jintArray jout)` | - |
 | `static jbyteArray JNICALL N_pinWrap(JNIEnv *env, jclass, jbyteArray jsrc, jint ww, jint wh, jbyteArray jtmp...` | OilUI.mm SavePinImage, the two pixel steps (PinWrap.h, shared with iOS). |
+| `static jstring JNICALL N_ballBuild(JNIEnv *env, jclass, jbyteArray jpx, jint w, jint h)` | A custom ball's photo (RGBA, w x h) from the menu: its sheet and icon made and saved (CustomBalls.inc). |
 | `static void JNICALL N_pinFill(JNIEnv *env, jclass, jbyteArray jpx, jint side, jboolean clean)` | - |
 | **Inside JNI_OnLoad, FindClass uses the class loader that is loading this library: the game'** | |
 | `static jclass FindAppClass(JNIEnv *env, const char *name)` | - |
@@ -2125,7 +2223,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int u16(byte[] b, int o) { return (b[o] & 0xff) \| (b[o + 1] & 0xff) << 8; }` | - |
 | `static long u32(byte[] b, int o) { return (b[o] & 0xffL) \| (b[o + 1] & 0xffL) << 8 \| (b[o + 2] & 0xffL) <...` | - |
 
-#### `android/java/com/bowlingplus/Menu.java` (60)
+#### `android/java/com/bowlingplus/Menu.java` (64)
 
 | Function | What it does |
 |---|---|
@@ -2178,6 +2276,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void onPinPicked(String msg) { if (pinImageLabel != null) pinImageLabel.setText(msg); tickRefresh(); }` | - |
 | `static void copyAsync(final Button b, final String reset, final boolean withLog)` | - |
 | `static void copy(Button b, String reset, String text)` | - |
+| `static void importBall(final String link)` | ---- custom balls: the import runs on its own thread (the page, then its photo), the native side does the rest |
+| `static String importBallNow(String link, Found found)` | The whole import, blocking (the menu's thread, or the emulator trial's "importBall"): what to tell the player. |
+| `static byte[] httpGet(String url, int max) throws Exception` | - |
+| `static void refreshBallList()` | The library under the import field: each ball with its numbers and a Remove button. |
 | `static void checkForUpdates()` | - |
 | `static void setText(TextView t, String s)` | The menu refreshes twice a second; re-setting identical text still costs a layout pass of the whole menu, which is felt while scrolling. |
 | `static void setTextOrHide(TextView t, String s)` | - |

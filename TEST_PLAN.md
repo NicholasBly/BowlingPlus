@@ -99,6 +99,20 @@ debug info** right after it.
 1. Ringer switch on silent, Sound with the ringer off on: the game's sound plays, the volume buttons change it, music
    from another app keeps playing. Off: silent on silent, as the game does. Debug info's `ringer:` line.
 
+### Custom balls and Real core (1.8.2; Play tab, Custom balls)
+1. Paste `https://hammerbowling.com/products/zero-mercy-solid`, tap Import: "Found Zero Mercy Solid, getting its
+   picture", then "Added Zero Mercy Solid: Hook 9.5, Length 6, Power 7, 2000 grit | RG 2.524, diff 0.053, asym 0.020 |
+   reactive". Same for `.../zero-mercy-tour` (Hook 6.5, Length 5.5, 1000 grit) and a Storm page
+   (`https://www.stormbowling.com/storm-pitch-black-bowling-ball`: urethane). Both are listed with a Remove button.
+2. Practice: both are in your arsenal and on the rack, with their own look (the Tour all dark red with its logo once;
+   the Solid's pour all round, the logo once); their stat bars show those numbers. Pick one: the ball in your hand has
+   the same look; throw it. Note which way the logo faces in your hand.
+3. Leave Practice (a challenge or the main menu): they're gone from the arsenal, and the ball you hold is one of your
+   own. Back in Practice: they're back. Remove one: it's gone next time the rack comes up.
+4. Real core on (Practice): debug info's `custom balls:` line shows the ball in play's real core
+   (`Phaze II: RG 2.480 / 2.531 / 2.531`; a custom asymmetric ball's third number is lower, and `tensor axes set` counts
+   up each shot). A ball the game made up: "no real core known". Off: `entries changed 0`.
+
 ### Keep board and camera stays put (1.8.1)
 1. **Keep my board** (Play tab, Your shot; Practice). Stand on board 37 (the bubble on your shoes), throw hard to the
    right. When the next shot's set up the bubble says 37 again (before it would say 36, 35...), and the feet are already

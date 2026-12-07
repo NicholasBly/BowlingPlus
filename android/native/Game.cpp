@@ -25,6 +25,7 @@
 #include "shared/OilCustom.inc"
 #include "shared/OilColors.inc"
 #include "shared/PlayTools.inc"
+#include "shared/CustomBalls.inc"
 #include "shared/RealisticOil.inc"
 #include "shared/Trajectory.inc"
 #include "shared/YourShot.inc"
@@ -403,84 +404,6 @@ Str BFTestStoreBalls() {
         for (const Str &w : StrSplit(all, " "))
             if (w.find("=obj") == Str::npos && w.find("=null") == Str::npos && w.find("=array(") == Str::npos) keep += w + " ";
         out += "InventaryData: " + keep + "\n";
-    }
-    return out;
-}
-
-// ---- the emulator trial's device-only ball (TestBridge "localBall [shop id]"; nothing calls it on a phone): a spike
-// for the custom ball import. A copy of a store ball under a new id goes into the store list (not for sale), and an
-// owned copy of it into the inventory the way the game's own custom ball inventory makes one (CloneShopBall, then
-// AddItem). Answers what the game then finds by those ids, so the trial can go on to pick it and throw it.
-static void *sTestLocalShop = nullptr, *sTestLocalItem = nullptr;
-Str BFTestLocalBall(const Str &arg) {
-    int tid = arg.empty() ? 301 : atoi(arg.c_str());
-    void *holder = ReadStaticObj(N.ih_instance, N.ItemHolder, "_instance");
-    void *list = ShopItemsList();
-    if (!holder || !list) return "no ItemHolder / store list yet";
-    ListView lv;
-    if (!ReadList(list, lv)) return "store list unreadable";
-    void *tmpl = nullptr;
-    int idOff = -1, nameOff = -1, sellOff = -1;
-    for (int i = 0; i < lv.size && !tmpl; i++) {
-        void *it = lv.items[i];
-        if (!it || Str(ClassName(ClassOf(it)) ? ClassName(ClassOf(it)) : "") != "mdl_Shop_Item_Ball") continue;
-        idOff = FieldOffset(ClassOf(it), "itm_id");
-        if (idOff >= 0 && At<int>(it, idOff) == tid) tmpl = it;
-    }
-    if (!tmpl) return Fmt("no store ball %d", tid);
-    Il2CppClass *k = ClassOf(tmpl);
-    nameOff = FieldOffset(k, "itm_name");
-    sellOff = FieldOffset(k, "ifs");
-    typedef void *(*NewFn)(void *);
-    typedef int32_t (*SizeFn)(void *);
-    NewFn objNew = (NewFn)Api("il2cpp_object_new");
-    SizeFn instSize = (SizeFn)Api("il2cpp_class_instance_size");
-    if (!objNew || !instSize) return "no il2cpp_object_new";
-    Str out;
-    if (!sTestLocalShop) {
-        void *shop = objNew(k);
-        int sz = instSize(k);
-        memcpy((char *)shop + 16, (char *)tmpl + 16, sz - 16);   // every field after the object header
-        At<int>(shop, idOff) = 900001;
-        if (nameOff >= 0) At<void *>(shop, nameOff) = NewString("Zero Mercy (device only)");
-        if (sellOff >= 0) At<int>(shop, sellOff) = 0;
-        const MethodInfo *add = Meth(ClassOf(list), "Add", 1);
-        void *a1[] = { shop };
-        bool ok = false;
-        if (add) Invoke(add, list, a1, &ok);
-        out += Fmt("store copy of %d added as 900001: %s (size %d)\n", tid, ok ? "ok" : "FAILED", sz);
-        if (ok) sTestLocalShop = shop;
-    }
-    int invOff = FieldOffset(N.ItemHolder, "_inventory");
-    void *inv = invOff >= 0 ? At<void *>(holder, invOff) : nullptr;
-    if (inv && sTestLocalShop && !sTestLocalItem) {
-        const MethodInfo *clone = Meth(ClassOf(inv), "CloneShopBall", 2), *addItem = Meth(ClassOf(inv), "AddItem", 1);
-        int pid = 0;
-        void *a2[] = { sTestLocalShop, &pid };
-        bool ok = false;
-        void *item = clone ? (void *)Invoke(clone, inv, a2, &ok) : nullptr;
-        out += Fmt("CloneShopBall: %s\n", item ? "ok" : "FAILED");
-        if (item && addItem) {
-            void *a3[] = { item };
-            Invoke(addItem, inv, a3, &ok);
-            out += Fmt("AddItem: %s\n", ok ? "ok" : "FAILED");
-            if (ok) sTestLocalItem = item;
-        }
-        if (const MethodInfo *upd = Meth(N.ItemHolder, "HandleInventoryItemUpdated", 0)) Invoke(upd, holder, nullptr, &ok);
-    }
-    if (sTestLocalItem) out += "item: " + TestFields(sTestLocalItem, ClassOf(sTestLocalItem), false) + "\n";
-    // what the game finds by those ids now
-    if (const MethodInfo *byShop = Meth(N.ItemHolder, "GetShopItemById", 1)) {
-        int sid = 900001;
-        void *a[] = { &sid };
-        out += Fmt("GetShopItemById(900001): %s\n", Invoke(byShop, holder, a) ? "found" : "null");
-    }
-    if (sTestLocalItem) {
-        int iid = At<int>(sTestLocalItem, 0x10);
-        if (const MethodInfo *byId = Meth(N.ItemHolder, "GetItemById", 1)) {
-            void *a[] = { &iid };
-            out += Fmt("GetItemById(%d): %s\n", iid, Invoke(byId, holder, a) ? "found" : "null");
-        }
     }
     return out;
 }

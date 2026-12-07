@@ -4,7 +4,7 @@
 #   waitlog <text> <s>        wait for a line in the game's log
 #   waitbp <text> <s>         wait for text in BowlingPlus's Copy debug info (a grep pattern, no spaces: . for one)
 #   sleep <s> | shot <label> [box: 640 for full size] | tap <x> <y> <label> | swipe <x1> <y1> <x2> <y2> <ms> <label>
-#   bp <cmd> [arg]            a BowlingPlus command (TestBridge): debug, log, set key=value, skipTutorial, storeBalls, localBall,
+#   bp <cmd> [arg]            a BowlingPlus command (TestBridge): debug, log, set key=value, skipTutorial, storeBalls, importBall <link>, ballList,
 #                             ui (the buttons on screen), click <name or label>, tutorial state|popup|close|skip,
 #                             menu <tab> (opens the menu on that tab) | menu close
 #   watch <s> <every>         screenshots every <every> s for <s> s
@@ -65,11 +65,14 @@ bp debug
 # Every store ball's data (the catalog the game got), its friction tables and physics constants: research for the custom
 # ball import (the balls' spec sheets against what the game made of them).
 bp storeBalls
-# A device-only ball (spike for the custom ball import): a copy of a store ball under a new id, owned the way the game's
-# own custom ball inventory makes one. A new guest account has no ball, so this is the ball the rack should get.
-bp localBall
-sleep 5
-bp localBall
+# 1.8.2 custom balls: the two Zero Mercys imported as the menu's Import button does it (the page and its photo from
+# Hammer's store), Real core on; in Practice they join the arsenal as device-only balls (debug info's custom balls line).
+bp importBall https://hammerbowling.com/products/zero-mercy-solid
+bp importBall https://hammerbowling.com/products/zero-mercy-tour
+bp importBall https://www.stormbowling.com/storm-pitch-black-bowling-ball
+bp set realCore=1
+sleep 8
+bp ballList
 
 # Found: offline (the game can't reach its server from here: debug info's offline=1) a new guest account has no ball
 # (keep board's `ball -1`), so the ball on the rack can't be picked and there's no throw yet.
@@ -89,6 +92,7 @@ bp tutorial state
 tap 105 167 rack-ball
 sleep 20
 shot after-ball 640
+bp debug
 bp debug
 
 # A throw from the start position: a swipe from the shoes up the lane (not from the bottom edge: Android's "go home").
@@ -115,3 +119,17 @@ sleep 15
 shot after-shot-2 640
 bp debug
 watch 30 15
+
+# 1.8.2: a custom ball from the rack (the second slot), in the hand and thrown; debug info's custom balls line after.
+tap 105 265 custom-ball
+sleep 20
+shot custom-ball 640
+bp debug
+swipe 120 430 120 150 350 custom-throw
+sleep 2
+shot custom-throw-2s 640
+sleep 4
+shot custom-throw-6s 640
+sleep 10
+bp debug
+

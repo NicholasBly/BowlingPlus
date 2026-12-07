@@ -180,6 +180,7 @@ static OwBall *OwCurrentBall() {
             OwYoursLoad();
             auto y = sOwYours.find(b.name);
             if (y != sOwYours.end()) { b.cover = y->second; b.how = OW_HOW_YOURS; }
+            else if ((b.cover = CbCoverFor(b.name)) >= 0) b.how = BP_HOW_TABLE;   // a custom ball: its spec sheet's cover
             else b.cover = BPBallCover(b.name.c_str(), &b.how);
             b.known = true;
             OwLog("ball oil: %s is %s (%s)", b.name.c_str(), BPCoverName(b.cover), b.how == OW_HOW_YOURS ? "set by you" : BPCoverHow(b.how));
@@ -195,7 +196,11 @@ static void OwAsks(OwBall *b) {
     int ask = sOwCoverAsk.exchange(-2);
     if (ask != -2 && !b->name.empty()) {
         OwYoursLoad();
-        if (ask < 0) { sOwYours.erase(b->name); b->cover = BPBallCover(b->name.c_str(), &b->how); }
+        if (ask < 0) {
+            sOwYours.erase(b->name);
+            if ((b->cover = CbCoverFor(b->name)) >= 0) b->how = BP_HOW_TABLE;
+            else b->cover = BPBallCover(b->name.c_str(), &b->how);
+        }
         else { sOwYours[b->name] = ask; b->cover = ask; b->how = OW_HOW_YOURS; }
         OwYoursSave();
         sRgVersion++;

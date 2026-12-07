@@ -278,7 +278,6 @@ Str BFTestUi();                    // Game.cpp: the emulator trial's menu tools
 Str BFTestClick(const Str &want);
 Str BFTestTutorial(const Str &what);
 Str BFTestStoreBalls();
-Str BFTestLocalBall(const Str &arg);
 
 static bool GameCmd(const Str &cmd, const Str &arg, Str &out) {
     if (cmd == "state") { out = StateJson().Dump(); return true; }
@@ -287,7 +286,6 @@ static bool GameCmd(const Str &cmd, const Str &arg, Str &out) {
     if (cmd == "click") { out = BFTestClick(arg); return true; }   // ...and press one
     if (cmd == "tutorial") { out = BFTestTutorial(arg); return true; }   // ...and the game's tutorial
     if (cmd == "storeBalls") { out = BFTestStoreBalls(); return true; }   // ...and every store ball's data (research)
-    if (cmd == "localBall") { out = BFTestLocalBall(arg); return true; }   // ...and a device-only ball (spike)
     if (cmd == "lobby") { out = BFPracticeLobbyOpen() ? "1" : "0"; return true; }   // the practice pattern screen is open
     if (cmd == "hud") {          // flags: the practice pattern screen is open, the loft slider should show (holding the ball), in Practice
         out = Str(BFPracticeLobbyOpen() ? "1" : "0") + (BFLoftHudVisible() ? "1" : "0") + (gBFStatus.offline ? "1" : "0");
@@ -401,6 +399,11 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
         return NewJStr(env, o + "]");
     }
     if (cmd == "kegelText") return NewJStr(env, KegelFromText(arg).Dump());
+    // custom balls (the menu's import, on its own thread; nothing here touches the game)
+    if (cmd == "ballUrl") return NewJStr(env, BFBallFetchUrl(arg));
+    if (cmd == "ballParse") { size_t nl = arg.find('\n'); return NewJStr(env, nl == Str::npos ? Str("{}") : BFBallParse(arg.substr(0, nl), arg.substr(nl + 1))); }
+    if (cmd == "ballList") return NewJStr(env, BFBallListJson());
+    if (cmd == "ballRemove") { BFBallRemove(atoi(arg.c_str())); return nullptr; }
     // ---- everything else touches the game: Unity's thread
     if (!sStarted) return nullptr;
     bool known = true;
@@ -409,7 +412,7 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     // queue is first-in first-out, so they still run in the order they were sent.
     bool noReply = cmd == "pinTap" || cmd == "spare" || cmd == "spareNow" || cmd == "spareDismissed" || cmd == "arsenal" ||
                    cmd == "skipTutorial" || cmd == "applyHue" || cmd == "setCustom";
-    int timeout = noReply ? 0 : cmd == "storeBalls" ? 90000 : (cmd == "debug" || cmd == "ui" || cmd == "localBall" || cmd == "oilCompute" || cmd == "oilBuiltins" || cmd == "builtinSpec") ? 4000 : 1500;
+    int timeout = noReply ? 0 : cmd == "storeBalls" ? 90000 : (cmd == "debug" || cmd == "ui" || cmd == "oilCompute" || cmd == "oilBuiltins" || cmd == "builtinSpec") ? 4000 : 1500;
     if (timeout == 0) {
         RunOnGame([cmd, arg] { Str o; GameCmd(cmd, arg, o); }, 0);
         return nullptr;
@@ -506,6 +509,16 @@ static jbyteArray JNICALL N_pinWrap(JNIEnv *env, jclass, jbyteArray jsrc, jint w
     return a;
 }
 
+// A custom ball's photo (RGBA, w x h) from the menu: its sheet and icon made and saved (CustomBalls.inc).
+static jstring JNICALL N_ballBuild(JNIEnv *env, jclass, jbyteArray jpx, jint w, jint h) {
+    if (!jpx || w <= 0 || h <= 0 || env->GetArrayLength(jpx) < (jsize)w * h * 4) return NewJStr(env, BFBallBuild(nullptr, 0, 0));
+    jbyte *p = env->GetByteArrayElements(jpx, nullptr);
+    if (!p) return nullptr;
+    Str out = BFBallBuild((const uint8_t *)p, w, h);
+    env->ReleaseByteArrayElements(jpx, p, JNI_ABORT);
+    return NewJStr(env, out);
+}
+
 static void JNICALL N_pinFill(JNIEnv *env, jclass, jbyteArray jpx, jint side, jboolean clean) {
     if (!jpx || side <= 0 || env->GetArrayLength(jpx) < side * side * 4) return;
     jbyte *p = env->GetByteArrayElements(jpx, nullptr);
@@ -543,6 +556,7 @@ static void StartJavaSide(JNIEnv *env) {
         { (char *)"pinFill", (char *)"([BIZ)V", (void *)N_pinFill },
         { (char *)"pinPreviewTexture", (char *)"([BI)V", (void *)N_pinPreviewTexture },
         { (char *)"pinPreviewRender", (char *)"(FII[I)Z", (void *)N_pinPreviewRender },
+        { (char *)"ballBuild", (char *)"([BII)Ljava/lang/String;", (void *)N_ballBuild },
     };
     if (env->RegisterNatives(n, methods, sizeof(methods) / sizeof(methods[0])) != JNI_OK) {
         env->ExceptionClear();
