@@ -1,5 +1,28 @@
 [
 {
+"id": "202612071851-a08c06c",
+"branch": "test",
+"date": "2026-12-07T18:51:41Z",
+"before": "cbc9f3f3537a36ee07e1ed88a4231de5335e4557",
+"after": "a08c06cfd4a998e139ada23f07f0de15b119541f",
+"commits": [
+{
+"sha": "a08c06cfd4a998e139ada23f07f0de15b119541f",
+"subject": "Custom balls: the import tries a busy site again (Shopify answered 429 to a quick request in the emulator trial)"
+}
+],
+"badges": {
+"copy-debug-info": 1
+},
+"summary": {
+"files": 4,
+"added": 39,
+"removed": 12,
+"features": 1,
+"other": 9
+}
+},
+{
 "id": "202612071827-cbc9f3f",
 "branch": "test",
 "date": "2026-12-07T18:27:18Z",
