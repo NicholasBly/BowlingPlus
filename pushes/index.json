@@ -1,5 +1,26 @@
 [
 {
+"id": "202612072100-96bf54a",
+"branch": "test",
+"date": "2026-12-07T21:00:42Z",
+"before": "b89da127435c1605d5d1cd275c9e3e6235994500",
+"after": "96bf54ab202974ab67a4b671d3742501f7d44cf9",
+"commits": [
+{
+"sha": "96bf54ab202974ab67a4b671d3742501f7d44cf9",
+"subject": "Research request: the DLC texture cache, rack slots, Storm's turntable frames (ball_pages probes them by SKU)"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 26,
+"removed": 4,
+"features": 0,
+"other": 3
+}
+},
+{
 "id": "202612071957-b89da12",
 "branch": "test",
 "date": "2026-12-07T19:57:28Z",
