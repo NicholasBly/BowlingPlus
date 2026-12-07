@@ -919,6 +919,21 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   about 2021 (ids 250+): `power 7`, `extraPowerMax 3`, `conditionMax 1000`, no trajectories. `polishing`: 4 up to
   about 2020; from the box finish for ids 250-269 (2000 grit -> 2, 3000 -> 3, polished -> 4); 2 for everything since.
   So in the game, balls differ only by hook, length, power and grit: the core numbers are never used.
+- **The inventory** (`Managers.InventoryItemHolder`, `ItemHolder._inventory`): `_items` (`Dictionary<int, mdl_Item>`,
+  by the owned ball's `base_ide`) and `_reservedItems`; `ActiveItems` is `_reservedItems` when it's set (the game's
+  own custom ball inventory, `SwitchToCustomBallInventory(List<int> shop ids)`: clones of store balls with
+  `base_ide = shop id ^ 0x7fffffff`), else `_items`. `SaveInventory` writes `ActiveItems` to the local file
+  `inventory` (FSerialize); `LoadInventory` reads it at start; the server's list arrives through `SetInventoryItems`.
+- **[emulator, 1.907] A device-only ball works**: a copy of a store entry (`il2cpp_object_new` + the template's fields)
+  under a new `itm_id`, added to `ShopItemHolder._shopItems`, then `CloneShopBall(entry, 0)` + `AddItem` and
+  `ItemHolder.HandleInventoryItemUpdated()`: `GetShopItemById` and `GetItemById` find them, and the ball is on the rack
+  with the next refresh. `InventaryData._ballRenderersOnReturner` (`Dictionary<int, GameObject>`) holds the rack's ball
+  renderers; their `LoadDLCContentTexture.textureLoaded(our Texture2D)` shows our sheet (seen: Zero Mercy Tour dark
+  red, Pitch Black black). The arsenal's cell is `Bowling.GUI.BallCell` (`Id`, `_loadedIcon`: `LoadDLCIconuGUI` with a
+  `RawImage picture` and a `loading` object). Not checkable there: whether the server hears about such a ball (the
+  emulator's game is offline).
+- **[emulator] Hammer's Shopify store** answered 429 to a quick second request for a product's `.json`; a retry after a
+  pause worked.
 
 ## 12. Not verified yet
 
