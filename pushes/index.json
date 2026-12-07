@@ -1,5 +1,28 @@
 [
 {
+"id": "202612072202-1956c20",
+"branch": "test",
+"date": "2026-12-07T22:02:47Z",
+"before": "5ddeb9bad9bf84ea2b91d041f7e2382c8dd0a4b5",
+"after": "1956c20c7716a3dcd7a85c731fecda234f9e0521",
+"commits": [
+{
+"sha": "1956c20c7716a3dcd7a85c731fecda234f9e0521",
+"subject": "DiagTick: log open game windows every 20 s once the game is up (the scene search was every 2 s)"
+}
+],
+"badges": {
+"copy-debug-info": 1
+},
+"summary": {
+"files": 2,
+"added": 3,
+"removed": 3,
+"features": 1,
+"other": 1
+}
+},
+{
 "id": "202612072127-5ddeb9b",
 "branch": "test",
 "date": "2026-12-07T21:27:45Z",
