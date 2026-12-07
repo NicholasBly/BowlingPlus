@@ -1,5 +1,26 @@
 [
 {
+"id": "202612071852-b14c08e",
+"branch": "test",
+"date": "2026-12-07T18:52:27Z",
+"before": "a08c06cfd4a998e139ada23f07f0de15b119541f",
+"after": "b14c08e427aab9eed086bc7c0b83da2362c60d58",
+"commits": [
+{
+"sha": "b14c08e427aab9eed086bc7c0b83da2362c60d58",
+"subject": "Research request: how the arsenal shows a ball's icon"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 3,
+"removed": 3,
+"features": 0,
+"other": 1
+}
+},
+{
 "id": "202612071851-a08c06c",
 "branch": "test",
 "date": "2026-12-07T18:51:41Z",
