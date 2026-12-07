@@ -9,7 +9,8 @@ machine). Only the standard library.
 Storm (stormbowling.com): an HTML page whose spec values are written "S_<value>" (Coverstock, Finish, Symmetry...),
 plus a "Ball Image" download named <BALL>_00000.png. Hammer and the other Brunswick brands (Shopify stores): the same
 page with .json appended gives the product as JSON (title, body_html with the specs, images)."""
-import html, json, re, struct, sys, urllib.parse, urllib.request, zlib
+import html, json, os, re, struct, sys, urllib.parse, urllib.request, zlib
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
 
@@ -97,6 +98,17 @@ def show_storm(url, h):
                 continue
             shown.append(i)
             print('  html around %r: %s' % (k, re.sub(r'\s+', ' ', h[max(0, i - 400):i + 400])))
+    sku = re.search(r'itemprop="sku" content="([^"]+)"', h)
+    if sku:   # the 30-frame turntable named by the SKU: which frames exist, and three of them as pictures
+        base = 'https://stormproducts.nyc3.cdn.digitaloceanspaces.com/product_pages/Balls/Sequencing/%s/%s_' % (sku.group(1), sku.group(1))
+        have = [i for i in range(40) if get('%s%05d.png' % (base, i), head=True)[0] == 200]
+        print('  turntable %sNNNNN.png: frames %s' % (base, have))
+        if have:
+            try:
+                import image_peek
+                image_peek.main(['--max', '480'] + ['%s%05d.png' % (base, i) for i in (0, 4, 8, 15)])
+            except Exception as e:
+                print('  (no pictures: %s)' % e)
     for m in re.finditer(r'(?is)<script[^>]*application/ld\+json[^>]*>(.*?)</script>', h):
         print('  ld+json:', re.sub(r'\s+', ' ', m.group(1))[:800])
     for m in re.finditer(r'(?is)<iframe[^>]+src=["\']([^"\']+)', h):
