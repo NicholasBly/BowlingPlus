@@ -605,7 +605,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SetCDM(void *rb, int mode)` | - |
 | `static void *BallBody()` | - |
 
-#### `src/shared/CustomBalls.inc` (30)
+#### `src/shared/CustomBalls.inc` (32)
 
 | Function | What it does |
 |---|---|
@@ -631,7 +631,9 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void *CbTemplate()` | A store ball to copy |
 | `static void CbApplyNumbers(CbLive &l, void *shop)` | our store entry's numbers (Real core decides the RG) |
 | `static bool CbAdd(CbLive &l, void *tmpl)` | Our store entry and owned ball for a library ball (Practice, at the rack or the screens above it). |
+| `static void *CbLoadPng(const Str &path)` | a PNG file as a Texture2D (the game's own LoadImage) |
 | `static void *CbTexture(CbLive &l)` | the ball's sheet, made once from its PNG |
+| `static void *CbIcon(CbLive &l)` | its arsenal picture |
 | `static CbLive *CbLiveForShopId(int sid)` | - |
 | `static int CbCoverFor(const Str &name)` | The realistic-oil cover of a library ball by its name, or -1 (RealisticOil.inc asks this first). |
 | `static void CbSkinTick()` | Our sheet on the ball in your hand and on our balls on the rack. |

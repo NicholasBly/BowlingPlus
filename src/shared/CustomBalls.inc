@@ -7,7 +7,8 @@
 //    id (900000 + its number, not for sale, no skin file) holding the mapped numbers, owned the way the game's own custom
 //    ball inventory owns one (InventoryItemHolder.CloneShopBall + AddItem). They leave the inventory when you leave
 //    Practice (and the game's local copy is saved without them), and any left over from a crash go at the next start.
-//  - Its look: our sheet handed to the ball in your hand and to its ball on the rack (LoadDLCContentTexture.textureLoaded).
+//  - Its look: our sheet handed to the ball in your hand and to its ball on the rack (LoadDLCContentTexture.textureLoaded),
+//    and our picture on its arsenal cell (BallCell's LoadDLCIconuGUI RawImage); its store entry has no skin ids of its own.
 //  - Real core (gBF.realCore, Practice): the ball in play gets its real RG / differential in the store entry's
 //    RGmin / RGmax (the game rebuilds the inertia from them on every reset), and an asymmetric core its third axis in
 //    the Rigidbody's inertia tensor (the game never sets one). Store entries are put back when you leave or turn it off.
@@ -192,14 +193,14 @@ struct CbLive {                // a library ball in the game
     BPBallSpec spec;
     BPBallGame game;
     ObjRef shop, item;         // our store entry and our owned ball
-    Ref tex;                   // its sheet as a Texture2D
-    int texTries = 0;
+    Ref tex, icon;             // its sheet and its arsenal picture as Texture2Ds
+    int texTries = 0, iconTries = 0;
 };
 static std::vector<CbLive> sCbLive;
 static int sCbLiveVersion = 0;
 static bool sCbCleaned = false;
 static bool sCbPresent = false;               // our balls are in the inventory now
-static int sCbAdds = 0, sCbRemovals = 0, sCbLeftovers = 0, sCbSkins = 0, sCbFails = 0;
+static int sCbAdds = 0, sCbRemovals = 0, sCbLeftovers = 0, sCbSkins = 0, sCbIcons = 0, sCbFails = 0;
 static Str sCbLastError;
 
 static void *CbHolder() { return ReadStaticObj(N.ih_instance, N.ItemHolder, "_instance"); }
@@ -330,26 +331,15 @@ static bool CbAdd(CbLive &l, void *tmpl) {
     int no = CbOff(shop, "itm_name");
     if (no >= 0) At<void *>(shop, no) = NewString(l.spec.name.c_str());
     CbSetI(shop, "ifs", 0);   // not for sale
-    // its own skin list without the template's sheet (so the game loads none for it: textureLoaded is ours to call)
+    // its own, empty skin list: the game loads no sheet and no icon for it (ours go on in CbSkinTick)
     void *links = N.si_dlcLink >= 0 ? At<void *>(tmpl, N.si_dlcLink) : nullptr;
-    if (links && N.si_dlcLink >= 0) {
+    if (links) {
         Il2CppClass *lk = ClassOf(links);
         void *mine = NewObject(lk);
-        const MethodInfo *ctor = FindMethod(lk, ".ctor", 0, nullptr, nullptr), *add = FindMethod(lk, "Add", 1, nullptr, nullptr);
-        bool ok = false;
-        if (mine && ctor) Invoke(ctor, mine, nullptr, &ok);
-        if (ok && add) {
-            int skin = SkinDlcOf(tmpl);
-            ListView lv;
-            if (ReadList(links, lv))
-                for (int i = 0; i < lv.size; i++) {
-                    int id = ((int *)lv.items)[i];   // (a List<int>: its items are ints)
-                    if (id == skin) continue;
-                    void *a[] = { &id };
-                    Invoke(add, mine, a);
-                }
-            At<void *>(shop, N.si_dlcLink) = mine;
-        }
+        const MethodInfo *ctor = FindMethod(lk, ".ctor", 0, nullptr, nullptr);
+        bool made = false;
+        if (mine && ctor) Invoke(ctor, mine, nullptr, &made);
+        if (made) At<void *>(shop, N.si_dlcLink) = mine;
     }
     CbApplyNumbers(l, shop);
     const MethodInfo *ladd = FindMethod(ClassOf(list), "Add", 1, nullptr, nullptr);
@@ -372,13 +362,10 @@ static bool CbAdd(CbLive &l, void *tmpl) {
     return true;
 }
 
-static void *CbTexture(CbLive &l) {           // the ball's sheet, made once from its PNG
-    void *t = l.tex.get();
-    if (t) return t;
-    if (l.texTries >= 3 || !N.Texture2D || !N.T2D_ctor || !N.LoadImage || !N.Byte) return nullptr;
-    l.texTries++;
+static void *CbLoadPng(const Str &path) {   // a PNG file as a Texture2D (the game's own LoadImage)
+    if (!N.Texture2D || !N.T2D_ctor || !N.LoadImage || !N.Byte) return nullptr;
     std::vector<uint8_t> png;
-    if (!ReadFile(CbFile(l.id, "sheet"), png) || png.empty()) return nullptr;
+    if (!ReadFile(path, png) || png.empty()) return nullptr;
     Il2CppObject *tex = NewObject(N.Texture2D);
     if (!tex) return nullptr;
     int w = 2, h = 2;
@@ -392,8 +379,25 @@ static void *CbTexture(CbLive &l) {           // the ball's sheet, made once fro
     void *la[] = { tex, bytes };
     if (!InvokeBool(N.LoadImage, nullptr, la, false)) return nullptr;
     DontUnload(tex);
-    l.tex.set(tex);
     return tex;
+}
+
+static void *CbTexture(CbLive &l) {           // the ball's sheet, made once from its PNG
+    void *t = l.tex.get();
+    if (t || l.texTries >= 3) return t;
+    l.texTries++;
+    t = CbLoadPng(CbFile(l.id, "sheet"));
+    l.tex.set(t);
+    return t;
+}
+
+static void *CbIcon(CbLive &l) {              // its arsenal picture
+    void *t = l.icon.get();
+    if (t || l.iconTries >= 3) return t;
+    l.iconTries++;
+    t = CbLoadPng(CbFile(l.id, "icon"));
+    l.icon.set(t);
+    return t;
 }
 
 static CbLive *CbLiveForShopId(int sid) {
@@ -418,6 +422,45 @@ static void CbSkinTick() {
         for (int i = 0; tex && rpt && i < 2; i++) {
             void *comp = offs[i] >= 0 ? GetCompInChildren(At<void *>(rpt, offs[i]), N.tLoadDLCTex) : nullptr;
             if (comp) { ApplySkinIfNeeded(comp, tex, -1); sCbSkins++; }
+        }
+    }
+    // the arsenal's cells (Bowling.GUI.BallCell: Id = the owned ball's id, its LoadDLCIconuGUI's RawImage)
+    static Il2CppClass *cellK = nullptr;
+    static const MethodInfo *setTex = nullptr, *setEnabled = nullptr, *setActive = nullptr;
+    static bool looked = false;
+    if (!looked) {
+        looked = true;
+        setEnabled = Meth(FindClass("UnityEngine", "Behaviour"), "set_enabled", 1);
+        setActive = Meth(N.GameObject, "SetActive", 1);
+        cellK = FindClass("Bowling.GUI", "BallCell");
+        if (!cellK) cellK = FindClass("", "BallCell");
+        Il2CppClass *raw = FindClass("UnityEngine.UI", "RawImage");
+        setTex = raw ? Meth(raw, "set_texture", 1) : nullptr;
+    }
+    if (cellK && setTex && sFrame % 30 == 0) {
+        Il2CppArray *cells = FindAll(TypeOf(cellK));
+        for (size_t i = 0; i < Len(cells); i++) {
+            void *cell = Elem(cells, i);
+            if (!Alive(cell)) continue;
+            int io = CbOff(cell, "<Id>k__BackingField"), lo = CbOff(cell, "_loadedIcon");
+            if (io < 0 || lo < 0) break;
+            int id = At<int>(cell, io);
+            for (CbLive &l : sCbLive) {
+                void *it = l.item.get();
+                if (!it || (id != At<int>(it, N.item_baseId) && id != CB_SHOP_BASE + l.id)) continue;
+                void *icon = At<void *>(cell, lo), *pic = Alive(icon) ? At<void *>(icon, CbOff(icon, "picture")) : nullptr, *tex = CbIcon(l);
+                if (!Alive(pic) || !tex) continue;
+                void *a[] = { tex };
+                Invoke(setTex, pic, a);   // our picture, shown (the game's loader would wait for a file it has none of)
+                bool on = true, off = false;
+                void *e[] = { &on };
+                if (setEnabled) Invoke(setEnabled, pic, e);
+                int go = CbOff(icon, "loading");
+                void *spin = go >= 0 ? At<void *>(icon, go) : nullptr;
+                void *f[] = { &off };
+                if (setActive && Alive(spin)) Invoke(setActive, spin, f);
+                sCbIcons++;
+            }
         }
     }
     void *invd = ReadStaticObj(N.invd_instance, N.InventaryData, "_instance");
@@ -542,8 +585,8 @@ static void CustomBallsTick() {
 // Copy debug info's line.
 static Str CustomBallsLine() {
     return Fmt("1.8.2 custom balls: library %d, in the arsenal %d (added %d, taken out %d, left over %d, fails %d%s%s) | "
-               "look checks %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
+               "look checks %d, arsenal pictures %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
                (int)sCbLive.size(), sCbPresent ? (int)sCbLive.size() : 0, sCbAdds, sCbRemovals, sCbLeftovers, sCbFails,
-               sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbSkins, gBF.realCore ? "on" : "off",
+               sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbSkins, sCbIcons, gBF.realCore ? "on" : "off",
                sCbCoreLine.c_str(), (int)sCbCoreOrig.size(), sCbCoreWrites, sCbTensorSets);
 }
