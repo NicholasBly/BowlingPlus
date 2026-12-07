@@ -89,6 +89,14 @@ def show_storm(url, h):
         i = h.find(k)
         if i >= 0:
             print('  html around %r: %s' % (k, re.sub(r'\s+', ' ', h[max(0, i - 200):i + 300])))
+    shown = []   # how the turntable script names its frames (its "${sku}"), and the downloads (tech sheet PDF)
+    for k in ('Sequencing', 'sku', 'Reel', 'reel', 'Tech Sheet', 'Tech Data'):
+        for m in re.finditer(re.escape(k), h):
+            i = m.start()
+            if any(abs(i - j) < 400 for j in shown) or len(shown) > 14:
+                continue
+            shown.append(i)
+            print('  html around %r: %s' % (k, re.sub(r'\s+', ' ', h[max(0, i - 400):i + 400])))
     for m in re.finditer(r'(?is)<script[^>]*application/ld\+json[^>]*>(.*?)</script>', h):
         print('  ld+json:', re.sub(r'\s+', ' ', m.group(1))[:800])
     for m in re.finditer(r'(?is)<iframe[^>]+src=["\']([^"\']+)', h):
@@ -137,6 +145,13 @@ def main():
         for u in ls:
             if re.search(r'_\d{5}\.png$', u):
                 storm_frames(u)
+        pages = []   # the site's own ball pages linked from here (how its product addresses look)
+        for m in re.finditer(r'''(?i)href\s*=\s*["']([^"'#]*ball[^"'#]*)["']''', h):
+            u = urllib.parse.urljoin(url, html.unescape(m.group(1)))
+            if u not in pages and not re.search(r'(?i)\.(png|jpe?g|webp|gif|pdf)(\?|$)', u):
+                pages.append(u)
+        if pages:
+            print('  %d page links with "ball" in them: %s' % (len(pages), ' '.join(pages[:40])))
         if 'carousel' in url or len(h) < 20000:
             print('  --- page source (small page) ---')
             print(h[:12000])
