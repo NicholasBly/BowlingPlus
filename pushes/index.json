@@ -1,5 +1,29 @@
 [
 {
+"id": "202612070808-7c0e3dc",
+"branch": "test",
+"date": "2026-12-07T08:08:44Z",
+"before": "1aec1caf7b081c28576d457c688eac6f2dec0b9d",
+"after": "7c0e3dcb811607ab35d4d527abcb90ccc0720f8d",
+"commits": [
+{
+"sha": "7c0e3dcb811607ab35d4d527abcb90ccc0720f8d",
+"subject": "Emulator trial: storeBalls, every store ball's data with the game's friction tables and physics constants"
+}
+],
+"badges": {
+"copy-debug-info": 2,
+"copy-log": 2
+},
+"summary": {
+"files": 5,
+"added": 176,
+"removed": 4,
+"features": 2,
+"other": 8
+}
+},
+{
 "id": "202612070804-1aec1ca",
 "branch": "test",
 "date": "2026-12-07T08:04:43Z",
