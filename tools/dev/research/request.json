@@ -1,8 +1,8 @@
 {
- "why": "Custom ball import: can a ball live in the arsenal on the device only? The game's inventory holders, its own custom ball inventory, and how owned balls get saved to the server",
+ "why": "Custom balls: how the arsenal shows a ball's icon (to show an imported ball's own picture)",
  "game": false,
  "code_classes": [
-  "Managers.InventoryItemHolder"
+  "Bowling.GUI.ArsenalBallManager$$InitScrollData"
  ],
- "dump_classes": "^(.*Inventory.*|ItemHolder|InventaryData|mdl_Item|mdl_Item_Ball|.*ItemRequest.*|.*Sync.*|.*SaveData.*)$"
+ "dump_classes": "^(ArsenalBallManager|.*BallCell.*|.*BallItem.*|.*ArsenalItem.*|.*ArsenalBall.*|LoadDLC.*|.*ScrollData.*|BallInfo.*)$"
 }
