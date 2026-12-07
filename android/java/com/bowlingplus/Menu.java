@@ -973,13 +973,24 @@ public final class Menu {
         }
     }
 
+    // A GET, tried again after a pause when the site says it's busy (429 / 5xx: Shopify stores do that to quick requests).
     static byte[] httpGet(String url, int max) throws Exception {
+        for (int attempt = 1; ; attempt++) {
+            try { return httpGetOnce(url, max); }
+            catch (BusyException e) { if (attempt >= 4) throw new Exception("the site is busy (" + e.code + "), try again in a minute"); Thread.sleep(1500L * attempt); }
+        }
+    }
+
+    static class BusyException extends Exception { final int code; BusyException(int c) { code = c; } }
+
+    static byte[] httpGetOnce(String url, int max) throws Exception {
         java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
         c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36");
         c.setRequestProperty("Accept", "*/*");
         c.setConnectTimeout(20000); c.setReadTimeout(30000);
         c.setInstanceFollowRedirects(true);
         int code = c.getResponseCode();
+        if (code == 429 || code >= 500) throw new BusyException(code);
         if (code != 200) throw new Exception("the site answered " + code);
         java.io.InputStream in = c.getInputStream();
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();

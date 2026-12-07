@@ -1285,6 +1285,23 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
 
 - (void)realCoreChanged:(UISwitch *)s { gBF.realCore = s.on; BFSaveConfig(); }
 
+// A GET, tried again after a pause when the site says it's busy (429 / 5xx: Shopify stores do that to quick requests).
+- (void)ballFetch:(NSURL *)u tries:(int)tries done:(void (^)(NSData *, NSInteger))done {
+    NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:u cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30];
+    [r setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" forHTTPHeaderField:@"User-Agent"];
+    __weak BFMenu *weak = self;
+    [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *resp, NSError *e) {
+        NSInteger code = [resp isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)resp).statusCode : 0;
+        if ((code == 429 || code >= 500) && tries > 1) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * (5 - tries) * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                [weak ballFetch:u tries:tries - 1 done:done];
+            });
+            return;
+        }
+        done(code == 200 ? d : nil, code);
+    }] resume];
+}
+
 // A custom ball: the page (NSURLSession), its photo decoded to RGBA here, the rest in CustomBalls.inc.
 - (void)importBallTapped {
     [self.ballField resignFirstResponder];
@@ -1298,11 +1315,8 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
     NSString *url = NS(BFBallFetchUrl(StrOf(link)));
     NSURL *u = [NSURL URLWithString:url];
     if (!u) { done(@"Couldn't import that ball: that isn't a web address."); return; }
-    NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:u cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30];
-    [r setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" forHTTPHeaderField:@"User-Agent"];
-    [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *resp, NSError *e) {
-        NSInteger code = [resp isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)resp).statusCode : 0;
-        if (!d || code != 200) { done([NSString stringWithFormat:@"Couldn't import that ball: the site answered %ld.", (long)code]); return; }
+    [self ballFetch:u tries:4 done:^(NSData *d, NSInteger code) {
+        if (!d) { done([NSString stringWithFormat:@"Couldn't import that ball: the site answered %ld.", (long)code]); return; }
         Str body((const char *)d.bytes, d.length);
         NSDictionary *p = [NSJSONSerialization JSONObjectWithData:[NS(BFBallParse(StrOf(url), body)) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
         if (![p isKindOfClass:[NSDictionary class]] || ![p[@"ok"] boolValue]) {
@@ -1313,7 +1327,7 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
         dispatch_async(dispatch_get_main_queue(), ^{ weak.ballStatus.text = [NSString stringWithFormat:@"Found %@, getting its picture\u2026", found]; });
         NSURL *iu = [NSURL URLWithString:p[@"image"]];
         if (!iu) { done(@"Couldn't import that ball: its page has no picture."); return; }
-        [[NSURLSession.sharedSession dataTaskWithURL:iu completionHandler:^(NSData *img, NSURLResponse *r2, NSError *e2) {
+        [weak ballFetch:iu tries:4 done:^(NSData *img, NSInteger code2) {
             UIImage *im = img ? [UIImage imageWithData:img] : nil;
             CGImageRef cg = im.CGImage;
             if (!cg) { done(@"Couldn't import that ball: its picture couldn't be read."); return; }
@@ -1336,8 +1350,8 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
                 return;
             }
             done([NSString stringWithFormat:@"Added %@: %@. It's in your arsenal in Practice.", b[@"name"], b[@"line"]]);
-        }] resume];
-    }] resume];
+        }];
+    }];
 }
 
 // The library under the import field: each ball with its numbers and a Remove button.

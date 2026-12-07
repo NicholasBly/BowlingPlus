@@ -1330,7 +1330,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (148)
+#### `src/Menu.mm` (149)
 
 | Function | What it does |
 |---|---|
@@ -1447,6 +1447,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)clearTapped` | - |
 | `- (BOOL)textFieldShouldReturn:(UITextField *)textField` | - |
 | `- (void)realCoreChanged:(UISwitch *)s` | - |
+| `- (void)ballFetch:(NSURL *)u tries:(int)tries done:(void (^)(NSData *, NSInteger))done` | A GET, tried again after a pause when the site says it's busy (429 / 5xx |
 | `- (void)importBallTapped` | A custom ball: the page (NSURLSession), its photo decoded to RGBA here, the rest in CustomBalls.inc. |
 | `- (void)refreshBallList` | The library under the import field: each ball with its numbers and a Remove button. |
 | `- (void)removeBallTapped:(UIButton *)b` | - |
@@ -2223,7 +2224,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int u16(byte[] b, int o) { return (b[o] & 0xff) \| (b[o + 1] & 0xff) << 8; }` | - |
 | `static long u32(byte[] b, int o) { return (b[o] & 0xffL) \| (b[o + 1] & 0xffL) << 8 \| (b[o + 2] & 0xffL) <...` | - |
 
-#### `android/java/com/bowlingplus/Menu.java` (64)
+#### `android/java/com/bowlingplus/Menu.java` (65)
 
 | Function | What it does |
 |---|---|
@@ -2278,7 +2279,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void copy(Button b, String reset, String text)` | - |
 | `static void importBall(final String link)` | ---- custom balls: the import runs on its own thread (the page, then its photo), the native side does the rest |
 | `static String importBallNow(String link, Found found)` | The whole import, blocking (the menu's thread, or the emulator trial's "importBall"): what to tell the player. |
-| `static byte[] httpGet(String url, int max) throws Exception` | - |
+| `static byte[] httpGet(String url, int max) throws Exception` | A GET, tried again after a pause when the site says it's busy (429 / 5xx |
+| `static byte[] httpGetOnce(String url, int max) throws Exception` | - |
 | `static void refreshBallList()` | The library under the import field: each ball with its numbers and a Remove button. |
 | `static void checkForUpdates()` | - |
 | `static void setText(TextView t, String s)` | The menu refreshes twice a second; re-setting identical text still costs a layout pass of the whole menu, which is felt while scrolling. |

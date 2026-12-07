@@ -542,7 +542,7 @@ static void CustomBallsTick() {
 // Copy debug info's line.
 static Str CustomBallsLine() {
     return Fmt("1.8.2 custom balls: library %d, in the arsenal %d (added %d, taken out %d, left over %d, fails %d%s%s) | "
-               "skins handed %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
+               "look checks %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
                (int)sCbLive.size(), sCbPresent ? (int)sCbLive.size() : 0, sCbAdds, sCbRemovals, sCbLeftovers, sCbFails,
                sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbSkins, gBF.realCore ? "on" : "off",
                sCbCoreLine.c_str(), (int)sCbCoreOrig.size(), sCbCoreWrites, sCbTensorSets);
