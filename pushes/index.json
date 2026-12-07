@@ -1,5 +1,26 @@
 [
 {
+"id": "202612071642-4e58e25",
+"branch": "test",
+"date": "2026-12-07T16:42:04Z",
+"before": "c21c8ad6f0be415f78c951c4e1e45831bcee6d86",
+"after": "4e58e250b0cf58ec0d60e5f37fa3f92a0395b9ba",
+"commits": [
+{
+"sha": "4e58e250b0cf58ec0d60e5f37fa3f92a0395b9ba",
+"subject": "Ball import research written down: how the game uses ball stats, and how it mapped real balls"
+}
+],
+"badges": {},
+"summary": {
+"files": 6,
+"added": 330,
+"removed": 3,
+"features": 0,
+"other": 8
+}
+},
+{
 "id": "202612071619-c21c8ad",
 "branch": "test",
 "date": "2026-12-07T16:19:19Z",
