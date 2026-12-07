@@ -278,8 +278,8 @@ static void DiagTick() {
         sLastDiag = diag;
         BFLogEvent("game", diag);
     }
-    // which game windows are open (every 2 s)
-    if (sFrame % 120 == 0 && N.tFloatWnd) {
+    // which game windows are open (every 2 s while the game starts; every 20 s once it's up: the scene search costs ~4 ms)
+    if (sFrame % (sHealthy ? 1200 : 120) == 0 && N.tFloatWnd) {
         std::vector<Str> names;
         Il2CppArray *all = FindAll(N.tFloatWnd);
         for (size_t i = 0; i < Len(all); i++) {
