@@ -1,5 +1,29 @@
 [
 {
+"id": "202612071750-a1baeb2",
+"branch": "test",
+"date": "2026-12-07T17:50:59Z",
+"before": "b36c3e975633cad374294027dbe7a2b2d83965ba",
+"after": "a1baeb23d9c25e024ef68e6fdc57c3e61c810d84",
+"commits": [
+{
+"sha": "a1baeb23d9c25e024ef68e6fdc57c3e61c810d84",
+"subject": "Emulator trial: the button finder retries until it finds the UI names; localBall, a device-only ball spike"
+}
+],
+"badges": {
+"copy-debug-info": 2,
+"copy-log": 2
+},
+"summary": {
+"files": 5,
+"added": 95,
+"removed": 6,
+"features": 2,
+"other": 11
+}
+},
+{
 "id": "202612071651-b36c3e9",
 "branch": "test",
 "date": "2026-12-07T16:51:51Z",
