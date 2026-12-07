@@ -1,5 +1,26 @@
 [
 {
+"id": "202612071651-b36c3e9",
+"branch": "test",
+"date": "2026-12-07T16:51:51Z",
+"before": "4e58e250b0cf58ec0d60e5f37fa3f92a0395b9ba",
+"after": "b36c3e975633cad374294027dbe7a2b2d83965ba",
+"commits": [
+{
+"sha": "b36c3e975633cad374294027dbe7a2b2d83965ba",
+"subject": "Research request: the game's inventory and how owned balls reach the server (local-only arsenal ball)"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 5,
+"removed": 7,
+"features": 0,
+"other": 1
+}
+},
+{
 "id": "202612071642-4e58e25",
 "branch": "test",
 "date": "2026-12-07T16:42:04Z",
