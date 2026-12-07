@@ -100,18 +100,24 @@ debug info** right after it.
    from another app keeps playing. Off: silent on silent, as the game does. Debug info's `ringer:` line.
 
 ### Custom balls and Real core (1.8.2; Play tab, Custom balls)
-1. Paste `https://hammerbowling.com/products/zero-mercy-solid`, tap Import: "Found Zero Mercy Solid, getting its
-   picture", then "Added Zero Mercy Solid: Hook 9.5, Length 6, Power 7, 2000 grit | RG 2.524, diff 0.053, asym 0.020 |
-   reactive". Same for `.../zero-mercy-tour` (Hook 6.5, Length 5.5, 1000 grit) and a Storm page
-   (`https://www.stormbowling.com/storm-pitch-black-bowling-ball`: urethane). Both are listed with a Remove button.
-2. Practice: both are in your arsenal and on the rack, with their own look (the Tour all dark red with its logo once;
-   the Solid's pour all round, the logo once); their stat bars show those numbers. Pick one: the ball in your hand has
-   the same look; throw it. Note which way the logo faces in your hand.
-3. Leave Practice (a challenge or the main menu): they're gone from the arsenal, and the ball you hold is one of your
-   own. Back in Practice: they're back. Remove one: it's gone next time the rack comes up.
-4. Real core on (Practice): debug info's `custom balls:` line shows the ball in play's real core
+1. Tap the ready-made **Zero Mercy Solid**: "Found Zero Mercy Solid, getting its picture", then "Added Zero Mercy Solid:
+   Hook 9.5, Length 6, Power 7, 2000 grit | RG 2.524, diff 0.053, asym 0.020 | reactive". It's the ball in use: the
+   spinning ball under the status shows it (drag it to turn it), with what was read from Hammer's page under it. Same for
+   **Zero Mercy Tour** (Hook 6.5, Length 5.5, 1000 grit). Paste `https://www.stormbowling.com/storm-ion-max-pearl-bowling-ball`:
+   "getting its 360° view (6/30)..." then "Added Ion Max Pearl (from its 360° view)"; its logo and pattern all round.
+2. The library lists each ball with Use / Remove; Use another and the preview changes. "In use" again: none is used.
+3. Practice with a full rack: the ball goes in the arsenal, not the rack, and the menu says the rack is full. Take a ball
+   off the rack in the Arsenal and put the custom one on: no restart needed. With room: it's on the rack right away.
+4. No white ball any more: the ball coming back to the rack, picking it up, and the release screen (stroker / two-handed)
+   all show its look at once (debug info: `skin cache sets` above 0).
+5. Set it to two-handed (or change tilt / RPM), leave Practice, come back (and restart the app): still two-handed.
+6. Use my own picture: a ball photo (round, plain background) becomes its look the same way; any other picture is
+   wrapped round it. Website's picture puts the made one back. Both change the ball in the game without leaving Practice.
+7. Leave Practice (a challenge or the main menu): it's gone from the arsenal, and the ball you hold is one of your own.
+8. Real core on (Practice): debug info's `custom balls:` line shows the ball in play's real core
    (`Phaze II: RG 2.480 / 2.531 / 2.531`; a custom asymmetric ball's third number is lower, and `tensor axes set` counts
    up each shot). A ball the game made up: "no real core known". Off: `entries changed 0`.
+9. Debug info's `tick:` line: `CustomBallsTick`, `StuckTick` and `DiagTick` no longer spike (no searches once the game's up).
 
 ### Keep board and camera stays put (1.8.1)
 1. **Keep my board** (Play tab, Your shot; Practice). Stand on board 37 (the bubble on your shoes), throw hard to the

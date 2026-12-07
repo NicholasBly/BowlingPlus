@@ -120,10 +120,11 @@ void BFNetMonitorStart(void);
 void BFNetTest(void);
 
 // Game.mm - oil (practice)
-@class UIColor;
+@class UIColor, UIImage;
 bool BFOilReady(void);
 void BFOilShowColorPicker(void);                  // OilUI.mm
 void BFPinImagePick(BOOL fromFiles, void (^done)(NSString *message));   // OilUI.mm
+void BFPictureImagePick(void (^done)(NSString *message), void (^onImage)(UIImage *));   // OilUI.mm: a photo for the caller (custom balls)
 void BFPinImageShareGuide(void);                  // OilUI.mm
 void BFPinShowLibrary(void);                       // OilUI.mm: the pin library (presets, your pictures, 3D preview)
 NSString *BFPinActiveName(void);                   // OilUI.mm: the pin picture on the pins (nil: the game's own)
@@ -222,6 +223,13 @@ Str BFBallParse(const Str &url, const Str &body);
 Str BFBallBuild(const uint8_t *rgba, int w, int h);
 Str BFBallListJson(void);
 void BFBallRemove(int id);
+Str BFBallPresetsJson(void);                                   // ready-made balls: [{name, url}]
+bool BFBallAddFrame(int index, int count, const uint8_t *rgba, int w, int h);   // a turntable frame of the page read last
+Str BFBallUsePicture(int id, const uint8_t *rgba, int w, int h);            // your own picture for a library ball
+void BFBallUseSitePicture(int id);                            // back to the website's picture
+void BFBallSelect(int id);                                    // the ball in use (0: none)
+Str BFBallStatus(void);                                       // a line about the ball in use (rack full...)
+bool BFBallPreview(float angle, uint8_t *out, int w, int h);  // one frame of the menu's spinning ball in use
 void BFSetArsenalQuery(const Str &query);         // "" = no search
 Str BFPinImagePath(void);                         // Documents/BowlingPlus/pin_image.png
 Str BFPinImageStatus(void);                       // what the pins show right now

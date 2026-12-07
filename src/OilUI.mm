@@ -2187,6 +2187,7 @@ static void PinImageUpgrade(void) {
 
 static void PickPicture(BOOL fromFiles, void (^done)(NSString *message), void (^onImage)(UIImage *));
 void BFPinImagePick(BOOL fromFiles, void (^done)(NSString *message)) { PickPicture(fromFiles, done, nil); }
+void BFPictureImagePick(void (^done)(NSString *message), void (^onImage)(UIImage *)) { PickPicture(NO, done, onImage); }   // a photo, handed back as is
 static void PickPicture(BOOL fromFiles, void (^done)(NSString *message), void (^onImage)(UIImage *)) {
     sPinPicker = [BFPinPicker new];
     sPinPicker.done = done;

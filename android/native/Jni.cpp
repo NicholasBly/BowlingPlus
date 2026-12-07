@@ -225,6 +225,7 @@ static Json StateJson() {          // everything the menu, the oil tab and the l
     Json s = Json::Obj();
     s.set("status", BFStatusLine());
     s.set("ball", BFBallLine());
+    s.set("customBall", BFBallStatus());
     s.set("arsenal", BFArsenalLine());
     s.set("fps", BFFpsLine());
     s.set("oil", BFOilStatusLine());
@@ -404,6 +405,10 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "ballParse") { size_t nl = arg.find('\n'); return NewJStr(env, nl == Str::npos ? Str("{}") : BFBallParse(arg.substr(0, nl), arg.substr(nl + 1))); }
     if (cmd == "ballList") return NewJStr(env, BFBallListJson());
     if (cmd == "ballRemove") { BFBallRemove(atoi(arg.c_str())); return nullptr; }
+    if (cmd == "ballSelect") { BFBallSelect(atoi(arg.c_str())); return nullptr; }
+    if (cmd == "ballSite") { BFBallUseSitePicture(atoi(arg.c_str())); return nullptr; }
+    if (cmd == "ballStatus") return NewJStr(env, BFBallStatus());
+    if (cmd == "ballPresets") return NewJStr(env, BFBallPresetsJson());
     // ---- everything else touches the game: Unity's thread
     if (!sStarted) return nullptr;
     bool known = true;
@@ -519,6 +524,40 @@ static jstring JNICALL N_ballBuild(JNIEnv *env, jclass, jbyteArray jpx, jint w, 
     return NewJStr(env, out);
 }
 
+// A turntable frame (index of count) of the custom ball page read last (CustomBalls.inc).
+static jboolean JNICALL N_ballFrame(JNIEnv *env, jclass, jint index, jint count, jbyteArray jpx, jint w, jint h) {
+    if (!jpx || w <= 0 || h <= 0 || env->GetArrayLength(jpx) < (jsize)w * h * 4) return JNI_FALSE;
+    jbyte *p = env->GetByteArrayElements(jpx, nullptr);
+    if (!p) return JNI_FALSE;
+    bool ok = BFBallAddFrame(index, count, (const uint8_t *)p, w, h);
+    env->ReleaseByteArrayElements(jpx, p, JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+// Your own picture (RGBA) for library ball id (CustomBalls.inc). JSON.
+static jstring JNICALL N_ballPicture(JNIEnv *env, jclass, jint id, jbyteArray jpx, jint w, jint h) {
+    if (!jpx || w <= 0 || h <= 0 || env->GetArrayLength(jpx) < (jsize)w * h * 4) return NewJStr(env, BFBallUsePicture(id, nullptr, 0, 0));
+    jbyte *p = env->GetByteArrayElements(jpx, nullptr);
+    if (!p) return nullptr;
+    Str out = BFBallUsePicture(id, (const uint8_t *)p, w, h);
+    env->ReleaseByteArrayElements(jpx, p, JNI_ABORT);
+    return NewJStr(env, out);
+}
+
+// One frame of the menu's spinning ball in use, as ARGB ints.
+static jboolean JNICALL N_ballPreview(JNIEnv *env, jclass, jfloat angle, jint w, jint h, jintArray jout) {
+    if (w <= 0 || h <= 0 || !jout || env->GetArrayLength(jout) < w * h) return JNI_FALSE;
+    std::vector<uint8_t> rgba((size_t)w * h * 4);
+    if (!BFBallPreview(angle, rgba.data(), w, h)) return JNI_FALSE;
+    std::vector<jint> px((size_t)w * h);
+    for (size_t i = 0; i < px.size(); i++) {
+        const uint8_t *q = &rgba[i * 4];
+        px[i] = (jint)(((uint32_t)q[3] << 24) | ((uint32_t)q[0] << 16) | ((uint32_t)q[1] << 8) | q[2]);
+    }
+    env->SetIntArrayRegion(jout, 0, (jsize)px.size(), px.data());
+    return JNI_TRUE;
+}
+
 static void JNICALL N_pinFill(JNIEnv *env, jclass, jbyteArray jpx, jint side, jboolean clean) {
     if (!jpx || side <= 0 || env->GetArrayLength(jpx) < side * side * 4) return;
     jbyte *p = env->GetByteArrayElements(jpx, nullptr);
@@ -557,6 +596,9 @@ static void StartJavaSide(JNIEnv *env) {
         { (char *)"pinPreviewTexture", (char *)"([BI)V", (void *)N_pinPreviewTexture },
         { (char *)"pinPreviewRender", (char *)"(FII[I)Z", (void *)N_pinPreviewRender },
         { (char *)"ballBuild", (char *)"([BII)Ljava/lang/String;", (void *)N_ballBuild },
+        { (char *)"ballFrame", (char *)"(II[BII)Z", (void *)N_ballFrame },
+        { (char *)"ballPicture", (char *)"(I[BII)Ljava/lang/String;", (void *)N_ballPicture },
+        { (char *)"ballPreview", (char *)"(FII[I)Z", (void *)N_ballPreview },
     };
     if (env->RegisterNatives(n, methods, sizeof(methods) / sizeof(methods[0])) != JNI_OK) {
         env->ExceptionClear();

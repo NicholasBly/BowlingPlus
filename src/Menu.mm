@@ -41,6 +41,81 @@ static UIWindow *HostWindow(void) {
     return fallback;
 }
 
+// The custom ball in use, spinning (BallTexture.h's preview via BFBallPreview), rendered on a background queue
+// 30 times a second while it's on screen. Drag to turn it.
+@interface BFBallSpin : UIView
+@property (nonatomic, strong) UIImageView *imageView;
+@property (nonatomic, strong) CADisplayLink *link;
+@property (nonatomic) dispatch_queue_t queue;
+@property (nonatomic) CFTimeInterval lastTime, holdUntil;
+@property (atomic) float angle;
+@property (atomic) BOOL busy, has;
+- (void)reload;
+@end
+
+@implementation BFBallSpin {
+    std::vector<uint8_t> _out;
+}
+- (instancetype)init {
+    if ((self = [super initWithFrame:CGRectZero])) {
+        self.queue = dispatch_queue_create("bowlingplus.ballspin", DISPATCH_QUEUE_SERIAL);
+        self.imageView = [UIImageView new];
+        self.imageView.contentMode = UIViewContentModeScaleAspectFit;
+        self.imageView.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:self.imageView];
+        [NSLayoutConstraint activateConstraints:@[
+            [self.imageView.topAnchor constraintEqualToAnchor:self.topAnchor],
+            [self.imageView.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+            [self.imageView.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+            [self.imageView.widthAnchor constraintEqualToAnchor:self.heightAnchor],
+        ]];
+        [self addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(pan:)]];
+        self.link = [CADisplayLink displayLinkWithTarget:self selector:@selector(frame:)];
+        self.link.preferredFramesPerSecond = 30;
+        [self.link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+    }
+    return self;
+}
+- (void)reload { self.has = YES; }
+- (void)pan:(UIPanGestureRecognizer *)g {
+    CGPoint t = [g translationInView:self];
+    [g setTranslation:CGPointZero inView:self];
+    self.angle += (float)t.x * 0.02f;
+    self.holdUntil = CACurrentMediaTime() + 1.5;
+}
+- (void)frame:(CADisplayLink *)l {
+    CFTimeInterval now = CACurrentMediaTime();
+    float dt = self.lastTime > 0 ? (float)(now - self.lastTime) : 0;
+    self.lastTime = now;
+    if (now >= self.holdUntil) self.angle += dt * 6.2831853f / 6.0f;   // one turn every 6 s
+    if (self.busy || !self.has || !self.window || self.hidden) return;   // the menu closed: nothing to draw
+    CGFloat scale = MIN(self.window.screen.scale, 2.0);
+    int side = (int)(self.bounds.size.height * scale);
+    if (side < 8) return;
+    self.busy = YES;
+    float a = self.angle;
+    dispatch_async(self.queue, ^{
+        self->_out.resize((size_t)side * side * 4);
+        if (!BFBallPreview(a, self->_out.data(), side, side)) { self.has = NO; self.busy = NO; return; }
+        for (size_t i = 0; i < (size_t)side * side; i++) {   // premultiply for Core Graphics
+            uint8_t *q = &self->_out[i * 4];
+            if (q[3] < 255) for (int k = 0; k < 3; k++) q[k] = (uint8_t)(q[k] * q[3] / 255);
+        }
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        CGContextRef ctx = CGBitmapContextCreate(self->_out.data(), side, side, 8, side * 4, cs, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+        CGImageRef cg = ctx ? CGBitmapContextCreateImage(ctx) : NULL;
+        if (ctx) CGContextRelease(ctx);
+        CGColorSpaceRelease(cs);
+        UIImage *ui = cg ? [UIImage imageWithCGImage:cg scale:scale orientation:UIImageOrientationUp] : nil;
+        if (cg) CGImageRelease(cg);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (ui) self.imageView.image = ui;
+            self.busy = NO;
+        });
+    });
+}
+@end
+
 @interface BFMenu : NSObject <UITextFieldDelegate>
 @property (nonatomic, strong) UIView *menuOverlay;
 @property (nonatomic, strong) UIView *card;
@@ -82,7 +157,10 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UIButton *arsSortButton;
 @property (nonatomic, strong) UITextField *searchField, *ballField;
 @property (nonatomic, strong) UILabel *ballStatus;
-@property (nonatomic, strong) UIStackView *ballListStack;
+@property (nonatomic, strong) UIStackView *ballListStack, *ballPicStack;
+@property (nonatomic, strong) UILabel *ballRackLabel, *ballDetails;
+@property (nonatomic, strong) UIView *ballSpin;
+@property (nonatomic, strong) NSArray *ballPresets;
 @property (nonatomic, strong) UISwitch *realCoreSwitch;
 @property (nonatomic, strong) NSTimer *refreshTimer;
 @property (nonatomic, strong) NSMutableArray<UILabel *> *helpLabels;
@@ -597,12 +675,37 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIButton *imp = [self button:@"Import" filled:YES small:NO action:@selector(importBallTapped)];
     [imp setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [imp setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    self.ballStatus = [self label:@"Paste the link to a ball's page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo. It's in your arsenal in Practice only, kept on this phone, never on the game's server." size:12 weight:UIFontWeightRegular color:Dim(0.55)];
+    self.ballStatus = [self label:@"Paste the link to a ball's page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server." size:12 weight:UIFontWeightRegular color:Dim(0.55)];
     self.ballStatus.numberOfLines = 0;
+    NSMutableArray *presetViews = [NSMutableArray arrayWithObject:[self label:@"Ready-made:" size:12 weight:UIFontWeightRegular color:Dim(0.55)]];
+    self.ballPresets = [NSJSONSerialization JSONObjectWithData:[NS(BFBallPresetsJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    if (![self.ballPresets isKindOfClass:[NSArray class]]) self.ballPresets = @[];
+    for (NSUInteger i = 0; i < self.ballPresets.count; i++) {
+        NSString *n = [self.ballPresets[i][@"name"] stringByReplacingOccurrencesOfString:@"Hammer " withString:@""];
+        UIButton *pb = [self button:n filled:NO small:YES action:@selector(ballPresetTapped:)];
+        pb.tag = (NSInteger)i;
+        [presetViews addObject:pb];
+    }
+    [presetViews addObject:[UIView new]];
+    UIStackView *presetRow = [self hstack:presetViews spacing:6];
+    self.ballRackLabel = [self label:@"" size:12 weight:UIFontWeightBold color:Accent()];
+    self.ballRackLabel.numberOfLines = 0;
+    self.ballRackLabel.hidden = YES;
+    BFBallSpin *ballSpinView = [BFBallSpin new];
+    ballSpinView.translatesAutoresizingMaskIntoConstraints = NO;
+    [ballSpinView.heightAnchor constraintEqualToConstant:170].active = YES;
+    self.ballSpin = ballSpinView;
+    self.ballDetails = [self label:@"" size:12 weight:UIFontWeightRegular color:Dim(0.7)];
+    self.ballDetails.numberOfLines = 0;
+    self.ballPicStack = [[UIStackView alloc] init];
+    self.ballPicStack.axis = UILayoutConstraintAxisHorizontal;
+    self.ballPicStack.spacing = 8;
+    self.ballPicStack.alignment = UIStackViewAlignmentCenter;
     self.ballListStack = [[UIStackView alloc] init];
     self.ballListStack.axis = UILayoutConstraintAxisVertical;
     self.ballListStack.spacing = 8;
-    UIStackView *ballCell = [[UIStackView alloc] initWithArrangedSubviews:@[[self hstack:@[bf, imp] spacing:8], self.ballStatus, self.ballListStack]];
+    UIStackView *ballCell = [[UIStackView alloc] initWithArrangedSubviews:@[[self hstack:@[bf, imp] spacing:8], presetRow, self.ballStatus, self.ballRackLabel,
+                                                                             ballSpinView, self.ballDetails, self.ballPicStack, self.ballListStack]];
     ballCell.axis = UILayoutConstraintAxisVertical;
     ballCell.spacing = 8;
     self.realCoreSwitch = [self switchOn:gBF.realCore action:@selector(realCoreChanged:)];
@@ -1302,80 +1405,161 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
     }] resume];
 }
 
-// A custom ball: the page (NSURLSession), its photo decoded to RGBA here, the rest in CustomBalls.inc.
+// The same GET, waited for (the import runs on a background queue, never the session's own).
+- (NSData *)ballFetchSync:(NSURL *)u code:(NSInteger *)code {
+    __block NSData *out = nil;
+    __block NSInteger c = 0;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    [self ballFetch:u tries:4 done:^(NSData *d, NSInteger cc) { out = d; c = cc; dispatch_semaphore_signal(sem); }];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(120 * NSEC_PER_SEC)));
+    if (code) *code = c;
+    return out;
+}
+
+// A picture as RGBA (rows top to bottom, not premultiplied), no side over max.
+static std::vector<uint8_t> BallRGBA(UIImage *im, size_t max, int &ow, int &oh) {
+    std::vector<uint8_t> px;
+    CGImageRef cg = im.CGImage;
+    if (!cg) return px;
+    size_t w = CGImageGetWidth(cg), h = CGImageGetHeight(cg);
+    if (MAX(w, h) > max) { double k = (double)max / MAX(w, h); w = MAX((size_t)1, (size_t)(w * k)); h = MAX((size_t)1, (size_t)(h * k)); }
+    px.resize(w * h * 4);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(px.data(), w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(cs);
+    if (!ctx) { px.clear(); return px; }
+    CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), cg);
+    CGContextRelease(ctx);
+    for (size_t i = 0; i < w * h; i++) {   // un-premultiply (the cut-out's soft edge)
+        uint8_t *q = &px[i * 4];
+        if (q[3] && q[3] < 255) for (int k = 0; k < 3; k++) q[k] = (uint8_t)MIN(255, q[k] * 255 / q[3]);
+    }
+    ow = (int)w; oh = (int)h;
+    return px;
+}
+
+- (void)ballPresetTapped:(UIButton *)b {
+    if (b.tag < 0 || (NSUInteger)b.tag >= self.ballPresets.count) return;
+    self.ballField.text = self.ballPresets[b.tag][@"url"];
+    [self importBallTapped];
+}
+
+// A custom ball: the page, Storm's 360-degree frames if it has them, its photo (NSURLSession, decoded to RGBA
+// here); the rest in CustomBalls.inc.
 - (void)importBallTapped {
     [self.ballField resignFirstResponder];
     NSString *link = [self.ballField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!link.length) { self.ballStatus.text = @"Paste a ball's page first."; return; }
     self.ballStatus.text = @"Reading the page\u2026";
     __weak BFMenu *weak = self;
-    void (^done)(NSString *) = ^(NSString *msg) {
-        dispatch_async(dispatch_get_main_queue(), ^{ BFMenu *m = weak; if (!m) return; m.ballStatus.text = msg; [m refreshBallList]; });
+    void (^say)(NSString *, BOOL) = ^(NSString *msg, BOOL last) {
+        dispatch_async(dispatch_get_main_queue(), ^{ BFMenu *m = weak; if (!m) return; m.ballStatus.text = msg; if (last) [m refreshBallList]; });
     };
     NSString *url = NS(BFBallFetchUrl(StrOf(link)));
     NSURL *u = [NSURL URLWithString:url];
-    if (!u) { done(@"Couldn't import that ball: that isn't a web address."); return; }
-    [self ballFetch:u tries:4 done:^(NSData *d, NSInteger code) {
-        if (!d) { done([NSString stringWithFormat:@"Couldn't import that ball: the site answered %ld.", (long)code]); return; }
+    if (!u) { say(@"Couldn't import that ball: that isn't a web address.", YES); return; }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSInteger code = 0;
+        NSData *d = [weak ballFetchSync:u code:&code];
+        if (!d) { say([NSString stringWithFormat:@"Couldn't import that ball: the site answered %ld.", (long)code], YES); return; }
         Str body((const char *)d.bytes, d.length);
         NSDictionary *p = [NSJSONSerialization JSONObjectWithData:[NS(BFBallParse(StrOf(url), body)) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
         if (![p isKindOfClass:[NSDictionary class]] || ![p[@"ok"] boolValue]) {
-            done([NSString stringWithFormat:@"Couldn't import that ball: %@", [p isKindOfClass:[NSDictionary class]] ? p[@"error"] : @"nothing found"]);
+            say([NSString stringWithFormat:@"Couldn't import that ball: %@", [p isKindOfClass:[NSDictionary class]] ? p[@"error"] : @"nothing found"], YES);
             return;
         }
-        NSString *found = p[@"name"];
-        dispatch_async(dispatch_get_main_queue(), ^{ weak.ballStatus.text = [NSString stringWithFormat:@"Found %@, getting its picture\u2026", found]; });
+        NSString *found = p[@"name"], *spin = p[@"spin"];
+        int frames = [p[@"frames"] intValue], got = 0;
+        say([NSString stringWithFormat:@"Found %@, getting its picture\u2026", found], NO);
+        for (int k = 0; spin.length && k < frames; k++) {   // Storm's 360-degree view: every side of the ball
+            NSURL *fu = [NSURL URLWithString:[spin stringByAppendingFormat:@"%05d.png", k]];
+            NSData *fd = fu ? [weak ballFetchSync:fu code:nil] : nil;
+            UIImage *fi = fd ? [UIImage imageWithData:fd] : nil;
+            if (!fi) { if (k == 0) break; continue; }      // no viewer after all: the photo alone
+            int w = 0, h = 0;
+            std::vector<uint8_t> px = BallRGBA(fi, 480, w, h);
+            if (!px.empty() && BFBallAddFrame(k, frames, px.data(), w, h)) got++;
+            if (got % 6 == 0 && got) say([NSString stringWithFormat:@"Found %@, getting its 360\u00B0 view (%d/%d)\u2026", found, got, frames], NO);
+        }
         NSURL *iu = [NSURL URLWithString:p[@"image"]];
-        if (!iu) { done(@"Couldn't import that ball: its page has no picture."); return; }
-        [weak ballFetch:iu tries:4 done:^(NSData *img, NSInteger code2) {
-            UIImage *im = img ? [UIImage imageWithData:img] : nil;
-            CGImageRef cg = im.CGImage;
-            if (!cg) { done(@"Couldn't import that ball: its picture couldn't be read."); return; }
-            size_t w = CGImageGetWidth(cg), h = CGImageGetHeight(cg);
-            if (MAX(w, h) > 1600) { double k = 1600.0 / MAX(w, h); w = (size_t)(w * k); h = (size_t)(h * k); }
-            std::vector<uint8_t> px(w * h * 4);
-            CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-            CGContextRef ctx = CGBitmapContextCreate(px.data(), w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
-            CGColorSpaceRelease(cs);
-            if (!ctx) { done(@"Couldn't import that ball: out of memory for its picture."); return; }
-            CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), cg);
-            CGContextRelease(ctx);
-            for (size_t i = 0; i < w * h; i++) {   // un-premultiply (the cut-out's soft edge)
-                uint8_t *q = &px[i * 4];
-                if (q[3] && q[3] < 255) for (int k = 0; k < 3; k++) q[k] = (uint8_t)MIN(255, q[k] * 255 / q[3]);
-            }
-            NSDictionary *b = [NSJSONSerialization JSONObjectWithData:[NS(BFBallBuild(px.data(), (int)w, (int)h)) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-            if (![b isKindOfClass:[NSDictionary class]] || ![b[@"ok"] boolValue]) {
-                done([NSString stringWithFormat:@"Couldn't import that ball: %@", [b isKindOfClass:[NSDictionary class]] ? b[@"error"] : @"it couldn't be made"]);
-                return;
-            }
-            done([NSString stringWithFormat:@"Added %@: %@. It's in your arsenal in Practice.", b[@"name"], b[@"line"]]);
-        }];
-    }];
+        NSData *img = iu ? [weak ballFetchSync:iu code:nil] : nil;
+        UIImage *im = img ? [UIImage imageWithData:img] : nil;
+        int w = 0, h = 0;
+        std::vector<uint8_t> px = im ? BallRGBA(im, 1600, w, h) : std::vector<uint8_t>();   // plenty for a 512 sheet
+        NSDictionary *b = [NSJSONSerialization JSONObjectWithData:[NS(BFBallBuild(px.empty() ? nullptr : px.data(), w, h)) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        if (![b isKindOfClass:[NSDictionary class]] || ![b[@"ok"] boolValue]) {
+            say([NSString stringWithFormat:@"Couldn't import that ball: %@", [b isKindOfClass:[NSDictionary class]] ? b[@"error"] : @"it couldn't be made"], YES);
+            return;
+        }
+        say([NSString stringWithFormat:@"Added %@%@: %@. It's the ball in use: it joins your arsenal in Practice.", b[@"name"],
+             [b[@"turntable"] boolValue] ? @" (from its 360\u00B0 view)" : @"", b[@"line"]], YES);
+    });
 }
 
-// The library under the import field: each ball with its numbers and a Remove button.
+static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) { [s removeArrangedSubview:v]; [v removeFromSuperview]; } }
+
+// The ball in use (its spinning preview, what was read from its page, its picture) and the library under it:
+// each ball with Use and Remove.
 - (void)refreshBallList {
-    for (UIView *v in self.ballListStack.arrangedSubviews) { [self.ballListStack removeArrangedSubview:v]; [v removeFromSuperview]; }
+    ClearStack(self.ballListStack);
+    ClearStack(self.ballPicStack);
     NSArray *a = [NSJSONSerialization JSONObjectWithData:[NS(BFBallListJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-    if (![a isKindOfClass:[NSArray class]]) return;
+    if (![a isKindOfClass:[NSArray class]]) a = @[];
+    NSDictionary *active = nil;
+    if (a.count) [self.ballListStack addArrangedSubview:[self label:[NSString stringWithFormat:@"Your balls (%lu)", (unsigned long)a.count] size:13 weight:UIFontWeightBold color:UIColor.whiteColor]];
     for (NSDictionary *b in a) {
         if (![b isKindOfClass:[NSDictionary class]]) continue;
-        UILabel *name = [self label:[NSString stringWithFormat:@"%@ %@", b[@"brand"], b[@"name"]] size:14 weight:UIFontWeightBold color:Accent()];
+        BOOL on = [b[@"active"] boolValue];
+        if (on) active = b;
+        UILabel *name = [self label:[NSString stringWithFormat:@"%@ %@%@", b[@"brand"], b[@"name"], [b[@"custom"] boolValue] ? @" (your picture)" : @""] size:14 weight:UIFontWeightBold color:on ? Accent() : UIColor.whiteColor];
         UILabel *line = [self label:b[@"line"] size:12 weight:UIFontWeightRegular color:Dim(0.6)];
         line.numberOfLines = 0;
         UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[name, line]];
         text.axis = UILayoutConstraintAxisVertical;
         text.spacing = 2;
+        UIButton *use = [self button:on ? @"In use" : @"Use" filled:!on small:YES action:@selector(useBallTapped:)];
+        use.tag = on ? 0 : [b[@"id"] integerValue];
         UIButton *rm = [self button:@"Remove" filled:NO small:YES action:@selector(removeBallTapped:)];
         rm.tag = [b[@"id"] integerValue];
-        [rm setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-        [rm setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-        [self.ballListStack addArrangedSubview:[self hstack:@[text, rm] spacing:8]];
+        for (UIButton *x in @[use, rm]) {
+            [x setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+            [x setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        }
+        [self.ballListStack addArrangedSubview:[self hstack:@[text, use, rm] spacing:8]];
     }
+    BOOL has = active != nil;
+    self.ballSpin.hidden = self.ballDetails.hidden = self.ballPicStack.hidden = !has;
+    [(BFBallSpin *)self.ballSpin reload];
+    if (!has) return;
+    self.ballDetails.text = [NSString stringWithFormat:@"%@ %@ (in use; tap In use to put none in your arsenal)\n%@", active[@"brand"], active[@"name"], active[@"details"]];
+    self.ballPicStack.tag = [active[@"id"] integerValue];
+    UIButton *own = [self button:@"Use my own picture" filled:NO small:YES action:@selector(ownPictureTapped)];
+    [self.ballPicStack addArrangedSubview:own];
+    if ([active[@"custom"] boolValue]) [self.ballPicStack addArrangedSubview:[self button:@"Website's picture" filled:NO small:YES action:@selector(sitePictureTapped)]];
+    UILabel *hint = [self label:@"A ball photo, or any picture to wrap round it." size:11 weight:UIFontWeightRegular color:Dim(0.5)];
+    hint.numberOfLines = 0;
+    [self.ballPicStack addArrangedSubview:hint];
 }
 
+- (void)useBallTapped:(UIButton *)b { BFBallSelect((int)b.tag); [self refreshBallList]; }
 - (void)removeBallTapped:(UIButton *)b { BFBallRemove((int)b.tag); [self refreshBallList]; }
+- (void)sitePictureTapped { BFBallUseSitePicture((int)self.ballPicStack.tag); self.ballStatus.text = @"Back to the website's picture."; [self refreshBallList]; }
+- (void)ownPictureTapped {
+    int ballId = (int)self.ballPicStack.tag;
+    __weak BFMenu *weak = self;
+    BFPictureImagePick(^(NSString *m) { if (m.length) weak.ballStatus.text = m; }, ^(UIImage *img) {
+        if (!img) return;
+        weak.ballStatus.text = @"Making its look from your picture\u2026";
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            int w = 0, h = 0;
+            std::vector<uint8_t> px = BallRGBA(img, 1600, w, h);
+            NSDictionary *r = [NSJSONSerialization JSONObjectWithData:[NS(BFBallUsePicture(ballId, px.empty() ? nullptr : px.data(), w, h)) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+            NSString *msg = [r isKindOfClass:[NSDictionary class]] && [r[@"ok"] boolValue] ? [NSString stringWithFormat:@"Your picture is on it (%@).", r[@"how"]]
+                          : [NSString stringWithFormat:@"Couldn't use that picture: %@", [r isKindOfClass:[NSDictionary class]] ? r[@"error"] : @"it couldn't be read"];
+            dispatch_async(dispatch_get_main_queue(), ^{ weak.ballStatus.text = msg; [weak refreshBallList]; });
+        });
+    });
+}
 
 - (void)resumeTapped {
     BFExitSafeMode();
@@ -1388,6 +1572,9 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
     NSString *ball = NS(BFBallLine());
     self.ballLabel.text = ball;
     self.ballLabel.hidden = ball.length == 0;
+    NSString *cb = NS(BFBallStatus());
+    self.ballRackLabel.text = cb;
+    self.ballRackLabel.hidden = cb.length == 0;
     self.arsenalLabel.text = NS(BFArsenalLine());
     self.fpsLabel.text = NS(BFFpsLine());
     char ob[240];

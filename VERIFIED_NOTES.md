@@ -934,6 +934,22 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   emulator's game is offline), and the ball in your hand (a new account's tutorial never puts one there).
 - **[emulator] Hammer's Shopify store** answered 429 to a quick second request for a product's `.json`; a retry after a
   pause worked.
+- **[files, 1.907] Why a device-only ball flashed white, and the catalog route.** Every ball renderer loads its skin with
+  `LoadDLCContentTexture.loadTextureForItem` -> `mdl_Shop_Item.getDLC(TEXTURE 3, sub 0)`, which only returns a
+  `dlc_link` id that has an `ItemsVisualData` record (`IsItemDataExist(int)` / `GetItemDataByID(int)`, a linear search of
+  `_itemDatas`) with that type and sub type; then `DLCMemoryCash.getDLCForItemId(id)` returns `loadedTextures[id]`
+  (static `Dictionary<int, Texture2D>` at `0x18`) when `loadedVersions[id]` (`Dictionary<int, int>` at `0x28`) is there,
+  else it loads the record's `dlc_url` (`DLCClientManager.loadItemCashed`). An entry with an empty `dlc_link` gets a white
+  ball each time a renderer reloads it (back on the rack, picked up, the release screen). So 1.8.2 adds records under ids
+  991000 + 8 x n (the sheet, TEXTURE 3) and +1..+7 (the picture, ICON 2 with sub types 0..6), puts our Texture2Ds in
+  `loadedTextures` / `loadedVersions` (version 1, as in the record), and lists those ids in the entry's own `dlc_link`.
+  The ids are picked far above the game's own. Not yet seen working on a device or the emulator
+  (the trial's debug info shows `skin cache sets`).
+- **[web] Storm's 360-degree viewer**: the page's `<meta itemprop="sku">` (Ion Max Pearl: `BBMVIM`) names 30 frames,
+  `stormproducts.nyc3.cdn.digitaloceanspaces.com/product_pages/Balls/Sequencing/<SKU>/<SKU>_00000.png` .. `_00029.png`,
+  900 x 900 RGBA, the ball turning 12 degrees a frame about the vertical axis with a shadow under it (so the disc is
+  measured by its width and its top). Four real frames rebuilt into a sheet put the logo and pattern where the photos
+  have them.
 
 ## 12. Not verified yet
 

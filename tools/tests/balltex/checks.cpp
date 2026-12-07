@@ -66,6 +66,59 @@ int main() {
     ok(!BPBallDirAt(0.52f, 0.5f, d), "between the discs: nothing");
     BPImage icon = BPBallIcon(ph);
     ok(icon.w == 256 && icon.at(128, 128)[3] == 255 && icon.at(2, 2)[3] == 0, "icon: the ball, square, cut-out kept");
+    // the reverse mapping and the preview
+    float worst = 0;
+    for (int i = 0; i < 2000; i++) {
+        float t = i * 0.37f, z = -1.f + 2.f * ((i * 7919) % 2000) / 1999.f, rr = sqrtf(std::max(0.f, 1 - z * z));
+        float dd[3] = { rr * cosf(t), rr * sinf(t), z }, back[3], uu, vv;
+        BPBallUVAt(dd, uu, vv);
+        if (!BPBallDirAt(uu, vv, back)) { worst = 9; break; }
+        worst = std::max(worst, fabsf(back[0] - dd[0]) + fabsf(back[1] - dd[1]) + fabsf(back[2] - dd[2]));
+    }
+    ok(worst < 0.01f, "a direction's place on the sheet maps back to it");
+    std::vector<uint8_t> pv(120 * 120 * 4);
+    BPBallPreviewRender(s.px.data(), 512, 0.f, pv.data(), 120, 120);
+    const uint8_t *mid = &pv[(60 * 120 + 60) * 4], *corner = &pv[0];
+    ok(mid[3] == 255 && corner[3] == 0, "preview: the ball in the middle, see-through corners");
+    int yel = 0;
+    for (int y = 40; y < 80; y++) for (int x = 40; x < 80; x++) yel += Yellow(&pv[(y * 120 + x) * 4]);
+    ok(yel > 10, "preview at 0: the logo faces you");
+    BPBallPreviewRender(s.px.data(), 512, 3.1415927f, pv.data(), 120, 120);
+    yel = 0;
+    for (int y = 40; y < 80; y++) for (int x = 40; x < 80; x++) yel += Yellow(&pv[(y * 120 + x) * 4]);
+    ok(yel == 0, "...and turned half round, it's on the back");
+
+    // a turntable: frames of a ball red on its front half, blue behind (as seen turning): the sheet follows
+    BPBallTurntable T;
+    for (int k = 0; k < 30; k++) {
+        BPImage fr;
+        fr.make(200, 200);
+        float th = 6.2831853f * k / 30;
+        for (int y = 0; y < 200; y++)
+            for (int x = 0; x < 200; x++) {
+                float nx = (x + 0.5f - 100) / 90, ny = (100 - y - 0.5f) / 90, rr = nx * nx + ny * ny;
+                if (rr > 1) continue;
+                float nz = sqrtf(1 - rr);
+                float f0 = cosf(th) * nz - sinf(th) * nx;   // the point's facing in frame 0's terms
+                uint8_t *p = fr.at(x, y);
+                p[0] = f0 > 0 ? 200 : 20; p[1] = 30; p[2] = f0 > 0 ? 30 : 200; p[3] = 255;
+            }
+        ok(BPTurntableAdd(T, fr, k, 30, 160), k == 0 ? "turntable frame read" : "");
+    }
+    BPImage ts = BPBallSheetFromTurntable(T, front, up, false);
+    int good = 0, all = 0;
+    for (int y = 0; y < 512; y += 4)
+        for (int x = 256; x < 512; x += 4) {
+            float d[3];
+            if (!BPBallDirAt((x + 0.5f) / 512, 1.f - (y + 0.5f) / 512, d)) continue;
+            float f = -d[2];
+            if (fabsf(f) < 0.3f) continue;
+            all++;
+            const uint8_t *p = ts.at(x, y);
+            good += (f > 0) == (p[0] > p[2]);
+        }
+    ok(all > 100 && good > all * 0.95, "turntable: the front red and the back blue where they really are");
+
     printf("ball texture: %d/%d passed\n", checks - fails, checks);
     return fails ? 1 : 0;
 }

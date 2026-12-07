@@ -6,6 +6,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -41,7 +42,10 @@ public final class Menu {
     static Button oilWearButton;
     static EditText ballField;
     static TextView ballStatus;
-    static LinearLayout ballList;
+    static LinearLayout ballList, ballPicRow;
+    static TextView ballRackLabel, ballDetails;
+    static BallSpin ballSpin;
+    static android.widget.FrameLayout ballSpinHolder;
     static TextView statusLabel, ballLabel, arsenalLabel, fpsLabel, oilLabel, autoLabel, pinImageLabel, bgLabel, speedLabel, spinLabel, pinFricLabel, pinPhysStats;
     static SeekBar pinFricSlider, loftSlider;
     static TextView loftLabel, rampsLabel;
@@ -197,7 +201,7 @@ public final class Menu {
                 cell(c, rowView(c, "Arsenal order", "The arsenal will be sorted by name or stat (power, hook, length, RPM, condition), high to low or low to high. Works with the search too.", arsSortButton)),
                 cell(c, rowView(c, "Hide ball stats", "Hides the ball's stats: the style name and the axis tilt, axis rotation and RPM arcs on the ball in your hand, and the stat arcs on the balls in the ball rack. The STATS button under the LOFT slider turns this on and off too. Looks only.", toggle(c, "hideBallStats", null))) })));
 
-        // ---- Custom balls (1.8.2)
+        // ---- Custom balls (1.8.2): one slot in your arsenal; the library holds the balls you've imported
         ballField = UiKit.field(c, "A ball's web page, e.g. hammerbowling.com/products/...");
         ballField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         Button importBtn = UiKit.button(c, "Import", true, true);
@@ -205,12 +209,34 @@ public final class Menu {
         LinearLayout importRow = UiKit.row(c, true);
         importRow.addView(ballField, UiKit.lpWeight(1));
         importRow.addView(importBtn, mlH(c, 8));
-        ballStatus = UiKit.label(c, "Paste the link to a ball's page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo. It's in your arsenal in Practice only, kept on this phone, never on the game's server.", 12, UiKit.dim(0.55f), false);
+        LinearLayout presetRow = UiKit.row(c, true);
+        presetRow.addView(UiKit.label(c, "Ready-made:", 12, UiKit.dim(0.55f), false));
+        try {
+            org.json.JSONArray ps = new org.json.JSONArray(N.call("ballPresets", ""));
+            for (int i = 0; i < ps.length(); i++) {
+                final JSONObject p = ps.getJSONObject(i);
+                Button pb = UiKit.button(c, p.optString("name").replace("Hammer ", ""), false, true);
+                pb.setOnClickListener(v -> { ballField.setText(p.optString("url")); importBall(p.optString("url")); });
+                presetRow.addView(pb, mlH(c, 6));
+            }
+        } catch (Throwable ignored) {}
+        ballStatus = UiKit.label(c, "Paste the link to a ball's page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server.", 12, UiKit.dim(0.55f), false);
+        ballRackLabel = UiKit.label(c, "", 12, UiKit.ACCENT, true);
+        ballSpin = new BallSpin(c);
+        ballSpinHolder = new android.widget.FrameLayout(c);
+        ballSpinHolder.addView(ballSpin, new android.widget.FrameLayout.LayoutParams(UiKit.dp(c, 170), UiKit.dp(c, 170), Gravity.CENTER));
+        ballDetails = UiKit.label(c, "", 12, UiKit.dim(0.7f), false);
+        ballPicRow = UiKit.row(c, true);
         ballList = UiKit.row(c, false);
         LinearLayout ballCell = UiKit.row(c, false);
         ballCell.addView(importRow);
+        ballCell.addView(presetRow, mt(c, 6));
         ballCell.addView(ballStatus, mt(c, 8));
-        ballCell.addView(ballList, mt(c, 6));
+        ballCell.addView(ballRackLabel, mt(c, 6));
+        ballCell.addView(ballSpinHolder, mt(c, 6));
+        ballCell.addView(ballDetails, mt(c, 4));
+        ballCell.addView(ballPicRow, mt(c, 6));
+        ballCell.addView(ballList, mt(c, 10));
         stack.addView(card(0, group(c, "\uD83C\uDFB3", "Custom balls", "customBalls", true, new View[]{ cell(c, ballCell),
                 cell(c, rowView(c, "Real core", "Every ball whose real specs BowlingPlus knows (your custom balls and 107 of the game's Storm and Roto Grip balls) rolls with its real RG, differential and, for an asymmetric core, its intermediate differential. The game itself gives every ball the same core (RG 2.53, differential 0.04). Practice only.", toggle(c, "realCore", null))) })));
         refreshBallList();
@@ -644,6 +670,7 @@ public final class Menu {
         if (!visible()) return;
         setText(statusLabel, lastState.optString("status"));
         setTextOrHide(ballLabel, lastState.optString("ball"));
+        setTextOrHide(ballRackLabel, lastState.optString("customBall"));
         setText(arsenalLabel, lastState.optString("arsenal"));
         setTextOrHide(fpsLabel, lastState.optString("fps"));
         setTextOrHide(oilLabel, lastState.optString("oil"));
@@ -949,28 +976,48 @@ public final class Menu {
             JSONObject p = new JSONObject(N.call("ballParse", url + "\n" + body));
             if (!p.optBoolean("ok")) throw new Exception(p.optString("error", "nothing found"));
             if (found != null) found.name(p.optString("name"));
+            String spin = p.optString("spin");
+            int frames = p.optInt("frames"), got = 0;
+            for (int k = 0; !spin.isEmpty() && k < frames; k++) {   // Storm's 360-degree view: every side of the ball
+                try {
+                    byte[] fb = httpGet(spin + String.format(java.util.Locale.US, "%05d.png", k), 8 << 20);
+                    android.graphics.Bitmap fbm = android.graphics.BitmapFactory.decodeByteArray(fb, 0, fb.length);
+                    int[] wh = new int[2];
+                    byte[] rgba = fbm == null ? null : rgbaOf(fbm, 480, wh);
+                    if (rgba != null && N.ballFrame(k, frames, rgba, wh[0], wh[1])) got++;
+                } catch (Throwable e) { if (k == 0) break; }   // no viewer after all: the photo alone
+                if (found != null && got > 0 && got % 6 == 0) found.name(p.optString("name") + " (360\u00B0 view " + got + "/" + frames + ")");
+            }
             byte[] img = httpGet(p.optString("image"), 24 << 20);
             android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(img, 0, img.length);
             if (bm == null) throw new Exception("its picture couldn't be read");
-            int w = bm.getWidth(), h = bm.getHeight();
-            if (Math.max(w, h) > 1600) {   // plenty for a 512 sheet
-                float k = 1600f / Math.max(w, h);
-                bm = android.graphics.Bitmap.createScaledBitmap(bm, Math.round(w * k), Math.round(h * k), true);
-                w = bm.getWidth(); h = bm.getHeight();
-            }
-            int[] argb = new int[w * h];
-            bm.getPixels(argb, 0, w, 0, 0, w, h);
-            byte[] rgba = new byte[w * h * 4];
-            for (int i = 0; i < argb.length; i++) {
-                int c = argb[i];
-                rgba[i * 4] = (byte) (c >> 16); rgba[i * 4 + 1] = (byte) (c >> 8); rgba[i * 4 + 2] = (byte) c; rgba[i * 4 + 3] = (byte) (c >>> 24);
-            }
-            JSONObject r = new JSONObject(N.ballBuild(rgba, w, h));
+            int[] wh = new int[2];
+            byte[] rgba = rgbaOf(bm, 1600, wh);   // plenty for a 512 sheet
+            JSONObject r = new JSONObject(N.ballBuild(rgba, wh[0], wh[1]));
             if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "it couldn't be made"));
-            return "Added " + r.optString("name") + ": " + r.optString("line") + ". It's in your arsenal in Practice.";
+            return "Added " + r.optString("name") + (r.optBoolean("turntable") ? " (from its 360\u00B0 view)" : "") + ": " + r.optString("line") + ". It's the ball in use: it joins your arsenal in Practice.";
         } catch (Throwable e) {
             return "Couldn't import that ball: " + (e.getMessage() == null ? e.toString() : e.getMessage());
         }
+    }
+
+    // A bitmap as RGBA bytes (rows top to bottom), no side over max; wh gets its size.
+    static byte[] rgbaOf(android.graphics.Bitmap bm, int max, int[] wh) {
+        int w = bm.getWidth(), h = bm.getHeight();
+        if (Math.max(w, h) > max) {
+            float k = (float) max / Math.max(w, h);
+            bm = android.graphics.Bitmap.createScaledBitmap(bm, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), true);
+            w = bm.getWidth(); h = bm.getHeight();
+        }
+        int[] argb = new int[w * h];
+        bm.getPixels(argb, 0, w, 0, 0, w, h);
+        byte[] rgba = new byte[w * h * 4];
+        for (int i = 0; i < argb.length; i++) {
+            int c = argb[i];
+            rgba[i * 4] = (byte) (c >> 16); rgba[i * 4 + 1] = (byte) (c >> 8); rgba[i * 4 + 2] = (byte) c; rgba[i * 4 + 3] = (byte) (c >>> 24);
+        }
+        wh[0] = w; wh[1] = h;
+        return rgba;
     }
 
     // A GET, tried again after a pause when the site says it's busy (429 / 5xx: Shopify stores do that to quick requests).
@@ -1001,32 +1048,123 @@ public final class Menu {
         return out.toByteArray();
     }
 
-    // The library under the import field: each ball with its numbers and a Remove button.
+    // The ball in use (its spinning preview, what was read from its page, its picture) and the library under it:
+    // each ball with Use and Remove.
     static void refreshBallList() {
         if (ballList == null) return;
         IO.execute(() -> {
             String s = N.call("ballList", "");
             BP.UI.post(() -> {
                 ballList.removeAllViews();
+                ballPicRow.removeAllViews();
                 Context c = ballList.getContext();
+                JSONObject active = null;
                 try {
                     org.json.JSONArray a = new org.json.JSONArray(s == null ? "[]" : s);
+                    if (a.length() > 0) ballList.addView(UiKit.label(c, "Your balls (" + a.length() + ")", 13, Color.WHITE, true));
                     for (int i = 0; i < a.length(); i++) {
                         JSONObject b = a.getJSONObject(i);
                         final int id = b.optInt("id");
+                        final boolean on = b.optBoolean("active");
+                        if (on) active = b;
                         LinearLayout row = UiKit.row(c, true);
                         LinearLayout text = UiKit.row(c, false);
-                        text.addView(UiKit.label(c, b.optString("brand") + " " + b.optString("name"), 14, UiKit.ACCENT, true));
+                        text.addView(UiKit.label(c, b.optString("brand") + " " + b.optString("name") + (b.optBoolean("custom") ? " (your picture)" : ""), 14, on ? UiKit.ACCENT : Color.WHITE, true));
                         text.addView(UiKit.label(c, b.optString("line"), 12, UiKit.dim(0.6f), false));
                         row.addView(text, UiKit.lpWeight(1));
+                        Button use = UiKit.button(c, on ? "In use" : "Use", !on, true);
+                        use.setOnClickListener(v -> { N.call("ballSelect", String.valueOf(on ? 0 : id)); refreshBallList(); });
+                        row.addView(use, mlH(c, 8));
                         Button rm = UiKit.button(c, "Remove", false, true);
                         rm.setOnClickListener(v -> { N.call("ballRemove", String.valueOf(id)); refreshBallList(); });
-                        row.addView(rm, mlH(c, 8));
+                        row.addView(rm, mlH(c, 6));
                         ballList.addView(row, mt(c, 8));
                     }
                 } catch (Throwable ignored) {}
+                boolean has = active != null;
+                ballSpinHolder.setVisibility(has ? View.VISIBLE : View.GONE);
+                ballDetails.setVisibility(has ? View.VISIBLE : View.GONE);
+                ballPicRow.setVisibility(has ? View.VISIBLE : View.GONE);
+                ballSpin.reload();
+                if (!has) return;
+                ballDetails.setText(active.optString("brand") + " " + active.optString("name") + " (in use; tap In use to put none in your arsenal)\n" + active.optString("details"));
+                final int id = active.optInt("id");
+                Button own = UiKit.button(c, "Use my own picture", false, true);
+                own.setOnClickListener(v -> Pickers.pickImage(act, bmp -> {
+                    if (bmp == null) return;
+                    setText(ballStatus, "Making its look from your picture\u2026");
+                    IO.execute(() -> {
+                        int[] wh = new int[2];
+                        byte[] rgba = rgbaOf(bmp, 1600, wh);
+                        String r = N.ballPicture(id, rgba, wh[0], wh[1]);
+                        String msg;
+                        try { JSONObject j = new JSONObject(r); msg = j.optBoolean("ok") ? "Your picture is on it (" + j.optString("how") + ")." : "Couldn't use that picture: " + j.optString("error"); }
+                        catch (Throwable e) { msg = "Couldn't use that picture."; }
+                        final String fm = msg;
+                        BP.UI.post(() -> { setText(ballStatus, fm); refreshBallList(); });
+                    });
+                }));
+                ballPicRow.addView(own);
+                if (active.optBoolean("custom")) {
+                    Button site = UiKit.button(c, "Website's picture", false, true);
+                    site.setOnClickListener(v -> { N.call("ballSite", String.valueOf(id)); setText(ballStatus, "Back to the website's picture."); refreshBallList(); });
+                    ballPicRow.addView(site, mlH(c, 8));
+                }
+                ballPicRow.addView(UiKit.label(c, "  A ball photo, or any picture to wrap round it.", 11, UiKit.dim(0.5f), false));
             });
         });
+    }
+
+    // The ball in use, spinning (native BallTexture.h's preview, shared with iOS), about 30 times a second while it
+    // shows. Drag sideways to turn it.
+    static final class BallSpin extends android.widget.ImageView {
+        private volatile boolean running = true, has = false;
+        private volatile float angle = 0;
+        private volatile long holdUntil = 0;
+        private float lastX;
+
+        BallSpin(Context c) {
+            super(c);
+            setScaleType(ScaleType.FIT_CENTER);
+            Thread t = new Thread(this::loop, "bp-ballspin");
+            t.setDaemon(true);
+            t.start();
+        }
+
+        void reload() { has = true; }   // the next frame reads the ball in use again (native side caches it)
+
+        private void loop() {
+            long last = System.nanoTime();
+            int[] px = null;
+            android.graphics.Bitmap[] bufs = new android.graphics.Bitmap[2];
+            int which = 0;
+            while (running) {
+                long now = System.nanoTime();
+                float dt = (now - last) / 1e9f;
+                last = now;
+                boolean shown = isShown() && Menu.visible();
+                if (System.currentTimeMillis() >= holdUntil) angle += dt * 6.2831853f / 6.0f;   // one turn every 6 s
+                int w = Math.min(getWidth(), 400), h = Math.min(getHeight(), 400);
+                if (has && shown && w > 8 && h > 8) {
+                    if (px == null || px.length != w * h) { px = new int[w * h]; bufs[0] = bufs[1] = null; }
+                    if (N.ballPreview(angle, w, h, px)) {
+                        if (bufs[which] == null || bufs[which].getWidth() != w || bufs[which].getHeight() != h) bufs[which] = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+                        final android.graphics.Bitmap bmp = bufs[which];
+                        bmp.setPixels(px, 0, w, 0, 0, w, h);
+                        which ^= 1;
+                        post(() -> setImageBitmap(bmp));
+                    } else has = false;
+                }
+                try { Thread.sleep(shown ? 33 : 300); } catch (InterruptedException e) { return; }
+            }
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) { lastX = e.getX(); getParent().requestDisallowInterceptTouchEvent(true); }
+            else if (e.getAction() == MotionEvent.ACTION_MOVE) { angle += (e.getX() - lastX) * 0.012f; lastX = e.getX(); }
+            holdUntil = System.currentTimeMillis() + 1500;
+            return true;
+        }
     }
 
     static void checkForUpdates() {

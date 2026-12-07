@@ -66,10 +66,14 @@ bp debug
 # ball import (the balls' spec sheets against what the game made of them).
 bp storeBalls
 # 1.8.2 custom balls: the two Zero Mercys imported as the menu's Import button does it (the page and its photo from
-# Hammer's store), Real core on; in Practice they join the arsenal as device-only balls (debug info's custom balls line).
+# Hammer's store), then two Storm balls (Ion Max Pearl has Storm's 360-degree view: its 30 frames make the sheet), Real
+# core on; in Practice the ball in use (the last import) joins the arsenal as a device-only ball (debug info's custom
+# balls line: skin cache sets, rack on it / full).
 bp importBall https://hammerbowling.com/products/zero-mercy-solid
 bp importBall https://hammerbowling.com/products/zero-mercy-tour
 bp importBall https://www.stormbowling.com/storm-pitch-black-bowling-ball
+bp importBall https://www.stormbowling.com/storm-ion-max-pearl-bowling-ball
+bp ballPresets
 bp set realCore=1
 sleep 8
 bp ballList
@@ -132,4 +136,5 @@ sleep 4
 shot custom-throw-6s 640
 sleep 10
 bp debug
+bp ballStatus
 

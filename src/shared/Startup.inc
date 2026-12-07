@@ -101,7 +101,7 @@ static void StuckTick() {
     // 2) loading screen stuck on "connecting"
     if (!N.LoadingWindow || !N.LW_Switch || N.lw_offline < 0) return;
     void *lw = sLoadingWnd.get();
-    if (!lw) { lw = SeekFirst(sLoadingWndSeek, N.tLoadingWindow, 60, 600); sLoadingWnd.set(lw); }
+    if (!lw && !sHealthy) { lw = SeekFirst(sLoadingWndSeek, N.tLoadingWindow, 60, 600); sLoadingWnd.set(lw); }   // gone for good once the game's up (FindAll costs ~4 ms)
     bool stuck = lw && (SectionActive(lw, N.lw_conn) || SectionActive(lw, N.lw_noConn)) &&
                  !SectionActive(lw, N.lw_offline) && !SectionActive(lw, N.lw_login) && !SectionActive(lw, N.lw_online);
     if (!stuck) { sConnectingSince = 0; return; }
@@ -234,7 +234,7 @@ static void DiagTick() {
         else pastInit = true;
     }
     void *lw = sLoadingWnd.get();
-    if (!lw) { lw = SeekFirst(sLoadingWndSeek, N.tLoadingWindow, 60, 600); sLoadingWnd.set(lw); }
+    if (!lw && !sHealthy) { lw = SeekFirst(sLoadingWndSeek, N.tLoadingWindow, 60, 600); sLoadingWnd.set(lw); }   // gone for good once the game's up (FindAll costs ~4 ms)
     Str load = "-";
     if (lw) {
         pastInit = true;

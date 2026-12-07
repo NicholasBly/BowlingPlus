@@ -177,6 +177,13 @@ Str BFBallParse(const Str &url, const Str &body);
 Str BFBallBuild(const uint8_t *rgba, int w, int h);
 Str BFBallListJson(void);
 void BFBallRemove(int id);
+Str BFBallPresetsJson(void);                                   // ready-made balls: [{name, url}]
+bool BFBallAddFrame(int index, int count, const uint8_t *rgba, int w, int h);   // a turntable frame of the page read last
+Str BFBallUsePicture(int id, const uint8_t *rgba, int w, int h);            // your own picture for a library ball
+void BFBallUseSitePicture(int id);                            // back to the website's picture
+void BFBallSelect(int id);                                    // the ball in use (0: none)
+Str BFBallStatus(void);                                       // a line about the ball in use (rack full...)
+bool BFBallPreview(float angle, uint8_t *out, int w, int h);  // one frame of the menu's spinning ball in use
 
 // the menu lives in Java (Menu.java); these post to it (Jni.cpp)
 void BFMenuShowPinPicker(uint16_t mask);

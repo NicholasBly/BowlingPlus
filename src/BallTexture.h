@@ -38,9 +38,11 @@ inline bool BPFindBallDisc(const BPImage &im, float &cx, float &cy, float &r) {
             x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
         }
     if (x1 < x0 + 8 || y1 < y0 + 8) return false;
+    // the ball's width is its size; its top places it (a shadow under it, as Storm's turntable frames have,
+    // only makes the shape taller)
+    r = (x1 - x0 + 1) * 0.5f;
     cx = (x0 + x1 + 1) * 0.5f;
-    cy = (y0 + y1 + 1) * 0.5f;
-    r = std::max(x1 - x0 + 1, y1 - y0 + 1) * 0.5f;
+    cy = y0 + r;
     return true;
 }
 
@@ -90,15 +92,12 @@ struct BPBallLook {
     float spread = 0;          // the hue's spread (one colour under 0.16)
 };
 
-// The photo's ball, light evened and the logo found (work size n).
-inline bool BPBallLookFrom(const BPImage &photo, BPBallLook &L, int n = 384) {
+// The photo's ball as an n x n picture (inside = on the ball), its studio light evened out.
+inline bool BPBallDiscEven(const BPImage &photo, int n, BPImage &w, std::vector<uint8_t> &inside) {
     float cx, cy, r;
     if (!BPFindBallDisc(photo, cx, cy, r)) return false;
-    L = BPBallLook();
-    L.n = n;
-    BPImage w;
     w.make(n, n);
-    std::vector<uint8_t> inside((size_t)n * n, 0);
+    inside.assign((size_t)n * n, 0);
     float half = n * 0.5f;
     for (int y = 0; y < n; y++)
         for (int x = 0; x < n; x++) {
@@ -132,6 +131,17 @@ inline bool BPBallLookFrom(const BPImage &photo, BPBallLook &L, int n = 384) {
         uint8_t *p = &w.px[(size_t)i * 4];
         for (int k = 0; k < 3; k++) p[k] = (uint8_t)std::min(255.f, p[k] * g + 0.5f);
     }
+    return true;
+}
+
+// The photo's ball, light evened and the logo found (work size n).
+inline bool BPBallLookFrom(const BPImage &photo, BPBallLook &L, int n = 384) {
+    L = BPBallLook();
+    L.n = n;
+    BPImage w;
+    std::vector<uint8_t> inside;
+    if (!BPBallDiscEven(photo, n, w, inside)) return false;
+    float half = n * 0.5f;
     // the logo: thin strokes that a median filter (9 x 9) takes away; within the middle of the ball
     const int mr = std::max(2, n / 96);
     std::vector<uint8_t> mask((size_t)n * n, 0);
@@ -295,4 +305,129 @@ inline BPImage BPBallIcon(const BPImage &photo, int size = 256) {
             for (int k = 0; k < 4; k++) p[k] = (uint8_t)(s[k] + 0.5f);
         }
     return out;
+}
+
+// ---- the sheet from other sources (a turntable, a flat design), and the menu's spinning preview
+
+// The game's 512 sheet painted by fn(direction d (OBJ frame, unit), out RGBA): both halves the same ball.
+template <typename F> inline BPImage BPBallSheetBy(F fn, const uint8_t fill[3], int size = 512) {
+    BPImage sheet;
+    sheet.make(size, size);
+    for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++) {
+            float u = (x + 0.5f) / size, v = 1.f - (y + 0.5f) / size, d[3];
+            uint8_t *p = sheet.at(x, y);
+            if (!BPBallDirAt(u < 0.5f ? u + 0.504f : u, v, d)) { p[0] = fill[0]; p[1] = fill[1]; p[2] = fill[2]; p[3] = 255; continue; }
+            fn(d, p);
+            p[3] = 255;
+        }
+    return sheet;
+}
+
+// A turntable (Storm's 30 frames: frame k is the ball turned by k x 360/n degrees, the camera going round to the
+// ball's right, so what faced you slides left): each frame's ball, light evened. Every point of the ball comes from
+// the frames that see it most squarely (blended), so the logo is where it really is and shows once.
+struct BPBallTurntable {
+    int n = 0;
+    std::vector<BPImage> frames;   // all n x n
+    std::vector<float> angles;     // each frame's turn, radians
+};
+
+// Frame `index` of `count` (frame 0 faces you).
+inline bool BPTurntableAdd(BPBallTurntable &T, const BPImage &frame, int index, int count, int n = 320) {
+    BPImage w;
+    std::vector<uint8_t> inside;
+    if (count <= 0 || !BPBallDiscEven(frame, n, w, inside)) return false;
+    T.n = n;
+    T.frames.push_back(w);
+    T.angles.push_back(6.2831853f * index / count);
+    return true;
+}
+
+inline BPImage BPBallSheetFromTurntable(const BPBallTurntable &T, const float front[3], const float up[3], bool mirror) {
+    float rt[3] = { up[1] * front[2] - up[2] * front[1], up[2] * front[0] - up[0] * front[2], up[0] * front[1] - up[1] * front[0] };
+    if (mirror) for (float &c : rt) c = -c;
+    int m = (int)T.frames.size();
+    if (m < 1) return BPImage();
+    const uint8_t grey[3] = { 128, 128, 128 };
+    return BPBallSheetBy([&](const float d[3], uint8_t *out) {
+        float f0 = d[0] * front[0] + d[1] * front[1] + d[2] * front[2];
+        float r0 = d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2];
+        float uu = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
+        float acc[3] = { 0, 0, 0 }, wsum = 0;
+        float half = T.n * 0.5f, k = 0.9f;
+        for (int i = 0; i < m; i++) {
+            float th = T.angles[i], c = cosf(th), s = sinf(th);
+            float f = c * f0 + s * r0;          // how squarely frame i sees this point
+            if (f < 0.25f) continue;
+            float x = c * r0 - s * f0;          // its place across that frame
+            float w = f * f * f * f;
+            float smp[4];
+            BPSample(T.frames[i], half + x * k * half, half - uu * k * half, smp);
+            for (int q = 0; q < 3; q++) acc[q] += smp[q] * w;
+            wsum += w;
+        }
+        for (int q = 0; q < 3; q++) out[q] = wsum > 0 ? (uint8_t)std::min(255.f, acc[q] / wsum + 0.5f) : grey[q];
+    }, grey);
+}
+
+// A flat design wrapped round the ball (your own picture that isn't a ball photo): longitude across, latitude down.
+inline BPImage BPBallSheetFromWrap(const BPImage &img, const float front[3], const float up[3]) {
+    float rt[3] = { up[1] * front[2] - up[2] * front[1], up[2] * front[0] - up[0] * front[2], up[0] * front[1] - up[1] * front[0] };
+    const uint8_t *c0 = img.at(img.w / 2, img.h / 2);
+    uint8_t fill[3] = { c0[0], c0[1], c0[2] };
+    return BPBallSheetBy([&](const float d[3], uint8_t *out) {
+        float f = d[0] * front[0] + d[1] * front[1] + d[2] * front[2];
+        float r = d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2];
+        float u = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
+        float lon = atan2f(r, f), lat = asinf(std::max(-1.f, std::min(1.f, u)));
+        float s[4];
+        BPSample(img, (lon / 6.2831853f + 0.5f) * img.w, (0.5f - lat / 3.1415927f) * img.h, s);
+        for (int q = 0; q < 3; q++) out[q] = (uint8_t)(s[q] + 0.5f);
+    }, fill);
+}
+
+// Where a direction (OBJ frame, unit) is on one ball half of the sheet (u in 0.5..1, v up): BPBallDirAt the other way.
+inline void BPBallUVAt(const float d[3], float &u, float &v) {
+    const float R = 0.2467f, cu = 0.752f;
+    float lon = atan2f(d[2], d[1]);
+    if (d[0] < 0) {
+        float rho = acosf(std::max(-1.f, std::min(1.f, -d[0]))) / 1.5707963f * R;
+        u = cu - rho * cosf(lon); v = 0.753f + rho * sinf(lon);
+    } else {
+        float rho = acosf(std::max(-1.f, std::min(1.f, d[0]))) / 1.5707963f * R;
+        u = cu + rho * cosf(lon); v = 0.245f + rho * sinf(lon);
+    }
+}
+
+// One frame of the menu's spinning ball: the sheet (RGBA, size x size) on a lit sphere turned by angle (radians) round
+// its up axis, the photo's front facing you at 0. out: RGBA (w x h), see-through around the ball.
+inline void BPBallPreviewRender(const uint8_t *sheet, int size, float angle, uint8_t *out, int w, int h) {
+    static const float front[3] = { 0, 0, -1 }, up[3] = { 0, 1, 0 };
+    const float rt[3] = { up[1] * front[2] - up[2] * front[1], up[2] * front[0] - up[0] * front[2], up[0] * front[1] - up[1] * front[0] };
+    float c = cosf(angle), s = sinf(angle);
+    float fa[3], ra[3];
+    for (int q = 0; q < 3; q++) { fa[q] = c * front[q] + s * rt[q]; ra[q] = c * rt[q] - s * front[q]; }
+    float R = std::min(w, h) * 0.46f, cx = w * 0.5f, cy = h * 0.5f;
+    const float L[3] = { -0.45f, 0.55f, 0.70f };   // light from the upper left, in front
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t *p = out + ((size_t)y * w + x) * 4;
+            float nx = (x + 0.5f - cx) / R, ny = (cy - y - 0.5f) / R, rr = nx * nx + ny * ny;
+            if (rr >= 1.f) { p[0] = p[1] = p[2] = p[3] = 0; continue; }
+            float nz = sqrtf(1.f - rr);
+            float d[3];
+            for (int q = 0; q < 3; q++) d[q] = nx * ra[q] + ny * up[q] + nz * fa[q];
+            float u, v;
+            BPBallUVAt(d, u, v);
+            float tx = u * size - 0.5f, ty = (1.f - v) * size - 0.5f;
+            int ix = std::min(std::max((int)tx, 0), size - 1), iy = std::min(std::max((int)ty, 0), size - 1);
+            const uint8_t *t = sheet + ((size_t)iy * size + ix) * 4;
+            float lam = std::max(0.f, nx * L[0] + ny * L[1] + nz * L[2]);
+            float spec = powf(std::max(0.f, nx * L[0] + ny * L[1] + nz * L[2]), 40.f) * 0.35f;
+            float shade = 0.38f + 0.70f * lam;
+            for (int q = 0; q < 3; q++) p[q] = (uint8_t)std::min(255.f, t[q] * shade + 255.f * spec);
+            float edge = std::min(1.f, (1.f - sqrtf(rr)) * R);   // a soft edge, one pixel wide
+            p[3] = (uint8_t)(255.f * edge);
+        }
 }

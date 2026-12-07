@@ -1,14 +1,20 @@
 // Shared by src/Game.mm and android/native/Game.cpp (each includes it at the same place, so it sees the same
 // names around it). 1.8.2: custom balls (imported from a maker's product page) and Real core.
 // Research: docs/BALL_IMPORT.md, VERIFIED_NOTES.md 11c; design: docs/superpowers/specs/2026-12-07-custom-ball-import-design.md.
-//  - The library: BFDataDir()/balls/balls.json (each ball's spec sheet) plus <id>_sheet.png and <id>_icon.png. The menu
-//    imports on its own thread (the platform fetches the page and the photo; BFBallParse / BFBallBuild here do the rest).
-//  - In Practice only, each library ball is a device-only ball in your arsenal: a copy of a store entry under its own
-//    id (900000 + its number, not for sale, no skin file) holding the mapped numbers, owned the way the game's own custom
-//    ball inventory owns one (InventoryItemHolder.CloneShopBall + AddItem). They leave the inventory when you leave
-//    Practice (and the game's local copy is saved without them), and any left over from a crash go at the next start.
-//  - Its look: our sheet handed to the ball in your hand and to its ball on the rack (LoadDLCContentTexture.textureLoaded),
-//    and our picture on its arsenal cell (BallCell's LoadDLCIconuGUI RawImage); its store entry has no skin ids of its own.
+//  - The library: BFDataDir()/balls/balls.json (each ball's spec sheet, which one is in use, its release settings)
+//    plus <id>_sheet.png / .rgba (the game's sheet; .rgba for the menu's preview), <id>_icon.png, and
+//    <id>_site.png / .rgba (the website's sheet, kept while your own picture is on). The menu imports on its own
+//    thread: the platform fetches the page, the photo and (Storm) the turntable's frames; BFBallParse /
+//    BFBallAddFrame / BFBallBuild here do the rest.
+//  - One slot: the ball in use (BFBallSelect) is a device-only ball in your arsenal in Practice only: a copy of a
+//    store entry under its own id (900000 + its number, not for sale) holding the mapped numbers, owned the way the
+//    game's own custom ball inventory owns one (InventoryItemHolder.CloneShopBall + AddItem). It leaves the inventory
+//    when you leave Practice (the game's local copy saved without it); one left over from a crash goes at the next
+//    start. If the rack has no room for it, it waits in the arsenal (not on the rack) and the menu says so.
+//  - Its look comes through the game's own loading: its sheet and picture are in the game's catalog
+//    (ItemsVisualData) and texture cache (DLCMemoryCash) under ids 991000+, and its store entry's skin list names
+//    them, so every renderer (rack, hand, the release screen, replays) gets ours at once, the way it gets any skin.
+//  - Its release settings (style, axis tilt and rotation, RPM) are kept with it, so it comes back as you left it.
 //  - Real core (gBF.realCore, Practice): the ball in play gets its real RG / differential in the store entry's
 //    RGmin / RGmax (the game rebuilds the inertia from them on every reset), and an asymmetric core its third axis in
 //    the Rigidbody's inertia tensor (the game never sets one). Store entries are put back when you leave or turn it off.
@@ -19,19 +25,27 @@
 #include <map>
 #include <mutex>
 
-enum { CB_SHOP_BASE = 900000, CB_MAX = 24 };
+enum { CB_SHOP_BASE = 900000, CB_MAX = 24, CB_DLC_BASE = 991000 };
 
-struct CbEntry { int id = 0; BPBallSpec spec; BPBallGame game; };
+struct CbRelease { bool set = false; int spin = 0; float tilt = 0, rot = 0, rpm = 0; };
+struct CbEntry { int id = 0; BPBallSpec spec; BPBallGame game; bool custom = false, turntable = false; CbRelease rel; };
 
 static std::mutex sCbMx;                      // the library, shared with the menu's thread
 static std::vector<CbEntry> sCbList;
+static int sCbActive = 0;                     // the ball in use (0 = none)
 static bool sCbListRead = false;
 static std::atomic<int> sCbVersion{ 1 };     // bumped by every change to the library
+static std::atomic<int> sCbLookVersion{ 1 }; // bumped when a sheet changes (the game reloads its texture)
 static BPBallSpec sCbPending;                 // the page read last (BFBallParse), waiting for its photo
 static bool sCbHavePending = false;
+static BPBallTurntable sCbFrames;             // its turntable frames, as they come
+static int sCbFramesWanted = 0;
+static Str sCbStatus;                         // the menu's line about the ball in use (rack full...)
+static std::vector<uint8_t> sCbPrev;          // the menu preview's sheet (RGBA 512) and whose it is
+static int sCbPrevId = -1, sCbPrevLook = 0;
 
 static Str CbDir() { return BFDataDir() + "/balls"; }
-static Str CbFile(int id, const char *what) { return Fmt("%s/%d_%s.png", CbDir(), id, what); }
+static Str CbFile(int id, const char *what) { return Fmt("%s/%d_%s", CbDir(), id, what); }
 
 static void CbReadLocked() {                  // balls.json -> sCbList (once)
     if (sCbListRead) return;
@@ -40,21 +54,37 @@ static void CbReadLocked() {                  // balls.json -> sCbList (once)
     if (!ReadFile(CbDir() + "/balls.json", raw)) return;
     bool ok = false;
     Json j = Json::Parse(Str(raw.begin(), raw.end()), &ok);
+    sCbActive = j["active"].i();
+    bool activeFound = false;
     for (const Json &b : j["balls"].items()) {
         CbEntry e;
         e.id = b["id"].i();
         e.spec = BPBallSpecFrom(b["spec"]);
         e.game = BPBallMap(e.spec);
-        if (e.id > 0 && e.id < 1000) sCbList.push_back(e);
+        e.custom = b["custom"].truthy();
+        e.turntable = b["turntable"].truthy();
+        const Json &r = b["release"];
+        if (r.isObj()) { e.rel.set = true; e.rel.spin = r["spin"].i(); e.rel.tilt = r["tilt"].f(); e.rel.rot = r["rot"].f(); e.rel.rpm = r["rpm"].f(); }
+        if (e.id > 0 && e.id < 1000) { sCbList.push_back(e); activeFound |= e.id == sCbActive; }
     }
+    if (!j.has("active") && !sCbList.empty()) sCbActive = sCbList.back().id;   // 1.8.2 test builds: no choice saved yet
+    else if (!activeFound) sCbActive = 0;
 }
 
 static bool CbWriteLocked() {
     Json j = Json::Obj(), arr = Json::Arr();
+    j.set("active", sCbActive);
     for (const CbEntry &e : sCbList) {
         Json b = Json::Obj();
         b.set("id", e.id);
         b.set("spec", BPBallSpecJson(e.spec));
+        if (e.custom) b.set("custom", Json::Bool_(true));
+        if (e.turntable) b.set("turntable", Json::Bool_(true));
+        if (e.rel.set) {
+            Json r = Json::Obj();
+            r.set("spin", e.rel.spin); r.set("tilt", e.rel.tilt); r.set("rot", e.rel.rot); r.set("rpm", e.rel.rpm);
+            b.set("release", r);
+        }
         arr.push(b);
     }
     j.set("balls", arr);
@@ -63,27 +93,66 @@ static bool CbWriteLocked() {
     return WriteFile(CbDir() + "/balls.json", t.data(), t.size());
 }
 
-static Json CbSummary(const BPBallSpec &s, const BPBallGame &g) {   // what the menu shows for a ball
+static CbEntry *CbFindLocked(int id) {
+    for (CbEntry &e : sCbList) if (e.id == id) return &e;
+    return nullptr;
+}
+
+static const char *CbGrit(int polishing) {
     static const char *grits[] = { "500", "1000", "2000", "3000", "4000" };
+    return grits[polishing < 0 || polishing > 4 ? 2 : polishing];
+}
+
+static Json CbSummary(const BPBallSpec &s, const BPBallGame &g) {   // what the menu shows for a ball
     Json j = Json::Obj();
     j.set("name", s.name); j.set("brand", s.brand); j.set("url", s.url);
     j.set("coverstock", s.coverstock); j.set("coverType", s.coverType); j.set("finish", s.finish); j.set("core", s.core);
+    j.set("durometer", s.durometer); j.set("flare", s.flare); j.set("lane", s.lane); j.set("reaction", s.reaction);
     j.set("rg", s.rg); j.set("diff", s.diff); j.set("asym", s.asym);
     j.set("hook", g.hook); j.set("length", g.length); j.set("power", g.power);
-    j.set("grit", grits[g.polishing < 0 || g.polishing > 4 ? 2 : g.polishing]);
+    j.set("grit", CbGrit(g.polishing));
     j.set("cover", BPCoverName(g.cover));
     j.set("line", Fmt("Hook %g, Length %g, Power %d, %s grit | RG %.3f, diff %.3f%s | %s", g.hook, g.length, g.power,
-                      grits[g.polishing < 0 || g.polishing > 4 ? 2 : g.polishing], s.rg, s.diff,
-                      s.asym > 0 ? Fmt(", asym %.3f", s.asym).c_str() : "", BPCoverName(g.cover)));
+                      CbGrit(g.polishing), s.rg, s.diff, s.asym > 0 ? Fmt(", asym %.3f", s.asym).c_str() : "", BPCoverName(g.cover)));
+    // the spec sheet as read, one "Label: value" per line, then what the game gets
+    Str d;
+    auto add = [&](const char *k, const Str &v) { if (!v.empty()) d += Str(k) + ": " + v + "\n"; };
+    add("Coverstock", s.coverstock);
+    add("Cover type", s.coverType);
+    add("Finish", s.finish);
+    add("Core", s.core);
+    add("RG / differential", Fmt("%.3f / %.3f (15 lb)", s.rg, s.diff));
+    add("Intermediate differential", s.asym > 0 ? Fmt("%.3f", s.asym) : Str());
+    add("Durometer", s.durometer);
+    add("Flare potential", s.flare);
+    add("Lane condition", s.lane);
+    add("Reaction", s.reaction);
+    d += Fmt("In the game: Hook %g (%.2f), Length %g (%.2f), Power %d, %s grit column, %s for realistic oil\n",
+             g.hook, g.hookRaw, g.length, g.lengthRaw, g.power, CbGrit(g.polishing), BPCoverName(g.cover));
+    d += Fmt("Real core: RG %.3f / %.3f / %.3f (low / high / intermediate axis)", g.rgMin, g.rgMax, g.rgInt);
+    j.set("details", d);
     return j;
 }
 
 // ---- the menu's side (any thread)
 
+// Ready-made: balls checked on a device; the import still reads their pages (nothing of theirs ships with BowlingPlus).
+static const struct { const char *name, *url; } kCbPresets[] = {
+    { "Hammer Zero Mercy Solid", "https://hammerbowling.com/products/zero-mercy-solid" },
+    { "Hammer Zero Mercy Tour", "https://hammerbowling.com/products/zero-mercy-tour" },
+};
+
+Str BFBallPresetsJson() {
+    Json a = Json::Arr();
+    for (auto &p : kCbPresets) { Json j = Json::Obj(); j.set("name", p.name); j.set("url", p.url); a.push(j); }
+    return a.Dump();
+}
+
 // The address to fetch for a product link (a Shopify store's product: its .json).
 Str BFBallFetchUrl(const Str &link) { return BPBallFetchUrl(link); }
 
-// Reads a fetched page; on success it waits for its photo (BFBallBuild). JSON: ok, error, image, and the summary.
+// Reads a fetched page; on success it waits for its photo (BFBallBuild), and its turntable frames if it has one
+// (BFBallAddFrame first). JSON: ok, error, image, spin (frame address up to the number; "" if none), frames, summary.
 Str BFBallParse(const Str &url, const Str &body) {
     BPBallSpec s;
     bool ok = BPParseBallPage(body, url, s);
@@ -91,74 +160,159 @@ Str BFBallParse(const Str &url, const Str &body) {
     j.set("ok", Json::Bool_(ok));
     j.set("error", s.error);
     j.set("image", s.image);
+    j.set("spin", s.spinBase);
+    j.set("frames", s.spinBase.empty() ? 0 : 30);   // Storm's viewer: 30 frames, <spin>00000.png ..
     std::lock_guard<std::mutex> g(sCbMx);
     sCbPending = s;
     sCbHavePending = ok;
+    sCbFrames = BPBallTurntable();
+    sCbFramesWanted = 0;
     return j.Dump();
 }
 
-// The photo of the page read last (RGBA, rows top to bottom): builds the ball's sheet and icon, adds it to the library.
+// A turntable frame (index of count) of the page read last. False if its ball couldn't be found.
+bool BFBallAddFrame(int index, int count, const uint8_t *rgba, int w, int h) {
+    if (!rgba || w < 16 || h < 16 || (size_t)w * h > 4096u * 4096u) return false;
+    BPImage im;
+    im.make(w, h);
+    memcpy(im.px.data(), rgba, im.px.size());
+    BPBallTurntable one;
+    if (!BPTurntableAdd(one, im, index, count)) return false;   // (the work outside the lock)
+    std::lock_guard<std::mutex> g(sCbMx);
+    if (!sCbHavePending) return false;
+    sCbFramesWanted = count;
+    sCbFrames.n = one.n;
+    sCbFrames.frames.push_back(one.frames[0]);
+    sCbFrames.angles.push_back(one.angles[0]);
+    return true;
+}
+
+static bool CbSaveSheetLocked(int id, const BPImage &sheet, const char *base) {   // <id>_<base>.png and .rgba
+    std::vector<uint8_t> png = BPPngRGBA(sheet.px.data(), sheet.w, sheet.h);
+    MakeDirs(CbDir());
+    return WriteFile(CbFile(id, (Str(base) + ".png").c_str()), png.data(), png.size()) &&
+           WriteFile(CbFile(id, (Str(base) + ".rgba").c_str()), sheet.px.data(), sheet.px.size());
+}
+
+static const float kCbFront[3] = { 0, 0, -1 }, kCbUp[3] = { 0, 1, 0 };   // the photo's front: opposite the finger holes
+
+// The photo of the page read last (RGBA, rows top to bottom): builds the ball's sheet (from its turntable when all
+// its frames came, else from the photo) and icon, adds it to the library and puts it in use.
 Str BFBallBuild(const uint8_t *rgba, int w, int h) {
     Json j = Json::Obj();
     BPBallSpec s;
+    BPBallTurntable frames;
+    int wanted = 0;
     {
         std::lock_guard<std::mutex> g(sCbMx);
         if (!sCbHavePending) { j.set("ok", Json::Bool_(false)); j.set("error", "read a ball's page first"); return j.Dump(); }
         s = sCbPending;
+        frames = sCbFrames;
+        wanted = sCbFramesWanted;
     }
     BPImage photo;
     if (rgba && w > 16 && h > 16 && (size_t)w * h <= 4096u * 4096u) {
         photo.make(w, h);
         memcpy(photo.px.data(), rgba, photo.px.size());
     }
+    bool turn = wanted > 0 && (int)frames.frames.size() >= wanted * 9 / 10;   // a frame or two missing is fine
     BPBallLook look;
-    if (photo.w == 0 || !BPBallLookFrom(photo, look)) {
+    bool havePhoto = photo.w > 0 && BPBallLookFrom(photo, look);
+    if (!turn && !havePhoto) {
         j.set("ok", Json::Bool_(false));
         j.set("error", "couldn't find the ball in its picture");
         return j.Dump();
     }
-    const float front[3] = { 0, 0, -1 }, up[3] = { 0, 1, 0 };   // the photo's front opposite the finger holes
-    BPImage sheet = BPBallSheet(look, front, up, false);
-    BPImage icon = BPBallIcon(photo);
-    std::vector<uint8_t> sp = BPPngRGBA(sheet.px.data(), sheet.w, sheet.h), ip = BPPngRGBA(icon.px.data(), icon.w, icon.h);
+    BPImage sheet = turn ? BPBallSheetFromTurntable(frames, kCbFront, kCbUp, false) : BPBallSheet(look, kCbFront, kCbUp, false);
+    BPImage icon = havePhoto ? BPBallIcon(photo) : BPImage();
+    std::vector<uint8_t> ip = icon.w ? BPPngRGBA(icon.px.data(), icon.w, icon.h) : std::vector<uint8_t>();
     std::lock_guard<std::mutex> g(sCbMx);
     CbReadLocked();
     int id = 0;
-    for (const CbEntry &e : sCbList) {
-        if (e.spec.url == s.url) id = e.id;   // the same page again: replaced
-    }
+    for (const CbEntry &e : sCbList) if (e.spec.url == s.url) id = e.id;   // the same page again: replaced
     if (!id) {
         if ((int)sCbList.size() >= CB_MAX) { j.set("ok", Json::Bool_(false)); j.set("error", Fmt("the library holds %d balls; remove one first", (int)CB_MAX)); return j.Dump(); }
         for (const CbEntry &e : sCbList) id = std::max(id, e.id);
         id++;
     }
-    MakeDirs(CbDir());
-    if (!WriteFile(CbFile(id, "sheet"), sp.data(), sp.size()) || !WriteFile(CbFile(id, "icon"), ip.data(), ip.size())) {
+    if (!CbSaveSheetLocked(id, sheet, "sheet") || !CbSaveSheetLocked(id, sheet, "site") ||
+        (!ip.empty() && !WriteFile(CbFile(id, "icon.png"), ip.data(), ip.size()))) {
         j.set("ok", Json::Bool_(false));
         j.set("error", "couldn't save the ball's picture");
         return j.Dump();
     }
     CbEntry e;
+    if (CbEntry *old = CbFindLocked(id)) e = *old;   // a re-import keeps its release settings
     e.id = id;
     e.spec = s;
     e.game = BPBallMap(s);
+    e.custom = false;
+    e.turntable = turn;
     bool replaced = false;
     for (CbEntry &o : sCbList) if (o.id == id) { o = e; replaced = true; }
     if (!replaced) sCbList.push_back(e);
+    sCbActive = id;
     CbWriteLocked();
     sCbHavePending = false;
+    sCbFrames = BPBallTurntable();
     sCbVersion++;
+    sCbLookVersion++;
     j = CbSummary(e.spec, e.game);
     j.set("ok", Json::Bool_(true));
     j.set("id", id);
-    j.set("solid", Json::Bool_(look.solid));
-    j.set("logo", look.logoPixels);
-    BFLog("custom ball %d: %s (%s), %s; look: %s, logo %d px", id, e.spec.name.c_str(), e.spec.brand.c_str(),
-          CbSummary(e.spec, e.game)["line"].str().c_str(), look.solid ? "one colour" : "pattern", look.logoPixels);
+    j.set("solid", Json::Bool_(!turn && look.solid));
+    j.set("turntable", Json::Bool_(turn));
+    BFLog("custom ball %d: %s (%s), %s; look: %s", id, e.spec.name.c_str(), e.spec.brand.c_str(), CbSummary(e.spec, e.game)["line"].str().c_str(),
+          turn ? Fmt("turntable, %d frames", (int)frames.frames.size()).c_str() : look.solid ? "one colour" : "pattern");
     return j.Dump();
 }
 
-// The library for the menu: [{id, name, brand, line, ...}].
+// Your own picture for a library ball: a ball photo (a round ball on a plain or see-through background) goes through
+// the same look as a website's photo; anything else is wrapped round the ball as a flat design. JSON: ok, error, how.
+Str BFBallUsePicture(int id, const uint8_t *rgba, int w, int h) {
+    Json j = Json::Obj();
+    BPImage im;
+    if (!rgba || w < 16 || h < 16 || (size_t)w * h > 4096u * 4096u) { j.set("ok", Json::Bool_(false)); j.set("error", "that picture couldn't be read"); return j.Dump(); }
+    im.make(w, h);
+    memcpy(im.px.data(), rgba, im.px.size());
+    float cx, cy, r;
+    bool round = fabsf((float)w / h - 1.f) < 0.25f && BPFindBallDisc(im, cx, cy, r) && r * 2 < w * 0.99f && r * 2 > w * 0.4f;
+    BPBallLook look;
+    bool photo = round && BPBallLookFrom(im, look);
+    BPImage sheet = photo ? BPBallSheet(look, kCbFront, kCbUp, false) : BPBallSheetFromWrap(im, kCbFront, kCbUp);
+    std::lock_guard<std::mutex> g(sCbMx);
+    CbReadLocked();
+    CbEntry *e = CbFindLocked(id);
+    if (!e) { j.set("ok", Json::Bool_(false)); j.set("error", "that ball isn't in the library"); return j.Dump(); }
+    if (!CbSaveSheetLocked(id, sheet, "sheet")) { j.set("ok", Json::Bool_(false)); j.set("error", "couldn't save it"); return j.Dump(); }
+    if (photo) {
+        BPImage icon = BPBallIcon(im);
+        std::vector<uint8_t> ip = BPPngRGBA(icon.px.data(), icon.w, icon.h);
+        WriteFile(CbFile(id, "icon.png"), ip.data(), ip.size());
+    }
+    e->custom = true;
+    CbWriteLocked();
+    sCbLookVersion++;
+    j.set("ok", Json::Bool_(true));
+    j.set("how", photo ? "a ball photo" : "wrapped round the ball");
+    return j.Dump();
+}
+
+// Back to the sheet made from the website.
+void BFBallUseSitePicture(int id) {
+    std::lock_guard<std::mutex> g(sCbMx);
+    CbReadLocked();
+    CbEntry *e = CbFindLocked(id);
+    std::vector<uint8_t> png, raw;
+    if (!e || !ReadFile(CbFile(id, "site.png"), png) || !ReadFile(CbFile(id, "site.rgba"), raw)) return;
+    WriteFile(CbFile(id, "sheet.png"), png.data(), png.size());
+    WriteFile(CbFile(id, "sheet.rgba"), raw.data(), raw.size());
+    e->custom = false;
+    CbWriteLocked();
+    sCbLookVersion++;
+}
+
+// The library for the menu: [{id, active, custom, turntable, name, brand, line, details, ...}].
 Str BFBallListJson() {
     std::lock_guard<std::mutex> g(sCbMx);
     CbReadLocked();
@@ -166,9 +320,20 @@ Str BFBallListJson() {
     for (const CbEntry &e : sCbList) {
         Json j = CbSummary(e.spec, e.game);
         j.set("id", e.id);
+        j.set("active", Json::Bool_(e.id == sCbActive));
+        j.set("custom", Json::Bool_(e.custom));
+        j.set("turntable", Json::Bool_(e.turntable));
         arr.push(j);
     }
     return arr.Dump();
+}
+
+void BFBallSelect(int id) {
+    std::lock_guard<std::mutex> g(sCbMx);
+    CbReadLocked();
+    sCbActive = (id && CbFindLocked(id)) ? id : 0;
+    CbWriteLocked();
+    sCbVersion++;
 }
 
 void BFBallRemove(int id) {
@@ -177,8 +342,8 @@ void BFBallRemove(int id) {
     for (size_t i = 0; i < sCbList.size(); i++)
         if (sCbList[i].id == id) {
             sCbList.erase(sCbList.begin() + i);
-            remove(CbFile(id, "sheet").c_str());
-            remove(CbFile(id, "icon").c_str());
+            for (const char *f : { "sheet.png", "sheet.rgba", "site.png", "site.rgba", "icon.png" }) remove(CbFile(id, f).c_str());
+            if (sCbActive == id) sCbActive = 0;
             CbWriteLocked();
             sCbVersion++;
             BFLog("custom ball %d removed", id);
@@ -186,36 +351,72 @@ void BFBallRemove(int id) {
         }
 }
 
+Str BFBallStatus() {
+    std::lock_guard<std::mutex> g(sCbMx);
+    return sCbStatus;
+}
+
+// One frame of the menu's spinning ball in use (RGBA, w x h). False if none is in use.
+bool BFBallPreview(float angle, uint8_t *out, int w, int h) {
+    std::vector<uint8_t> sheet;
+    {
+        std::lock_guard<std::mutex> g(sCbMx);
+        CbReadLocked();
+        if (!sCbActive || !out || w <= 0 || h <= 0) return false;
+        if (sCbPrevId != sCbActive || sCbPrevLook != sCbLookVersion.load()) {
+            sCbPrevId = sCbActive;
+            sCbPrevLook = sCbLookVersion.load();
+            if (!ReadFile(CbFile(sCbActive, "sheet.rgba"), sCbPrev) || sCbPrev.size() != 512u * 512u * 4u) sCbPrev.clear();
+        }
+        if (sCbPrev.empty()) return false;
+        sheet = sCbPrev;
+    }
+    BPBallPreviewRender(sheet.data(), 512, angle, out, w, h);
+    return true;
+}
+
 // ---- the game's side (Unity's thread)
 
-struct CbLive {                // a library ball in the game
+struct CbLive {                // the ball in use, in the game
     int id = 0;
     BPBallSpec spec;
     BPBallGame game;
+    CbRelease rel;
     ObjRef shop, item;         // our store entry and our owned ball
     Ref tex, icon;             // its sheet and its arsenal picture as Texture2Ds
-    int texTries = 0, iconTries = 0;
+    int addedAt = 0;           // the frame it went in (the rack check comes a moment later)
+    bool rackChecked = false, onRack = false, cached = false;
 };
-static std::vector<CbLive> sCbLive;
-static int sCbLiveVersion = 0;
-static bool sCbCleaned = false;
-static bool sCbPresent = false;               // our balls are in the inventory now
-static int sCbAdds = 0, sCbRemovals = 0, sCbLeftovers = 0, sCbSkins = 0, sCbIcons = 0, sCbFails = 0;
+static CbLive sCbLive;         // id 0: none
+static int sCbLiveVersion = 0, sCbLiveLook = 0;
+static bool sCbCleaned = false, sCbPresent = false, sCbLastReal = false;
+static int sCbAdds = 0, sCbRemovals = 0, sCbLeftovers = 0, sCbFails = 0, sCbCacheSets = 0, sCbRackFulls = 0;
 static Str sCbLastError;
+
+static void CbSetStatus(const Str &s) { std::lock_guard<std::mutex> g(sCbMx); sCbStatus = s; }
 
 static void *CbHolder() { return ReadStaticObj(N.ih_instance, N.ItemHolder, "_instance"); }
 static void *CbInventory(void *holder) {      // ItemHolder._inventory (InventoryItemHolder)
     static int off = -2;
-    if (off == -2) off = holder ? FieldOffset(ClassOf(holder), "_inventory") : -2;
+    if (off == -2 && holder) off = FieldOffset(ClassOf(holder), "_inventory");
     return holder && off >= 0 ? At<void *>(holder, off) : nullptr;
 }
 
-static int CbOff(void *obj, const char *name) { return obj ? FieldOffset(ClassOf(obj), name) : -1; }
+// A field's offset by name, looked up once per class (these classes don't change while the game runs).
+static int CbOff(void *obj, const char *name) {
+    if (!obj) return -1;
+    static std::map<std::pair<void *, Str>, int> cache;
+    auto key = std::make_pair((void *)ClassOf(obj), Str(name));
+    auto it = cache.find(key);
+    if (it != cache.end()) return it->second;
+    int o = FieldOffset(ClassOf(obj), name);
+    cache[key] = o;
+    return o;
+}
 static void CbSetF(void *obj, const char *name, float v) { int o = CbOff(obj, name); if (o >= 0) At<float>(obj, o) = v; }
 static void CbSetI(void *obj, const char *name, int v) { int o = CbOff(obj, name); if (o >= 0) At<int>(obj, o) = v; }
 
-// The item the game holds for a store id (or null).
-static void *CbItemByShop(void *holder, int shopId) {
+static void *CbItemByShop(void *holder, int shopId) {   // the item the game holds for a store id (or null)
     static const MethodInfo *m = nullptr;
     if (!m && holder) m = FindMethod(ClassOf(holder), "GetItemByShopId", 1, nullptr, nullptr);
     if (!m) return nullptr;
@@ -224,17 +425,21 @@ static void *CbItemByShop(void *holder, int shopId) {
 }
 
 static void CbInventoryChanged(void *holder, bool save) {   // the rack and arsenal refresh; the local copy saved
+    if (!holder) return;
     bool ok = false;
-    if (save) if (const MethodInfo *s = FindMethod(ClassOf(holder), "Save", 0, nullptr, nullptr)) Invoke(s, holder, nullptr, &ok);
-    if (const MethodInfo *u = FindMethod(ClassOf(holder), "HandleInventoryItemUpdated", 0, nullptr, nullptr)) Invoke(u, holder, nullptr, &ok);
+    static const MethodInfo *s = nullptr, *u = nullptr;
+    if (!s) s = FindMethod(ClassOf(holder), "Save", 0, nullptr, nullptr);
+    if (!u) u = FindMethod(ClassOf(holder), "HandleInventoryItemUpdated", 0, nullptr, nullptr);
+    if (save && s) Invoke(s, holder, nullptr, &ok);
+    if (u) Invoke(u, holder, nullptr, &ok);
 }
+
+static bool CbIsOursId(int sid) { return sid > CB_SHOP_BASE && sid <= CB_SHOP_BASE + 999; }
 
 // The ball in your hand isn't ours any more: the game's current ball becomes another owned ball.
 static void CbLeaveCurrent(void *holder) {
     void *cur = ReadStaticObj(N.inv_currentBall, N.InvHelper, "_currentBall");
-    if (!cur || N.item_itemId < 0) return;
-    int sid = At<int>(cur, N.item_itemId);
-    if (sid <= CB_SHOP_BASE || sid > CB_SHOP_BASE + 999) return;
+    if (!cur || N.item_itemId < 0 || !CbIsOursId(At<int>(cur, N.item_itemId))) return;
     void *inv = CbInventory(holder);
     int io = inv ? CbOff(inv, "_items") : -1;
     void *dict = io >= 0 ? At<void *>(inv, io) : nullptr;
@@ -245,44 +450,42 @@ static void CbLeaveCurrent(void *holder) {
         const unsigned char *e = (const unsigned char *)Data(ents) + 24 * i;   // Entry<int, mdl_Item>
         void *v = *(const int *)e >= 0 ? *(void *const *)(e + 16) : nullptr;
         if (!v || Str(ClassName(ClassOf(v)) ? ClassName(ClassOf(v)) : "") != "mdl_Item_Ball") continue;
-        int s2 = At<int>(v, N.item_itemId);
-        if (s2 <= CB_SHOP_BASE || s2 > CB_SHOP_BASE + 999) other = v;
+        if (!CbIsOursId(At<int>(v, N.item_itemId))) other = v;
     }
     typedef void (*SetFn)(void *, void *);
     SetFn set = (SetFn)Api("il2cpp_field_static_set_value");
     if (set && N.inv_currentBall) set(N.inv_currentBall, other);
 }
 
-// Takes our balls out (leaving Practice) or any left over from an earlier run.
+// Takes our ball out (leaving Practice, another ball chosen) or any left over from an earlier run.
 static void CbRemoveAll(bool leftovers) {
     void *holder = CbHolder(), *inv = CbInventory(holder);
     if (!holder || !inv) return;
-    const MethodInfo *rem = FindMethod(ClassOf(inv), "TryRemoveItem", 1, nullptr, nullptr);
+    static const MethodInfo *rem = nullptr;
+    if (!rem) rem = FindMethod(ClassOf(inv), "TryRemoveItem", 1, nullptr, nullptr);
     if (!rem) return;
     CbLeaveCurrent(holder);
     int n = 0;
-    for (int id = 1; id <= (leftovers ? 64 : 999); id++) {
-        if (!leftovers) {
-            bool ours = false;
-            for (CbLive &l : sCbLive) ours |= l.id == id && l.item.get();
-            if (!ours) continue;
-        }
+    for (int id = 1; id <= 64; id++) {
+        if (!leftovers && id != sCbLive.id) continue;
         void *it = CbItemByShop(holder, CB_SHOP_BASE + id);
         if (!it) continue;
         void *a[] = { it };
         if (InvokeBool(rem, inv, a, false)) n++;
     }
-    void *list = ShopItemsList();   // and our store entries
-    const MethodInfo *lrem = list ? FindMethod(ClassOf(list), "Remove", 1, nullptr, nullptr) : nullptr;
-    for (CbLive &l : sCbLive) {
-        void *s = l.shop.get();
-        if (s && lrem) { void *a[] = { s }; Invoke(lrem, list, a); }
-        l.shop.set(nullptr);
-        l.item.set(nullptr);
+    void *list = ShopItemsList();   // and our store entry
+    void *s = sCbLive.shop.get();
+    if (s && list) {
+        static const MethodInfo *lrem = nullptr;
+        if (!lrem) lrem = FindMethod(ClassOf(list), "Remove", 1, nullptr, nullptr);
+        void *a[] = { s };
+        if (lrem) Invoke(lrem, list, a);
     }
+    sCbLive.shop.set(nullptr);
+    sCbLive.item.set(nullptr);
     if (n) CbInventoryChanged(holder, true);
     if (leftovers) sCbLeftovers += n; else sCbRemovals += n;
-    if (n) BFLog("custom balls: %d %s", n, leftovers ? "left over from an earlier run taken out" : "taken out (left Practice)");
+    if (n) BFLog("custom balls: %d %s", n, leftovers ? "left over from an earlier run taken out" : "taken out");
 }
 
 // A store ball to copy: Ion Max if it's there (power 7, 2000 grit, like every ball since 2021), else one like it.
@@ -296,7 +499,7 @@ static void *CbTemplate() {
         if (!it || Str(ClassName(ClassOf(it)) ? ClassName(ClassOf(it)) : "") != "mdl_Shop_Item_Ball") continue;
         int io = CbOff(it, "itm_id");
         int sid = io >= 0 ? At<int>(it, io) : 0;
-        if (sid > CB_SHOP_BASE) continue;
+        if (CbIsOursId(sid)) continue;
         if (sid == 301) return it;
         int po = CbOff(it, "power");
         if (!best && po >= 0 && At<float>(it, po) == 7.f) best = it;
@@ -315,54 +518,9 @@ static void CbApplyNumbers(CbLive &l, void *shop) {   // our store entry's numbe
     CbSetF(shop, "RGmax1", real ? l.game.rgInt : 2.57f);
 }
 
-// Our store entry and owned ball for a library ball (Practice, at the rack or the screens above it).
-static bool CbAdd(CbLive &l, void *tmpl) {
-    void *holder = CbHolder(), *inv = CbInventory(holder), *list = ShopItemsList();
-    typedef int32_t (*SizeFn)(void *);
-    SizeFn instSize = (SizeFn)Api("il2cpp_class_instance_size");
-    if (!holder || !inv || !list || !tmpl || !instSize) { sCbLastError = "the game's inventory isn't ready"; return false; }
-    Il2CppClass *k = ClassOf(tmpl);
-    void *shop = NewObject(k);
-    int sz = instSize(k);
-    if (!shop || sz <= 16) { sCbLastError = "couldn't make a store entry"; return false; }
-    memcpy((char *)shop + 16, (char *)tmpl + 16, sz - 16);   // every field after the object header
-    int sid = CB_SHOP_BASE + l.id;
-    CbSetI(shop, "itm_id", sid);
-    int no = CbOff(shop, "itm_name");
-    if (no >= 0) At<void *>(shop, no) = NewString(l.spec.name.c_str());
-    CbSetI(shop, "ifs", 0);   // not for sale
-    // its own, empty skin list: the game loads no sheet and no icon for it (ours go on in CbSkinTick)
-    void *links = N.si_dlcLink >= 0 ? At<void *>(tmpl, N.si_dlcLink) : nullptr;
-    if (links) {
-        Il2CppClass *lk = ClassOf(links);
-        void *mine = NewObject(lk);
-        const MethodInfo *ctor = FindMethod(lk, ".ctor", 0, nullptr, nullptr);
-        bool made = false;
-        if (mine && ctor) Invoke(ctor, mine, nullptr, &made);
-        if (made) At<void *>(shop, N.si_dlcLink) = mine;
-    }
-    CbApplyNumbers(l, shop);
-    const MethodInfo *ladd = FindMethod(ClassOf(list), "Add", 1, nullptr, nullptr);
-    bool ok = false;
-    void *a1[] = { shop };
-    if (ladd) Invoke(ladd, list, a1, &ok);
-    if (!ok) { sCbLastError = "couldn't add the store entry"; return false; }
-    l.shop.set(shop);
-    const MethodInfo *clone = FindMethod(ClassOf(inv), "CloneShopBall", 2, nullptr, nullptr);
-    const MethodInfo *addItem = FindMethod(ClassOf(inv), "AddItem", 1, nullptr, nullptr);
-    int pid = 0;
-    void *a2[] = { shop, &pid };
-    void *item = clone ? (void *)Invoke(clone, inv, a2, &ok) : nullptr;
-    if (!item || !addItem) { sCbLastError = "CloneShopBall failed"; return false; }
-    void *a3[] = { item };
-    Invoke(addItem, inv, a3, &ok);
-    if (!ok) { sCbLastError = "AddItem failed"; return false; }
-    l.item.set(item);
-    sCbAdds++;
-    return true;
-}
+// ---- the look through the game's own skin loading
 
-static void *CbLoadPng(const Str &path) {   // a PNG file as a Texture2D (the game's own LoadImage)
+static void *CbLoadPng(const Str &path) {     // a PNG file as a Texture2D (the game's own LoadImage)
     if (!N.Texture2D || !N.T2D_ctor || !N.LoadImage || !N.Byte) return nullptr;
     std::vector<uint8_t> png;
     if (!ReadFile(path, png) || png.empty()) return nullptr;
@@ -382,106 +540,188 @@ static void *CbLoadPng(const Str &path) {   // a PNG file as a Texture2D (the ga
     return tex;
 }
 
-static void *CbTexture(CbLive &l) {           // the ball's sheet, made once from its PNG
-    void *t = l.tex.get();
-    if (t || l.texTries >= 3) return t;
-    l.texTries++;
-    t = CbLoadPng(CbFile(l.id, "sheet"));
-    l.tex.set(t);
-    return t;
+static int CbTexDlc(int id) { return CB_DLC_BASE + id * 8; }   // its sheet; +1..+7 its picture for each icon kind
+
+// The game's catalog record for one of our skin ids (ItemsVisualData: TEXTURE 3 or ICON 2, by subtype).
+static bool CbCatalogEnsure(int dlc, int type, int sub) {
+    void *vd = VisualData();
+    static Il2CppClass *dls = nullptr;
+    static const MethodInfo *exists = nullptr, *add = nullptr;
+    if (!dls) dls = FindClass("Models", "mdl_DLS_Item");
+    if (!vd || !dls || N.ivd_items < 0) return false;
+    void *list = At<void *>(vd, N.ivd_items);
+    if (!list) return false;
+    if (!exists) exists = FindMethod(ClassOf(vd), "IsItemDataExist", 1, nullptr, nullptr);
+    if (!add) add = FindMethod(ClassOf(list), "Add", 1, nullptr, nullptr);
+    if (!exists || !add) return false;
+    void *ea[] = { &dlc };
+    if (InvokeBool(exists, vd, ea, false)) return true;
+    void *rec = NewObject(dls);
+    if (!rec) return false;
+    CbSetI(rec, "dlc_id", dlc);
+    CbSetI(rec, "dlc_type", type);
+    CbSetI(rec, "dlc_sub_type", sub);
+    CbSetI(rec, "dlc_version", 1);
+    int uo = CbOff(rec, "dlc_url");
+    if (uo >= 0) At<void *>(rec, uo) = NewString(Fmt("bowlingplus/custom_ball_%d", dlc).c_str());
+    struct { void *item; int id; int pad; } data = { rec, dlc, 0 };   // ItemsVisualData.ItemData { Item; ID }
+    void *aa[] = { &data };
+    bool ok = false;
+    Invoke(add, list, aa, &ok);
+    return ok;
 }
 
-static void *CbIcon(CbLive &l) {              // its arsenal picture
-    void *t = l.icon.get();
-    if (t || l.iconTries >= 3) return t;
-    l.iconTries++;
-    t = CbLoadPng(CbFile(l.id, "icon"));
-    l.icon.set(t);
-    return t;
+// DLCMemoryCash's two dictionaries (static; null until the game first loads a skin).
+static bool CbCacheDicts(void *&texD, void *&verD) {
+    static Il2CppClass *dmc = nullptr;
+    static FieldInfo *texF = nullptr, *verF = nullptr;
+    if (!dmc) { dmc = FindClass("", "DLCMemoryCash"); if (dmc) { texF = StaticField(dmc, "loadedTextures"); verF = StaticField(dmc, "loadedVersions"); } }
+    texD = verD = nullptr;
+    if (!texF || !verF) return false;
+    StaticRead(texF, &texD);
+    StaticRead(verF, &verD);
+    return texD && verD;
 }
 
-static CbLive *CbLiveForShopId(int sid) {
-    for (CbLive &l : sCbLive) if (CB_SHOP_BASE + l.id == sid) return &l;
-    return nullptr;
+// DLCMemoryCash: the loaded texture and its version for a skin id, so the game finds it already loaded.
+static bool CbCacheSet(int dlc, void *tex) {
+    void *texD, *verD;
+    if (!tex || !CbCacheDicts(texD, verD)) return false;
+    static const MethodInfo *setT = nullptr, *setV = nullptr;
+    if (!setT) setT = FindMethod(ClassOf(texD), "set_Item", 2, nullptr, nullptr);
+    if (!setV) setV = FindMethod(ClassOf(verD), "set_Item", 2, nullptr, nullptr);
+    if (!setT || !setV) return false;
+    int one = 1;
+    bool ok1 = false, ok2 = false;
+    void *at[] = { &dlc, tex }, *av[] = { &dlc, &one };
+    Invoke(setT, texD, at, &ok1);
+    Invoke(setV, verD, av, &ok2);
+    if (ok1 && ok2) sCbCacheSets++;
+    return ok1 && ok2;
 }
 
-// The realistic-oil cover of a library ball by its name, or -1 (RealisticOil.inc asks this first).
-static int CbCoverFor(const Str &name) {
-    for (CbLive &l : sCbLive) if (l.spec.name == name) return l.game.cover;
-    return -1;
+static bool CbCacheHas(int dlc) {             // still in the cache (the game can clear it)
+    void *texD, *verD;
+    if (!CbCacheDicts(texD, verD)) return false;
+    static const MethodInfo *has = nullptr;
+    if (!has) has = FindMethod(ClassOf(texD), "ContainsKey", 1, nullptr, nullptr);
+    if (!has) return true;                    // can't tell: leave it
+    void *a[] = { &dlc };
+    return InvokeBool(has, texD, a, false);
 }
 
-// Our sheet on the ball in your hand and on our balls on the rack.
-static void CbSkinTick() {
-    if (sFrame % 10 != 0) return;
-    void *cur = ReadStaticObj(N.inv_currentBall, N.InvHelper, "_currentBall");
-    CbLive *mine = (cur && N.item_itemId >= 0) ? CbLiveForShopId(At<int>(cur, N.item_itemId)) : nullptr;
-    if (mine) {
-        void *tex = CbTexture(*mine), *rpt = sRPT.get();
-        int offs[2] = { N.rpt_sphereRender, N.rpt_sphere };
-        for (int i = 0; tex && rpt && i < 2; i++) {
-            void *comp = offs[i] >= 0 ? GetCompInChildren(At<void *>(rpt, offs[i]), N.tLoadDLCTex) : nullptr;
-            if (comp) { ApplySkinIfNeeded(comp, tex, -1); sCbSkins++; }
+// Our sheet and picture loaded and in the catalog and cache (again if the game freed them).
+static bool CbLookEnsure(CbLive &l, bool force) {
+    if (force) { l.tex.set(nullptr); l.icon.set(nullptr); l.cached = false; }
+    void *tex = l.tex.get(), *icon = l.icon.get();
+    if (!tex) { tex = CbLoadPng(CbFile(l.id, "sheet.png")); l.tex.set(tex); l.cached = false; }
+    if (!icon) { icon = CbLoadPng(CbFile(l.id, "icon.png")); l.icon.set(icon); l.cached = false; }
+    if (!tex) return false;
+    int t = CbTexDlc(l.id);
+    if (!CbCatalogEnsure(t, 3, 0)) return false;
+    for (int sub = 0; sub <= 6; sub++) CbCatalogEnsure(t + 1 + sub, 2, sub);
+    if (l.cached && !CbCacheHas(t)) l.cached = false;
+    if (!l.cached) {
+        bool ok = CbCacheSet(t, tex);
+        for (int sub = 0; sub <= 6; sub++) ok = CbCacheSet(t + 1 + sub, icon ? icon : tex) && ok;
+        l.cached = ok;
+    }
+    return true;
+}
+
+// ---- adding it
+
+static bool CbAdd(CbLive &l, void *tmpl) {
+    void *holder = CbHolder(), *inv = CbInventory(holder), *list = ShopItemsList();
+    typedef int32_t (*SizeFn)(void *);
+    SizeFn instSize = (SizeFn)Api("il2cpp_class_instance_size");
+    if (!holder || !inv || !list || !tmpl || !instSize) { sCbLastError = "the game's inventory isn't ready"; return false; }
+    Il2CppClass *k = ClassOf(tmpl);
+    void *shop = NewObject(k);
+    int sz = instSize(k);
+    if (!shop || sz <= 16) { sCbLastError = "couldn't make a store entry"; return false; }
+    memcpy((char *)shop + 16, (char *)tmpl + 16, sz - 16);   // every field after the object header
+    CbSetI(shop, "itm_id", CB_SHOP_BASE + l.id);
+    int no = CbOff(shop, "itm_name");
+    if (no >= 0) At<void *>(shop, no) = NewString(l.spec.name.c_str());
+    CbSetI(shop, "ifs", 0);   // not for sale
+    // its own skin list: our sheet and our picture (catalog ids 991000+)
+    void *links = N.si_dlcLink >= 0 ? At<void *>(tmpl, N.si_dlcLink) : nullptr;
+    if (links) {
+        Il2CppClass *lk = ClassOf(links);
+        void *mine = NewObject(lk);
+        const MethodInfo *ctor = FindMethod(lk, ".ctor", 0, nullptr, nullptr), *add = FindMethod(lk, "Add", 1, nullptr, nullptr);
+        bool made = false;
+        if (mine && ctor) Invoke(ctor, mine, nullptr, &made);
+        if (made) {
+            for (int i = 0; add && i < 8; i++) { int id = CbTexDlc(l.id) + i; void *a[] = { &id }; Invoke(add, mine, a); }
+            At<void *>(shop, N.si_dlcLink) = mine;
         }
     }
-    // the arsenal's cells (Bowling.GUI.BallCell: Id = the owned ball's id, its LoadDLCIconuGUI's RawImage)
-    static Il2CppClass *cellK = nullptr;
-    static const MethodInfo *setTex = nullptr, *setEnabled = nullptr, *setActive = nullptr;
-    static bool looked = false;
-    if (!looked) {
-        looked = true;
-        setEnabled = Meth(FindClass("UnityEngine", "Behaviour"), "set_enabled", 1);
-        setActive = Meth(N.GameObject, "SetActive", 1);
-        cellK = FindClass("Bowling.GUI", "BallCell");
-        if (!cellK) cellK = FindClass("", "BallCell");
-        Il2CppClass *raw = FindClass("UnityEngine.UI", "RawImage");
-        setTex = raw ? Meth(raw, "set_texture", 1) : nullptr;
+    CbApplyNumbers(l, shop);
+    static const MethodInfo *ladd = nullptr, *clone = nullptr, *addItem = nullptr;
+    if (!ladd) ladd = FindMethod(ClassOf(list), "Add", 1, nullptr, nullptr);
+    if (!clone) clone = FindMethod(ClassOf(inv), "CloneShopBall", 2, nullptr, nullptr);
+    if (!addItem) addItem = FindMethod(ClassOf(inv), "AddItem", 1, nullptr, nullptr);
+    bool ok = false;
+    void *a1[] = { shop };
+    if (ladd) Invoke(ladd, list, a1, &ok);
+    if (!ok) { sCbLastError = "couldn't add the store entry"; return false; }
+    l.shop.set(shop);
+    int pid = 0;
+    void *a2[] = { shop, &pid };
+    void *item = clone ? (void *)Invoke(clone, inv, a2, &ok) : nullptr;
+    if (!item || !addItem) { sCbLastError = "CloneShopBall failed"; return false; }
+    if (l.rel.set) {   // as you left it
+        CbSetI(item, "spinType", l.rel.spin);
+        CbSetF(item, "axisTilt", l.rel.tilt);
+        CbSetF(item, "axisRotation", l.rel.rot);
+        CbSetF(item, "RPM", l.rel.rpm);
     }
-    if (cellK && setTex && sFrame % 30 == 0) {
-        Il2CppArray *cells = FindAll(TypeOf(cellK));
-        for (size_t i = 0; i < Len(cells); i++) {
-            void *cell = Elem(cells, i);
-            if (!Alive(cell)) continue;
-            int io = CbOff(cell, "<Id>k__BackingField"), lo = CbOff(cell, "_loadedIcon");
-            if (io < 0 || lo < 0) break;
-            int id = At<int>(cell, io);
-            for (CbLive &l : sCbLive) {
-                void *it = l.item.get();
-                if (!it || (id != At<int>(it, N.item_baseId) && id != CB_SHOP_BASE + l.id)) continue;
-                void *icon = At<void *>(cell, lo), *pic = Alive(icon) ? At<void *>(icon, CbOff(icon, "picture")) : nullptr, *tex = CbIcon(l);
-                if (!Alive(pic) || !tex) continue;
-                void *a[] = { tex };
-                Invoke(setTex, pic, a);   // our picture, shown (the game's loader would wait for a file it has none of)
-                bool on = true, off = false;
-                void *e[] = { &on };
-                if (setEnabled) Invoke(setEnabled, pic, e);
-                int go = CbOff(icon, "loading");
-                void *spin = go >= 0 ? At<void *>(icon, go) : nullptr;
-                void *f[] = { &off };
-                if (setActive && Alive(spin)) Invoke(setActive, spin, f);
-                sCbIcons++;
-            }
-        }
-    }
+    void *a3[] = { item };
+    Invoke(addItem, inv, a3, &ok);
+    if (!ok) { sCbLastError = "AddItem failed"; return false; }
+    l.item.set(item);
+    l.addedAt = sFrame;
+    l.rackChecked = false;
+    sCbAdds++;
+    return true;
+}
+
+// Is our ball on the rack? (InventaryData._ballRenderersOnReturner, by the owned ball's id.)
+static bool CbOnRack(void *item) {
     void *invd = ReadStaticObj(N.invd_instance, N.InventaryData, "_instance");
     int ro = invd ? CbOff(invd, "_ballRenderersOnReturner") : -1;
-    void *dict = ro >= 0 ? At<void *>(invd, ro) : nullptr;   // Dictionary<int, GameObject>: by the owned ball's id
+    void *dict = ro >= 0 ? At<void *>(invd, ro) : nullptr;
     int eo = dict ? CbOff(dict, "_entries") : -1, co = dict ? CbOff(dict, "_count") : -1;
     Il2CppArray *ents = eo >= 0 ? At<Il2CppArray *>(dict, eo) : nullptr;
+    int base = At<int>(item, N.item_baseId), sid = At<int>(item, N.item_itemId);
     for (int i = 0; ents && co >= 0 && i < At<int>(dict, co) && (size_t)i < Len(ents); i++) {
         const unsigned char *e = (const unsigned char *)Data(ents) + 24 * i;
         if (*(const int *)e < 0) continue;
         int key = *(const int *)(e + 8);
-        void *go = *(void *const *)(e + 16);
-        for (CbLive &l : sCbLive) {
-            void *it = l.item.get();
-            if (!it || !Alive(go)) continue;
-            if (key != At<int>(it, N.item_baseId) && key != CB_SHOP_BASE + l.id) continue;
-            void *comp = GetCompInChildren(go, N.tLoadDLCTex), *tex = CbTexture(l);
-            if (comp && tex) { ApplySkinIfNeeded(comp, tex, -1); sCbSkins++; }
-        }
+        if (key == base || key == sid) return true;
     }
+    return false;
 }
+
+// Its release settings, kept when you change them (the release screen writes them on the owned ball).
+static void CbKeepRelease(CbLive &l) {
+    void *it = l.item.get();
+    if (!it) return;
+    int so = CbOff(it, "spinType"), to = CbOff(it, "axisTilt"), ro = CbOff(it, "axisRotation"), po = CbOff(it, "RPM");
+    if (so < 0 || to < 0 || ro < 0 || po < 0) return;
+    CbRelease now;
+    now.set = true;
+    now.spin = At<int>(it, so); now.tilt = At<float>(it, to); now.rot = At<float>(it, ro); now.rpm = At<float>(it, po);
+    if (l.rel.set && now.spin == l.rel.spin && now.tilt == l.rel.tilt && now.rot == l.rel.rot && now.rpm == l.rel.rpm) return;
+    l.rel = now;
+    std::lock_guard<std::mutex> g(sCbMx);
+    if (CbEntry *e = CbFindLocked(l.id)) { e->rel = now; CbWriteLocked(); }
+}
+
+// The realistic-oil cover of the ball in use by its name, or -1 (RealisticOil.inc asks this first).
+static int CbCoverFor(const Str &name) { return sCbLive.id && sCbLive.spec.name == name ? sCbLive.game.cover : -1; }
 
 // ---- Real core
 
@@ -490,6 +730,8 @@ static std::map<void *, CbOrig> sCbCoreOrig;   // store entries Real core change
 static ObjRef sCbCoreShops[64];
 static int sCbCoreWrites = 0, sCbTensorSets = 0;
 static Str sCbCoreLine = "-";
+static void *sCbCoreItem = nullptr;            // the ball the core was set for
+static float sCbCoreInt = 0;                   // ...its intermediate RG (0: symmetric)
 
 static void CbCoreRestore() {
     for (auto &kv : sCbCoreOrig) {
@@ -500,30 +742,39 @@ static void CbCoreRestore() {
     if (!sCbCoreOrig.empty()) BFLog("real core: %d store entries put back", (int)sCbCoreOrig.size());
     sCbCoreOrig.clear();
     for (ObjRef &r : sCbCoreShops) r.set(nullptr);
+    sCbCoreItem = nullptr;
+    sCbCoreInt = 0;
 }
 
 static void CbCoreTick(bool practice) {
-    if (!practice || !gBF.realCore) { if (!sCbCoreOrig.empty()) CbCoreRestore(); return; }
-    void *cur = ReadStaticObj(N.inv_currentBall, N.InvHelper, "_currentBall");
-    void *shop = cur ? ShopItemOf(cur) : nullptr;
-    if (!shop) return;
-    float rgMin, rgMax, rgInt;
-    CbLive *mine = N.item_itemId >= 0 ? CbLiveForShopId(At<int>(cur, N.item_itemId)) : nullptr;
-    Str name = Text(At<void *>(shop, N.shop_name));
-    if (mine) { rgMin = mine->game.rgMin; rgMax = mine->game.rgMax; rgInt = mine->game.rgInt; }
-    else if (const BPBallCore *c = BPBallCoreFor(name.c_str())) { rgMin = c->rg; rgMax = c->rg + c->diff; rgInt = rgMax - c->asym; }
-    else { sCbCoreLine = name + ": no real core known (the game's 2.53 / 2.57)"; return; }
-    if (!mine && !sCbCoreOrig.count(shop)) {
-        int a = CbOff(shop, "RGmin"), b = CbOff(shop, "RGmax"), c1 = CbOff(shop, "RGmax1");
-        if (a < 0 || b < 0 || c1 < 0 || sCbCoreOrig.size() >= 64) return;
-        sCbCoreOrig[shop] = { At<float>(shop, a), At<float>(shop, b), At<float>(shop, c1) };
-        sCbCoreShops[sCbCoreOrig.size() - 1].set(shop);   // kept alive while changed
-        sCbCoreWrites++;
+    if (!practice || !gBF.realCore) { if (!sCbCoreOrig.empty() || sCbCoreItem) CbCoreRestore(); return; }
+    if (sFrame % 10 == 0) {
+        void *cur = ReadStaticObj(N.inv_currentBall, N.InvHelper, "_currentBall");
+        if (cur != sCbCoreItem) {                  // a new ball in play: its store entry gets its core
+            sCbCoreItem = cur;
+            sCbCoreInt = 0;
+            void *shop = cur ? ShopItemOf(cur) : nullptr;
+            if (!shop) { sCbCoreItem = nullptr; return; }
+            float rgMin, rgMax, rgInt;
+            bool mine = sCbLive.id && N.item_itemId >= 0 && At<int>(cur, N.item_itemId) == CB_SHOP_BASE + sCbLive.id;
+            Str name = Text(At<void *>(shop, N.shop_name));
+            if (mine) { rgMin = sCbLive.game.rgMin; rgMax = sCbLive.game.rgMax; rgInt = sCbLive.game.rgInt; }
+            else if (const BPBallCore *c = BPBallCoreFor(name.c_str())) { rgMin = c->rg; rgMax = c->rg + c->diff; rgInt = rgMax - c->asym; }
+            else { sCbCoreLine = name + ": no real core known (the game's 2.53 / 2.57)"; return; }
+            if (!mine && !sCbCoreOrig.count(shop)) {
+                int a = CbOff(shop, "RGmin"), b = CbOff(shop, "RGmax"), c1 = CbOff(shop, "RGmax1");
+                if (a < 0 || b < 0 || c1 < 0 || sCbCoreOrig.size() >= 64) return;
+                sCbCoreOrig[shop] = { At<float>(shop, a), At<float>(shop, b), At<float>(shop, c1) };
+                sCbCoreShops[sCbCoreOrig.size() - 1].set(shop);   // kept alive while changed
+                sCbCoreWrites++;
+            }
+            if (!mine) { CbSetF(shop, "RGmin", rgMin); CbSetF(shop, "RGmax", rgMax); CbSetF(shop, "RGmax1", rgInt); }
+            sCbCoreLine = Fmt("%s: RG %.3f / %.3f / %.3f", name.c_str(), rgMin, rgMax, rgInt);
+            if (rgMax - rgInt >= 0.0005f) sCbCoreInt = rgInt;
+        }
     }
-    if (!mine) { CbSetF(shop, "RGmin", rgMin); CbSetF(shop, "RGmax", rgMax); CbSetF(shop, "RGmax1", rgInt); }
-    sCbCoreLine = Fmt("%s: RG %.3f / %.3f / %.3f", name.c_str(), rgMin, rgMax, rgInt);
-    // the intermediate axis: the game sets (Imax, Imax, Imin); an asymmetric core gets (Imax, Iint, Imin)
-    if (rgMax - rgInt < 0.0005f) return;
+    // the intermediate axis: the game sets (Imax, Imax, Imin) on each reset; an asymmetric core gets (Imax, Iint, Imin)
+    if (!sCbCoreInt || sFrame % 5 != 0 || (sLoc != LOC_START_POS && sLoc != LOC_BALL_RETURNER)) return;
     static const MethodInfo *getT = nullptr, *setT = nullptr, *getM = nullptr;
     if (!getT) { getT = Meth(N.Rigidbody, "get_inertiaTensor", 0); setT = Meth(N.Rigidbody, "set_inertiaTensor", 1); getM = Meth(N.Rigidbody, "get_mass", 0); }
     void *rb = BallBody();
@@ -533,60 +784,84 @@ static void CbCoreTick(bool practice) {
     if (!ok || !bt) return;
     float t[3];
     memcpy(t, Unbox(bt), sizeof(t));
+    if (fabsf(t[0] - t[1]) > t[0] * 1e-4f) return;   // not the game's fresh (Imax, Imax, Imin): set already
     Il2CppObject *bm = Invoke(getM, rb, nullptr, &ok);
     float m = (ok && bm) ? *(float *)Unbox(bm) : -1.f;
     if (m <= 0) return;
-    float iInt = m * powf(rgInt * 0.0254f, 2.f);
-    if (fabsf(t[0] - t[1]) > t[0] * 1e-4f) return;   // not the game's fresh (Imax, Imax, Imin): set already
-    t[1] = iInt;
+    t[1] = m * powf(sCbCoreInt * 0.0254f, 2.f);
     void *a[] = { t };
     Invoke(setT, rb, a, &ok);
     if (ok) sCbTensorSets++;
 }
 
-// Every frame: the library into the game in Practice, out of it otherwise; the look; Real core.
+// Every frame: the ball in use into the game in Practice, out of it otherwise; its look; Real core.
 static void CustomBallsTick() {
     if (!sSettled) return;
-    void *holder = CbHolder();
-    if (!holder) return;
-    if (!sCbCleaned) { sCbCleaned = true; CbRemoveAll(true); }   // a crash in Practice can leave ours in the local copy
+    if (!sCbCleaned) { void *h = CbHolder(); if (!h) return; sCbCleaned = true; CbRemoveAll(true); }   // a crash in Practice can leave ours in the local copy
     bool practice = InPracticeOil();
     CbCoreTick(practice);
-    int ver = sCbVersion.load();
-    if (ver != sCbLiveVersion) {                   // the library changed: take ours out, read it again
+    int ver = sCbVersion.load(), look = sCbLookVersion.load();
+    if (ver != sCbLiveVersion) {                   // the library changed: take ours out, read which is in use
         if (sCbPresent) { CbRemoveAll(false); sCbPresent = false; }
-        std::lock_guard<std::mutex> g(sCbMx);
-        CbReadLocked();
-        sCbLive.clear();
-        for (const CbEntry &e : sCbList) { CbLive l; l.id = e.id; l.spec = e.spec; l.game = e.game; sCbLive.push_back(l); }
+        CbLive l;
+        {
+            std::lock_guard<std::mutex> g(sCbMx);
+            CbReadLocked();
+            if (CbEntry *e = CbFindLocked(sCbActive)) { l.id = e->id; l.spec = e->spec; l.game = e->game; l.rel = e->rel; }
+        }
+        sCbLive.shop.set(nullptr); sCbLive.item.set(nullptr); sCbLive.tex.set(nullptr); sCbLive.icon.set(nullptr);
+        sCbLive.id = l.id; sCbLive.spec = l.spec; sCbLive.game = l.game; sCbLive.rel = l.rel;
+        sCbLive.rackChecked = sCbLive.onRack = sCbLive.cached = false;
         sCbLiveVersion = ver;
+        sCbLiveLook = look;
+        CbSetStatus(l.id ? Str("It joins your arsenal in Practice.") : Str());
     }
-    if (!practice) {
+    if (!practice || !sCbLive.id) {
         if (sCbPresent) { CbRemoveAll(false); sCbPresent = false; }
         return;
     }
-    if (!sCbPresent && !sCbLive.empty() && (sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER) && sFrame % 30 == 0) {
-        void *tmpl = CbTemplate();
-        int added = 0;
-        for (CbLive &l : sCbLive) {
-            if (CbItemByShop(holder, CB_SHOP_BASE + l.id)) continue;
-            if (CbAdd(l, tmpl)) added++;
-            else { sCbFails++; BFLog("custom ball %d: %s", l.id, sCbLastError.c_str()); }
+    if (!sCbPresent && (sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER) && sFrame % 30 == 0) {
+        void *holder = CbHolder();
+        if (!holder || !CbLookEnsure(sCbLive, false)) return;
+        static int waits = 0;                      // its texture in the game's cache first (no white flash), ~5 s at most
+        if (!sCbLive.cached && ++waits < 10) return;
+        waits = 0;
+        if (!CbItemByShop(holder, CB_SHOP_BASE + sCbLive.id)) {
+            if (CbAdd(sCbLive, CbTemplate())) {
+                CbInventoryChanged(holder, false);
+                BFLog("custom ball %d (%s) in the arsenal (Practice)", sCbLive.id, sCbLive.spec.name.c_str());
+            } else { sCbFails++; BFLog("custom ball %d: %s", sCbLive.id, sCbLastError.c_str()); CbSetStatus("Couldn't add it: " + sCbLastError); }
         }
         sCbPresent = true;
-        if (added) { CbInventoryChanged(holder, false); BFLog("custom balls: %d in the arsenal (Practice)", added); }
+        sCbLastReal = gBF.realCore;
     }
-    if (sCbPresent) {
-        for (CbLive &l : sCbLive) if (void *s = l.shop.get()) CbApplyNumbers(l, s);   // follows Real core
-        CbSkinTick();
+    if (!sCbPresent) return;
+    void *shop = sCbLive.shop.get(), *item = sCbLive.item.get();
+    if (shop && gBF.realCore != sCbLastReal) { sCbLastReal = gBF.realCore; CbApplyNumbers(sCbLive, shop); }   // follows Real core
+    if (look != sCbLiveLook) {                     // your own picture or the website's again: the game reloads it
+        sCbLiveLook = look;
+        if (CbLookEnsure(sCbLive, true)) { sNeedRackRefresh = true; ReloadInHand(shop); }
+    } else if (sFrame % 120 == 0 || (!sCbLive.cached && sFrame % 15 == 0)) CbLookEnsure(sCbLive, false);   // still loaded and cached
+    if (item && !sCbLive.rackChecked && sFrame - sCbLive.addedAt > 90 && (sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER)) {
+        sCbLive.rackChecked = true;
+        sCbLive.onRack = CbOnRack(item);
+        int eq = CbOff(item, "isEquip");
+        if (!sCbLive.onRack && eq >= 0) {          // no room: it waits in the arsenal, not on the rack
+            At<bool>(item, eq) = false;
+            sCbRackFulls++;
+            CbInventoryChanged(CbHolder(), false);
+            CbSetStatus(sCbLive.spec.name + " is in your arsenal, but your ball rack is full: take a ball off the rack in the Arsenal, then put " + sCbLive.spec.name + " on it.");
+        } else CbSetStatus(sCbLive.spec.name + " is in your arsenal and on the ball rack (Practice).");
     }
+    if (item && sFrame % 60 == 0) CbKeepRelease(sCbLive);
 }
 
 // Copy debug info's line.
 static Str CustomBallsLine() {
-    return Fmt("1.8.2 custom balls: library %d, in the arsenal %d (added %d, taken out %d, left over %d, fails %d%s%s) | "
-               "look checks %d, arsenal pictures %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
-               (int)sCbLive.size(), sCbPresent ? (int)sCbLive.size() : 0, sCbAdds, sCbRemovals, sCbLeftovers, sCbFails,
-               sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbSkins, sCbIcons, gBF.realCore ? "on" : "off",
+    return Fmt("1.8.2 custom balls: in use %d (%s) %s, rack %s | added %d, taken out %d, left over %d, rack full %d, fails %d%s%s | "
+               "skin cache sets %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
+               sCbLive.id, sCbLive.id ? sCbLive.spec.name.c_str() : "-", sCbPresent ? "in the arsenal" : "not in the arsenal",
+               !sCbLive.rackChecked ? "not checked" : sCbLive.onRack ? "on it" : "full", sCbAdds, sCbRemovals, sCbLeftovers, sCbRackFulls,
+               sCbFails, sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbCacheSets, gBF.realCore ? "on" : "off",
                sCbCoreLine.c_str(), (int)sCbCoreOrig.size(), sCbCoreWrites, sCbTensorSets);
 }
