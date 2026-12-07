@@ -1,5 +1,30 @@
 [
 {
+"id": "202612071957-b89da12",
+"branch": "test",
+"date": "2026-12-07T19:57:28Z",
+"before": "c37e433e78c4efcd9d6837b03da7ba25d85519b4",
+"after": "b89da127435c1605d5d1cd275c9e3e6235994500",
+"commits": [
+{
+"sha": "e8dabf76cab04ffc4928368ec7ae497ea13266b6",
+"subject": "Notes: the game's inventory, and what the emulator showed for a device-only ball"
+},
+{
+"sha": "b89da127435c1605d5d1cd275c9e3e6235994500",
+"subject": "Notes: the emulator trial's custom balls on the rack (all three looks)"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 15,
+"removed": 0,
+"features": 0,
+"other": 1
+}
+},
+{
 "id": "202612071855-c37e433",
 "branch": "test",
 "date": "2026-12-07T18:55:59Z",
