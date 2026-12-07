@@ -1,5 +1,26 @@
 [
 {
+"id": "202612070804-1aec1ca",
+"branch": "test",
+"date": "2026-12-07T08:04:43Z",
+"before": "215cc6464c3513c73ef5fde93a8c681fe1ea9cf4",
+"after": "1aec1caf7b081c28576d457c688eac6f2dec0b9d",
+"commits": [
+{
+"sha": "1aec1caf7b081c28576d457c688eac6f2dec0b9d",
+"subject": "Research runs start from tools/dev/research/request.json (a pushed request; first: the ball import)"
+}
+],
+"badges": {},
+"summary": {
+"files": 3,
+"added": 86,
+"removed": 11,
+"features": 0,
+"other": 6
+}
+},
+{
 "id": "202612070803-215cc64",
 "branch": "test",
 "date": "2026-12-07T08:03:35Z",
