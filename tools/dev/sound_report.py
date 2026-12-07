@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Measures impact sounds (WAV files) so two can be compared by numbers: BowlingPlus's pin sounds (src/PinAudio.h,
-rendered by tools/tests/pinaudio/run.py --render) against the game's own recorded pin clips (read from the game by
+"""Measures impact sounds (WAV files) so two can be compared by numbers: BowlingPlus's pin sounds (PinAudio.h,
+rendered by tests/pinaudio/run.py --render, on the branch research-pin-sounds: docs/PIN_SOUNDS.md) against the game's own recorded pin clips (read from the game by
 tools/dev/audio_report.py in CI; only these numbers leave the machine, never the sound).
 
 For each file: how long it rings (to -20 / -40 dB), where its energy sits (octave bands) and how fast each band dies

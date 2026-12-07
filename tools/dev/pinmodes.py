@@ -1,7 +1,8 @@
 # Free-free Euler-Bernoulli beam with a bowling pin's profile (USBC: 15 in tall; diameters by height), maple.
 # Kept for its mode shapes (where along the pin a hit moves each mode most). Its frequencies (1.6 / 5.7 / 6.8 /
 # 12.4 kHz) are a bare solid maple beam's: a real pin's Surlyn coat and hollow core bring them down and damp the high
-# ones away, so src/PinAudio.h now takes its tones from the game's recorded pins (tools/dev/audio_report.py).
+# ones away, so PinAudio.h took its tones from the game's recorded pins (tools/dev/audio_report.py; the pin sounds are
+# on the branch research-pin-sounds, docs/PIN_SOUNDS.md).
 import numpy as np, scipy.linalg as sl
 inch=0.0254
 # (height in, diameter in) - approximate USBC pin profile

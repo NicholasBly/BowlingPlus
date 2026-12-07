@@ -2,8 +2,8 @@
 """The game's own recorded sounds, measured (not copied): reads the game package (.ipa, .apk, .apks or .xapk), lists
 every AudioClip, and for the ones whose names look like pins, balls and hits decodes them (UnityPy, with the FMOD it
 brings) to a temporary WAV and measures it with tools/dev/sound_report.py. Only the numbers are printed (between the
-GAME AUDIO lines in the log); the temporary files are deleted. Used to tune BowlingPlus's pin sounds (src/PinAudio.h)
-against the real pins the game's sound designers recorded.
+GAME AUDIO lines in the log); the temporary files are deleted. Used to tune BowlingPlus's pin sounds (PinAudio.h,
+on the branch research-pin-sounds: docs/PIN_SOUNDS.md) against the real pins the game's sound designers recorded.
 
   python3 tools/dev/audio_report.py game.apks [keyword ...]"""
 import io, os, re, shutil, sys, tempfile, zipfile

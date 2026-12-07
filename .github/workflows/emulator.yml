@@ -82,7 +82,8 @@ jobs:
 
       - name: The game's own sounds, measured
         # Numbers only, printed between the GAME AUDIO lines (`gh run view --log`): what BowlingPlus's pin sounds
-        # (src/PinAudio.h) are tuned against. The sounds themselves are decoded to a temporary folder and deleted.
+        # (taken out of 1.8.2, kept on the branch research-pin-sounds) were tuned against. The sounds themselves are
+        # decoded to a temporary folder and deleted.
         if: ${{ github.event.inputs.sounds_only == 'true' }}
         run: |
           python3 -m pip install --quiet UnityPy numpy

@@ -47,12 +47,6 @@ fi, fa = fields(read('src/BFShared.h')), fields(read('android/native/BFShared.h'
 fa = [f for f in fa if f not in ('logHosts', 'fbWebLogin')]   # (the Android-only settings)
 c.ok(fi == fa, f'BFConfig has the same {len(fi)} fields, in the same order, on both platforms' + ('' if fi == fa else f' (iOS {fi} vs Android {fa})'))
 
-# ---- the sound packs' names: the Java menu's fallback list (it asks the native side) = src/PinSoundCfg.h
-cfg_names = re.findall(r'"([^"]+)"', re.search(r'BP_PINSOUND_NAMES\[[^]]*\] = \{([^}]*)\}', read('src/PinSoundCfg.h')).group(1))
-m = re.search(r'static String\[\] soundPacks = \{([^}]*)\}', read('android/java/com/bowlingplus/Menu.java'))
-java_names = re.findall(r'"([^"]+)"', m.group(1)) if m else []
-c.ok(cfg_names and cfg_names == java_names, f'the {len(cfg_names)} sound pack names are the same in the Android menu' + ('' if cfg_names == java_names else f' (PinSoundCfg.h {cfg_names} vs Menu.java {java_names})'))
-
 # ---- version
 v = re.search(r'^Version:\s*(\S+)', read('control'), re.M).group(1)
 found = {

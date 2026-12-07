@@ -81,7 +81,6 @@ bp tutorial state
 tap 105 167 rack-ball
 sleep 20
 shot after-ball 640
-bp soundTest 1
 bp debug
 
 # A throw from the start position: a swipe from the shoes up the lane (not from the bottom edge: Android's "go home").
@@ -108,10 +107,3 @@ sleep 15
 shot after-shot-2 640
 bp debug
 watch 30 15
-
-# 1.8.2 pin sounds: no ball here, so pins are pushed (head pin into the others, 7 pin to the wall, 10 pin into the pit); debug info's `pin sounds:` line should
-# then count hook calls and hits (pin-pin, deck), with the game's own clips turned down.
-bp soundKnock
-sleep 8
-shot knock 640
-bp debug

@@ -1,7 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import "BFShared.h"
-#include "PinSoundCfg.h"
 #import "BPConfigStore.h"
 #include "Trajectory.h"
 #include <math.h>
@@ -89,7 +88,6 @@ void BFLoadConfig(void) {
     gBF.trajLength = 1;
     gBF.replayNotch = true;
     gBF.ringerOff = true;
-    gBF.pinSound = BP_PACK_REAL; gBF.ballPit = BP_BALLPIT_OURS; gBF.pinSoundVol = 1.0f; gBF.pinSoundRoom = 1.0f; gBF.pinSoundLanes = 1.0f;
     gBF.roRamps = gBF.roStools = gBF.roGates = true;
     NSString *file = [BFFilesDir() stringByAppendingPathComponent:@"config.json"];
     NSString *bak = [BFFilesDir() stringByAppendingPathComponent:@"config.bak.json"];
@@ -179,13 +177,6 @@ void BFLoadConfig(void) {
     if (d[@"camStill"]) gBF.camStill = [d[@"camStill"] boolValue];
     if (d[@"autoAdvance"]) gBF.autoAdvance = [d[@"autoAdvance"] boolValue];
     if (d[@"ringerOff"]) gBF.ringerOff = [d[@"ringerOff"] boolValue];
-    if (d[@"pinSound"]) { gBF.pinSound = [d[@"pinSound"] intValue]; BPPinSoundMigrate(&gBF.pinSound, [d[@"pinSoundV"] intValue]); }   // (the first 1.8.2 test builds' packs)
-    if (d[@"ballPit"]) gBF.ballPit = [d[@"ballPit"] intValue];
-    BPBallPitClamp(&gBF.ballPit);
-    if (d[@"pinSoundVol"]) gBF.pinSoundVol = [d[@"pinSoundVol"] floatValue];
-    if (d[@"pinSoundRoom"]) gBF.pinSoundRoom = [d[@"pinSoundRoom"] floatValue];
-    if (d[@"pinSoundLanes"]) gBF.pinSoundLanes = [d[@"pinSoundLanes"] floatValue];
-    BPPinSoundClamp(&gBF.pinSound, &gBF.pinSoundVol, &gBF.pinSoundRoom, &gBF.pinSoundLanes);
     if (d[@"privacyOK"]) gBF.privacyOK = [d[@"privacyOK"] boolValue];
     else if ([d[@"privacy"] boolValue]) gBF.privacyOK = true;     // auto-accept was on: you had accepted before
     if (isnan(gBF.speedMult) || gBF.speedMult < 1.f) gBF.speedMult = 1.f;
@@ -218,7 +209,7 @@ void BFSaveConfig(void) {
                          @"hideBallStats": @(gBF.hideBallStats), @"loftHud": @(gBF.loftHud), @"loftFt": @(gBF.loftFt), @"arsSort": @(gBF.arsSort), @"arsDesc": @(gBF.arsDesc), @"rampsMode": @(gBF.rampsMode), @"rampsBest": @(gBF.rampsBest), @"roRamps": @(gBF.roRamps), @"roStools": @(gBF.roStools), @"roGates": @(gBF.roGates), @"loftSwipe": @(gBF.loftSwipe),
                          @"oilReal": @(gBF.oilReal), @"oilWearX": @(gBF.oilWearX), @"keepOil": @(gBF.keepOil), @"oilRings": @(gBF.oilRings), @"wipeAuto": @(gBF.wipeAuto),
                          @"quickItems": @(gBF.quickItems), @"menuTab": @(gBF.menuTab),
-                         @"trajCustom": @(gBF.trajCustom), @"trajColor": @(gBF.trajColor), @"trajAlpha": @(gBF.trajAlpha), @"trajWidth": @(gBF.trajWidth), @"trajFade": @(gBF.trajFade), @"trajLength": @(gBF.trajLength), @"replayNotch": @(gBF.replayNotch), @"keepBoard": @(gBF.keepBoard), @"camStill": @(gBF.camStill), @"autoAdvance": @(gBF.autoAdvance), @"ringerOff": @(gBF.ringerOff), @"pinSound": @(gBF.pinSound), @"pinSoundV": @(BP_PINSOUND_VERSION), @"ballPit": @(gBF.ballPit), @"pinSoundVol": @(gBF.pinSoundVol), @"pinSoundRoom": @(gBF.pinSoundRoom), @"pinSoundLanes": @(gBF.pinSoundLanes), @"pinFricV2": @1 };
+                         @"trajCustom": @(gBF.trajCustom), @"trajColor": @(gBF.trajColor), @"trajAlpha": @(gBF.trajAlpha), @"trajWidth": @(gBF.trajWidth), @"trajFade": @(gBF.trajFade), @"trajLength": @(gBF.trajLength), @"replayNotch": @(gBF.replayNotch), @"keepBoard": @(gBF.keepBoard), @"camStill": @(gBF.camStill), @"autoAdvance": @(gBF.autoAdvance), @"ringerOff": @(gBF.ringerOff), @"pinFricV2": @1 };
     [[NSUserDefaults standardUserDefaults] setObject:d forKey:kCfgKey];   // kept too, so 1.7.6 and older still read them
     if (BFWriteJsonFile(@"config.json", d)) gBFCfg.saves++;
     else gBFCfg.writeFails++;

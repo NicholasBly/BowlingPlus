@@ -11,7 +11,6 @@
 // Threads: on iOS the game and UIKit share the main thread. On Android, Unity runs on its own "UnityMain"
 // thread and the menu on the UI thread, so every menu action that touches the game is queued here and run
 // on Unity's thread (RunOnGame), between frames, like the iOS tick.
-#include "PinSoundCfg.h"
 #include <jni.h>
 #include <android/log.h>
 #include <dlfcn.h>
@@ -232,7 +231,6 @@ static Json StateJson() {          // everything the menu, the oil tab and the l
     { char ob[240]; BFOilBallText(ob, sizeof(ob)); s.set("oilBall", Str(ob)); }   // realistic oil: the ball in your hand and its type
     s.set("pinImage", BFPinImageStatus());
     s.set("pinPhys", BFPinPhysStatus());
-    s.set("pinSound", BFPinSoundsStatus());
     s.set("lobby", Json::Bool_(BFPracticeLobbyOpen()));
     s.set("oilReady", Json::Bool_(BFOilReady()));
     s.set("safe", Json::Bool_(gBFSafeMode));
@@ -347,14 +345,6 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "coverSet") { BFOilBallCoverSet(atoi(arg.c_str())); return nullptr; }   // realistic oil: thread-safe asks,
     if (cmd == "reoil") { BFReoilNow(); return nullptr; }                                // done on the next game frame
     if (cmd == "wipe") { BFWipeBall(); return nullptr; }
-    if (cmd == "soundDemo") { BFPinSoundsDemo(); return nullptr; }
-    if (cmd == "soundKnock") { BFPinSoundsKnock(); return NewJStr(env, "ok"); }       // ...and the head pin pushed (next frame)
-    if (cmd == "soundTest") { BFPinSoundsTest(arg == "1"); return NewJStr(env, "ok"); }     // the emulator trial (no sound card)                      // 1.8.2: "Hear a strike" (played on the next frame)
-    if (cmd == "soundPacks") {                                                          // the sound packs' names (src/PinSoundCfg.h)
-        Str s;
-        for (int i = 0; i <= BP_PINSOUND_PACKS; i++) s += Fmt("%s%s", i ? ";" : "", BP_PINSOUND_NAMES[i]);
-        return NewJStr(env, s);
-    }
     if (cmd == "leftHand") {                                                            // the game's own setting: arg 1 / 0 sets it
         if (!arg.empty()) BFRequestLeftHand(arg == "1");
         return NewJStr(env, Fmt("%d", BFLeftHand()));

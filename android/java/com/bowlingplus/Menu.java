@@ -41,13 +41,6 @@ public final class Menu {
     static Button oilWearButton;
     static TextView statusLabel, ballLabel, arsenalLabel, fpsLabel, oilLabel, autoLabel, pinImageLabel, bgLabel, speedLabel, spinLabel, pinFricLabel, pinPhysStats;
     static SeekBar pinFricSlider, loftSlider;
-    static Button soundPackButton;                                   // 1.8.2: Sound
-    static SeekBar soundVolSlider, soundRoomSlider, soundLanesSlider;
-    static TextView soundVolLabel, soundRoomLabel, soundLanesLabel, soundStatus;
-    static String[] soundPacks = { "The game's own", "Real pins", "Old wood lanes" };   // src/PinSoundCfg.h
-    static Button ballPitButton;
-    static final String[] BALL_PIT = { "BowlingPlus's", "The game's", "Off" };   // shown in this order; saved as 2, 0, 1 (src/PinSoundCfg.h)
-    static final int[] BALL_PIT_VALUE = { 2, 0, 1 };
     static TextView loftLabel, rampsLabel;
     static Button arsSortButton;
     static Switch spareSwitch, autoSwitch;
@@ -348,36 +341,6 @@ public final class Menu {
         View rateCell = cell(c, rowView(c, "Double physics rate (experimental)", "Runs the game's physics twice as often (every 3.75 ms instead of 7.5), so hits are worked out in smaller steps. In the model's Bowlscore test it raises strikes (the game's own pins 47% to 50%), so the recommended friction drops to 0.25 with it (44%); the 10 pin stays the most common leave. Unity doesn't let apps change this, so BowlingPlus changes the engine's own setting, checks the game sees it, and checks every throw that the ball moves at its real speed; if not, it switches itself off. Practice only, with Realistic pin physics on.", rateSwitch));
         stack.addView(card(2, group(c, "\uD83C\uDFB3", "Pin physics", "pinphys", true, new View[]{ cell(c, ppStack), fricCell, rateCell })));
 
-        // ---- Sound (1.8.2): BowlingPlus's own pin sounds
-        try { String p = N.call("soundPacks", ""); if (p != null && !p.isEmpty()) soundPacks = p.split(";"); } catch (Throwable ignored) {}
-        soundPackButton = UiKit.button(c, "", false, true);
-        soundPackButton.setOnClickListener(v -> pickSoundPack(c));
-        soundStatus = UiKit.label(c, "", 12, UiKit.ACCENT, true);
-        Button demo = UiKit.button(c, "\uD83D\uDD0A  Hear a strike", false, true);
-        demo.setOnClickListener(v -> N.call("soundDemo", ""));
-        LinearLayout packStack = UiKit.row(c, false);
-        packStack.addView(rowView(c, "Pin sounds", "Real pins: the game's own recordings of real pins, on every hit. The game plays a pin's sound only if that one isn't still playing, so a strike got just a handful; now each hit gets its recording, as loud as the hit was. Old wood lanes: pin sounds made by BowlingPlus, darker and woodier, with a room's echo (Android 8 or newer). The game's own: as the game always played them. Replays play them too.", soundPackButton));
-        ballPitButton = UiKit.button(c, "", false, true);
-        ballPitButton.setOnClickListener(v -> pickBallPit(c));
-        packStack.addView(rowView(c, "Ball into the pit", "The sound when the ball drops off the back of the pin deck and hits the backstop. BowlingPlus's: a deep, short thud, like a heavy ball into a padded pit (Android 8 or newer). Off: nothing. The game's: its own.", ballPitButton), mt(c, 8));
-        packStack.addView(demo, mt(c, 8));
-        packStack.addView(soundStatus, mt(c, 6));
-        soundVolLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
-        soundRoomLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
-        soundLanesLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
-        soundVolSlider = slider(c, 30);                                  // 0..150 % in 5 % steps
-        soundVolSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("pinSoundVol", soundVolSlider.getProgress() * 0.05); syncSound(); }));
-        soundRoomSlider = slider(c, 40);                                 // 0..200 %
-        soundRoomSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("pinSoundRoom", soundRoomSlider.getProgress() * 0.05); syncSound(); }));
-        soundLanesSlider = slider(c, 40);
-        soundLanesSlider.setOnSeekBarChangeListener(sliderListener(() -> { Config.set("pinSoundLanes", soundLanesSlider.getProgress() * 0.05); syncSound(); }));
-        stack.addView(card(3, group(c, "\uD83D\uDD0A", "Sound", "sound", true, new View[]{
-                cell(c, packStack),
-                sliderCell(c, "Pin volume", soundVolLabel, soundVolSlider, "How loud BowlingPlus's pin sounds are next to the game's other sounds (Real pins: the hits BowlingPlus adds). The game's own Sound switch still turns everything off.", () -> { Config.set("pinSoundVol", 1.0); syncSound(); }),
-                sliderCell(c, "Room echo", soundRoomLabel, soundRoomSlider, "More or less of the room's echo (0 % is dry): Old wood lanes and BowlingPlus's ball into the pit.", () -> { Config.set("pinSoundRoom", 1.0); syncSound(); }),
-                sliderCell(c, "Other lanes", soundLanesLabel, soundLanesSlider, "Other bowlers far off: balls rolling and the odd strike in the distance, at a lane only (0 % turns them off).", () -> { Config.set("pinSoundLanes", 1.0); syncSound(); }) })));
-        syncSound();
-
         // ---- Fixes
         ballLabel = UiKit.label(c, "", 12, UiKit.dim(0.5f), false);
         LinearLayout skinStack = UiKit.row(c, false);
@@ -669,7 +632,6 @@ public final class Menu {
         setText(pinImageLabel, pinName != null ? pinName + " \u00B7 " + lastState.optString("pinImage") : lastState.optString("pinImage"));
         setText(bgLabel, Bg.status());
         setText(pinPhysStats, lastState.optString("pinPhys"));
-        setText(soundStatus, lastState.optString("pinSound"));
         int hand = lastState.optInt("leftHand", -1);
         if (handSwitch != null && hand >= 0 && handSwitch.isChecked() != (hand == 1)) {
             handSyncing = true; handSwitch.setChecked(hand == 1); handSyncing = false;
@@ -697,7 +659,6 @@ public final class Menu {
         spinSlider.setProgress((int) Math.max(0, Math.round((Config.d("spin", 1) - 0.5) * 2)));
         updateSpeedLabels();
         syncWearButton();
-        syncSound();
         for (Switch q : quickSwitches) {
             boolean want = (Config.i("quickItems", 31) & (Integer) q.getTag()) != 0;
             if (q.isChecked() != want) q.setChecked(want);
@@ -825,48 +786,6 @@ public final class Menu {
     static void syncWearButton() {
         int w = Math.max(0, Math.min(2, Config.i("oilWearX", 0)));
         if (oilWearButton != null) oilWearButton.setText(WEAR[w]);
-    }
-    static void pickSoundPack(Context c) {
-        new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Pin sounds")
-                .setSingleChoiceItems(soundPacks, Math.max(0, Math.min(soundPacks.length - 1, Config.i("pinSound", 1))), (dlg, which) -> {
-                    Config.set("pinSound", (double) which);
-                    syncSound();
-                    tickRefresh();
-                    dlg.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-    static void pickBallPit(Context c) {
-        int v = Config.i("ballPit", 2), cur = v == 0 ? 1 : v == 1 ? 2 : 0;
-        new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Ball into the pit")
-                .setSingleChoiceItems(BALL_PIT, cur, (dlg, which) -> {
-                    Config.set("ballPit", (double) BALL_PIT_VALUE[Math.max(0, Math.min(2, which))]);
-                    syncSound();
-                    tickRefresh();
-                    dlg.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-    static void syncSound() {
-        if (soundPackButton == null) return;
-        int p = Math.max(0, Math.min(soundPacks.length - 1, Config.i("pinSound", 1)));
-        soundPackButton.setText(soundPacks[p] + " \u25BE");
-        double v = Config.d("pinSoundVol", 1), r = Config.d("pinSoundRoom", 1), l = Config.d("pinSoundLanes", 1);
-        soundVolSlider.setProgress((int) Math.round(v / 0.05));
-        soundRoomSlider.setProgress((int) Math.round(r / 0.05));
-        soundLanesSlider.setProgress((int) Math.round(l / 0.05));
-        soundVolLabel.setText(Math.round(v * 100) + " %");
-        soundRoomLabel.setText(Math.round(r * 100) + " %");
-        soundLanesLabel.setText(Math.round(l * 100) + " %");
-        int bp = Config.i("ballPit", 2);
-        if (ballPitButton != null) ballPitButton.setText(BALL_PIT[bp == 0 ? 1 : bp == 1 ? 2 : 0] + " \u25BE");
-        for (SeekBar s : new SeekBar[]{ soundVolSlider, soundLanesSlider }) { s.setEnabled(p > 0); s.setAlpha(p > 0 ? 1f : 0.4f); }
-        boolean room = p == 2 || bp == 2;   // (Old wood lanes or BowlingPlus's ball: the game's own players have no echo to add)
-        soundRoomSlider.setEnabled(room); soundRoomSlider.setAlpha(room ? 1f : 0.4f);
     }
     static void pickWear(Context c) {
         new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)

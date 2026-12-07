@@ -36,7 +36,6 @@ against the SDK's own android.jar).
 | `tools/tests/stools/run.py` | Barstools: 187,488 throws over every stool layout (30-144 Hz, 4-10.5 m/s, straight and hooking both ways, 31 aims across each stool) with a fake ball the engine moves by its velocity: every ball that comes within reach is bounced, never goes on into the stool, never heads back up the lane more steeply than 1 in 2 or more than 1 m, never speeds up, and ends in the gutter before the pins; a ball that stays clear is never bounced. Against the second 1.7.6 test build's code it finds 1,251 balls rolling through a stool and 132 crossing one into the gutter. |
 | `tools/tests/ball/run.py` | Loft: 9,300 releases (1-16 ft, 4-11 m/s, let go 0-40 cm up) land within 1 cm of the setting or are held by the 1 m cap, never aimed down faster than 1 m/s. Landing: 1,200 landings at 30-144 Hz at any phase, every hop of 2 cm or more caught before its top; a rolling ball never touched. |
 | `tools/tests/button/run.py` | The menu button's spot on six iPhones (Dynamic Island, notch, neither) and six Android screens (punch hole, notch, corner hole, status bar, content below the cutout): always on screen, never over the island or cutout, a saved spot stays put, up to the top away from the cutout, held below the top over no more than the cutout's width. |
-| `tools/tests/pinaudio/run.py` | The pin sound engine (`src/PinAudio.h`): silence with nothing hit; a pin on pin rings at 1.05-1.3 kHz like real pins (not 1.6 kHz), nothing ringing above 2 kHz, some body at 250 Hz-1 kHz, and dies away; a strike in the TV broadcast pack against a PBA telecast's: the ball's impact cracks (4-16 kHz), the crash mostly 1-2 kHz without a low boom, some edge at 2-4 kHz but no hiss, ringing at 1.15-1.32 kHz, then a rattle of 250-500 Hz thuds and clatter above 2 kHz; no two of a pin's tones close enough to beat; a pin on the deck thumps at 150-550 Hz, a kickback knocks at 150-500 Hz, the ball's hit has weight at 500 Hz-1 kHz; harder hits louder and brighter; a hit on the head rings more than one on the belly; a made-up strike loud but never clipped, with echo that fades, less tail in Close and dry than Bowling center; every pack finite at 22.05 / 44.1 / 48 kHz; other lanes off is quiet; a flood of hits drops the extras and counts them; everything sleeps once quiet; changing pack mid-sound. Also the menu's pack names and setting limits (`src/PinSoundCfg.h`). `--render DIR` writes the strikes and single dry hits as WAVs; `tools/dev/sound_report.py` measures them (the game's own clips: the emulator workflow's "sounds only" box). |
 | `tools/codemap/gen.py --check` | `CODEMAP.md` out of date (a function added, removed or renamed without rebuilding the map), or a per-frame tick or public `BF*` function that the map's hand-written half doesn't describe. |
 
 When the game updates, also rerun the tools that read its binaries (`tools/dev/README.md`): `pinhook/check.py`,
@@ -96,29 +95,9 @@ debug info** right after it.
    the patched IPA (`plist120=1`).
 2. Android: open the menu and scroll: smooth at the top rate, with High frame rate on and off.
 
-### Pin sounds and the ringer (1.8.2; Setup tab, Sound card)
-1. **Ringer (iPhone).** Ringer switch on silent, Sound with the ringer off on: the game's sound plays, the volume
-   buttons change it, music from another app keeps playing. Off: silent on silent, as the game does. Debug info's
-   `ringer:` line.
-2. **Real pins** (the default). In Practice, throw: the game's own pin sounds, but every hit sounds (a strike is a
-   full crash, not a handful of clicks), harder hits louder. Hear a strike (at a lane) plays one on the lane's pins.
-   Debug info's `pin sounds:` line: `real: game played N + ball N, ours N + ball N` both counting up, `via
-   PlayOneShot(clip, volume)`, `fails 0`; `hook in place`, `ball hook in place`.
-3. **Old wood lanes.** Made by BowlingPlus: darker, woodier, with echo; no game pin clips under it (`game clips down`
-   the same as the number found), `engine 48000 Hz`, `audio out: running`. Room echo 0 %: dry. Other lanes 0 %: no
-   far-off rolling; 200 %: plainly there between shots, at a lane only. The game's own Sound switch off: silent.
-   **Ball into the pit**: BowlingPlus's: a deep thud as the ball drops off the deck and hits the backstop, the game's
-   own sound there gone (`pit thuds`, `backstop` count, `game's pit clips down 2 of 2` or more); Off: nothing there;
-   The game's: its own. `ball's own sounds` shows which of the game's ball sounds played and where the ball was.
-4. **The game's own.** Pick The game's own: the game's recorded pin sounds are back at their normal volume straight
-   away (debug info: `game clips down 0`), `audio out: idle`.
-5. **Replays.** After a throw, the instant replay plays the same pin sounds at the right moments (`played kept` goes
-   up). The replay viewer's older shots: pin sounds too (`from the game's` goes up). Switch to The game's own and
-   play an old replay: the game's own sounds (its replays were never changed).
-6. **Interruptions.** A phone call or alarm mid-game, headphones in and out, the app to the background and back:
-   the pin sounds come back within 2 s (`audio out: started` counts up; `stalled` counts a restart after the sound went
-   quiet), and Hear a strike plays straight after coming back. Leave the app for a while (an hour), come back: same. Android 7 or older: the game's own sounds and
-   `no AAudio` in debug info.
+### Sound with the ringer off (1.8.2, iPhone; Setup tab, Fixes)
+1. Ringer switch on silent, Sound with the ringer off on: the game's sound plays, the volume buttons change it, music
+   from another app keeps playing. Off: silent on silent, as the game does. Debug info's `ringer:` line.
 
 ### Keep board and camera stays put (1.8.1)
 1. **Keep my board** (Play tab, Your shot; Practice). Stand on board 37 (the bubble on your shoes), throw hard to the
