@@ -350,7 +350,9 @@ the game, what it undoes.
   through `TestBridge` (Java, emulator only, senders with `android.permission.DUMP` only): `adb shell am broadcast -a
   com.bowlingplus.TEST --es cmd debug` (or `log`, `set` with `--es arg key=value`, `skipTutorial`, and the
   Android-only test tools `ui`, the buttons on screen, `click <name or label>`, and `tutorial state|popup|close|skip`,
-  the game's `TutorialManager` through its own methods: `BFTestUi` / `BFTestClick` / `BFTestTutorial`) runs
+  the game's `TutorialManager` through its own methods, and `storeBalls`, every store ball with every field the game keeps for
+  it plus its friction tables and `Client.Core.Constants`, for the custom ball import: `BFTestUi` / `BFTestClick` / `BFTestTutorial` /
+  `BFTestStoreBalls`) runs
   `N.call` and prints the answer to logcat (tag `BowlingPlusTest`). The translator stops on the game's `SEVL` (spin-wait hint, "Undefined instruction
   0xd50320bf"), so the emulator's copy has `SEVL` / `WFE` made NOPs in the arm64 libraries' code
   (`tools/emu/nop_hints.py`, never for the APK people install).
@@ -1826,7 +1828,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (15)
+#### `android/native/Game.cpp` (19)
 
 | Function | What it does |
 |---|---|
@@ -1846,6 +1848,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `Str BFTestUi()` | Each active button on screen |
 | `Str BFTestTutorial(const Str &what)` | The game's tutorial through its own methods (Bowling.GUI.TutorialManager.Instance) |
 | `Str BFTestClick(const Str &want)` | Press the first active button with that name (or label). |
+| `static bool TestFieldsLook()` | - |
+| `static Str TestValue(const Str &t, const unsigned char *p)` | one field's value, by its C# type name |
+| `static Str TestFields(void *obj, Il2CppClass *k, bool statics)` | "name=value ..." for every instance field of obj (parents first), or of k's static fields when obj is null. |
+| `Str BFTestStoreBalls()` | - |
 
 #### `android/native/Il2Cpp.cpp` (29)
 

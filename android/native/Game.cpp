@@ -178,3 +178,163 @@ Str BFTestClick(const Str &want) {
     }
     return "no button on screen called " + want;
 }
+
+// ---- the emulator trial's ball data (TestBridge "storeBalls"; nothing calls it on a phone): every store ball with every
+// field the game keeps for it (the catalog comes from the game's server), the friction tables the game builds from its
+// text assets (GameParams' BallOilHeight[]), and the Client.Core.Constants numbers its physics uses. Research for the
+// custom ball import: the same balls' spec sheets against what the game made of them.
+typedef void *(*TfFieldsFn)(void *, void **);
+typedef const char *(*TfNameFn)(void *);
+typedef size_t (*TfOffsetFn)(void *);
+typedef const void *(*TfTypeFn)(void *);
+typedef char *(*TfTypeNameFn)(const void *);
+typedef int (*TfFlagsFn)(void *);
+typedef void *(*TfParentFn)(void *);
+typedef void (*TfFreeFn)(void *);
+typedef void (*TfStaticFn)(void *, void *);
+typedef void *(*TfClassFromTypeFn)(const void *);
+typedef bool (*TfIsEnumFn)(const void *);
+static struct { bool looked; TfFieldsFn fields; TfNameFn name; TfOffsetFn offset; TfTypeFn type; TfTypeNameFn typeName; TfFlagsFn flags;
+                TfParentFn parent; TfFreeFn freeFn; TfStaticFn staticGet; TfClassFromTypeFn classFromType; TfIsEnumFn isEnum; } sTf;
+
+static bool TestFieldsLook() {
+    if (!sTf.looked) {
+        sTf.looked = true;
+        sTf.fields = (TfFieldsFn)Api("il2cpp_class_get_fields");
+        sTf.name = (TfNameFn)Api("il2cpp_field_get_name");
+        sTf.offset = (TfOffsetFn)Api("il2cpp_field_get_offset");
+        sTf.type = (TfTypeFn)Api("il2cpp_field_get_type");
+        sTf.typeName = (TfTypeNameFn)Api("il2cpp_type_get_name");
+        sTf.flags = (TfFlagsFn)Api("il2cpp_field_get_flags");
+        sTf.parent = (TfParentFn)Api("il2cpp_class_get_parent");
+        sTf.freeFn = (TfFreeFn)Api("il2cpp_free");
+        sTf.staticGet = (TfStaticFn)Api("il2cpp_field_static_get_value");
+        sTf.classFromType = (TfClassFromTypeFn)Api("il2cpp_class_from_type");
+        sTf.isEnum = (TfIsEnumFn)Api("il2cpp_class_is_enum");
+    }
+    return sTf.fields && sTf.name && sTf.offset && sTf.type && sTf.typeName && sTf.flags;
+}
+
+static Str TestValue(const Str &t, const unsigned char *p) {   // one field's value, by its C# type name
+    auto vec = [&](int n, const unsigned char *q) {
+        Str s = "(";
+        for (int i = 0; i < n; i++) s += Fmt(i ? ",%.4g" : "%.4g", ((const float *)q)[i]);
+        return s + ")";
+    };
+    if (t == "System.Single") return Fmt("%.6g", *(const float *)p);
+    if (t == "System.Double") return Fmt("%.6g", *(const double *)p);
+    if (t == "System.Int32" || t == "System.UInt32") return Fmt("%d", *(const int *)p);
+    if (t == "System.Int64") return Fmt("%lld", (long long)*(const int64_t *)p);
+    if (t == "System.Boolean" || t == "System.Byte") return Fmt("%d", (int)*p);
+    if (t == "System.String") return "\"" + Text(*(void *const *)p) + "\"";
+    if (t == "UnityEngine.Vector2") return vec(2, p);
+    if (t == "UnityEngine.Vector3") return vec(3, p);
+    if (t == "UnityEngine.Color" || t == "UnityEngine.Vector4" || t == "UnityEngine.Quaternion") return vec(4, p);
+    if (t == "UnityEngine.Vector3[]" || t == "System.Single[]" || t == "System.Int32[]") {
+        Il2CppArray *a = *(Il2CppArray *const *)p;
+        if (!a) return "null";
+        Str s = "[";
+        size_t n = Len(a);
+        for (size_t i = 0; i < n && i < 40; i++) {
+            const unsigned char *e = (const unsigned char *)Data(a);
+            if (i) s += " ";
+            if (t == "UnityEngine.Vector3[]") s += vec(3, e + 12 * i);
+            else if (t == "System.Single[]") s += Fmt("%.4g", ((const float *)e)[i]);
+            else s += Fmt("%d", ((const int *)e)[i]);
+        }
+        return s + (n > 40 ? " ...]" : "]");
+    }
+    if (t.find("List`1[System.Int32]") != Str::npos || t.find("List<System.Int32>") != Str::npos) {
+        void *l = *(void *const *)p;
+        if (!l) return "null";
+        int io = FieldOffset(ClassOf(l), "_items"), so = FieldOffset(ClassOf(l), "_size");
+        Il2CppArray *a = io >= 0 ? At<Il2CppArray *>(l, io) : nullptr;
+        int n = so >= 0 ? At<int>(l, so) : 0;
+        Str s = "[";
+        for (int i = 0; a && i < n && (size_t)i < Len(a); i++) s += Fmt(i ? " %d" : "%d", ((int *)Data(a))[i]);
+        return s + "]";
+    }
+    if (t.size() && t.back() == ']') { Il2CppArray *a = *(Il2CppArray *const *)p; return a ? Fmt("array(%d)", (int)Len(a)) : Str("null"); }
+    return *(void *const *)p ? "obj" : "null";   // (other classes and structs: only whether it's set)
+}
+
+// "name=value ..." for every instance field of obj (parents first), or of k's static fields when obj is null.
+static Str TestFields(void *obj, Il2CppClass *k, bool statics) {
+    if (!TestFieldsLook() || !k) return "(no field api)";
+    std::vector<Il2CppClass *> chain;
+    for (Il2CppClass *c = k; c && sTf.parent && chain.size() < 8; c = (Il2CppClass *)sTf.parent(c)) chain.insert(chain.begin(), c);
+    if (chain.empty()) chain.push_back(k);
+    Str out;
+    for (Il2CppClass *c : chain) {
+        void *iter = nullptr;
+        while (void *f = sTf.fields(c, &iter)) {
+            int fl = sTf.flags(f);
+            bool st = (fl & 0x10) != 0, literal = (fl & 0x40) != 0;
+            if (literal || st != statics) continue;
+            const void *ty = sTf.type(f);
+            char *tn = sTf.typeName(ty);
+            Str t = tn ? tn : "?";
+            if (tn && sTf.freeFn) sTf.freeFn(tn);
+            if (sTf.classFromType && sTf.isEnum) { void *fc = sTf.classFromType(ty); if (fc && sTf.isEnum(fc)) t = "System.Int32"; }   // the game's enums: 4-byte ints
+            alignas(8) unsigned char buf[512] = { 0 };   // a static struct is copied whole
+            const unsigned char *p;
+            if (st) { if (!sTf.staticGet) continue; sTf.staticGet(f, buf); p = buf; }
+            else p = (const unsigned char *)obj + sTf.offset(f);
+            out += Str(out.empty() ? "" : " ") + sTf.name(f) + "=" + TestValue(t, p);
+        }
+    }
+    return out;
+}
+
+Str BFTestStoreBalls() {
+    Str out;
+    void *list = ShopItemsList();
+    ListView lv;
+    int balls = 0, styles = 0;
+    if (list && ReadList(list, lv)) {
+        for (int i = 0; i < lv.size; i++) {
+            void *it = lv.items[i];
+            if (!it) continue;
+            Il2CppClass *k = ClassOf(it);
+            Str cn = ClassName(k) ? ClassName(k) : "";
+            bool ball = cn == "mdl_Shop_Item_Ball", style = cn.find("Style") != Str::npos;
+            if (!ball && !style) continue;
+            (ball ? balls : styles)++;
+            out += Str(ball ? "ball " : "style ") + TestFields(it, k, false) + "\n";
+        }
+    } else out += "no store list yet\n";
+    out = Fmt("%d store balls, %d styles\n", balls, styles) + out;
+    // the friction tables: GameParams' static BallOilHeight[] (one per ball type, each a table per polish)
+    Il2CppClass *gp = N.GameParams;
+    if (gp && TestFieldsLook()) {
+        void *iter = nullptr;
+        while (void *f = sTf.fields(gp, &iter)) {
+            char *tn = sTf.typeName(sTf.type(f));
+            Str t = tn ? tn : "";
+            if (tn && sTf.freeFn) sTf.freeFn(tn);
+            if (t != "BallOilHeight[]" || !(sTf.flags(f) & 0x10) || !sTf.staticGet) continue;
+            Il2CppArray *arr = nullptr;
+            sTf.staticGet(f, &arr);
+            out += Fmt("GameParams.%s: %d ball types\n", sTf.name(f), (int)Len(arr));
+            for (size_t b = 0; arr && b < Len(arr); b++) {
+                void *boh = ((void **)Data(arr))[b];
+                if (!boh) continue;
+                int typeOff = FieldOffset(ClassOf(boh), "ballType"), tabOff = FieldOffset(ClassOf(boh), "oilToFriction");
+                Il2CppArray *tabs = tabOff >= 0 ? At<Il2CppArray *>(boh, tabOff) : nullptr;
+                for (size_t j = 0; tabs && j < Len(tabs); j++) {
+                    void *o = ((void **)Data(tabs))[j];
+                    if (o) out += Fmt("  ballType %d: %s\n", typeOff >= 0 ? At<int>(boh, typeOff) : -1, TestFields(o, ClassOf(o), false));
+                }
+            }
+        }
+    }
+    out += "Client.Core.Constants (statics): " + TestFields(nullptr, N.Constants, true) + "\n";
+    void *inv = ReadStaticObj(N.invd_instance, N.InventaryData, "_instance");
+    if (inv) {
+        Str all = TestFields(inv, ClassOf(inv), false), keep;
+        for (const Str &w : StrSplit(all, " "))
+            if (w.find("=obj") == Str::npos && w.find("=null") == Str::npos && w.find("=array(") == Str::npos) keep += w + " ";
+        out += "InventaryData: " + keep + "\n";
+    }
+    return out;
+}
