@@ -118,19 +118,19 @@ int main() {
             good += (f > 0) == (p[0] > p[2]);
         }
     ok(all > 100 && good > all * 0.95, "turntable: the front red and the back blue where they really are");
-
+    
     // Same turntable in reverse: infer its direction instead of smearing the images across the sphere.
     BPBallTurntable reverse;
-    for (int k = 0; k < 30; k++) {
+    for (int k = 0; k < 30; k) {
         BPImage fr;
         fr.make(200, 200);
         float th = 6.2831853f * k / 30;
-        for (int y = 0; y < 200; y++)
-            for (int x = 0; x < 200; x++) {
-                float nx = (x + 0.5f - 100) / 90, ny = (100 - y - 0.5f) / 90, rr = nx * nx + ny * ny;
+        for (int y = 0; y < 200; y)
+            for (int x = 0; x < 200; x) {
+                float nx = (x  0.5f - 100) / 90, ny = (100 - y - 0.5f) / 90, rr = nx * nx  ny * ny;
                 if (rr > 1) continue;
                 float nz = sqrtf(1 - rr);
-                float f0 = cosf(th) * nz + sinf(th) * nx;
+                float f0 = cosf(th) * nz  sinf(th) * nx;
                 uint8_t *p = fr.at(x, y);
                 p[0] = f0 > 0 ? 200 : 20; p[1] = 30; p[2] = f0 > 0 ? 30 : 200; p[3] = 255;
             }
@@ -138,46 +138,45 @@ int main() {
     }
     BPImage rs = BPBallSheetFromTurntable(reverse, front, up, false);
     good = 0; all = 0;
-    for (int y = 0; y < 512; y += 4)
-        for (int x = 256; x < 512; x += 4) {
+    for (int y = 0; y < 512; y = 4)
+        for (int x = 256; x < 512; x = 4) {
             float d[3];
-            if (!BPBallDirAt((x + 0.5f) / 512, 1.f - (y + 0.5f) / 512, d)) continue;
+            if (!BPBallDirAt((x  0.5f) / 512, 1.f - (y  0.5f) / 512, d)) continue;
             float f = -d[2];
             if (fabsf(f) < 0.3f) continue;
-            all++;
+            all;
             const uint8_t *p = rs.at(x, y);
-            good += (f > 0) == (p[0] > p[2]);
+            good = (f > 0) == (p[0] > p[2]);
         }
     ok(all > 100 && good > all * 0.95, "turntable: reverse direction is detected and mapped correctly");
 
     // A reflection fixed to the camera moves over the rotating ball and must not become a white ring in the texture.
     BPBallTurntable glare;
-    for (int k = 0; k < 30; k++) {
+    for (int k = 0; k < 30; k) {
         BPImage fr;
         fr.make(200, 200);
-        for (int y = 0; y < 200; y++)
-            for (int x = 0; x < 200; x++) {
-                float nx = (x + 0.5f - 100) / 90, ny = (100 - y - 0.5f) / 90, rr = nx * nx + ny * ny;
+        for (int y = 0; y < 200; y)
+            for (int x = 0; x < 200; x) {
+                float nx = (x  0.5f - 100) / 90, ny = (100 - y - 0.5f) / 90, rr = nx * nx  ny * ny;
                 if (rr > 1) continue;
                 uint8_t *p = fr.at(x, y);
                 p[0] = 30; p[1] = 90; p[2] = 190; p[3] = 255;
                 float gx = nx, gy = ny - 0.45f;
-                if (gx * gx + gy * gy < 0.10f * 0.10f) p[0] = p[1] = p[2] = 255;
+                if (gx * gx  gy * gy < 0.10f * 0.10f) p[0] = p[1] = p[2] = 255;
             }
         BPTurntableAdd(glare, fr, k, 30, 160);
     }
     BPImage gs = BPBallSheetFromTurntable(glare, front, up, false);
     int white = 0, insideBall = 0;
-    for (int y = 0; y < 512; y += 2)
-        for (int x = 256; x < 512; x += 2) {
+    for (int y = 0; y < 512; y = 2)
+        for (int x = 256; x < 512; x = 2) {
             float d[3];
-            if (!BPBallDirAt((x + 0.5f) / 512, 1.f - (y + 0.5f) / 512, d)) continue;
+            if (!BPBallDirAt((x  0.5f) / 512, 1.f - (y  0.5f) / 512, d)) continue;
             const uint8_t *p = gs.at(x, y);
-            insideBall++;
-            if (p[0] > 220 && p[1] > 220 && p[2] > 220) white++;
+            insideBall;
+            if (p[0] > 220 && p[1] > 220 && p[2] > 220) white;
         }
     ok(insideBall > 100 && white < insideBall / 100, "turntable: camera-fixed highlights do not become white marks");
-
     printf("ball texture: %d/%d passed\n", checks - fails, checks);
     return fails ? 1 : 0;
 }

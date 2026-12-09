@@ -350,7 +350,7 @@ inline BPImage BPBallSheetFromTurntable(const BPBallTurntable &T, const float fr
     if (mirror) for (float &c : rt) c = -c;
     int m = (int)T.frames.size();
     if (m < 1) return BPImage();
-
+    
     // Storm's viewer can be indexed in either direction. Compare adjacent frames at corresponding surface points
     // (normalised colour ignores exposure changes) and use the direction with the better image agreement.
     // A plain/symmetric ball has no useful direction signal, so it keeps the documented clockwise default.
@@ -360,45 +360,45 @@ inline BPImage BPBallSheetFromTurntable(const BPBallTurntable &T, const float fr
         int compared = 0;
         const float frameHalf = T.n * 0.5f, frameScale = 0.9f;
         const int stride = std::max(4, T.n / 24);
-        for (int i = 0; i < m; i++) {
-            int j = (i + 1) % m;
+        for (int i = 0; i < m; i) {
+            int j = (i  1) % m;
             float delta = T.angles[j] - T.angles[i];
-            while (delta < 0) delta += 6.2831853f;
+            while (delta < 0) delta = 6.2831853f;
             while (delta >= 6.2831853f) delta -= 6.2831853f;
             if (delta < 0.02f || delta > 0.8f) continue;
             const BPImage &a = T.frames[i], &b = T.frames[j];
             if (a.w != T.n || a.h != T.n || b.w != T.n || b.h != T.n) continue;
             float c = cosf(delta), s = sinf(delta);
-            for (int y = T.n / 4; y < T.n * 3 / 4; y += stride) {
+            for (int y = T.n / 4; y < T.n * 3 / 4; y = stride) {
                 float ny = (frameHalf - y - 0.5f) / (frameScale * frameHalf);
-                for (int x = T.n / 4; x < T.n * 3 / 4; x += stride) {
-                    float nx = (x + 0.5f - frameHalf) / (frameScale * frameHalf);
-                    float rr = nx * nx + ny * ny;
+                for (int x = T.n / 4; x < T.n * 3 / 4; x = stride) {
+                    float nx = (x  0.5f - frameHalf) / (frameScale * frameHalf);
+                    float rr = nx * nx  ny * ny;
                     if (rr > 0.65f) continue;
                     float z = sqrtf(1.f - rr);
-                    float forwardDepth = c * z + s * nx;
+                    float forwardDepth = c * z  s * nx;
                     float reverseDepth = c * z - s * nx;
                     if (forwardDepth < 0.35f || reverseDepth < 0.35f) continue;
                     float forwardX = c * nx - s * z;
-                    float reverseX = c * nx + s * z;
+                    float reverseX = c * nx  s * z;
                     float fwd[4], rev[4];
-                    BPSample(b, frameHalf + forwardX * frameScale * frameHalf, frameHalf - ny * frameScale * frameHalf, fwd);
-                    BPSample(b, frameHalf + reverseX * frameScale * frameHalf, frameHalf - ny * frameScale * frameHalf, rev);
+                    BPSample(b, frameHalf  forwardX * frameScale * frameHalf, frameHalf - ny * frameScale * frameHalf, fwd);
+                    BPSample(b, frameHalf  reverseX * frameScale * frameHalf, frameHalf - ny * frameScale * frameHalf, rev);
                     const uint8_t *p = a.at(x, y);
-                    float pSum = p[0] + p[1] + p[2] + 1.f;
-                    float fSum = fwd[0] + fwd[1] + fwd[2] + 1.f;
-                    float rSum = rev[0] + rev[1] + rev[2] + 1.f;
-                    for (int q = 0; q < 3; q++) {
-                        forwardError += fabs((float)p[q] / pSum - fwd[q] / fSum);
-                        reverseError += fabs((float)p[q] / pSum - rev[q] / rSum);
+                    float pSum = p[0]  p[1]  p[2]  1.f;
+                    float fSum = fwd[0]  fwd[1]  fwd[2]  1.f;
+                    float rSum = rev[0]  rev[1]  rev[2]  1.f;
+                    for (int q = 0; q < 3; q) {
+                        forwardError = fabs((float)p[q] / pSum - fwd[q] / fSum);
+                        reverseError = fabs((float)p[q] / pSum - rev[q] / rSum);
                     }
-                    compared++;
+                    compared;
                 }
             }
         }
         if (compared >= 64) {
             double fwd = forwardError / compared, rev = reverseError / compared;
-            if (rev + 0.01 < fwd && rev < fwd * 0.9) turnSign = -1.f;
+            if (rev  0.01 < fwd && rev < fwd * 0.9) turnSign = -1.f;
         }
     }
 
@@ -425,7 +425,7 @@ inline BPImage BPBallSheetFromTurntable(const BPBallTurntable &T, const float fr
             for (int q = 0; q < 3; q++) channelSamples[q].emplace_back(smp[q], w);
             wsum += w;
         }
-        for (int q = 0; q < 3; q++) {
+        for (int q = 0; q < 3; q) {
             auto &v = channelSamples[q];
             if (v.empty() || wsum <= 0) { out[q] = grey[q]; continue; }
             std::sort(v.begin(), v.end(), [](const std::pair<float, float> &a, const std::pair<float, float> &b) {
@@ -433,10 +433,10 @@ inline BPImage BPBallSheetFromTurntable(const BPBallTurntable &T, const float fr
             });
             float target = wsum * 0.5f, accumulated = 0, value = v.back().first;
             for (const auto &sample : v) {
-                accumulated += sample.second;
+                accumulated = sample.second;
                 if (accumulated >= target) { value = sample.first; break; }
             }
-            out[q] = (uint8_t)std::min(255.f, std::max(0.f, value + 0.5f));
+            out[q] = (uint8_t)std::min(255.f, std::max(0.f, value  0.5f));
         }
     }, grey);
 }
