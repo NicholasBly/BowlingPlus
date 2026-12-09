@@ -104,6 +104,8 @@ jobs:
         env:
           GAME_IPA_URL: ${{ secrets.GAME_IPA_URL }}
           INPUT_URL: ${{ github.event.inputs.ipa_url }}
+          EVENT: ${{ github.event_name }}
+          TAG_INPUT: ${{ github.event.inputs.release_tag }}
         run: |
           URL="${INPUT_URL:-$GAME_IPA_URL}"
           if [ -z "$URL" ]; then
@@ -112,9 +114,16 @@ jobs:
           fi
           curl -fL --retry 3 -o "$RUNNER_TEMP/game.ipa" "$URL"
           VER="$(sed -n 's/^Version: //p' control)"
-          python3 tools/inject_ipa.py "$RUNNER_TEMP/game.ipa" out/BowlingPlus.dylib "out/BowlingPlus-$VER.ipa"
+          # a test build's name carries its date and time (Eastern), e.g. BowlingPlus-1_8_2_12.08.26_1007.ipa, so each
+          # build is told apart; a release keeps the plain BowlingPlus-<version>.ipa the release step attaches
+          NAME="BowlingPlus-$VER.ipa"
+          if [ "$EVENT" != "release" ] && [ -z "$TAG_INPUT" ]; then
+            NAME="BowlingPlus-${VER//./_}_$(TZ=America/New_York date '+%m.%d.%y_%H%M').ipa"
+          fi
+          echo "IPA name: $NAME"
+          python3 tools/inject_ipa.py "$RUNNER_TEMP/game.ipa" out/BowlingPlus.dylib "out/$NAME"
           # check the result instead of trusting it: the 120 Hz key must be YES and the dylib must be inside
-          python3 - "out/BowlingPlus-$VER.ipa" <<'PY'
+          python3 - "out/$NAME" <<'PY'
           import plistlib, re, sys, zipfile
           z = zipfile.ZipFile(sys.argv[1])
           plist = next(n for n in z.namelist() if re.match(r'Payload/[^/]+\.app/Info\.plist$', n))
