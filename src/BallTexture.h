@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 struct BPImage {
@@ -349,25 +350,94 @@ inline BPImage BPBallSheetFromTurntable(const BPBallTurntable &T, const float fr
     if (mirror) for (float &c : rt) c = -c;
     int m = (int)T.frames.size();
     if (m < 1) return BPImage();
+    
+    // Storm's viewer can be indexed in either direction. Compare adjacent frames at corresponding surface points
+    // (normalised colour ignores exposure changes) and use the direction with the better image agreement.
+    // A plain/symmetric ball has no useful direction signal, so it keeps the documented clockwise default.
+    float turnSign = 1.f;
+    if (m >= 2 && T.angles.size() >= (size_t)m && T.n >= 64) {
+        double forwardError = 0, reverseError = 0;
+        int compared = 0;
+        const float frameHalf = T.n * 0.5f, frameScale = 0.9f;
+        const int stride = std::max(4, T.n / 24);
+        for (int i = 0; i < m; i) {
+            int j = (i  1) % m;
+            float delta = T.angles[j] - T.angles[i];
+            while (delta < 0) delta = 6.2831853f;
+            while (delta >= 6.2831853f) delta -= 6.2831853f;
+            if (delta < 0.02f || delta > 0.8f) continue;
+            const BPImage &a = T.frames[i], &b = T.frames[j];
+            if (a.w != T.n || a.h != T.n || b.w != T.n || b.h != T.n) continue;
+            float c = cosf(delta), s = sinf(delta);
+            for (int y = T.n / 4; y < T.n * 3 / 4; y = stride) {
+                float ny = (frameHalf - y - 0.5f) / (frameScale * frameHalf);
+                for (int x = T.n / 4; x < T.n * 3 / 4; x = stride) {
+                    float nx = (x  0.5f - frameHalf) / (frameScale * frameHalf);
+                    float rr = nx * nx  ny * ny;
+                    if (rr > 0.65f) continue;
+                    float z = sqrtf(1.f - rr);
+                    float forwardDepth = c * z  s * nx;
+                    float reverseDepth = c * z - s * nx;
+                    if (forwardDepth < 0.35f || reverseDepth < 0.35f) continue;
+                    float forwardX = c * nx - s * z;
+                    float reverseX = c * nx  s * z;
+                    float fwd[4], rev[4];
+                    BPSample(b, frameHalf  forwardX * frameScale * frameHalf, frameHalf - ny * frameScale * frameHalf, fwd);
+                    BPSample(b, frameHalf  reverseX * frameScale * frameHalf, frameHalf - ny * frameScale * frameHalf, rev);
+                    const uint8_t *p = a.at(x, y);
+                    float pSum = p[0]  p[1]  p[2]  1.f;
+                    float fSum = fwd[0]  fwd[1]  fwd[2]  1.f;
+                    float rSum = rev[0]  rev[1]  rev[2]  1.f;
+                    for (int q = 0; q < 3; q) {
+                        forwardError = fabs((float)p[q] / pSum - fwd[q] / fSum);
+                        reverseError = fabs((float)p[q] / pSum - rev[q] / rSum);
+                    }
+                    compared;
+                }
+            }
+        }
+        if (compared >= 64) {
+            double fwd = forwardError / compared, rev = reverseError / compared;
+            if (rev  0.01 < fwd && rev < fwd * 0.9) turnSign = -1.f;
+        }
+    }
+
+    // Camera-fixed studio reflections move over the ball as it turns. A weighted median rejects those highlights;
+    // actual surface markings remain aligned and keep their colour across the facing frames.
     const uint8_t grey[3] = { 128, 128, 128 };
+    std::vector<std::pair<float, float>> channelSamples[3];
+    for (auto &v : channelSamples) v.reserve((size_t)m);
     return BPBallSheetBy([&](const float d[3], uint8_t *out) {
         float f0 = d[0] * front[0] + d[1] * front[1] + d[2] * front[2];
         float r0 = d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2];
         float uu = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
-        float acc[3] = { 0, 0, 0 }, wsum = 0;
+        float wsum = 0;
         float half = T.n * 0.5f, k = 0.9f;
+        for (auto &v : channelSamples) v.clear();
         for (int i = 0; i < m; i++) {
-            float th = T.angles[i], c = cosf(th), s = sinf(th);
-            float f = c * f0 + s * r0;          // how squarely frame i sees this point
+            float th = T.angles[i] * turnSign, c = cosf(th), s = sinf(th);
+            float f = c * f0 + s * r0;
             if (f < 0.25f) continue;
-            float x = c * r0 - s * f0;          // its place across that frame
+            float x = c * r0 - s * f0;
             float w = f * f * f * f;
             float smp[4];
             BPSample(T.frames[i], half + x * k * half, half - uu * k * half, smp);
-            for (int q = 0; q < 3; q++) acc[q] += smp[q] * w;
+            for (int q = 0; q < 3; q++) channelSamples[q].emplace_back(smp[q], w);
             wsum += w;
         }
-        for (int q = 0; q < 3; q++) out[q] = wsum > 0 ? (uint8_t)std::min(255.f, acc[q] / wsum + 0.5f) : grey[q];
+        for (int q = 0; q < 3; q) {
+            auto &v = channelSamples[q];
+            if (v.empty() || wsum <= 0) { out[q] = grey[q]; continue; }
+            std::sort(v.begin(), v.end(), [](const std::pair<float, float> &a, const std::pair<float, float> &b) {
+                return a.first < b.first;
+            });
+            float target = wsum * 0.5f, accumulated = 0, value = v.back().first;
+            for (const auto &sample : v) {
+                accumulated = sample.second;
+                if (accumulated >= target) { value = sample.first; break; }
+            }
+            out[q] = (uint8_t)std::min(255.f, std::max(0.f, value  0.5f));
+        }
     }, grey);
 }
 
