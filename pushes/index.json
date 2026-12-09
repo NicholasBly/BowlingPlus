@@ -1,5 +1,28 @@
 [
 {
+"id": "202612090257-35a14ed",
+"branch": "test",
+"date": "2026-12-09T02:57:28Z",
+"before": "43f2445488d44ce1dc36a16f17695788b3f16f48",
+"after": "35a14ed6b41d73bc69d045ad4a296c926f743a2c",
+"commits": [
+{
+"sha": "35a14ed6b41d73bc69d045ad4a296c926f743a2c",
+"subject": "Storm 360 texture: detect turn direction, reject camera-fixed glare"
+}
+],
+"badges": {
+"run-connection-test": 4
+},
+"summary": {
+"files": 3,
+"added": 46,
+"removed": 44,
+"features": 1,
+"other": 3
+}
+},
+{
 "id": "202612082151-43f2445",
 "branch": "test",
 "date": "2026-12-08T21:51:08-05:00",
