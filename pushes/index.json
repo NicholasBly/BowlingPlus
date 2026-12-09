@@ -1,5 +1,36 @@
 [
 {
+"id": "202612090316-065fead",
+"branch": "test",
+"date": "2026-12-09T03:16:01Z",
+"before": "35a14ed6b41d73bc69d045ad4a296c926f743a2c",
+"after": "065fead8d44e251c46613033ea2c36e1547d86e6",
+"commits": [
+{
+"sha": "2eee5f4444c1b193e0d8e1cf38911af019b43407",
+"subject": "Revert \"Storm 360 texture: detect turn direction, reject camera-fixed glare\""
+},
+{
+"sha": "77a5294ea7d403bf62c3997556a4bc807ff3042d",
+"subject": "Revert \"fix 360 turntable translation\""
+},
+{
+"sha": "065fead8d44e251c46613033ea2c36e1547d86e6",
+"subject": "Storm 360 balls: fill the top and bottom caps; test IPAs named by date and time"
+}
+],
+"badges": {
+"run-connection-test": 2
+},
+"summary": {
+"files": 4,
+"added": 101,
+"removed": 144,
+"features": 1,
+"other": 4
+}
+},
+{
 "id": "202612090257-35a14ed",
 "branch": "test",
 "date": "2026-12-09T02:57:28Z",
