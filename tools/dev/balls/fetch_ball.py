@@ -84,11 +84,19 @@ def one(outdir, link):
         return res
     with open(os.path.join(d, 'spec.json'), 'w') as f:
         json.dump(spec, f, indent=1)
-    if os.environ.get('BALLS_SHOW_HTML') and page[:1] != b'{':   # every RG on the page, with what's round it (which weight?)
+    if os.environ.get('BALLS_SHOW_HTML') and page[:1] != b'{':   # where the per-weight RG carousel's numbers come from
         import re as _re
-        for m in list(_re.finditer(rb'(?i)radius of gyration|\bRG\b|differential|15 ?lb|"weight"', page))[:30]:
-            ctx = _re.sub(rb'<[^>]+>', b' ', page[max(0, m.start() - 150):m.start() + 250])
-            print('===== RG %s at %d: %s' % (os.path.basename(d), m.start(), _re.sub(rb'\s+', b' ', ctx).decode('utf-8', 'replace')))
+        name = os.path.basename(d)
+        for pat in (rb'2\.49\b', rb'0\.029\b', rb'(?i)lbs', rb'(?i)core_?sequenc|coreseq', rb'(?i)rg_?\d|"rg"|rg:', rb'(?i)carousel|swiper|slick'):
+            for m in list(_re.finditer(pat, page))[:4]:
+                ctx = page[max(0, m.start() - 200):m.start() + 200]
+                print('===== HIT %s %s at %d: %s' % (name, pat.decode(), m.start(), _re.sub(rb'\s+', b' ', ctx).decode('utf-8', 'replace')))
+        for m in _re.finditer(rb'<script[^>]*src="([^"]+)"', page):
+            print('===== SCRIPT %s %s' % (name, m.group(1).decode('utf-8', 'replace')))
+        for m in sorted(set(_re.findall(rb'["\'](https?://[^"\'\s]*(?:api|json|graphql|ajax|spec|weight)[^"\'\s]*)', page, _re.I)))[:30]:
+            print('===== URL %s %s' % (name, m.decode('utf-8', 'replace')))
+        for m in sorted(set(_re.findall(rb'["\'](/[^"\'\s]*(?:api|json|ajax|spec|weight)[^"\'\s]*)', page, _re.I)))[:30]:
+            print('===== PATH %s %s' % (name, m.decode('utf-8', 'replace')))
     if os.environ.get('BALLS_SHOW_LINES') and page[:1] == b'{':   # the parser's view of a Shopify description (to fix a parse)
         rc2, lines, _ = kit('lines', os.path.join(d, 'page.txt'))
         print('===== LINES %s' % os.path.basename(d))
