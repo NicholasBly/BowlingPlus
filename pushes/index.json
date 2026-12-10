@@ -1,5 +1,26 @@
 [
 {
+"id": "202612100539-b53c82c",
+"branch": "test",
+"date": "2026-12-10T05:39:28Z",
+"before": "cc35526f337f34ce8c07a93e7f3a340acb67a1a5",
+"after": "b53c82ccb49888a48854bc0ee702542f357e94a4",
+"commits": [
+{
+"sha": "b53c82ccb49888a48854bc0ee702542f357e94a4",
+"subject": "Ball list to map (ball_list.csv, 1019 balls from the makers' sites); catalog names tidied; emulator notes"
+}
+],
+"badges": {},
+"summary": {
+"files": 4,
+"added": 1041,
+"removed": 3,
+"features": 0,
+"other": 4
+}
+},
+{
 "id": "202612100529-cc35526",
 "branch": "test",
 "date": "2026-12-10T05:29:34Z",
