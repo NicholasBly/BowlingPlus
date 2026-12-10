@@ -1,5 +1,26 @@
 [
 {
+"id": "202612101803-b945223",
+"branch": "test",
+"date": "2026-12-10T18:03:29Z",
+"before": "572fd760ebff6c06ea9abefea01d72c0c01ba30e",
+"after": "b94522300982518b283401b854f845cf45e2278f",
+"commits": [
+{
+"sha": "b94522300982518b283401b854f845cf45e2278f",
+"subject": "Ball pipeline: probe the weight carousel's request"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 11,
+"removed": 10,
+"features": 0,
+"other": 1
+}
+},
+{
 "id": "202612101801-572fd76",
 "branch": "test",
 "date": "2026-12-10T18:01:42Z",
