@@ -20,6 +20,7 @@ struct BPBallSpec {
     Str spinBase;   // Storm's turntable frames: spinBase + "00000.png" .. "00029.png" (may not exist)
     float rg = 0, diff = 0, asym = 0;   // the 15 lb line when the page has several
     bool rgAssumed = false;             // the page had no RG / differential: the game's own 2.53 / 0.040 until you set them
+    Str variantItem;                    // Storm-family stores: the page's item number (virtualItemno), for its weights
     int specLb = 0;                     // the weight the page's RG is for (Storm: "Weight: 12"); 0 when not said, or once you set your own
     bool asymmetric = false;
     int weights = 0;                    // lines in a per-weight table
@@ -207,6 +208,12 @@ inline bool BPParseCommercebuild(const Str &h, BPBallSpec &s) {
     Str low = StrLower(s.url);
     s.brand = StrHas(low, "rotogrip") ? "Roto Grip" : StrHas(low, "900global") ? "900 Global" : "Storm";
     Str symmetry;
+    static const Str kItem = "name=\"virtualItemno\" value=\"";
+    size_t vi = h.find(kItem);
+    if (vi != Str::npos) {   // the item all its weights belong to (the page shows one weight's numbers: BPStormWeightsApply)
+        size_t a = vi + kItem.size(), b = h.find('"', a);
+        if (b != Str::npos && b - a < 40) s.variantItem = h.substr(a, b - a);
+    }
     for (const Str &l : BPHtmlLines(h)) {
         size_t c = l.find(": ");
         if (c == Str::npos || c > 30) continue;
@@ -351,6 +358,56 @@ inline bool BPBallSetRg(BPBallSpec &s, float rg, float diff) {
 // which reads as more length and hook than the 15 lb ball has).
 inline bool BPBallAskRg(const BPBallSpec &s) {
     return s.rgAssumed || (s.specLb > 0 && s.specLb < 14);
+}
+
+// Storm-family pages (Storm, Roto Grip, 900 Global) show one weight's RG / differential; the store's product search
+// (what the page's weight carousel asks) has every weight's. Where to POST BPStormWeightsBody: "" for other pages.
+inline Str BPStormWeightsUrl(const BPBallSpec &s) {
+    if (s.variantItem.empty()) return Str();
+    size_t p = s.url.find("://");
+    if (p == Str::npos) return Str();
+    size_t e = s.url.find('/', p + 3);
+    return s.url.substr(0, e == Str::npos ? s.url.size() : e) + "/api/product_search";
+}
+
+// The product search's JSON body for the page's item (as the carousel sends it, first page).
+inline Str BPStormWeightsBody(const BPBallSpec &s) {
+    Json j = Json::Obj(), wh = Json::Arr(), items = Json::Arr();
+    wh.push(Json::Str_("STORM"));
+    items.push(Json::Str_(s.variantItem));
+    j.set("warehouseCodes", wh); j.set("itemCodes", items); j.set("page", 0.0); j.set("size", 20.0);
+    return j.Dump();
+}
+
+// The product search's reply: the 15 lb ball's RG / differential (else the nearest weight, heavier first) and its PSA
+// (Storm's intermediate differential) replace the page's. False, with s unchanged, when the reply has none.
+inline bool BPStormWeightsApply(BPBallSpec &s, const Str &reply) {
+    bool okp = false;
+    Json j = Json::Parse(reply, &okp);
+    if (!okp) return false;
+    int bestLb = 0, bestScore = 1 << 20;
+    float rg = 0, diff = 0, psa = 0;
+    for (const Json &c : j["pages"]["content"].items())
+        for (const Json &v : c["product"]["variations"]["products"].items()) {
+            int lb = 0;
+            for (const Json &k : v["combinations"].items()) if (k["name"].str() == "Weight") lb = atoi(k["value"].str().c_str());
+            float r = 0, d = -1, a = 0;
+            for (const Json &f : v["product"]["customFieldValues"].items()) {
+                Str id = f["fieldId"].str(), val = f["values"][0].str();
+                if (val.empty()) continue;
+                if (id == "BCA8") r = (float)atof(val.c_str());
+                else if (id == "BCA9") d = (float)atof(val.c_str());
+                else if (id == "BCA10") a = (float)atof(val.c_str());
+            }
+            if (lb <= 0 || !(r >= 2.3f && r <= 2.9f) || !(d >= 0.f && d <= 0.08f)) continue;
+            int score = 2 * abs(lb - 15) + (lb < 15);   // 15, then 16, then 14, ...
+            if (score < bestScore) { bestScore = score; bestLb = lb; rg = r; diff = d; psa = a; }
+        }
+    if (!bestLb) return false;
+    s.rg = rg; s.diff = diff; s.specLb = bestLb; s.rgAssumed = false;
+    if (psa > 0 && psa <= diff) { s.asym = psa; s.asymmetric = true; }
+    else if (s.asym > diff) s.asym = 0;
+    return true;
 }
 
 // How shiny the ball is, 0..1, from its box finish: the game's 3D ball draws with Legacy Reflective/Diffuse (material

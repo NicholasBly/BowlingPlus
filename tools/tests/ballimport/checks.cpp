@@ -279,6 +279,40 @@ int main() {
         BPBallSpec n; n.rg = 2.53f; n.diff = 0.04f; n.rgAssumed = true;
         ok(BPBallAskRg(n), "a page with no RG still asks");
     }
+    {   // Storm's per-weight numbers: the page is the 12 lb item; its store's product search lists every weight
+        Str page = Str(kStorm);
+        page.insert(page.find("<p><strong>Coverstock"), "<p><strong>Weight:</strong> 12</p>");
+        page.insert(0, "<input type=\"hidden\" name=\"virtualItemno\" value=\"BBMVLL\" />");
+        BPBallSpec b;
+        BPParseBallPage(page, "https://www.stormbowling.com/storm-iq-tour-78u-bowling-ball", b);
+        ok(b.variantItem == "BBMVLL", "Storm: the page's item number (virtualItemno) is read");
+        ok(BPStormWeightsUrl(b) == "https://www.stormbowling.com/api/product_search", "...the product search is on the page's own site");
+        Json q = Json::Parse(BPStormWeightsBody(b));
+        ok(q["itemCodes"][0].str() == "BBMVLL" && q["page"].f() == 0, "...asked for that item, first page");
+        auto weight = [](const char *lb, const char *rg, const char *diff, const char *psa) {
+            return Str("{\"combinations\":[{\"name\":\"Weight\",\"value\":\"") + lb + "\"}],\"product\":{\"itemCode\":\"BBMVLL" + lb +
+                   "\",\"customFieldValues\":[{\"fieldId\":\"BCA8\",\"fieldName\":\"Radius of Gyration\",\"values\":[\"" + rg +
+                   "\"]},{\"fieldId\":\"BCA9\",\"fieldName\":\"Differential\",\"values\":[\"" + diff +
+                   "\"]},{\"fieldId\":\"BCA10\",\"fieldName\":\"PSA\",\"values\":[\"" + psa + "\"]}]}}";
+        };
+        auto reply = [](const Str &products) {
+            return "{\"pages\":{\"content\":[{\"product\":{\"itemCode\":\"BBMVLL\",\"type\":\"VARIANT\",\"variations\":{\"products\":[" + products + "]}}}],\"totalElements\":1}}";
+        };
+        Str all = reply(weight("12", "2.65", "0.035", "") + "," + weight("14", "2.54", "0.034", "") + "," + weight("15", "2.49", "0.029", "") + "," + weight("16", "2.49", "0.035", ""));
+        BPBallSpec a = b;
+        ok(BPStormWeightsApply(a, all) && a.specLb == 15 && near(a.rg, 2.49f) && near(a.diff, 0.029f) && !BPBallAskRg(a),
+           "...the 15 lb ball's RG / differential are used (!Q Tour 78/U: 2.49 / 0.029), and the app doesn't ask");
+        BPBallSpec c = b;
+        ok(BPStormWeightsApply(c, reply(weight("12", "2.65", "0.035", "") + "," + weight("16", "2.48", "0.050", "0.014"))) && c.specLb == 16 &&
+           near(c.rg, 2.48f) && near(c.asym, 0.014f), "...no 15 lb: the nearest heavy one, with its PSA as the intermediate differential");
+        BPBallSpec d = b;
+        ok(!BPStormWeightsApply(d, "{\"pages\":{\"content\":[],\"totalElements\":1}}") && d.specLb == 12 && near(d.rg, b.rg) && BPBallAskRg(d),
+           "...an empty reply changes nothing (the page's 12 lb numbers, and the app asks)");
+        ok(!BPStormWeightsApply(d, "not json") && near(d.rg, b.rg), "...nor does a broken one");
+        BPBallSpec h;
+        BPParseBallPage(shopify("Black Pearl Urethane", "Hammer", "<p>COVERSTOCK Urethane</p><p>15 lb - RG (2.650) DIFF (0.015)</p>"), "https://hammerbowling.com/products/black-pearl-urethane", h);
+        ok(BPStormWeightsUrl(h).empty(), "...not for other makers' pages (they list every weight already)");
+    }
     {   // Storm's Rubicon UC3: "Tour-ethane" is its urethane
         BPBallSpec b; b.name = "Rubicon UC3"; b.rg = 2.55f; b.diff = 0.02f;
         b.coverstock = "Tour-ethane\xE2\x84\xA2 Pearl";

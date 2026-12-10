@@ -82,21 +82,21 @@ def one(outdir, link):
     except ValueError:
         res['error'] = 'parse failed: ' + (err or out)[:200]
         return res
+    if spec.get('weightsUrl'):   # Storm-family: every weight's RG from the store's product search, as the phone does
+        try:
+            req = urllib.request.Request(spec['weightsUrl'], data=spec['weightsBody'].encode(), headers={
+                'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'})
+            with open(os.path.join(d, 'weights.json'), 'wb') as f:
+                f.write(urllib.request.urlopen(req, timeout=30).read())
+            rc, out, err = kit('parse', link, os.path.join(d, 'page.txt'), os.path.join(d, 'weights.json'))
+            spec = json.loads(out)
+        except Exception as e:
+            print('weights for %s: %s' % (link, e))
     with open(os.path.join(d, 'spec.json'), 'w') as f:
         json.dump(spec, f, indent=1)
-    if os.environ.get('BALLS_SHOW_HTML') and page[:1] != b'{':   # where the per-weight RG carousel's numbers come from
-        import re as _re
-        name = os.path.basename(d)
-        for pat in (rb'div-variant-product', rb'(?i)variants?["\']?\s*[:=]', rb'(?i)fetch\(|\$\.(?:ajax|get|post)\(', rb'(?i)/ajax/[a-z_]+', rb'(?i)radius'):
-            for m in list(_re.finditer(pat, page))[:8]:
-                ctx = page[max(0, m.start() - 300):m.start() + 500]
-                print('===== HIT %s %s at %d: %s' % (name, pat.decode(), m.start(), _re.sub(rb'\s+', b' ', ctx).decode('utf-8', 'replace')))
-        for m in _re.finditer(rb'<script[^>]*src="([^"]+)"', page):
-            print('===== SCRIPT %s %s' % (name, m.group(1).decode('utf-8', 'replace')))
-        for m in sorted(set(_re.findall(rb'["\'](https?://[^"\'\s]*(?:api|json|graphql|ajax|spec|weight)[^"\'\s]*)', page, _re.I)))[:30]:
-            print('===== URL %s %s' % (name, m.decode('utf-8', 'replace')))
-        for m in sorted(set(_re.findall(rb'["\'](/[^"\'\s]*(?:api|json|ajax|spec|weight)[^"\'\s]*)', page, _re.I)))[:30]:
-            print('===== PATH %s %s' % (name, m.decode('utf-8', 'replace')))
+    print('===== WEIGHTS %s: %s lb, RG %s, diff %s, asym %s, from the store: %s, hook %s, length %s, %s' % (
+        spec.get('name'), spec.get('specLb'), spec.get('rg'), spec.get('diff'), spec.get('asym'), spec.get('weightsUsed'),
+        spec.get('hook'), spec.get('length'), spec.get('cover')))
     if os.environ.get('BALLS_SHOW_LINES') and page[:1] == b'{':   # the parser's view of a Shopify description (to fix a parse)
         rc2, lines, _ = kit('lines', os.path.join(d, 'page.txt'))
         print('===== LINES %s' % os.path.basename(d))

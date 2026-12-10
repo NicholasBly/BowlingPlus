@@ -1126,6 +1126,12 @@ public final class Menu {
             if (!p.optBoolean("ok")) throw new Exception(p.optString("error", "nothing found"));
             if (found != null) found.name(p.optString("name"));
             String spin = p.optString("spin");
+            String wu = p.optString("weightsUrl"), wb = p.optString("weightsBody");
+            if (!wu.isEmpty() && !wb.isEmpty()) {   // Storm-family: the page shows one weight's RG; the store has the 15 lb ball's
+                String reply = "";
+                try { reply = new String(httpPostJson(wu, wb, 4 << 20), "UTF-8"); } catch (Throwable t) { }
+                N.call("ballWeights", reply);   // nothing back: the page's numbers stay
+            }
             int frames = p.optInt("frames"), got = 0;
             for (int k = 0; !spin.isEmpty() && k < frames; k++) {   // Storm's 360-degree view: every side of the ball
                 try {
@@ -1179,6 +1185,29 @@ public final class Menu {
     }
 
     static class BusyException extends Exception { final int code; BusyException(int c) { code = c; } }
+
+    // A JSON POST: a Storm-family store's product search (every weight's RG). Throws unless it answers 200.
+    static byte[] httpPostJson(String url, String json, int max) throws Exception {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36");
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("X-Requested-With", "XMLHttpRequest");
+        c.setConnectTimeout(20000); c.setReadTimeout(30000);
+        java.io.OutputStream os = c.getOutputStream();
+        os.write(json.getBytes("UTF-8"));
+        os.close();
+        int code = c.getResponseCode();
+        if (code != 200) throw new Exception("the store answered " + code);
+        java.io.InputStream in = c.getInputStream();
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); if (out.size() > max) throw new Exception("the reply is too big"); }
+        in.close();
+        return out.toByteArray();
+    }
 
     static byte[] httpGetOnce(String url, int max) throws Exception {
         java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();

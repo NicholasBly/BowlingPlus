@@ -243,11 +243,32 @@ Str BFBallParse(const Str &url, const Str &body) {
     j.set("image", s.image);
     j.set("spin", s.spinBase);
     j.set("frames", s.spinBase.empty() ? 0 : 30);   // Storm's viewer: 30 frames, <spin>00000.png ..
+    if (ok && !BPStormWeightsUrl(s).empty()) {   // Storm-family: POST this for every weight's RG (then BFBallWeights)
+        j.set("weightsUrl", BPStormWeightsUrl(s));
+        j.set("weightsBody", BPStormWeightsBody(s));
+    }
     std::lock_guard<std::mutex> g(sCbMx);
     sCbPending = s;
     sCbHavePending = ok;
     sCbFrames = BPBallTurntable();
     sCbFramesWanted = 0;
+    return j.Dump();
+}
+
+// The store's product search reply for the page read last (its weightsUrl): the 15 lb ball's RG / differential
+// replace the page's. JSON: ok (used), lb (the weight used), line (the ball's numbers now).
+Str BFBallWeights(const Str &reply) {
+    std::lock_guard<std::mutex> g(sCbMx);
+    Json j = Json::Obj();
+    bool ok = sCbHavePending && BPStormWeightsApply(sCbPending, reply);
+    j.set("ok", Json::Bool_(ok));
+    if (ok) {
+        Json sum = CbSummary(sCbPending, BPBallMap(sCbPending));
+        j.set("lb", sCbPending.specLb); j.set("line", sum["line"].str());
+        BFLog("custom ball import: %s's %d lb RG %.3f / diff %.3f from the store", sCbPending.name.c_str(), sCbPending.specLb, sCbPending.rg, sCbPending.diff);
+    } else if (sCbHavePending) {
+        BFLog("custom ball import: no weights in the store's reply for %s (%d bytes): the page's numbers", sCbPending.name.c_str(), (int)reply.size());
+    }
     return j.Dump();
 }
 

@@ -1419,6 +1419,25 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
     return out;
 }
 
+// A JSON POST, waited for: a Storm-family store's product search (every weight's RG). nil unless it answers 200.
+- (NSData *)ballPostSync:(NSURL *)u json:(NSString *)json {
+    NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:u cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30];
+    r.HTTPMethod = @"POST";
+    r.HTTPBody = [json dataUsingEncoding:NSUTF8StringEncoding];
+    [r setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    [r setValue:@"XMLHttpRequest" forHTTPHeaderField:@"X-Requested-With"];
+    [r setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" forHTTPHeaderField:@"User-Agent"];
+    __block NSData *out = nil;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *resp, NSError *e) {
+        NSInteger code = [resp isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)resp).statusCode : 0;
+        if (code == 200) out = d;
+        dispatch_semaphore_signal(sem);
+    }] resume];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(40 * NSEC_PER_SEC)));
+    return out;
+}
+
 // A picture as RGBA (rows top to bottom, not premultiplied), no side over max.
 static std::vector<uint8_t> BallRGBA(UIImage *im, size_t max, int &ow, int &oh) {
     std::vector<uint8_t> px;
@@ -1513,6 +1532,13 @@ static NSArray *BallJson(const Str &s) {
             return;
         }
         NSString *found = p[@"name"], *spin = p[@"spin"];
+        NSString *wu = p[@"weightsUrl"], *wb = p[@"weightsBody"];
+        if (wu.length && wb.length) {   // Storm-family: the page shows one weight's RG; the store has the 15 lb ball's
+            say([NSString stringWithFormat:@"Found %@, getting its 15 lb specs\u2026", found], NO);
+            NSURL *wurl = [NSURL URLWithString:wu];
+            NSData *wd = wurl ? [weak ballPostSync:wurl json:wb] : nil;
+            BFBallWeights(wd ? Str((const char *)wd.bytes, wd.length) : Str());   // nothing back: the page's numbers stay
+        }
         int frames = [p[@"frames"] intValue], got = 0;
         say([NSString stringWithFormat:@"Found %@, getting its picture\u2026", found], NO);
         for (int k = 0; spin.length && k < frames; k++) {   // Storm's 360-degree view: every side of the ball

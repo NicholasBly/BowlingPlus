@@ -293,10 +293,13 @@ static int Fit(const std::string &dir) {
 int main(int argc, char **argv) {
     std::string cmd = argc > 1 ? argv[1] : "";
     if (cmd == "fetchurl" && argc == 3) { printf("%s\n", BPBallFetchUrl(argv[2]).c_str()); return 0; }
-    if (cmd == "parse" && argc == 4) {
+    if (cmd == "parse" && (argc == 4 || argc == 5)) {   // parse URL PAGE [WEIGHTS]: WEIGHTS, the store's product search reply
         BPBallSpec s;
         bool ok = BPParseBallPage(ReadText(argv[3]), argv[2], s);
+        bool weights = ok && argc == 5 && BPStormWeightsApply(s, ReadText(argv[4]));
         Json j = BPBallSpecJson(s);
+        if (ok && !BPStormWeightsUrl(s).empty()) { j.set("weightsUrl", BPStormWeightsUrl(s)); j.set("weightsBody", BPStormWeightsBody(s)); }
+        j.set("weightsUsed", Json::Bool_(weights));
         BPBallGame g = BPBallMap(s);
         j.set("ok", Json::Bool_(ok));
         j.set("error", s.error);

@@ -402,6 +402,7 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "kegelText") return NewJStr(env, KegelFromText(arg).Dump());
     // custom balls (the menu's import, on its own thread; nothing here touches the game)
     if (cmd == "ballUrl") return NewJStr(env, BFBallFetchUrl(arg));
+    if (cmd == "ballWeights") return NewJStr(env, BFBallWeights(arg));
     if (cmd == "ballParse") { size_t nl = arg.find('\n'); return NewJStr(env, nl == Str::npos ? Str("{}") : BFBallParse(arg.substr(0, nl), arg.substr(nl + 1))); }
     if (cmd == "ballList") return NewJStr(env, BFBallListJson());
     if (cmd == "ballRemove") { BFBallRemove(atoi(arg.c_str())); return nullptr; }

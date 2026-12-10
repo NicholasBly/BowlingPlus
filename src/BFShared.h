@@ -222,6 +222,7 @@ Str BFArsenalLine(void);
 // bottom; JSON: ok, error, id, summary), the library ([{id, name, line, ...}]) and removing a ball.
 Str BFBallFetchUrl(const Str &link);
 Str BFBallParse(const Str &url, const Str &body);
+Str BFBallWeights(const Str &reply);   // the store's product search reply (BFBallParse's weightsUrl / weightsBody)
 Str BFBallBuild(const uint8_t *rgba, int w, int h);
 Str BFBallListJson(void);
 void BFBallRemove(int id);

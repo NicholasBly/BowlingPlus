@@ -1,43 +1,11 @@
 {
- "why": "Storm's weight carousel: /api/product_search, page 0",
+ "why": "Every weight's RG from the store's product search (78/U, Ion Max Pearl asymmetric, Roto Grip, 900 Global)",
  "links": [
-  "https://www.stormbowling.com/storm-iq-tour-78u-bowling-ball"
+  "https://www.stormbowling.com/storm-iq-tour-78u-bowling-ball",
+  "https://www.stormbowling.com/storm-ion-max-pearl-bowling-ball",
+  "https://www.stormbowling.com/roto-grip-gremlin-bowling-ball",
+  "https://www.stormbowling.com/900-global-portal-bowling-ball"
  ],
  "log_frames": 0,
- "catalog": false,
- "probe": [
-  {
-   "url": "https://www.stormbowling.com/api/product_search",
-   "post": {
-    "warehouseCodes": [
-     "STORM"
-    ],
-    "itemCodes": [
-     "BBMVLL"
-    ],
-    "page": 0,
-    "size": 20
-   }
-  },
-  {
-   "url": "https://www.stormbowling.com/api/product_search",
-   "post": {
-    "warehouseCodes": [
-     "STORM"
-    ],
-    "itemCodes": [
-     "BBMVLL15"
-    ],
-    "page": 0,
-    "size": 20
-   }
-  },
-  "https://storage.googleapis.com/cb-customisations-dev/clients/stormbowling/compare-items/compare-items.mjs?10"
- ],
- "probe_patterns": [
-  "searchProducts\\("
- ],
- "probe_hits": 3,
- "probe_reply": 60000,
- "probe_after": 2500
+ "catalog": false
 }
