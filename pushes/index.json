@@ -1,5 +1,26 @@
 [
 {
+"id": "202612101809-984f2d5",
+"branch": "test",
+"date": "2026-12-10T18:09:02Z",
+"before": "c5c2d6147a07200210689f16cadf70eee4442844",
+"after": "984f2d5c2a8f7d36ccc10c50cb9e856dcc50620c",
+"commits": [
+{
+"sha": "984f2d5c2a8f7d36ccc10c50cb9e856dcc50620c",
+"subject": "Ball pipeline: probe can POST (Storm's /api/product_search)"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 28,
+"removed": 12,
+"features": 0,
+"other": 2
+}
+},
+{
 "id": "202612101805-c5c2d61",
 "branch": "test",
 "date": "2026-12-10T18:05:47Z",
