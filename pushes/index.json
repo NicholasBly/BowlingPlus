@@ -1,5 +1,29 @@
 [
 {
+"id": "202612101608-b9689b1",
+"branch": "test",
+"date": "2026-12-10T16:08:51Z",
+"before": "d69b3410b590c51545dd2ac6d4f7302dcf591197",
+"after": "b9689b152df9395e57af0622171743eb75f24a84",
+"commits": [
+{
+"sha": "b9689b152df9395e57af0622171743eb75f24a84",
+"subject": "Custom balls: urethane and plastic come out right; pages without RG / differential import (you set them)"
+}
+],
+"badges": {
+"copy-debug-info": 4,
+"run-connection-test": 1
+},
+"summary": {
+"files": 13,
+"added": 305,
+"removed": 27,
+"features": 2,
+"other": 34
+}
+},
+{
 "id": "202612101601-d69b341",
 "branch": "test",
 "date": "2026-12-10T16:01:46Z",
