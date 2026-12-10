@@ -87,6 +87,10 @@ bp ballPreview
 # remember a ball by its id): ballList's ids
 bp ballRemove 5
 bp importBall Storm Bionic
+# a page without RG / differential (Columbia 300 Gold Dot Urethane): imported on the game's 2.53 / 0.040 as a
+# urethane (id 7), then your own numbers (ballSetRg): its line follows
+bp importBall Gold Dot Urethane
+bp ballSetRg 7 2.6 0.02
 bp ballList
 bp ballPresets
 bp set realCore=1

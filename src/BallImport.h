@@ -177,6 +177,9 @@ inline bool BPParseShopify(const Str &body, BPBallSpec &s) {
             if (l.size() > n + 1 && (l[n] == ' ' || l[n] == ':')) v = StrTrim(l.substr(n), " :\t");
             else if (l.size() == n || (l.size() == n + 1 && l[n] == ':')) v = li + 1 < lines.size() ? lines[li + 1] : Str();
             else continue;
+            bool rating = v.size() >= 3 && v.front() == '(' && v.back() == ')' &&   // Hammer's "FINISH (9)": a rating, not the spec
+                          v.find_first_not_of("0123456789. ", 1) == v.size() - 1;
+            if (rating) break;
             if ((s.*(x.field)).empty() && !v.empty() && v.size() < 80) s.*(x.field) = v;
             break;
         }

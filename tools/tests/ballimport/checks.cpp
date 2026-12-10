@@ -168,11 +168,11 @@ int main() {
     };
     {   // Hammer: the label and its value split by a no-break space (UTF-8 C2 A0)
         Str nb = "\xC2\xA0";
-        Str html = "<p>BALL SPECS</p><p>COVERSTOCK" + nb + "Urethane Pearl 78D</p><p>COVER TYPE" + nb + "Pearl Urethane</p><p>FINISH" + nb +
+        Str html = "<p>FINISH (9)</p><p>CORE (2)</p><p>BALL SPECS</p><p>CORE" + nb + "LED</p><p>COVERSTOCK" + nb + "Urethane Pearl 78D</p><p>COVER TYPE" + nb + "Pearl Urethane</p><p>FINISH" + nb +
                    "500 Siaair" + nb + "Micro Pad</p><p>RG / DIFF</p><p>15 lb - RG (2.650) DIFF (0.015)</p>";
         BPBallSpec b;
         ok(BPParseBallPage(shopify("Black Pearl Urethane", "Hammer", html), "https://hammerbowling.com/products/black-pearl-urethane", b) &&
-           b.coverstock == "Urethane Pearl 78D" && b.coverType == "Pearl Urethane" && b.finish == "500 Siaair Micro Pad", "Hammer: labels split by a no-break space are read");
+           b.coverstock == "Urethane Pearl 78D" && b.coverType == "Pearl Urethane" && b.finish == "500 Siaair Micro Pad" && b.core == "LED", "Hammer: labels split by a no-break space are read (its ratings, FINISH (9), skipped)");
         ok(BPBallMap(b).cover == BP_URETHANE, "...Black Pearl Urethane is urethane");
         ok(!b.rgAssumed && near(b.rg, 2.65f), "...with its own RG");
     }
