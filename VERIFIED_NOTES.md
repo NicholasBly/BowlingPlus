@@ -957,6 +957,11 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   while the ball turns: a softbox's white reflection along the left and top rim and the white floor's grey reflection
   over the lower third show in every frame at the same place (blended onto the ball, they made the grey circles on its
   top and bottom). Each pixel's median over the 30 frames is the light and reflection there (the ball turns under it).
+- **[emulator, b4af378] The rebuilt turntable import on the phone's own code** (Android, the trial's importBall and
+  ballPreview): Pitch Black refused ("already in the game"), Ion Max Pearl and !Q Tour Sapphire built from their 30
+  frames with the cameras the computer fitted (5.2 radii / -3.8 degrees / outline 0.999, frames apart 7.0; 5.0 / -4.1
+  / 0.994, 2.8), the menu preview with each logo once and sharp and no grey circle, the ball in use on the rack; the
+  live store gave 284 names. Ion Max Pearl took about 23 s on the emulator's translated ARM code, pictures included.
 - **[files, 1.907] The 3D ball's material**: every renderer drawing the mesh `bowling_ball` uses `cmyk_2_cubemaped`,
   shader **Legacy Shaders/Reflective/Diffuse** (`_Color` white, `_ReflectColor` (0.25, 0.25, 0.25), a `_Cube`), one
   `ball8_tex_dif_M` (Mobile/Diffuse 2040) and one `cmyk_2` (Mobile/Diffuse). In Reflective/Diffuse the cubemap's

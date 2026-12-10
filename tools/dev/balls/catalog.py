@@ -103,9 +103,17 @@ def commercebuild(frames):
                     st4, _ = get('https://stormproducts.nyc3.cdn.digitaloceanspaces.com/product_pages/Balls/Sequencing/%s/%s_00000.png' % (s_, s_), head=True, tries=2)
                     tt = 'yes' if st4 == 200 else 'no'
                 time.sleep(0.4)
-            out.append((brand, name, url, tt))
+            out.append((brand, tidy(name), url, tt))
         time.sleep(1)
     return out
+
+
+def tidy(name):
+    """Storm's page titles are capitals: Roman numerals and abbreviations back in capitals after title-casing."""
+    fix = {'Ii': 'II', 'Iii': 'III', 'Iv': 'IV', 'A.i.': 'A.I.', 'Vp': 'VP', 'Sos': 'SOS', 'Rst': 'RST', 'Pwba': 'PWBA',
+           'Rg': 'RG', 'Tour-x': 'Tour-X', '78/u': '78/U'}
+    words = [fix.get(w, w.upper() if re.fullmatch(r'[A-Za-z](/[A-Za-z])+', w) else w) for w in name.split()]
+    return re.sub(r'^Storm ', '', ' '.join(words))
 
 
 def main(argv):

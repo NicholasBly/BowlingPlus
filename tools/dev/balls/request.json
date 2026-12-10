@@ -1,6 +1,6 @@
 {
- "why": "The list of balls to map: Storm's catalog pages are /24/1/<page>/ (66 balls: Storm 44, Roto Grip 17, 900 Global 5)",
+ "why": "(the catalog is in tools/dev/balls/ball_list.csv; put links here to check balls)",
  "links": [],
  "log_frames": 0,
- "catalog": true
+ "catalog": false
 }
