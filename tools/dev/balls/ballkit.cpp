@@ -5,6 +5,7 @@
 //
 //   ballkit fetchurl LINK            the address the phone fetches for a product link (a Shopify product: its .json)
 //   ballkit parse URL PAGEFILE       the page read the way the phone reads it (JSON: specs, game numbers, photo, frames)
+//   ballkit lines PAGEFILE           a Shopify product's description as the parser sees it, line by line
 //   ballkit ingame BRAND NAME [URL]  the game's store name for that ball if the game has it (the phone refuses it), else
 //                                    nothing (exit 1)
 //   ballkit build DIR                DIR/photo.rgba and DIR/frame_NN.rgba (any present) into what the phone would make:
@@ -303,6 +304,13 @@ int main(int argc, char **argv) {
         j.set("cover", BPCoverName(g.cover));
         printf("%s\n", j.Dump().c_str());
         return ok ? 0 : 1;
+    }
+    if (cmd == "lines" && argc == 3) {   // a Shopify product's description as the parser sees it, line by line
+        bool okj = false;
+        Json j = Json::Parse(ReadText(argv[2]), &okj);
+        const Json &p = j["product"].isObj() ? j["product"] : j;
+        for (const Str &l : BPHtmlLines(okj ? p["body_html"].str() : ReadText(argv[2]))) printf("%s\n", l.c_str());
+        return 0;
     }
     if (cmd == "ingame" && (argc == 4 || argc == 5)) {
         BPBallSpec b;

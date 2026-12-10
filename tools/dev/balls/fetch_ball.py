@@ -84,6 +84,11 @@ def one(outdir, link):
         return res
     with open(os.path.join(d, 'spec.json'), 'w') as f:
         json.dump(spec, f, indent=1)
+    if os.environ.get('BALLS_SHOW_LINES') and page[:1] == b'{':   # the parser's view of a Shopify description (to fix a parse)
+        rc2, lines, _ = kit('lines', os.path.join(d, 'page.txt'))
+        print('===== LINES %s' % os.path.basename(d))
+        print('\n'.join(lines.splitlines()[:120]))
+        print('===== LINES END')
     res.update({k: spec.get(k) for k in ('brand', 'name', 'coverstock', 'finish', 'hook', 'length', 'error')})
     if not spec.get('ok'):
         return res
