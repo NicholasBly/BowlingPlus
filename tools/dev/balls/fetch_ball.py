@@ -86,7 +86,9 @@ def one(outdir, link):
         json.dump(spec, f, indent=1)
     if os.environ.get('BALLS_SHOW_HTML') and page[:1] != b'{':   # the raw page round its rating bars' data (to read them)
         import re as _re
-        for m in list(_re.finditer(rb'ITEM_CLICKABLE_FILTERS', page))[:2]:
+        hits = list(_re.finditer(rb'ITEM_CLICKABLE_FILTERS|[\'"]segment-\d+', page))
+        print('===== HTML %s: %d bytes, matches at %s' % (os.path.basename(d), len(page), [(h.start(), h.group().decode()) for h in hits][:40]))
+        for m in [h for h in hits if h.group() != b'ITEM_CLICKABLE_FILTERS'][:1] + [h for h in hits if h.group() == b'ITEM_CLICKABLE_FILTERS'][2:3]:
             print('===== HTML %s at %d' % (os.path.basename(d), m.start()))
             print(page[max(0, m.start() - 100):m.start() + 3000].decode('utf-8', 'replace'))
             print('===== HTML END')
