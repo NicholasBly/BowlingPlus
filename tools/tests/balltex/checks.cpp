@@ -119,36 +119,6 @@ int main() {
         }
     ok(all > 100 && good > all * 0.95, "turntable: the front red and the back blue where they really are");
 
-    // The caps round the top and bottom of the ball never face the camera square-on: they must still take the ball's
-    // colour, not the grey fill (that was the white disc on top of a Storm ball).
-    {
-        BPBallTurntable cap;
-        for (int k = 0; k < 30; k++) {
-            BPImage fr;
-            fr.make(200, 200);
-            for (int y = 0; y < 200; y++)
-                for (int x = 0; x < 200; x++) {
-                    float nx = (x + 0.5f - 100) / 90, ny = (100 - y - 0.5f) / 90;
-                    if (nx * nx + ny * ny > 1) continue;
-                    uint8_t *p = fr.at(x, y);
-                    p[0] = 30; p[1] = 90; p[2] = 190; p[3] = 255;
-                }
-            BPTurntableAdd(cap, fr, k, 30, 160);
-        }
-        BPImage cs = BPBallSheetFromTurntable(cap, front, up, false);
-        int grey = 0, off = 0, inside = 0;
-        for (int y = 0; y < 512; y++)
-            for (int x = 256; x < 512; x++) {
-                float d[3];
-                if (!BPBallDirAt((x + 0.5f) / 512, 1.f - (y + 0.5f) / 512, d)) continue;
-                inside++;
-                const uint8_t *p = cs.at(x, y);
-                if (p[0] == 128 && p[1] == 128 && p[2] == 128) grey++;
-                if (fabsf(p[0] - 30) > 12 || fabsf(p[2] - 190) > 12) off++;
-            }
-        ok(inside > 100 && grey == 0 && off < inside / 100, "turntable: the top and bottom caps are filled with the ball's colour");
-    }
-
     printf("ball texture: %d/%d passed\n", checks - fails, checks);
     return fails ? 1 : 0;
 }

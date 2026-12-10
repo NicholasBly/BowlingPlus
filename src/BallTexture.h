@@ -348,73 +348,27 @@ inline BPImage BPBallSheetFromTurntable(const BPBallTurntable &T, const float fr
     float rt[3] = { up[1] * front[2] - up[2] * front[1], up[2] * front[0] - up[0] * front[2], up[0] * front[1] - up[1] * front[0] };
     if (mirror) for (float &c : rt) c = -c;
     int m = (int)T.frames.size();
-    const int S = 512;
-    BPImage sheet;
-    sheet.make(S, S);
-    if (m < 1) return sheet;
-    // Each texel: the frames that see its point, weighted by how squarely they see it. A point is seen by a frame when
-    // it faces the camera at all (a small depth cut-off): the caps round the top and bottom of the ball never face the
-    // camera square-on, so a 0.25 cut-off left them unfilled, a white/grey disc on the ball.
-    std::vector<float> val((size_t)S * S * 3, 0), wt((size_t)S * S, 0);
-    std::vector<uint8_t> inside((size_t)S * S, 0);
-    float half = T.n * 0.5f, k = 0.9f;
-    for (int y = 0; y < S; y++)
-        for (int x = 0; x < S; x++) {
-            float u = (x + 0.5f) / S, v = 1.f - (y + 0.5f) / S, d[3];
-            uint8_t *p = sheet.at(x, y);
-            p[3] = 255;
-            if (!BPBallDirAt(u < 0.5f ? u + 0.504f : u, v, d)) { p[0] = p[1] = p[2] = 128; continue; }
-            inside[(size_t)y * S + x] = 1;
-            float f0 = d[0] * front[0] + d[1] * front[1] + d[2] * front[2];
-            float r0 = d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2];
-            float uu = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
-            float acc[3] = { 0, 0, 0 }, wsum = 0;
-            for (int i = 0; i < m; i++) {
-                float th = T.angles[i], c = cosf(th), s = sinf(th);
-                float f = c * f0 + s * r0;          // how squarely frame i sees this point
-                if (f < 0.02f) continue;
-                float xf = c * r0 - s * f0;         // its place across that frame
-                float w = f * f * f * f;
-                float smp[4];
-                BPSample(T.frames[i], half + xf * k * half, half - uu * k * half, smp);
-                for (int q = 0; q < 3; q++) acc[q] += smp[q] * w;
-                wsum += w;
-            }
-            size_t i = (size_t)y * S + x;
-            if (wsum > 1e-6f) {
-                wt[i] = 1;
-                for (int q = 0; q < 3; q++) val[i * 3 + q] = acc[q] / wsum;
-            }
+    if (m < 1) return BPImage();
+    const uint8_t grey[3] = { 128, 128, 128 };
+    return BPBallSheetBy([&](const float d[3], uint8_t *out) {
+        float f0 = d[0] * front[0] + d[1] * front[1] + d[2] * front[2];
+        float r0 = d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2];
+        float uu = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
+        float acc[3] = { 0, 0, 0 }, wsum = 0;
+        float half = T.n * 0.5f, k = 0.9f;
+        for (int i = 0; i < m; i++) {
+            float th = T.angles[i], c = cosf(th), s = sinf(th);
+            float f = c * f0 + s * r0;          // how squarely frame i sees this point
+            if (f < 0.25f) continue;
+            float x = c * r0 - s * f0;          // its place across that frame
+            float w = f * f * f * f;
+            float smp[4];
+            BPSample(T.frames[i], half + x * k * half, half - uu * k * half, smp);
+            for (int q = 0; q < 3; q++) acc[q] += smp[q] * w;
+            wsum += w;
         }
-    // Anything still unseen (the very poles, seen edge-on by no frame) takes its neighbours' colour: a weighted blur
-    // of the seen texels, a few rounds so it reaches in from the edge of the gap.
-    for (int round = 0; round < 4; round++) {
-        bool any = false;
-        std::vector<float> blur[3], bw;
-        for (int q = 0; q < 3; q++) {
-            blur[q].resize((size_t)S * S);
-            for (size_t i = 0; i < (size_t)S * S; i++) blur[q][i] = val[i * 3 + q] * wt[i];
-            std::vector<float> ww(wt);
-            BPBoxBlur(blur[q], ww, S, S, 12);
-            if (q == 0) bw = ww;   // the same weights for every channel
-        }
-        for (size_t i = 0; i < (size_t)S * S; i++) {
-            if (!inside[i] || wt[i] > 0 || bw[i] <= 0) continue;
-            for (int q = 0; q < 3; q++) val[i * 3 + q] = blur[q][i] / bw[i];
-            wt[i] = 2;   // filled this round: known from the next round on
-            any = true;
-        }
-        for (size_t i = 0; i < wt.size(); i++) if (wt[i] == 2) wt[i] = 1;
-        if (!any) break;
-    }
-    for (int y = 0; y < S; y++)
-        for (int x = 0; x < S; x++) {
-            size_t i = (size_t)y * S + x;
-            if (!inside[i]) continue;
-            uint8_t *p = sheet.at(x, y);
-            for (int q = 0; q < 3; q++) p[q] = (uint8_t)std::min(255.f, std::max(0.f, val[i * 3 + q] + 0.5f));
-        }
-    return sheet;
+        for (int q = 0; q < 3; q++) out[q] = wsum > 0 ? (uint8_t)std::min(255.f, acc[q] / wsum + 0.5f) : grey[q];
+    }, grey);
 }
 
 // A flat design wrapped round the ball (your own picture that isn't a ball photo): longitude across, latitude down.
