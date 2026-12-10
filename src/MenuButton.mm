@@ -4,6 +4,7 @@
 // regardless - this is an extra way in, not a replacement, since it's one more thing that could end up
 // dragged into an awkward spot or otherwise missed.
 #import <UIKit/UIKit.h>
+#import "Theme.h"
 #import "BFShared.h"
 
 // Defined further down; the button's touch handling below uses them, and Objective-C++ (like C++) needs a
@@ -22,10 +23,9 @@ static void BFMenuButtonSavePosition(CGPoint center, CGSize hostSize);
     if (self = [super initWithFrame:CGRectMake(0, 0, 48, 48)]) {
         self.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.82];
         self.layer.cornerRadius = 24;
-        self.layer.shadowColor = UIColor.blackColor.CGColor;
-        self.layer.shadowOpacity = 0.4;
-        self.layer.shadowRadius = 6;
-        self.layer.shadowOffset = CGSizeMake(0, 2);
+        self.layer.borderWidth = 1;                      // the menu's frosted look: cyan edge and glow (Theme.h)
+        self.layer.borderColor = [BPAccent() colorWithAlphaComponent:0.5].CGColor;
+        BPGlow(self, 8, 0.45);
         UILabel *l = [[UILabel alloc] initWithFrame:self.bounds];
         l.text = @"\U0001F3B3";
         l.font = [UIFont systemFontOfSize:22];
@@ -101,12 +101,21 @@ static void BFMenuButtonSavePosition(CGPoint center, CGSize hostSize) {
     if (hostSize.width <= 0 || hostSize.height <= 0) return;
     sPosX = center.x / hostSize.width;
     sPosY = center.y / hostSize.height;
+    // Our own file first: NSUserDefaults is the game's store too, and when the game's saved data is cleared (it signs
+    // you out) the spot went with it, putting the button back at the top. The NSUserDefaults copy stays as a fallback.
+    BFWriteJsonFile(@"menu_button.json", @{ @"x": @(sPosX), @"y": @(sPosY) });
     [[NSUserDefaults standardUserDefaults] setDouble:sPosX forKey:kDefX];
     [[NSUserDefaults standardUserDefaults] setDouble:sPosY forKey:kDefY];
 }
 
 static void BFMenuButtonLoadPosition(void) {
     if (sPosX >= 0) return;
+    NSDictionary *f = BFReadJsonFile(@"menu_button.json");
+    if ([f isKindOfClass:[NSDictionary class]] && [f[@"x"] isKindOfClass:[NSNumber class]] && [f[@"y"] isKindOfClass:[NSNumber class]]) {
+        sPosX = [f[@"x"] doubleValue];
+        sPosY = [f[@"y"] doubleValue];
+        return;
+    }
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     sPosX = [d objectForKey:kDefX] ? [d doubleForKey:kDefX] : 0.5;
     sPosY = [d objectForKey:kDefY] ? [d doubleForKey:kDefY] : 0.10;   // top-center by default

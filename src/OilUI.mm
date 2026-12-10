@@ -6,6 +6,7 @@
 #import <objc/runtime.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <PDFKit/PDFKit.h>
+#import "Theme.h"
 #import "BFShared.h"
 #include "QuickBar.h"
 #include <string>
@@ -23,17 +24,22 @@ static NSString *const kPatternsKey = @"BowlingPlus.oilPatterns";
 static NSString *const kActiveKey = @"BowlingPlus.oilActive";
 static NSString *const kCodePrefix = @"BJBOIL1:";
 
-#pragma mark - theme (the game's look: dark panels, yellow tabs, orange buttons, rounded type)
+// The game side's oil engine (src/shared/OilLibrary.inc) with Foundation values: nil fwd and rev = the game's own pattern
+static NSDictionary *OilCompute(int base, NSArray *fwd, NSArray *rev, int drop, BOOL exact, int feet, BOOL precise) {
+    Json f = JsonOfNS(fwd), r = JsonOfNS(rev);
+    return NSOfJson(BFOilCompute(base, fwd ? &f : nullptr, rev ? &r : nullptr, drop, exact, feet, precise));
+}
 
-static UIColor *OAccent(void) { return [UIColor colorWithRed:1.0 green:0.48 blue:0.10 alpha:1]; }
+// The game's own patterns: [{index, name, feet, ml}]
+static NSArray<NSDictionary *> *OilBuiltins(void) { return NSOfJson(BFOilBuiltins()) ?: @[]; }
+
+#pragma mark - theme (dark panels, the game's yellow tabs, the menu's cyan buttons and Poppins type)
+
+static UIColor *OAccent(void) { return BPAccent(); }   // the menu's cyan (Theme.h)
 static UIColor *OYellow(void) { return [UIColor colorWithRed:1.0 green:0.80 blue:0.24 alpha:1]; }
 static UIColor *OPanel(void) { return [UIColor colorWithRed:0.08 green:0.09 blue:0.11 alpha:0.97]; }
 static UIColor *ODim(CGFloat a) { return [UIColor colorWithWhite:1 alpha:a]; }
-static UIFont *OFont(CGFloat size, UIFontWeight w) {
-    UIFont *f = [UIFont systemFontOfSize:size weight:w];
-    UIFontDescriptor *d = [f.fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignRounded];
-    return d ? [UIFont fontWithDescriptor:d size:size] : f;
-}
+static UIFont *OFont(CGFloat size, UIFontWeight w) { return BPFont(size, w); }   // Poppins, like the menu
 
 static UIWindow *OHostWindow(void) {
     UIWindow *fallback = nil;
@@ -223,6 +229,117 @@ void BFShowChoices(NSString *title, NSString *subtitle, NSArray<NSString *> *tit
     OChoose(title, subtitle, items);
 }
 
+// A list's text reduced for the filter box: lower case, letters and digits only, "!q" as "iq" (Storm's !Q balls).
+static NSString *OFilterKey(NSString *t) {
+    NSString *l = [[t lowercaseString] stringByReplacingOccurrencesOfString:@"!q" withString:@"iq"];
+    NSMutableString *o = [NSMutableString string];
+    for (NSUInteger i = 0; i < l.length; i++) {
+        unichar c = [l characterAtIndex:i];
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) [o appendFormat:@"%C", c];
+    }
+    return o;
+}
+
+// For the menu (Menu.mm): a long list to pick from on our own panel (the top of the screen, so the keyboard
+// doesn't cover it), with a box that narrows it as you type.
+void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSString *filter, void (^picked)(NSInteger index)) {
+    UIView *overlay, *card;
+    UIStackView *stack = OSheet(&overlay, &card, YES);
+    if (!overlay) return;
+    [stack addArrangedSubview:OLabel(title, 19, UIFontWeightHeavy, UIColor.whiteColor)];
+    if (subtitle.length) [stack addArrangedSubview:OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.55))];
+    __weak UIView *weakOverlay = overlay;
+    UITextField *f = [UITextField new];
+    f.text = filter ?: @"";
+    f.placeholder = @"Type to narrow the list";
+    f.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Type to narrow the list" attributes:@{ NSForegroundColorAttributeName: ODim(0.4) }];
+    f.font = OFont(16, UIFontWeightRegular);
+    f.textColor = UIColor.whiteColor;
+    f.backgroundColor = ODim(0.08);
+    f.layer.cornerRadius = 12;
+    f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 12, 10)];
+    f.leftViewMode = UITextFieldViewModeAlways;
+    f.clearButtonMode = UITextFieldViewModeWhileEditing;
+    f.returnKeyType = UIReturnKeyDone;
+    f.autocorrectionType = UITextAutocorrectionTypeNo;
+    f.keyboardAppearance = UIKeyboardAppearanceDark;
+    [f.heightAnchor constraintEqualToConstant:44].active = YES;
+    [stack addArrangedSubview:f];
+    UILabel *none = OLabel(@"No ball by that name in the list. You can still paste its page's link in the menu.", 12, UIFontWeightRegular, ODim(0.55));
+    none.hidden = YES;
+    [stack addArrangedSubview:none];
+    NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+    NSMutableArray<NSString *> *keys = [NSMutableArray array];
+    for (NSInteger i = 0; i < (NSInteger)titles.count; i++) {
+        UIButton *b = OButton(titles[i], NO, nil, nil);
+        b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        [b addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); if (picked) picked(i); }] forControlEvents:UIControlEventTouchUpInside];
+        [stack addArrangedSubview:b];
+        [buttons addObject:b];
+        [keys addObject:OFilterKey(titles[i])];
+    }
+    __weak UITextField *wf = f;
+    void (^narrow)(void) = ^{
+        NSString *k = OFilterKey(wf.text ?: @"");
+        NSInteger shown = 0;
+        for (NSUInteger i = 0; i < buttons.count; i++) {
+            BOOL on = !k.length || [keys[i] containsString:k];
+            buttons[i].hidden = !on;
+            shown += on;
+        }
+        none.hidden = shown > 0;
+    };
+    [f addAction:[UIAction actionWithHandler:^(UIAction *a) { narrow(); }] forControlEvents:UIControlEventEditingChanged];
+    [f addAction:[UIAction actionWithHandler:^(UIAction *a) { [wf resignFirstResponder]; }] forControlEvents:UIControlEventEditingDidEndOnExit];
+    narrow();
+    UIButton *cancel = OButton(@"Cancel", NO, nil, nil);
+    [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:cancel];
+    OPresent(overlay, card, YES);
+}
+
+// For the menu (Menu.mm): a few numbers to type (decimal keypad), on our own panel at the top of the screen (the
+// keyboard below it); Save hands back what's in the boxes, Cancel nothing.
+void BFAskNumbers(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *> *values, void (^done)(NSArray<NSString *> *values)) {
+    UIView *overlay, *card;
+    UIStackView *stack = OSheet(&overlay, &card, YES);
+    if (!overlay) return;
+    [stack addArrangedSubview:OLabel(title, 19, UIFontWeightHeavy, UIColor.whiteColor)];
+    if (subtitle.length) [stack addArrangedSubview:OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.55))];
+    __weak UIView *weakOverlay = overlay;
+    NSMutableArray<UITextField *> *fields = [NSMutableArray array];
+    for (NSUInteger i = 0; i < labels.count; i++) {
+        UILabel *l = OLabel(labels[i], 13, UIFontWeightSemibold, ODim(0.8));
+        UITextField *f = [UITextField new];
+        f.text = i < values.count ? values[i] : @"";
+        f.font = OFont(17, UIFontWeightRegular);
+        f.textColor = UIColor.whiteColor;
+        f.backgroundColor = ODim(0.08);
+        f.layer.cornerRadius = 12;
+        f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 12, 10)];
+        f.leftViewMode = UITextFieldViewModeAlways;
+        f.keyboardType = UIKeyboardTypeDecimalPad;
+        f.keyboardAppearance = UIKeyboardAppearanceDark;
+        [f.heightAnchor constraintEqualToConstant:44].active = YES;
+        [stack addArrangedSubview:l];
+        [stack addArrangedSubview:f];
+        [fields addObject:f];
+    }
+    UIButton *save = OButton(@"Save", YES, nil, nil);
+    [save addAction:[UIAction actionWithHandler:^(UIAction *a) {
+        NSMutableArray<NSString *> *out = [NSMutableArray array];
+        for (UITextField *f in fields) [out addObject:[f.text stringByReplacingOccurrencesOfString:@"," withString:@"."] ?: @""];
+        ODismiss(weakOverlay);
+        if (done) done(out);
+    }] forControlEvents:UIControlEventTouchUpInside];
+    UIButton *cancel = OButton(@"Cancel", NO, nil, nil);
+    [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:save];
+    [stack addArrangedSubview:cancel];
+    OPresent(overlay, card, YES);
+    if (fields.count) [fields[0] becomeFirstResponder];
+}
+
 // Show a system screen (share sheet, photo picker) from a small window of our own, so it doesn't
 // depend on the game's own view controllers.
 static UIWindow *sPresenterWindow;
@@ -297,7 +414,7 @@ static NSDictionary *PatternById(NSString *pid) {
     for (NSDictionary *p in LoadPatterns()) if ([p[@"id"] isEqualToString:pid]) return p;
     return nil;
 }
-static void ApplyActive(void) { BFOilSetCustom(PatternById(ActiveId())); }
+static void ApplyActive(void) { Json p = JsonOfNS(PatternById(ActiveId())); BFOilSetCustom(&p); }
 static void SetActiveId(NSString *pid) {
     [[NSUserDefaults standardUserDefaults] setObject:pid ?: @"" forKey:kActiveKey];   // "" = off (so the old name isn't used)
     ApplyActive();
@@ -563,7 +680,7 @@ static BFOilEditor *sEditor;
 
 - (void)startFrom:(int)index announce:(BOOL)announce {
     self.pattern[@"base"] = @(index);
-    NSDictionary *r = BFOilReady() ? BFOilCompute(index, nil, nil, 0, NO, 0, NO) : nil;
+    NSDictionary *r = BFOilReady() ? OilCompute(index, nil, nil, 0, NO, 0, NO) : nil;
     self.pattern[@"exact"] = @(r != nil);              // keep the game's own step distances
     self.pattern[@"precise"] = @(r != nil);            // and use them as they are (the game's file values)
     if ([r[@"feet"] intValue] > 0) self.pattern[@"feet"] = r[@"feet"]; else [self.pattern removeObjectForKey:@"feet"];
@@ -672,7 +789,7 @@ static BFOilEditor *sEditor;
     NSString *from = self.pattern[@"from"];
     if (!from.length) {
         int base = [self.pattern[@"base"] intValue];
-        for (NSDictionary *b in (BFOilReady() ? BFOilBuiltins() : @[])) if ([b[@"index"] intValue] == base) from = b[@"name"];
+        for (NSDictionary *b in (BFOilReady() ? OilBuiltins() : @[])) if ([b[@"index"] intValue] == base) from = b[@"name"];
     }
     [self.baseButton setTitle:[NSString stringWithFormat:@"Start from: %@  \u25BE", from ?: @"a game pattern"] forState:UIControlStateNormal];
 }
@@ -683,7 +800,7 @@ static BFOilEditor *sEditor;
     NSMutableArray *items = [NSMutableArray array];
     for (NSDictionary *c in BFOilCollection())
         [items addObject:@{ @"title": [NSString stringWithFormat:@"\u2605 %@ \u00B7 %@ ft", c[@"name"], c[@"feet"]], @"action": ^{ [weak startFromPattern:c]; } }];
-    for (NSDictionary *b in (BFOilReady() ? BFOilBuiltins() : @[])) {
+    for (NSDictionary *b in (BFOilReady() ? OilBuiltins() : @[])) {
         int idx = [b[@"index"] intValue];
         NSString *name = b[@"name"];
         [items addObject:@{ @"title": [NSString stringWithFormat:@"%@ \u00B7 %@ ft", name, b[@"feet"]], @"action": ^{
@@ -816,7 +933,7 @@ static BFOilEditor *sEditor;
         self.stats.text = @"Preview shows up once the game has loaded a lane.";
         return;
     }
-    NSDictionary *r = BFOilCompute([self.pattern[@"base"] intValue], self.fwd, self.rev, [self.pattern[@"drop"] intValue],
+    NSDictionary *r = OilCompute([self.pattern[@"base"] intValue], self.fwd, self.rev, [self.pattern[@"drop"] intValue],
                                    [self.pattern[@"exact"] boolValue], [self.pattern[@"feet"] intValue], [self.pattern[@"precise"] boolValue]);
     if (!r) {
         self.stats.text = @"The game couldn't build this pattern. Try fewer or smaller steps.";
@@ -959,7 +1076,7 @@ static void LibraryRowLayout(UIView *dot, UIView *thumb, UIView *texts, UIView *
     NSString *key = [NSString stringWithFormat:@"%@|%@|%@|%@|%@|%@", p[@"id"], p[@"base"], p[@"drop"], p[@"exact"], p[@"fwd"], p[@"rev"]];
     UIImage *img = [self.thumbs objectForKey:key];
     if (img || !BFOilReady()) return img;
-    NSDictionary *r = BFOilCompute([p[@"base"] intValue], p[@"fwd"], p[@"rev"], [p[@"drop"] intValue], [p[@"exact"] boolValue],
+    NSDictionary *r = OilCompute([p[@"base"] intValue], p[@"fwd"], p[@"rev"], [p[@"drop"] intValue], [p[@"exact"] boolValue],
                                    [p[@"feet"] intValue], [p[@"precise"] boolValue]);
     img = r ? RenderPreview(r, CGSizeMake(120, 34)) : nil;
     if (img) [self.thumbs setObject:img forKey:key];
@@ -1071,7 +1188,7 @@ static void LibraryRowLayout(UIView *dot, UIView *thumb, UIView *texts, UIView *
     for (NSDictionary *p in mine) [self.list addArrangedSubview:[self row:p]];
     if (!mine.count) [self.list addArrangedSubview:OLabel(@"None yet. Tap + New pattern, or import one with a QR code.", 12, UIFontWeightRegular, ODim(0.45))];
     NSDictionary *act = PatternById(ActiveId());
-    NSString *st = BFOilStatusLine();
+    NSString *st = NS(BFOilStatusLine());
     self.status.text = act ? [NSString stringWithFormat:@"On the lane in practice: %@", act[@"name"]]
                            : (st.length ? st : @"Using the game's patterns");
 }
@@ -1529,7 +1646,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     self.stats.titleLabel.font = OFont(10, UIFontWeightHeavy);
     self.stats.layer.cornerRadius = 9;
     [self.stats addTarget:self action:@selector(statsTapped) forControlEvents:UIControlEventTouchUpInside];
-    self.backup = [UIButton buttonWithType:UIButtonTypeSystem];      // backup ball: the spin mirrored at release
+    self.backup = [UIButton buttonWithType:UIButtonTypeSystem];      // the game's left / right hand (BFLeftHand)
     self.backup.titleLabel.font = OFont(10, UIFontWeightHeavy);
     self.backup.layer.cornerRadius = 9;
     [self.backup addTarget:self action:@selector(backupTapped) forControlEvents:UIControlEventTouchUpInside];
@@ -1639,11 +1756,12 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     self.stats.titleLabel.textAlignment = NSTextAlignmentCenter;
     [self.stats setTitleColor:gBF.hideBallStats ? ODim(0.6) : [UIColor colorWithWhite:0.08 alpha:1] forState:UIControlStateNormal];
     self.stats.backgroundColor = gBF.hideBallStats ? ODim(0.10) : OYellow();
-    [self.backup setTitle:gBF.backupBall ? @"BACKUP\nON" : @"BACKUP\nOFF" forState:UIControlStateNormal];
+    int hand = BFLeftHand();
+    [self.backup setTitle:hand == 1 ? @"HAND\nLEFT" : hand == 0 ? @"HAND\nRIGHT" : @"HAND\n-" forState:UIControlStateNormal];
     self.backup.titleLabel.numberOfLines = 2;
     self.backup.titleLabel.textAlignment = NSTextAlignmentCenter;
-    [self.backup setTitleColor:gBF.backupBall ? [UIColor colorWithWhite:0.08 alpha:1] : ODim(0.6) forState:UIControlStateNormal];
-    self.backup.backgroundColor = gBF.backupBall ? OYellow() : ODim(0.10);
+    [self.backup setTitleColor:hand == 1 ? [UIColor colorWithWhite:0.08 alpha:1] : ODim(0.6) forState:UIControlStateNormal];
+    self.backup.backgroundColor = hand == 1 ? OYellow() : ODim(0.10);
 }
 - (UIButton *)quickButton:(SEL)action {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -1671,7 +1789,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
 - (void)wipeTapped { BFWipeBall(); [self syncActions]; }
 - (void)pinsTapped { BFMenuShowPinPickerOneShot(BFStandingMask()); [self tick]; }
 - (void)statsTapped { gBF.hideBallStats = !gBF.hideBallStats; BFSaveConfig(); [self syncStats]; }
-- (void)backupTapped { gBF.backupBall = !gBF.backupBall; BFSaveConfig(); [self syncStats]; }
+- (void)backupTapped { int h = BFLeftHand(); if (h >= 0) BFRequestLeftHand(h == 1 ? 0 : 1); [self syncStats]; }   // the game's own setting
 - (void)tick {
     UIWindow *w = OHostWindow();
     int items = BPQuickShown(gBF.quickItems, gBF.oilReal);
@@ -2048,7 +2166,7 @@ static void ImportKegelFile(void (^done)(NSDictionary *pattern, NSString *error)
 #import "PinWrap.h"
 
 static NSString *PinSourcePath(void) {           // the picture as picked, so later fixes can redo it
-    return [[BFPinImagePath() stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"pin_image_source.png"];
+    return [[NS(BFPinImagePath()) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"pin_image_source.png"];
 }
 
 // Draw a UIImage into a w x h RGBA buffer (rows top-down) on white; transparent parts become pin white.
@@ -2123,7 +2241,7 @@ static NSString *SavePinImage(UIImage *img, BOOL turnOn) {
     NSString *msg;
     NSData *png = PinProcess(img, &msg);
     if (!png) return msg;
-    NSString *path = BFPinImagePath();
+    NSString *path = NS(BFPinImagePath());
     [[NSFileManager defaultManager] createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     if (![png writeToFile:path atomically:YES]) return @"Couldn't save the picture.";
     if (turnOn) {
@@ -2180,6 +2298,7 @@ static void PinImageUpgrade(void) {
 
 static void PickPicture(BOOL fromFiles, void (^done)(NSString *message), void (^onImage)(UIImage *));
 void BFPinImagePick(BOOL fromFiles, void (^done)(NSString *message)) { PickPicture(fromFiles, done, nil); }
+void BFPictureImagePick(void (^done)(NSString *message), void (^onImage)(UIImage *)) { PickPicture(NO, done, onImage); }   // a photo, handed back as is
 static void PickPicture(BOOL fromFiles, void (^done)(NSString *message), void (^onImage)(UIImage *)) {
     sPinPicker = [BFPinPicker new];
     sPinPicker.done = done;
@@ -2232,7 +2351,7 @@ void BFPinImageShareGuide(void) {
 static NSString *const kPinLibKey = @"BowlingPlus.pinLibrary";   // [{id, name}]: your own pictures, newest last
 static NSString *const kPinLastKey = @"BowlingPlus.pinActive";   // the last one chosen
 
-static NSString *PinLibDir(void) { return [[BFPinImagePath() stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"pins"]; }
+static NSString *PinLibDir(void) { return [[NS(BFPinImagePath()) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"pins"]; }
 static NSString *PinFile(NSString *pid) { return [PinLibDir() stringByAppendingPathComponent:[pid stringByAppendingString:@".png"]]; }
 static NSString *PinSrcFile(NSString *pid) { return [PinLibDir() stringByAppendingPathComponent:[pid stringByAppendingString:@"_src.png"]]; }
 
@@ -2287,7 +2406,7 @@ static NSString *PinUse(NSString *pid) {
     NSString *f = PinEnsureFile(pid);
     NSData *d = f ? [NSData dataWithContentsOfFile:f] : nil;
     if (!d.length) return @"Couldn't read that pin picture.";
-    NSString *path = BFPinImagePath();
+    NSString *path = NS(BFPinImagePath());
     [[NSFileManager defaultManager] createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     if (![d writeToFile:path atomically:YES]) return @"Couldn't save the pin picture.";
     PinSetLastId(pid);
@@ -2302,10 +2421,10 @@ static void PinLibMigrate(void) {
     if ([[NSUserDefaults standardUserDefaults] boolForKey:key]) return;
     [[NSUserDefaults standardUserDefaults] setBool:YES forKey:key];
     NSFileManager *fm = [NSFileManager defaultManager];
-    if (![fm fileExistsAtPath:BFPinImagePath()]) return;
+    if (![fm fileExistsAtPath:NS(BFPinImagePath())]) return;
     NSString *pid = [@"my." stringByAppendingString:NSUUID.UUID.UUIDString];
     [fm createDirectoryAtPath:PinLibDir() withIntermediateDirectories:YES attributes:nil error:nil];
-    if (![fm copyItemAtPath:BFPinImagePath() toPath:PinFile(pid) error:nil]) return;
+    if (![fm copyItemAtPath:NS(BFPinImagePath()) toPath:PinFile(pid) error:nil]) return;
     [fm copyItemAtPath:PinSourcePath() toPath:PinSrcFile(pid) error:nil];
     NSMutableArray *lib = PinLibLoad();
     [lib addObject:@{ @"id": pid, @"name": @"My pin" }];
@@ -2786,7 +2905,7 @@ void BFPinShowLibrary(void) { [[BFPinLibrary shared] show]; }
 // (bg_image.png, 2048 x 617), which is the file the game side watches.
 static NSString *const kBgFitKey = @"BowlingPlus.bgFit";   // 0 fill, 1 fit, 2 stretch, 3 tile
 static const CGFloat kBgW = 2048, kBgH = 617;
-static NSString *BgSourcePath(void) { return [[BFBgImagePath() stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"bg_source.png"]; }
+static NSString *BgSourcePath(void) { return [[NS(BFBgImagePath()) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"bg_source.png"]; }
 static NSInteger BgFitMode(void) { return [[NSUserDefaults standardUserDefaults] integerForKey:kBgFitKey]; }
 static NSArray<NSString *> *BgFitNames(void) { return @[ @"Fill", @"Fit", @"Stretch", @"Tile" ]; }
 
@@ -2830,13 +2949,13 @@ static NSString *BgSave(NSInteger mode) {             // bg_source.png -> bg_ima
     UIImage *src = [UIImage imageWithContentsOfFile:BgSourcePath()];
     if (!src) return @"Pick a picture first.";
     NSData *png = UIImagePNGRepresentation(BgFitted(src, mode));
-    [[NSFileManager defaultManager] createDirectoryAtPath:BFBgImagePath().stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-    if (!png || ![png writeToFile:BFBgImagePath() atomically:YES]) return @"Couldn't save the picture.";
+    [[NSFileManager defaultManager] createDirectoryAtPath:NS(BFBgImagePath()).stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    if (!png || ![png writeToFile:NS(BFBgImagePath()) atomically:YES]) return @"Couldn't save the picture.";
     return [NSString stringWithFormat:@"Alley background: %@", BgFitNames()[MIN(MAX(mode, 0), 3)]];
 }
 
 NSString *BFBgStatus(void) {
-    BOOL have = [[NSFileManager defaultManager] fileExistsAtPath:BFBgImagePath()];
+    BOOL have = [[NSFileManager defaultManager] fileExistsAtPath:NS(BFBgImagePath())];
     if (!gBF.bgImage || !have) return have ? @"Your picture is saved. Turn the switch on to use it." : @"The room's own picture.";
     return [NSString stringWithFormat:@"Your picture (%@)%@", BgFitNames()[MIN(MAX(BgFitMode(), 0), 3)], gBF.bgTitle ? @", with the alley name" : @""];
 }
@@ -2928,7 +3047,7 @@ static UIView *BgRow(NSString *title, NSString *help, UIView *control) {
 - (void)outside:(UITapGestureRecognizer *)g { if (![self.card pointInside:[g locationInView:self.card] withEvent:nil]) [self hide]; }
 - (void)hide { if (!self.showing) return; self.showing = NO; ODismiss(self.overlay); }
 - (void)refresh {
-    UIImage *img = [UIImage imageWithContentsOfFile:BFBgImagePath()];
+    UIImage *img = [UIImage imageWithContentsOfFile:NS(BFBgImagePath())];
     self.preview.image = img;
     self.preview.alpha = gBF.bgImage ? 1 : 0.35;
     self.empty.hidden = img != nil;
@@ -2938,7 +3057,7 @@ static UIView *BgRow(NSString *title, NSString *help, UIView *control) {
     self.status.text = BFBgStatus();
 }
 - (void)onChanged {
-    if (self.onSwitch.on && ![[NSFileManager defaultManager] fileExistsAtPath:BFBgImagePath()]) { self.onSwitch.on = NO; [self fromPhotos]; return; }
+    if (self.onSwitch.on && ![[NSFileManager defaultManager] fileExistsAtPath:NS(BFBgImagePath())]) { self.onSwitch.on = NO; [self fromPhotos]; return; }
     gBF.bgImage = self.onSwitch.on;
     BFSaveConfig();
     [self refresh];

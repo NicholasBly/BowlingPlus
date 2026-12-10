@@ -21,10 +21,17 @@ run "settings store (never saved over before they load)" python3 tools/tests/con
 run "typed RPM (parser and label)" python3 tools/tests/spin/run.py
 run "realistic oil model (lane wear, ball oil, grip)" python3 tools/tests/oil/run.py
 run "ball types (reactive / urethane / plastic)" python3 tools/tests/balls/run.py
+run "custom ball import (pages, the spec-to-game mapping, real cores)" python3 tools/tests/ballimport/run.py
+run "custom ball texture (the logo once, one colour or a pattern, the sheet)" python3 tools/tests/balltex/run.py
 run "don't re-oil, the oil push, the grip owner (live decisions)" python3 tools/tests/keepoil/run.py
 run "oil rings picture + PNG writer" python3 tools/tests/rings/run.py
+run "Match Up BP skin (the drawn look-alike)" python3 tools/tests/bptex/run.py
 run "Quick bar (which buttons show)" python3 tools/tests/quickbar/run.py
+run "Tick time (debug info's per-frame cost)" python3 tools/tests/ticktime/run.py
+run "Diff viewer (the menu read, changes placed)" python3 tools/tests/diffview/run.py
 run "trajectory line and replay notch (look, width, the move)" python3 tools/tests/traj/run.py
+run "keep board and camera stays put (the throw, the next shot)" python3 tools/tests/shotkeep/run.py
+run "emulator trial: the ARM hints made NOPs (tools/emu/nop_hints.py)" python3 tools/emu/nop_hints.py --selftest
 run "pin turns (pinsim)" python3 tools/dev/pinsim/run.py
 run "obstacle racks (a new layout only for a new rack)" python3 tools/tests/rack/run.py
 run "barstools (bounce, never through, into the gutter)" python3 tools/tests/stools/run.py

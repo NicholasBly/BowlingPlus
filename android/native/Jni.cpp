@@ -34,6 +34,7 @@
 #include "PinPreview.h"
 #include "PinGuide.h"
 #include "Logo.h"
+#include "PoppinsFont.h"
 
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "BowlingPlus", __VA_ARGS__)
 
@@ -43,7 +44,7 @@ void BFEngineGuardTick(void);
 
 static JavaVM *sVM;
 static jclass sBP;                        // com.bowlingplus.BP (global ref)
-static jmethodID sUi, sEncodePng, sAssetList, sHttpTest, sPoke;
+static jmethodID sUi, sAssetList, sHttpTest, sPoke;
 static std::atomic<bool> sStarted{ false };
 
 // ---------------------------------------------------------------------------
@@ -157,7 +158,7 @@ static void DrainJobs() {
 }
 
 // ---------------------------------------------------------------------------
-// what Game.cpp / Log.cpp / BPTexture.cpp ask of the platform
+// what the game code (Game.cpp, src/shared) and Log.cpp ask of the platform
 // ---------------------------------------------------------------------------
 static std::atomic<bool> sOverlayVisible{ false }, sMenuVisible{ false }, sPickerVisible{ false }, sPickerOneShot{ false }, sPrivacyVisible{ false };
 static std::atomic<int> sPrivacyAccepted{ 0 };
@@ -192,24 +193,6 @@ Str BFPrivacyDebug(void) { std::lock_guard<std::mutex> g(sStrLock); return sPriv
 Str BFDeviceLine(void) { std::lock_guard<std::mutex> g(sStrLock); return sDeviceLine; }
 int BFScreenMaxHz(void) { return sMaxHz; }
 
-std::vector<uint8_t> BFEncodePNG(const uint8_t *rgba, int w, int h) {
-    std::vector<uint8_t> out;
-    Env e;
-    if (!e.env || !sBP || !sEncodePng || w <= 0 || h <= 0) return out;
-    jbyteArray in = e.env->NewByteArray(w * h * 4);
-    if (!in) { e.clear(); return out; }
-    e.env->SetByteArrayRegion(in, 0, w * h * 4, (const jbyte *)rgba);
-    jbyteArray png = (jbyteArray)e.env->CallStaticObjectMethod(sBP, sEncodePng, in, w, h);
-    if (!e.clear() && png) {
-        jsize n = e.env->GetArrayLength(png);
-        out.resize((size_t)n);
-        e.env->GetByteArrayRegion(png, 0, n, (jbyte *)out.data());
-    }
-    e.env->DeleteLocalRef(in);
-    if (png) e.env->DeleteLocalRef(png);
-    return out;
-}
-
 Str BFAppAssetList(void) {
     {
         std::lock_guard<std::mutex> g(sStrLock);
@@ -242,6 +225,7 @@ static Json StateJson() {          // everything the menu, the oil tab and the l
     Json s = Json::Obj();
     s.set("status", BFStatusLine());
     s.set("ball", BFBallLine());
+    s.set("customBall", BFBallStatus());
     s.set("arsenal", BFArsenalLine());
     s.set("fps", BFFpsLine());
     s.set("oil", BFOilStatusLine());
@@ -253,6 +237,7 @@ static Json StateJson() {          // everything the menu, the oil tab and the l
     s.set("safe", Json::Bool_(gBFSafeMode));
     s.set("offline", Json::Bool_(gBFStatus.offline));
     s.set("rampsLast", BFRampsLastScore());
+    s.set("leftHand", BFLeftHand());                     // the game's own hand setting (1 left, 0 right, -1 not read yet)
     s.set("mode", BFGameModeNow());
     s.set("cfg", BFConfigJson());
     return s;
@@ -290,9 +275,18 @@ static void SaveConfigSoon() {
     }).detach();
 }
 
+Str BFTestUi();                    // Game.cpp: the emulator trial's menu tools
+Str BFTestClick(const Str &want);
+Str BFTestTutorial(const Str &what);
+Str BFTestStoreBalls();
+
 static bool GameCmd(const Str &cmd, const Str &arg, Str &out) {
     if (cmd == "state") { out = StateJson().Dump(); return true; }
     if (cmd == "debug") { out = BFDebugInfo(); return true; }
+    if (cmd == "ui") { out = BFTestUi(); return true; }            // the emulator trial (TestBridge): the buttons on screen
+    if (cmd == "click") { out = BFTestClick(arg); return true; }   // ...and press one
+    if (cmd == "tutorial") { out = BFTestTutorial(arg); return true; }   // ...and the game's tutorial
+    if (cmd == "storeBalls") { out = BFTestStoreBalls(); return true; }   // ...and every store ball's data (research)
     if (cmd == "lobby") { out = BFPracticeLobbyOpen() ? "1" : "0"; return true; }   // the practice pattern screen is open
     if (cmd == "hud") {          // flags: the practice pattern screen is open, the loft slider should show (holding the ball), in Practice
         out = Str(BFPracticeLobbyOpen() ? "1" : "0") + (BFLoftHudVisible() ? "1" : "0") + (gBFStatus.offline ? "1" : "0");
@@ -354,6 +348,10 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "coverSet") { BFOilBallCoverSet(atoi(arg.c_str())); return nullptr; }   // realistic oil: thread-safe asks,
     if (cmd == "reoil") { BFReoilNow(); return nullptr; }                                // done on the next game frame
     if (cmd == "wipe") { BFWipeBall(); return nullptr; }
+    if (cmd == "leftHand") {                                                            // the game's own setting: arg 1 / 0 sets it
+        if (!arg.empty()) BFRequestLeftHand(arg == "1");
+        return NewJStr(env, Fmt("%d", BFLeftHand()));
+    }
     if (cmd == "quickShown") return NewJStr(env, Fmt("%d", BPQuickShown(gBF.quickItems, gBF.oilReal)));   // the Quick bar (src/QuickBar.h)
     if (cmd == "trajColors") {   // the trajectory line's colors (src/Trajectory.h): "r,g,b,Name;..."
         Str s;
@@ -402,6 +400,19 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
         return NewJStr(env, o + "]");
     }
     if (cmd == "kegelText") return NewJStr(env, KegelFromText(arg).Dump());
+    // custom balls (the menu's import, on its own thread; nothing here touches the game)
+    if (cmd == "ballUrl") return NewJStr(env, BFBallFetchUrl(arg));
+    if (cmd == "ballWeights") return NewJStr(env, BFBallWeights(arg));
+    if (cmd == "ballParse") { size_t nl = arg.find('\n'); return NewJStr(env, nl == Str::npos ? Str("{}") : BFBallParse(arg.substr(0, nl), arg.substr(nl + 1))); }
+    if (cmd == "ballList") return NewJStr(env, BFBallListJson());
+    if (cmd == "ballRemove") { BFBallRemove(atoi(arg.c_str())); return nullptr; }
+    if (cmd == "ballSelect") { BFBallSelect(atoi(arg.c_str())); return nullptr; }
+    if (cmd == "ballSite") { BFBallUseSitePicture(atoi(arg.c_str())); return nullptr; }
+    if (cmd == "ballStatus") return NewJStr(env, BFBallStatus());
+    if (cmd == "ballPresets") return NewJStr(env, BFBallPresetsJson());
+    if (cmd == "ballBrands") return NewJStr(env, BFBallBrandsJson());
+    if (cmd == "ballSetRg") { int id = 0; float rg = 0, df = 0; sscanf(arg.c_str(), "%d %f %f", &id, &rg, &df); return NewJStr(env, BFBallSetRg(id, rg, df)); }
+    if (cmd == "ballFind") { size_t nl = arg.find('\n'); return NewJStr(env, BFBallFindJson(nl == Str::npos ? arg : arg.substr(0, nl), nl == Str::npos ? Str() : arg.substr(nl + 1))); }
     // ---- everything else touches the game: Unity's thread
     if (!sStarted) return nullptr;
     bool known = true;
@@ -410,7 +421,7 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     // queue is first-in first-out, so they still run in the order they were sent.
     bool noReply = cmd == "pinTap" || cmd == "spare" || cmd == "spareNow" || cmd == "spareDismissed" || cmd == "arsenal" ||
                    cmd == "skipTutorial" || cmd == "applyHue" || cmd == "setCustom";
-    int timeout = noReply ? 0 : (cmd == "debug" || cmd == "oilCompute" || cmd == "oilBuiltins" || cmd == "builtinSpec") ? 4000 : 1500;
+    int timeout = noReply ? 0 : cmd == "storeBalls" ? 90000 : (cmd == "debug" || cmd == "ui" || cmd == "oilCompute" || cmd == "oilBuiltins" || cmd == "builtinSpec") ? 4000 : 1500;
     if (timeout == 0) {
         RunOnGame([cmd, arg] { Str o; GameCmd(cmd, arg, o); }, 0);
         return nullptr;
@@ -437,7 +448,7 @@ static void JNICALL N_logLine(JNIEnv *env, jclass, jstring jsource, jstring jmsg
     BFLogEvent(JStr(env, jsource), JStr(env, jmsg));
 }
 
-static jbyteArray JNICALL N_bytes(JNIEnv *env, jclass, jstring jname) {   // the embedded PNGs (PinGuide.h, Logo.h)
+static jbyteArray JNICALL N_bytes(JNIEnv *env, jclass, jstring jname) {   // the embedded PNGs (PinGuide.h, Logo.h) and fonts
     Str n = JStr(env, jname);
     const unsigned char *p = nullptr;
     unsigned int len = 0;
@@ -446,6 +457,9 @@ static jbyteArray JNICALL N_bytes(JNIEnv *env, jclass, jstring jname) {   // the
     else if (n == "wrapGuide") { p = kBPPinWrapGuidePNG; len = kBPPinWrapGuidePNGLen; }
     else if (n == "wrapTemplate") { p = kBPPinWrapTemplatePNG; len = kBPPinWrapTemplatePNGLen; }
     else if (n == "logo") { p = kBPLogoPNG; len = kBPLogoPNGLen; }
+    else if (n == "poppins400") { p = kPoppinsRegular; len = sizeof kPoppinsRegular; }     // the menu's font (PoppinsFont.h)
+    else if (n == "poppins500") { p = kPoppinsMedium; len = sizeof kPoppinsMedium; }
+    else if (n == "poppins600") { p = kPoppinsSemiBold; len = sizeof kPoppinsSemiBold; }
     else if (n.size() > 7 && n.substr(0, 7) == "preset:") {   // the pin library's built-in pictures (PinPresets.h)
         for (int i = 0; i < kBPPinPresetCount; i++)
             if (n.substr(7) == kBPPinPresets[i].id) { p = kBPPinPresets[i].png; len = kBPPinPresets[i].len; }
@@ -504,6 +518,50 @@ static jbyteArray JNICALL N_pinWrap(JNIEnv *env, jclass, jbyteArray jsrc, jint w
     return a;
 }
 
+// A custom ball's photo (RGBA, w x h) from the menu: its sheet and icon made and saved (CustomBalls.inc).
+static jstring JNICALL N_ballBuild(JNIEnv *env, jclass, jbyteArray jpx, jint w, jint h) {
+    if (!jpx || w <= 0 || h <= 0 || env->GetArrayLength(jpx) < (jsize)w * h * 4) return NewJStr(env, BFBallBuild(nullptr, 0, 0));
+    jbyte *p = env->GetByteArrayElements(jpx, nullptr);
+    if (!p) return nullptr;
+    Str out = BFBallBuild((const uint8_t *)p, w, h);
+    env->ReleaseByteArrayElements(jpx, p, JNI_ABORT);
+    return NewJStr(env, out);
+}
+
+// A turntable frame (index of count) of the custom ball page read last (CustomBalls.inc).
+static jboolean JNICALL N_ballFrame(JNIEnv *env, jclass, jint index, jint count, jbyteArray jpx, jint w, jint h) {
+    if (!jpx || w <= 0 || h <= 0 || env->GetArrayLength(jpx) < (jsize)w * h * 4) return JNI_FALSE;
+    jbyte *p = env->GetByteArrayElements(jpx, nullptr);
+    if (!p) return JNI_FALSE;
+    bool ok = BFBallAddFrame(index, count, (const uint8_t *)p, w, h);
+    env->ReleaseByteArrayElements(jpx, p, JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+// Your own picture (RGBA) for library ball id (CustomBalls.inc). JSON.
+static jstring JNICALL N_ballPicture(JNIEnv *env, jclass, jint id, jbyteArray jpx, jint w, jint h) {
+    if (!jpx || w <= 0 || h <= 0 || env->GetArrayLength(jpx) < (jsize)w * h * 4) return NewJStr(env, BFBallUsePicture(id, nullptr, 0, 0));
+    jbyte *p = env->GetByteArrayElements(jpx, nullptr);
+    if (!p) return nullptr;
+    Str out = BFBallUsePicture(id, (const uint8_t *)p, w, h);
+    env->ReleaseByteArrayElements(jpx, p, JNI_ABORT);
+    return NewJStr(env, out);
+}
+
+// One frame of the menu's spinning ball in use, as ARGB ints.
+static jboolean JNICALL N_ballPreview(JNIEnv *env, jclass, jfloat angle, jint w, jint h, jintArray jout) {
+    if (w <= 0 || h <= 0 || !jout || env->GetArrayLength(jout) < w * h) return JNI_FALSE;
+    std::vector<uint8_t> rgba((size_t)w * h * 4);
+    if (!BFBallPreview(angle, rgba.data(), w, h)) return JNI_FALSE;
+    std::vector<jint> px((size_t)w * h);
+    for (size_t i = 0; i < px.size(); i++) {
+        const uint8_t *q = &rgba[i * 4];
+        px[i] = (jint)(((uint32_t)q[3] << 24) | ((uint32_t)q[0] << 16) | ((uint32_t)q[1] << 8) | q[2]);
+    }
+    env->SetIntArrayRegion(jout, 0, (jsize)px.size(), px.data());
+    return JNI_TRUE;
+}
+
 static void JNICALL N_pinFill(JNIEnv *env, jclass, jbyteArray jpx, jint side, jboolean clean) {
     if (!jpx || side <= 0 || env->GetArrayLength(jpx) < side * side * 4) return;
     jbyte *p = env->GetByteArrayElements(jpx, nullptr);
@@ -541,6 +599,10 @@ static void StartJavaSide(JNIEnv *env) {
         { (char *)"pinFill", (char *)"([BIZ)V", (void *)N_pinFill },
         { (char *)"pinPreviewTexture", (char *)"([BI)V", (void *)N_pinPreviewTexture },
         { (char *)"pinPreviewRender", (char *)"(FII[I)Z", (void *)N_pinPreviewRender },
+        { (char *)"ballBuild", (char *)"([BII)Ljava/lang/String;", (void *)N_ballBuild },
+        { (char *)"ballFrame", (char *)"(II[BII)Z", (void *)N_ballFrame },
+        { (char *)"ballPicture", (char *)"(I[BII)Ljava/lang/String;", (void *)N_ballPicture },
+        { (char *)"ballPreview", (char *)"(FII[I)Z", (void *)N_ballPreview },
     };
     if (env->RegisterNatives(n, methods, sizeof(methods) / sizeof(methods[0])) != JNI_OK) {
         env->ExceptionClear();
@@ -556,7 +618,6 @@ static void StartJavaSide(JNIEnv *env) {
         return m;
     };
     sUi = bridge("ui", "(Ljava/lang/String;Ljava/lang/String;)V");
-    sEncodePng = bridge("encodePng", "([BII)[B");
     sAssetList = bridge("assetList", "()Ljava/lang/String;");
     sHttpTest = bridge("httpTest", "(Ljava/lang/String;)V");
     sPoke = bridge("poke", "()V");

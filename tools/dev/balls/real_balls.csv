@@ -1,0 +1,108 @@
+game_id,game_name,game_hook,game_length,game_power,game_polishing,reviewed,cover_type,box_finish,rg,diff,int_diff,source
+16,Pitch Blue,3,9,3,4,2016,Urethane Pearl,2000 Abralon,2.57,0.022,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-pitch-blue/
+26,Pitch Black,4,8,6,4,2014,Urethane,1000 Grit Sanded,2.57,0.022,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-pitch-black/
+27,Match Pearl,5,8,6,4,2016,Reactive Pearl,1500 Grit Polished,2.55,0.030,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-match-pearl/
+37,Match,6,7,5,4,2016,Reactive Solid,2000 Abralon,2.55,0.030,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-match/
+39,Rocket Ship,7,8,6,4,2016,Reactive Solid,3000 Grit Sheen,2.54,0.046,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-rocket-ship/
+49,Hy-Road,8,7,5,4,2008,Reactive Hybrid,1500 Grit Polished,2.57,0.046,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-hy-road/
+52,Torrent,7,7,7,4,2017,Reactive Solid,2000 Abralon,2.56,0.044,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-torrent/
+55,Phaze,6,7,8,4,2016,Reactive Pearl,1500 Grit Polished,2.48,0.051,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-phaze/
+56,Hy-Road Pearl,7,9,7,4,2013,Reactive Pearl,1500 Grit Polished,2.57,0.046,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-hy-road-pearl/
+64,Lock,8,5,8,4,2015,Reactive Hybrid,3000 Abralon,2.48,0.054,0.018,https://www.bowlingthismonth.com/bowling-ball-review/storm-lock/
+71,Code Black,9,8,10,4,2016,Reactive Pearl,1500 Grit Polished,2.50,0.058,0.020,https://www.bowlingthismonth.com/bowling-ball-review/storm-code-black/
+75,Phaze II,7,5,10,4,2016,Reactive Solid,3000 Abralon,2.48,0.051,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-phaze-ii/
+77,Snap Lock,8,7,10,4,2016,Reactive Pearl,1500 Grit Polished,2.48,0.054,0.018,https://www.bowlingthismonth.com/bowling-ball-review/storm-snap-lock/
+78,Timeless,9,7,10,4,2017,Reactive Hybrid,1500 Grit Polished,2.57,0.050,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-timeless/
+81,Sure Lock,10,5,10,4,2017,Reactive Solid,2000 Abralon,2.48,0.054,0.018,https://www.bowlingthismonth.com/bowling-ball-review/storm-sure-lock/
+89,Code Red,8.5,6.5,10,4,2017,Reactive Hybrid,1500 Grit Polished,2.50,0.058,0.020,https://www.bowlingthismonth.com/bowling-ball-review/storm-code-red/
+90,Drive,8,6.5,10,4,2018,Reactive Hybrid,3000 Abralon,2.57,0.050,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-drive/
+91,Hy-Road Nano,8,7,9,4,2017,Reactive Solid,2000 Abralon,2.57,0.046,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-hy-road-nano/
+92,Intense,8,7,10,4,2017,Reactive Pearl,1500 Grit Polished,2.49,0.050,0.017,https://www.bowlingthismonth.com/bowling-ball-review/storm-intense/
+93,Marvel Pearl,7,7.5,10,4,2011,Reactive Pearl,1500 Grit Polished,2.48,0.050,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-marvel-pearl/
+95,Match Up Pearl,6,8,6,4,2017,Reactive Pearl,1500 Grit Polished,2.57,0.035,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-match-up-pearl/
+96,Match Up Solid,6.5,6.5,7,4,2017,Reactive Solid,1500 Grit Polished,2.57,0.035,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-match-up-solid/
+99,Son!Q,7,6.5,9,4,2018,Reactive Pearl,1500 Grit Polished,2.47,0.047,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-soniq/
+106,Intense Fire,8.5,6.5,10,4,2018,Reactive Hybrid,1500 Grit Polished,2.49,0.050,0.017,https://www.bowlingthismonth.com/bowling-ball-review/storm-intense-fire/
+108,Code X,9,5.5,10,4,2018,Reactive Solid,3000 Abralon,2.50,0.058,0.020,https://www.bowlingthismonth.com/bowling-ball-review/storm-code-x/
+122,PhysiX,8.5,5.5,6,4,2018,Reactive Hybrid,3000 Abralon,2.48,0.053,0.017,https://www.bowlingthismonth.com/bowling-ball-review/storm-physix/
+123,Hy-Road X,7.5,8,6,4,2018,Reactive Solid,1500 Grit Polished,2.57,0.046,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-hy-road-x/
+132,Crux Prime,10,5,5,4,2019,Reactive Solid,2000 Abralon,2.50,0.052,0.017,https://www.bowlingthismonth.com/bowling-ball-review/storm-crux-prime/
+133,Fever Pitch,5,6,8,4,2019,Urethane Pearl,2000 Abralon,2.61,0.030,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-fever-pitch/
+136,Super Son!Q,8,5.5,9,4,2019,Reactive Hybrid,3000 Abralon,2.47,0.047,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-super-soniq/
+146,!Q Tour Emerald,4.5,6,4,4,2019,Reactive Pearl,1500 Grit Polished,2.49,0.029,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-iq-tour-emerald/
+147,AstroPhysiX,8,7.5,7,4,2019,Reactive Pearl,1500 Grit Polished,2.48,0.053,0.017,https://www.bowlingthismonth.com/bowling-ball-review/storm-astrophysix/
+148,PRO motion,8,6.5,10,4,2019,Reactive Solid,2000 Abralon,2.52,0.049,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-pro-motion/
+149,Optimus,7,7,7,4,2014,Reactive Pearl,1500 Grit Polished,2.48,0.048,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-optimus/
+150,Optimus Solid,5.5,8,7,4,2015,Reactive Solid,2000 Grit Pad,2.48,0.048,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-optimus-solid/
+151,Byte,9.5,5.5,7,4,2013,Reactive Pearl,1500 Grit Polished,2.52,0.043,0.020,https://www.bowlingthismonth.com/bowling-ball-review/storm-byte/
+152,Zero Gravity,6,5,7,4,2014,Reactive Solid,4000 Grit Pad,2.55,0.037,0.010,https://www.bowlingthismonth.com/bowling-ball-review/storm-zero-gravity/
+154,MVP,6,7,7,4,2019,Reactive Hybrid,1500 Grit Polished,2.55,0.040,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-mvp/
+155,No Rules Exist,6,5,7,4,2017,Reactive Solid,2000 Grit Pad,2.51,0.053,0.018,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-no-rules-exist/
+156,All-Road,7.5,7.5,7,4,2019,Reactive Hybrid,4000 Abralon,2.57,0.046,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-all-road/
+157,Gravity Evolve,10,4,7,4,2019,Reactive Solid,2000 Abralon,2.48,0.052,0.020,https://www.bowlingthismonth.com/bowling-ball-review/storm-gravity-evolve/
+158,HALO,10,5,7,4,2018,Reactive Solid,2000 Grit Pad,2.49,0.050,0.018,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-halo/
+162,Halo Vision,9,6,5,4,2019,Reactive Hybrid,4000 Grit Pad,2.49,0.050,0.018,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-halo-vision/
+163,Halo Pearl,9.5,8.5,5,4,2019,Reactive Pearl,1500 Grit Polished,2.49,0.050,0.018,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-halo-pearl/
+167,IDOL,7.5,5,5,4,2018,Reactive Solid,2000 Grit Pad,2.49,0.052,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-idol/
+168,IDOL PRO,7,6,5,4,2019,Reactive Solid,3000 Grit Sheen,2.49,0.052,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-idol-pro/
+169,IDOL Pearl,6.5,6.5,5,4,2018,Reactive Pearl,1500 Grit Polished,2.49,0.052,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-idol-pearl/
+171,Phaze III,7,7,10,4,2019,Reactive Hybrid,1500 Grit Polished,2.48,0.051,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-phaze-iii/
+172,UFO,10,5.5,6,4,2020,Reactive Solid,2000 Grit Pad,2.52,0.054,0.016,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-ufo/
+175,Pitch Purple,6.5,6,5,4,2020,Urethane Solid,1000 Abralon,2.57,0.022,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-pitch-purple/
+176,Wild Streak,7,6,5,4,2019,Reactive Solid,3000 Grit Pad,2.60,0.048,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-wild-streak/
+177,MVP Pearl,5.5,7.5,10,4,2019,Reactive Pearl,1500 Grit Polished,2.55,0.040,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-mvp-pearl/
+178,Omega Crux,9,9,6,4,2020,Reactive Pearl,3000 Abralon,2.50,0.052,0.017,https://www.bowlingthismonth.com/bowling-ball-review/storm-omega-crux/
+179,Axiom,8.5,5,6,4,2020,Reactive Solid,3000 Abralon,2.48,0.050,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-axiom/
+202,Nuclear Сell,9,8,6,4,2020,Reactive Pearl,1500 Grit Polished,2.52,0.056,0.018,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-nuclear-cell/
+209,MVP Attitude,6.5,6.5,6,4,2020,Reactive Hybrid,3000 Grit Pad,2.55,0.040,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-mvp-attitude/
+212,Parallax,9,6,6,4,2020,Reactive Hybrid,1500 Grit Polished,2.52,0.054,0.019,https://www.bowlingthismonth.com/bowling-ball-review/storm-parallax/
+213,!Q Tour Nano Pearl,6,4.5,6,4,2020,Reactive Pearl,3000 Abralon,2.49,0.029,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-iq-tour-nano-pearl/
+214,Trend,7,7,6,4,2020,Reactive Pearl,1500 Grit Polished,2.52,0.049,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-trend/
+215,Axiom Pearl,7.5,6.5,6,4,2020,Reactive Pearl,1500 Grit Polished,2.48,0.050,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-axiom-pearl/
+216,Fast Pitch,5,5,6,4,2020,Urethane Solid,1000 Abralon,2.61,0.030,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-fast-pitch/
+217,Rubicon,8,8,6,4,2020,Reactive Solid,3000 Grit Pad,2.49,0.052,0.011,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-rubicon/
+250,DNA,10,6.5,7,2,2023,Reactive Solid,2000 Abralon,2.47,0.053,0.023,https://www.bowlingthismonth.com/bowling-ball-review/storm-dna/
+251,DUO,6.5,6.5,7,4,2023,Reactive Pearl,Reacta Gloss,2.49,0.046,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-duo/
+252,Summit,8.5,5.5,7,3,2023,Reactive Hybrid,3000 Abralon,2.46,0.056,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-summit/
+253,GEM,10,4.5,7,2,2022,Reactive Solid,2000 Abralon,2.47,0.053,0.016,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-gem/
+256,Idol Helios,7.5,5.5,7,2,2021,Reactive Solid,2000 Abralon,2.49,0.052,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-idol-helios/
+257,!Q Tour Ruby,5,6.5,7,4,2023,Reactive Pearl,Reacta Gloss,2.49,0.029,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-iq-tour-ruby/
+259,TNT,7,5,7,2,2023,Reactive Solid,2000 Abralon,2.47,0.052,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-tnt/
+262,Fate,8,8.5,7,4,2022,Reactive Pearl,Reacta Gloss,2.52,0.053,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-fate/
+263,Hyped Solid,4.5,7.5,7,3,2022,Reactive Solid,3000 Abralon,2.52,0.036,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-hyped-solid/
+265,Idol Cosmos,6.5,6.5,7,3,2022,Reactive Pearl,4000 Abralon,2.49,0.052,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-idol-cosmos/
+266,Night Road,7,8.5,7,3,2022,Reactive Pearl,4K - Fast,2.57,0.046,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-night-road/
+267,Absolute,9.5,6,7,4,2023,Reactive Hybrid,Reacta Gloss,2.48,0.050,0.021,https://www.bowlingthismonth.com/bowling-ball-review/storm-absolute/
+268,Revenant,7,7,7,4,2023,Reactive Pearl,Reacta Gloss,2.54,0.050,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-revenant/
+269,Exotic GEM,9.5,5.5,7,4,2022,Reactive Pearl,Reacta Gloss,2.47,0.053,0.016,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-exotic-gem/
+270,Crux Pearl,9,7.5,7,2,2015,Reactive Pearl,1500 Grit Polished,2.50,0.052,0.017,https://www.bowlingthismonth.com/bowling-ball-review/storm-crux-pearl/
+271,Dark Code,8,7,7,2,2021,Reactive Pearl,1500 Grit Polished,2.50,0.058,0.020,https://www.bowlingthismonth.com/bowling-ball-review/storm-dark-code/
+273,Hy-Road Max,8,7,7,2,2021,Reactive Solid,3000 Abralon,2.57,0.046,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-hy-road-max/
+275,Incite,7,7.5,7,2,2021,Reactive Hybrid,3000 Abralon,2.50,0.053,0.013,https://www.bowlingthismonth.com/bowling-ball-review/storm-incite/
+276,Infinite PhysiX,10,6.5,7,2,2022,Reactive Pearl,4000 Abralon,2.48,0.053,0.017,https://www.bowlingthismonth.com/bowling-ball-review/storm-infinite-physix/
+277,Nova,10,6.5,7,2,2022,Reactive Hybrid,3000 Abralon,2.49,0.052,0.019,https://www.bowlingthismonth.com/bowling-ball-review/storm-nova/
+278,Parallax Effect,9,6.5,7,2,2021,Reactive Pearl,1500 Grit Polished,2.52,0.054,0.019,https://www.bowlingthismonth.com/bowling-ball-review/storm-parallax-effect/
+279,Proton PhysiX,10,5,7,2,2020,Reactive Solid,2000 Abralon,2.48,0.053,0.017,https://www.bowlingthismonth.com/bowling-ball-review/storm-proton-physix/
+281,Spectre,7,8,7,2,2022,Reactive Pearl,1500 Grit Polished,2.54,0.050,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-spectre/
+282,Super Nova,10,6.5,7,2,2022,Reactive Solid,2000 Abralon,2.49,0.052,0.019,https://www.bowlingthismonth.com/bowling-ball-review/storm-super-nova/
+283,Trend 2,7.5,8,7,2,2021,Reactive Hybrid,1500 Grit Polished,2.54,0.041,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-trend-2/
+286,Rubicon UC2,7,7,7,2,2021,Reactive Pearl,1500 Grit Polished,2.49,0.052,0.011,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-rubicon-uc2/
+287,Rubicon UC3,4.5,5.5,7,2,2021,Urethane Pearl,1000 Abralon,2.49,0.052,0.011,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-rubicon-uc3/
+288,Hyped Hybrid,4.5,8.5,7,2,2021,Reactive Hybrid,1500 Grit Polished,2.52,0.036,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-hyped-hybrid/
+289,Hyped Pearl,4.5,9,7,2,2021,Reactive Pearl,1500 Grit Polished,2.52,0.036,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-hyped-pearl/
+290,RST X-2,7.5,8.5,7,2,2021,Reactive Pearl,1500 Grit Polished,2.53,0.053,0.016,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-rst-x-2/
+291,RST X-3,10,6.5,7,2,2022,Reactive Hybrid,4K - Fast,2.53,0.053,0.016,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-rst-x-3/
+295,Equinox,8.5,8.5,7,2,2025,Reactive Pearl,Power Edge,2.48,0.054,0.018,https://www.bowlingthismonth.com/bowling-ball-review/storm-equinox/
+296,Phaze A.I.,7.5,7,7,2,2024,Reactive Pearl,Power Edge,2.47,0.053,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-phaze-ai/
+298,PhysiX Blackout,8.5,7.5,7,2,2024,Reactive Pearl,2000 Abralon,2.47,0.055,0.018,https://www.bowlingthismonth.com/bowling-ball-review/storm-physix-blackout/
+299,Level,5,5,7,2,2025,Reactive Solid,1000 Abralon,2.59,0.027,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-level/
+300,Road Warrior,7.5,9,7,2,2024,Reactive Pearl,Power Edge,2.55,0.045,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-road-warrior/
+301,Ion Max,9,8,7,2,2024,Reactive Solid,2000 Abralon,2.47,0.055,0.014,https://www.bowlingthismonth.com/bowling-ball-review/storm-ion-max/
+302,DNA Coil,9,8,7,2,2024,Reactive Pearl,Reacta Gloss,2.47,0.053,0.023,https://www.bowlingthismonth.com/bowling-ball-review/storm-dna-coil/
+303,Ion Pro,6.5,5,7,2,2024,Reactive Hybrid,4000 Abralon,2.47,0.035,0.014,https://www.bowlingthismonth.com/bowling-ball-review/storm-ion-pro/
+304,Absolute Power,8.5,7,7,2,2024,Reactive Solid,4000 Abralon,2.48,0.050,0.021,https://www.bowlingthismonth.com/bowling-ball-review/storm-absolute-power/
+305,Lightning Blackout,6,7.5,7,2,2024,Reactive Pearl,Reacta Gloss,2.53,0.029,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-lightning-blackout/
+306,Summit Peak,7,7.5,7,2,2024,Reactive Pearl,Reacta Gloss,2.46,0.056,0.000,https://www.bowlingthismonth.com/bowling-ball-review/storm-summit-peak/
+307,X-Cell,8.5,7,7,2,2024,Reactive Solid,2000 Abralon,2.50,0.056,0.019,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-x-cell/
+308,Attention Star,8.5,8.5,7,2,2024,Reactive Pearl,Reacta Gloss,2.48,0.049,0.017,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-attention-star/
+310,Optimum Idol,7,6,7,2,2024,Reactive Solid,2000 Abralon,2.47,0.056,0.000,https://www.bowlingthismonth.com/bowling-ball-review/roto-grip-optimum-idol/

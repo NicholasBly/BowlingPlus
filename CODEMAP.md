@@ -32,9 +32,15 @@ Looks-only features (skins, pin pictures, the background, oil display fixes) run
 |---|---|
 | `Tweak.xm` | iOS entry: a Logos `%ctor` calls `BFStart`; a UIWindow `motionEnded` swizzle calls `BFHandleShake`. |
 | `src/Engine.mm` | iOS start-up (`BFStart`, `BFEngineStart`), the per-frame timer (CADisplayLink -> `BFEngineTick`), settings load/save (`BFLoadConfig`, `BFSaveConfig`), the crash guard (`BFMarkHealthy`, `BFExitSafeMode`), `BFLog`. |
-| `src/Game.mm` | **All game logic** (about 6,400 lines): name resolution, game state, every feature's tick, debug info. Mirrored by `android/native/Game.cpp`. |
+| `src/shared/` | **All the game logic, one copy both platforms run** (`*.inc`, plain C++), each file one feature area, in this order: `Core` (names looked up in the game, helpers, game state, tick timing), `PinTurn`, `PinImage`, `SpeedSpinSpare`, `Skins` (Match Up skins), `EngineMethods` (alley background), `Banner`, `PinPhysics`, `GameModes` (9-pin no-tap), `BPTexture` (the drawn Match Up BP skin), `SkinInHand`, `Startup` (skip tutorial, stuck connecting, spinner, diagnostics), `HighFps`, `ArsenalOrder`, `ArsenalSearch`, `OilLane`, `OilMirror`, `OilInvisible`, `OilCustom` (custom patterns, the Kegel drawing), `OilColors`, `PlayTools` 1.7.5, `RealisticOil` 1.7.7, `Trajectory` 1.7.9, `YourShot` 1.8.1, `OilLibrary` (for the oil UI), `PinTap`, `MainLoop` (`BFEngineTick`, the status lines), `DebugInfo`. |
+| `src/Game.mm` | iOS: includes every `src/shared/*.inc` in order, then defines what the shared code asks each platform for (the pictures folder, the screen's safe area and refresh rate, the Info.plist 120 Hz switch, the app bundle's asset list, the device line) and the iOS-only `BFGamePinPNG` and `BFOilColors`. `android/native/Game.cpp` is the same for Android (plus the emulator trial's menu tools). |
+| `src/Bridge.mm` | iOS: Foundation <-> the shared code's C++ values (`NSOfJson`, `JsonOfNS`; strings: `NS()`, `StrOf()` in `BFShared.h`). |
 | `src/Il2Cpp.mm` / `.h` | The IL2CPP API wrapper: finding classes / methods / fields, `Invoke`, strings, arrays, GC handles. |
+| `src/Platform.h` / `.cpp` | The plain C++ both platforms' game code is written in: `Str` (std::string), `Fmt` (printf that takes `Str`), `BFNow` (a monotonic clock), string helpers, files, a small `Json`. Compiled into both builds. On iOS, `BFLog("...")` with C text (a template in `BFShared.h`) works as on Android, and `Text()` gives a game string as `Str` (`NSStr()` as `NSString` for the menu). |
 | `src/Menu.mm` | The shake menu (UIKit cards, switches, sliders), the pin picker. |
+| `src/RingerSound.mm` | iPhone: the game's sound with the ringer (silent) switch off: the audio session in Playback, mixing with other apps, checked every 2 s; the game's own category back when off (`BFRingerStart`, `BFRingerApply`, `BFRingerLine` for Copy debug info). Setting `ringerOff` (iOS only). |
+| `src/SavedDataWatch.mm` | iOS: counts the game's own `NSUserDefaults` keys (all / Facebook / login-like) when you leave and at process start, and logs when they were emptied (the Facebook sign-outs); read only. Copy debug info's `saved data:` line (`BFSavedDataEarly` at process start from `BFStart`, `BFSavedDataCheck` once started, `BFSavedDataLine`). |
+| `src/Theme.h` / `.mm` | The menu's look on iOS ("frosted glass": cyan `#00aced`, dark glass, glow) and the Poppins font (`BPFont`), from `src/PoppinsFont.h` (Latin-only Poppins, OFL: `src/POPPINS-OFL.txt`). Android: the same values in `UiKit.java`, the font from `N.bytes("poppins400")`. |
 | `src/OilUI.mm` | The oil pattern library, editor, Kegel import, QR, oil colour, pin library and 3D preview, alley background sheet, the game mode picker, `BFShowChoices`. |
 | `src/OilCollection.mm` | Built-in real Kegel patterns (Baton Rouge, PBA Regional 37). |
 | `src/MenuButton.mm` | The optional draggable on-screen menu button. |
@@ -43,17 +49,21 @@ Looks-only features (skins, pin pictures, the background, oil display fixes) run
 | `src/Dns.mm` | The IPv4-only DNS filter for the game's servers (patches `getaddrinfo` in UnityFramework's import table). |
 | `src/Log.mm` | The event log, console capture, network monitor and connection test ("Copy log"). |
 | `src/Backup.mm` | Zips the game's sandbox for the user's own records. |
-| `src/BPTexture.mm` | A drawn Match Up BP skin, used only if no real one can be found. |
-| `src/*.h` (plain C/C++) | Shared with Android and the host tests: `KegelParse.h` (pattern files), `PinWrap.h` / `PinPreview.h` / `PinMesh.h` / `PinMask.h` / `PinGuide.h` / `PinPresets.h` (pin pictures), `RampLayouts.h` (obstacle layouts and their textures), `Logo.h`, `Trajectory.h` (the trajectory line's look, the replay's notch shift). |
-| `android/native/` | The Android port of the native side: `Jni.cpp` (start-up, the command bridge `N.call`, running menu actions on Unity's thread), `Engine.cpp`, `Game.cpp`, `Il2Cpp.cpp`, `Log.cpp`, `Dns.cpp`, `Platform.cpp` (files, JSON, strings), `BPTexture.cpp`. |
+| `src/*.h` (plain C/C++) | Shared with Android and the host tests: `KegelParse.h` (pattern files), `PinWrap.h` / `PinPreview.h` / `PinMesh.h` / `PinMask.h` / `PinGuide.h` / `PinPresets.h` (pin pictures), `RampLayouts.h` (obstacle layouts and their textures), `Logo.h`, `Trajectory.h` (the trajectory line's look, the replay's notch shift), `ShotKeep.h` (keep board, camera stays put), `TickTime.h` (how long BowlingPlus's own per-frame work takes). |
+| `android/native/` | The Android port of the native side: `Jni.cpp` (start-up, the command bridge `N.call`, running menu actions on Unity's thread), `Engine.cpp`, `Game.cpp`, `Il2Cpp.cpp`, `Log.cpp`, `Dns.cpp` (the plain C++ layer is `src/Platform.cpp`). |
 | `android/java/com/bowlingplus/` | The Android UI: `BP.java` (start-up, tick scheduling, shake, taps), `Menu.java`, `Oil.java` / `OilTab.java` / `Editor.java` / `Kegel.java` (oil), `Pins.java`, `Bg.java`, `MenuButton.java` / `ButtonSpot.java`, `Privacy.java`, `FbLogin.java`, `Backup.java`, `Pickers.java`, `Qr.java`, `UiKit.java`, `Config.java` (a UI-side mirror of the native settings), `N.java` (the JNI bridge), `BF.java` (shared constants). |
 | `tools/` | `inject_ipa.py` (makes the IPA), `signulous_upload.py`, `oil_verify/`, `dev/` (game-binary checks, the PhysX pin lab, generators), `tests/` (the checks), `codemap/` (this map). |
 
 **Shared code.** Logic both platforms run lives either in a plain header under `src/` (Android's CMake includes
-`../../src`) or in a **shared block**: a stretch of `Game.mm` that is byte-identical in `Game.cpp`, between two
-marker lines listed in `SHARED` in `tools/tests/static_checks.py`. Platform differences inside a block go through
-macros defined just above it (`BFLog` works on both; strings are `NSString` on iOS and `Str` on Android outside
-the blocks).
+`../../src`) or in **`src/shared/*.inc`**: plain C++ that `Game.mm` and `Game.cpp` both `#include` at the same place,
+so it sees the same names around it (one copy; `static_checks.py` checks each is included once by both, in the
+same order, with no Objective-C in it). All of the game logic is there now; the Game files hold only what differs.
+What the shared code needs from a platform is declared at the top of `src/shared/Core.inc` (`PictureDir`,
+`StreamingAssetsDir`, `NtTopInset`, `FpsBlocked`, `AppState`, `RunGuarded`) or in both `BFShared.h` (`BFDataDir`,
+`BFAppAssetList`, `BFDeviceLine`, `BFScreenMaxHz`, `BFOverlayVisible`...), and each Game file defines it. The game
+API the menus call (`BFStatusLine`, `BFDebugInfo`, `BFOilCompute`...) takes and returns `Str` and `Json` on both
+platforms; the iOS menus convert with `NS()` / `StrOf()` / `NSOfJson()`. The checks in `tools/tests` read the Game
+files with the shared code put back in place (`common.read`).
 
 ## 3. Start-up
 
@@ -62,7 +72,8 @@ the blocks).
 settings, runs the crash guard (two launches in a row that didn't finish starting -> safe mode, nothing touches
 the game), starts the CADisplayLink, the shake detector (`BFShakeStart`), the menu button (`BFMenuButtonStart`),
 and outside safe mode the privacy watcher (`BFPrivacyStart`), the pin-layout tap listener (`BFPinTapInstall`),
-the oil UI (`BFOilUIStart`) and the network monitor (`BFNetMonitorStart`, `BFNetTest`).
+the oil UI (`BFOilUIStart`) and the network monitor (`BFNetMonitorStart`; the connection test `BFNetTest` runs
+only from the menu's Run connection test, as on Android).
 
 **Android.** `JNI_OnLoad` (Jni.cpp) loads the game's own `libmain_orig.so`, starts the DNS filter and BowlingPlus's
 Java side. `BP.onActivity` (the game's UnityPlayerActivity) -> `N.call("start")` -> `BFSetDataDir`,
@@ -71,13 +82,13 @@ Java side. `BP.onActivity` (the game's UnityPlayerActivity) -> `N.call("start")`
 guard after 60 s. Menu actions that touch the game are queued and run on Unity's thread (`N.drain`).
 
 **Settling.** `BFEngineTick` does nothing for 5 s, then resolves every name once (`Resolve`, the `N` table at the
-top of Game.mm). `UpdateState` finds the lane controller (`RunPsycsTest`) and waits until the main menu is up (or
+top of `src/shared/Core.inc`). `UpdateState` finds the lane controller (`RunPsycsTest`) and waits until the main menu is up (or
 4 s): only then is `sSettled` true and the features run. `BFMarkHealthy` resets the crash guard once the lane is
 reached.
 
 ## 4. The per-frame tick
 
-`BFEngineTick` (Game.mm / Game.cpp), in this order every frame (each tick decides for itself whether it has
+`BFEngineTick` (`src/shared/MainLoop.inc`: `TickAll`, run through `RunGuarded`), in this order every frame (each tick decides for itself whether it has
 work this frame, most check every few frames):
 
 1. `UpdateState` - game mode (`GameParams.gameMode`: Practice = FUN), player location (`_playerLocation`:
@@ -92,15 +103,15 @@ work this frame, most check every few frames):
    pictures).
 5. Throw tools: `BallCCDTick` (continuous collision for the ball), `SpeedTick` (speed boost), `SpinTick` (RPM
    boost and its grip), then `Bp175Tick` -> `LaneRefTick` (where the lane is), `BallStatsTick`, `LoftTick`,
-   `BackupTick`, `RampsTick` (obstacles: `RoRackTick`, `RoMoveTick`, `RoThrowTick` with `RoStoolsTick`,
+   `HandTick` (the game's left / right hand), `RampsTick` (obstacles: `RoRackTick`, `RoMoveTick`, `RoThrowTick` with `RoStoolsTick`,
    `RoPinsTick`, `RoFallTick`, `RoSnapKeyTick`, `RoReplayTick`), `DampTick` (landing damper), `GameModeTick`
    (mode restarts, `RampsScoreTick`), then `Bp177Tick` (1.7.7) -> `OwDispTick` (the game's oil push held at 0
    for realistic oil), `OwWearTick` (realistic oil: the ball wears the live grid every frame of a throw),
    `KeepOilTick` (Don't re-oil), `OwGripTick` (the one writer of `rpmFactor`), `OwRingsTick` (the oil rings drawn on
    the ball), `OwTextTick` (menu and debug text), then `Bp179Tick` (1.7.9) -> `TrajTick` (custom trajectory line),
-   `NotchTick` (replay below the notch).
+   `NotchTick` (replay below the notch), then `Bp181Tick` (1.8.1) -> `ShotKeepTick` (keep board, camera stays put), `ReplaySoundTick` (replay sound).
 6. `SpareTick` (spare mode), `CurrentBallTick`, `SkinDataTick`, `SkinRefreshTick`, `InHandFallbackTick` (Match Up
-   skins), `ArsenalTick` (search and order).
+   skins), `CustomBallsTick` (1.8.2 custom balls and Real core: `CbCoreTick`), `ArsenalTick` (search and order).
 
 Android also has `OverlayFpsTick` (asks the window for its top refresh rate while a BowlingPlus panel is open).
 iOS has `PrivacyTick` on its own timer.
@@ -124,7 +135,7 @@ the game, what it undoes.
   positional).
 - **Skins** (Match Up Pearl / BP): re-links the store entries' skin ids in memory (`SkinDataTick`), refreshes the
   rack and the ball in hand (`SkinRefreshTick`, `CurrentBallTick`), last resort `InHandFallbackTick` with
-  `BFMakeMatchUpBPTexturePNG`. Off puts the game's data back.
+  `MatchUpBPTexturePNG` (`src/shared/BPTexture.inc`, a drawn look-alike). Off puts the game's data back.
 - **Pins**: `PinTurnTick` swaps the engine's `Random.Range` pointer so a standing pin keeps its turn; the
   pinsetter's copies follow (`PinsetterTurnTick`). `PinPhysTick` sets the lane pins' collider friction and the
   ball's continuous collision (`BFPinPhysStatus` counts strikes on and off). `RateTick` halves the physics step
@@ -135,7 +146,9 @@ the game, what it undoes.
   `spinMult`, 1/6x to 17x: typed RPM in both menus goes through `src/SpinInput.h`, `BPSpinFromText` /
   `BPSpinLabel`, Android through `N.call("spinText")` / `"spinLabel"`) and
   raises `InventaryData.rpmFactor` for the grip the game's formula would cut off (restored after the throw);
-  `LoftTick` gives the ball upward speed; `DampTick` stops the bounce when it lands; `BackupTick` mirrors the spin;
+  `LoftTick` gives the ball upward speed; `DampTick` stops the bounce when it lands; left or right hand is the game's own setting `G_LEFT_HAND` (12;
+  `HandTick` caches it, `BFLeftHand`, and applies `BFRequestLeftHand` through `GameSettingSet(12, v, save)`, the
+  one call the game's Settings switch `SettingsManager.LeftRightLogic` makes; 1.8.0's backup ball mirrored the spin);
   `BallCCDTick` keeps the ball on continuous collision while boosted.
 - **Spare mode and pin taps**: `SpareTick` edits `RunPsycsTest._kegsUp` and re-racks
   (`BFApplySpareSelection`, `BFApplySpareSelectionNow` for one shot, `BFSpareDismissed`); `BFPinTapAt` opens the
@@ -146,7 +159,7 @@ the game, what it undoes.
   obstacles (`RampsTick` and its parts; layouts from `RampLayouts.h`, made by `tools/dev/ramps/make_ramps.py`;
   `BFRampsLastScore`). Picking one restarts the game at frame 1 (`GameModeTick`). `BFLoftHudVisible` tells the UI
   when to show the LOFT panel.
-- **Oil** (Practice; Game.mm section "Oil (practice)"): the game keeps each pattern as a live grid `OilMatrix` and
+- **Oil** (Practice; `src/shared/OilLane.inc` and the oil files after it): the game keeps each pattern as a live grid `OilMatrix` and
   a clean copy `_sourceOilMatrix` (`OilDescription`); a new game copies the clean one back. `OilMirrorTick` fixes
   the drawing's left/right mirror (looks only, everywhere); `OilBreakdownTick` redraws after each shot;
   `OilInvisibleTick` hides the oil and picks a random unlocked pattern each game; `OilCustomTick` draws a custom
@@ -155,8 +168,8 @@ the game, what it undoes.
   `BFOilReady`, `BFOilBuiltins`, `BFOilBuiltinSpec`, `BFOilCompute` (the editor's preview), `BFOilSetCustom`,
   `BFOilCollection`, `BFOilColors`, `BFOilApplyHue`, `BFOilShowColorPicker`, `BFOilShowLibrary`,
   `BFOilStatusLine`, `BFPracticeLobbyOpen` (the practice pattern screen is open).
-- **Realistic oil, ball types, Don't re-oil, oil rings** (1.7.7; Game.mm block "1.7.7: realistic oil", byte-identical
-  in Game.cpp; the pure parts are headers): the model is `src/OilWear.h` (`ow::Step` walks the ball's contact
+- **Realistic oil, ball types, Don't re-oil, oil rings** (1.7.7; `src/shared/RealisticOil.inc`; the pure parts
+  are headers): the model is `src/OilWear.h` (`ow::Step` walks the ball's contact
   across the live grid each frame: pickup by cover, speed and revs, absorption, laydown/carrydown, the oily-ball grip;
   `ow::BetweenThrows` soaks oil in; `ow::RingTexture` draws the ball's oil), the ball types `src/BallCovers.h`
   (`BPBallCover`: real spec sheets, `tools/dev/balls/BALL_TYPES.md`), the PNG writer `src/TinyPng.h`. In the game:
@@ -177,12 +190,12 @@ the game, what it undoes.
 - **Quick bar** (1.7.8; the LOFT panel up to 1.7.7): the panel on the right edge while you hold the ball in Practice
   (`BFLoftHudVisible`), drawn by `BFLoftHud` in `src/OilUI.mm` and `updateLoft` in `OilTab.java`. Its buttons are
   chosen in the menu (`quickItems`, `src/QuickBar.h` `BP_QB_*`); `BPQuickShown` says which can show now (Wipe only with
-  Realistic oil; none: no bar). Buttons: the LOFT slider, STATS (`hideBallStats`), BACKUP (`backupBall`), RE-OIL
+  Realistic oil; none: no bar). Buttons: the LOFT slider, STATS (`hideBallStats`), HAND (the game's left / right hand, `BFLeftHand`; the bit `BP_QB_BACKUP`), RE-OIL
   (`BFReoilNow`, "DONE" for a moment), WIPE (`BFWipeBall`, shows `BFOilBallLevel`: the oiliest stripe on the ball in
   your hand), PINS (the one-shot pin picker from `BFStandingMask`). `loftHud` is its on/off and `loftSwipe` its
   tuck-away (keys kept from 1.7.7). Android asks the native side through `N.call("quickShown")`, `"ballLevel"` and
   `"standing"` (the last on the game's thread).
-- **Trajectory line** (1.7.9, looks only, everywhere): `TrajTick` in the shared block "1.7.9: custom trajectory
+- **Trajectory line** (1.7.9, looks only, everywhere): `TrajTick` in `src/shared/Trajectory.inc` ("1.7.9: custom trajectory
   line, replay below the notch". The game aims with two LineRenderers under `TrajectoryHolder` (`_ballThrow`:
   release to pins, `_ballRunUp`), wearing one of its two looks from `_data` (TrajectoryData[]: the purple "Simple"
   material, Mobile/Particles/Multiply, 0.02 wide; the light blue "Star", Mobile/Particles/Alpha Blended, 0.05). From
@@ -196,7 +209,7 @@ the game, what it undoes.
   `_MainTex_ST` so it spans the lane) plus our width (`TjWidth`, start and end); hidden by the game -> stays hidden;
   off: `TjRestore` puts the game's material back with its width from `_data` (`TjGameWidth`). Android's menu gets the
   palette from `N.call("trajColors")`. Debug info line: `BFTrajText`.
-- **Replay below the notch** (1.7.9, `replayNotch`, on by default): `NotchTick`, only in the replayer
+- **Replay scoreboard placement fix** (1.7.9, `replayNotch`, on by default): `NotchTick`, only in the replayer
   (`LOC_REPLAYER`). The top bar is `GUI/Replayer/Canvas/Panel/Main/Canvas` (scoreboard `Table_main` and the Select
   shot row `Scene/Select`, both anchored to the top) and `Panel/Fullscreen/Table_main` (the fullscreen scoreboard);
   their top edge comes down by `BPNotchShift(BPNotchFraction(top inset, screen height), the panel's height)`,
@@ -205,11 +218,93 @@ the game, what it undoes.
   cut-out's safe top in dp, sent by `BP.reportInsets` (once a second, on change) through `N.call("insets")` to
   `BFSetTopInset`. The game's own values are kept per spot (re-read if the game sets them again) and put back when it's
   switched off.
+- **Keep board and camera stays put** (1.8.1): `ShotKeepTick` in `src/shared/YourShot.inc` ("1.8.1: keep board, camera stays
+  put", feeding `BPShotStep` (src/ShotKeep.h, tools/tests/shotkeep) each frame: the location (`sLoc`), the ball in hand
+  (its Rigidbody kinematic), and for keep board the shoes (`DragManager` from `RunPsycsTest._dragManager`,
+  `get_Position`) and the static `DragManager.dragging`. From the game's code: `dragging` is on from your finger going
+  down on the ball or the shoes (`OnBeginDrag`) until it lifts (`OnEndDrag` -> `ReleaseBall`, only at START_POS),
+  which for a throw is when the location turns THROWING; the swipe (`OnDrag` -> `UpdateWithRange`) and the walk-up
+  move the shoes; `RunPsycsTest.ResetDragger` sets the next shot at `positionStart.x` (saved through `PositionSave`),
+  which `DragManager.updateDragger` keeps where the swipe line crosses the start line, so the next shot starts a board
+  or more over. Keep board (`keepBoard`, Practice only): each ball (`SkBallId`, the game's cached
+  `InventoryHelper._currentBall`) has its own spot, like the game's own per-ball `PositionSave`: where the shoes were
+  on the last frame before your finger went down; back at START_POS, once the game's done placing them (at the start line, still) they go back
+  on it (`checkPositionX` then `set_Position`, as `ResetDragger` does, then `moveCamera1.centerOnBall()`, what
+  `DragManager.ReleaseBall` does after you move your shoes yourself, so the camera follows), and for a while the game moving them again is
+  undone too; the shoes are only moved while their GameObject shows. Seamless: `RunPsycsTest.endThrought` saves
+  `positionStart` as the ball's spot (`PositionSave.AddSavedPosition(positionStart, player, ball, ballData)`) and the
+  game sets the shoes on that saved spot itself next time (`ResetDragger`, `ChooseBall`), so from the ball leaving your
+  hand until the pins `ShotKeepTick` writes your spot into `positionStart.x` (`writeStart`): the game saves your board
+  and the put back finds nothing to move; the shoes moving under your finger makes them
+  yours. The game's save is one spot per ball (key `InventoryHelper._currentBallId`; in its list, per oil pattern
+  `GameParams` 0xA8 and the ball's `mdl_Item_Ball.spinType`), saved only after a throw; keep board also learns your
+  spot when you move and go back to the rack, and puts the shoes back after a pick, so settled at the start (not
+  waiting to put you back, no finger, still) the spot goes into the game's save too (`BPShotOut.save`,
+  `SkSaveForGame`: `PositionSave.AddSavedPosition(v, 0, _currentBallId, get_CurrentBall())`, v the game's saved
+  Vector3 for the ball with x yours, in memory only, like the game's own call): otherwise the game put you on its old
+  spot at every pick and keep board moved you a moment later (a jump of the shoes and camera, seen on a device). (The first two device builds kept the spot from the walk-up, which never showed, then from your finger
+  lifting, after the swipe had moved the shoes; the third had one spot for every ball, and a ball picked at the rack,
+  `RunPsycsTest.ChooseBall`, ended up with no hands, feet or ball.) Camera stays
+  put (`camStill`, everywhere): the follow camera is one of two (the game turns one on, the other off):
+  `RunPsycsTest.moveCamera1` (`MoveWithBallAnimated`, its `UpdateCall` from `RunPsycsTest.Update_4` follows once the
+  ball's y passes `yStart`) or `RunPsycsTest.practiceCamera` (`MoveWithBall`, its `Update` leaves the camera put while
+  the ball's y is at most `goToNormal` and `dontMove`). From the ball leaving your hand until the shot's over (any
+  location but THROWING / ON_PINDECK) those gates are 1e9 (`SkGateOut`), then their own again (`SkUnfreeze`). Tap to
+  skip the pinsetter: `RunPsycsTest.endThrought` turns the location ON_PINDECK and starts `curTime2ShowMenu`, which
+  `Update_2` counts down there before the next shot; the game's tap (UI) runs `tapToSkipPinspotterAnim` (the countdown
+  to 0.01 s) and doesn't reach it with the camera at the line, so `BFShotKeepTap` (first thing in `BFPinTapAt`, from
+  both tap listeners, any thread) flags the tap and `ShotKeepTick` calls it while frozen at ON_PINDECK. The shot over,
+  `Update_2` plays the camera clip "toScreenBackwards" on `RunPsycsTest._animation` (from the pin view back up the
+  lane) and goes to the top screen; after a frozen shot that's a jump to the pins and a trip back. Just before the
+  countdown ends (`BPHoldTripBack`) `SkHoldEnd` starts that clip at its end, so the game's `Play` (which doesn't start
+  a playing clip over) finishes it there; then `SkSnapBack` stops it the way `RunPsycsTest.ChangeBall` does (on,
+  weight 1, time 1, `Sample`, off, time 0). Snapping only after the game's `Play` still showed a frame or two at the
+  pins on a device. Skip the
+  pinsetter (`autoAdvance`, everywhere but the tutorial): `endThrought` has counted the pins by ON_PINDECK, so once
+  `curTime2ShowMenu` runs, `ShotKeepTick` calls `tapToSkipPinspotterAnim` (the same as a tap). Recent events
+  (`SkEvent`: locations, the ball, the shoes and ball showing, put backs, skips, "MISSING at the start") go into debug
+  info. Replay sound
+  (a fix for the game, always on): pausing a replay (`ReplayerInterfaceManager.play_pause`) turns its
+  `ReplayManager.playSound` off and only `switchReplay` (a replay from the start) turns it on, so `ReplaySoundTick`
+  turns it back on for a replay playing in the replayer (`_isPlayed`; `BPReplaySoundBack`). Debug info lines:
+  `BFShotKeepText` (with how far `Camera.main` moved while frozen, `SkCamPos`).
 - **Menu tabs** (1.7.8): Play, Oil, Look, Setup over the existing cards (`card:tab:in:` in `Menu.mm`, `card(tab, view)`
   in `Menu.java`); the last tab is `menuTab`.
 - **Looks**: `BgTick` (alley background: `BFBgImagePath`, `BFBgShowSheet`, `BFBgStatus`), `BannerTopTick` /
-  `SweeperBannerTick` (the sweeper's banner), `BallStatsTick` (hide ball stats), `FpsTick` (`BFFpsLine`,
+  `SweeperBannerTick` (the sweeper's banner), `BallStatsTick` (hide ball stats: the game's own
+  `Constants.BALL_INFO_SHOW_LEVEL` out of reach while on, so the game hides them itself; the ball in hand refreshed through
+  `Ball_Description.HandlelocationChange`), `FpsTick` (`BFFpsLine`,
   `BFScreenMaxHz` on Android).
+- **Pin sounds** (taken out before 1.8.2's release, to come back to later): the whole feature is kept on the branch
+  `research-pin-sounds`, and what was learned is in `docs/PIN_SOUNDS.md` and `VERIFIED_NOTES.md` section 5j.
+- **Custom balls and Real core** (1.8.2, `src/shared/CustomBalls.inc`; research `docs/BALL_IMPORT.md`, `VERIFIED_NOTES.md`
+  11c; design `docs/superpowers/specs/2026-12-07-custom-ball-import-design.md`): the menu imports a ball from its maker's
+  page on its own thread (the platform fetches the page, Storm's 360-degree frames and the photo: `importBallTapped` in
+  `Menu.mm`, `importBall` in `Menu.java`; the ready-made balls come from `BFBallPresetsJson`; "Find a ball" lists the
+  built-in catalog by brand and searches it, `BFBallBrandsJson` / `BFBallFindJson` over `BPCatalogFind` and
+  `src/BallCatalog.h`, generated from `tools/dev/balls/ball_list.csv` by `make_catalog.py`, shown with
+  `BFShowFilterList` (`OilUI.mm`) / `showBalls` (`Menu.java`); a name typed in the box is searched the same way; `BFBallSetRg` takes your RG / differential for a ball whose page had
+  none, `BFAskNumbers` in `OilUI.mm` / `askRg` in `Menu.java`); `BFBallFetchUrl` (a Shopify
+  product is read as `.json`), `BFBallParse` (`src/BallImport.h`: the page into a spec sheet, and `BPBallMap`, the fit of the
+  game's own Hook / Length on 107 real balls; a ball the game already has is refused, `BPBallInGame` against
+  `src/BallStoreNames.h` (generated by `tools/dev/balls/make_store_names.py`) and the live store's names, `CbInGameLocked`), `BFBallWeights` (a Storm-family page shows one weight's RG: the phone POSTs BFBallParse's `weightsUrl` / `weightsBody`, the store's product search, and the 15 lb ball's RG / differential / PSA replace the page's, `BPStormWeightsApply`), `BFBallAddFrame` (a turntable frame), `BFBallBuild` (the frames or the photo
+  into the game's 512 sheet and an icon, `src/BallTexture.h`: light evened, the logo found and shown once, one colour or a
+  pattern; for Storm's frames `BPTurntableFit` finds the camera (close, perspective) and `BPBallSheetFromTurntable` takes the
+  studio's light out with each pixel's median; `BPSheetSetShine` puts `BPBallShine`, from the finish, in the alpha the
+  game's Reflective/Diffuse shader reflects by; the texture pipeline that runs the same code on a computer is
+  `tools/dev/balls/ballkit.cpp` + `fetch_ball.py` + `.github/workflows/balls.yml`, `docs/BALL_LIBRARY.md`), the library in `BFDataDir()/balls` (`BFBallListJson`, `BFBallRemove`,
+  `BFBallSelect` picks the one ball in use, `BFBallUsePicture` / `BFBallUseSitePicture` your own picture or the website's,
+  through iOS's `BFPictureImagePick`; `BFBallPreview` draws the menu's spinning ball, `BPBallPreviewRender`; `BFBallStatus`
+  the menu's line, e.g. rack full). `CustomBallsTick`: in Practice the ball in use is a device-only ball in the arsenal (a
+  copy of a store entry under id 900000 + n, owned through the game's own `CloneShopBall` + `AddItem`, with its kept release
+  settings, `CbKeepRelease`), taken out when you leave Practice and at the next start if a crash left one; its sheet and
+  picture are in the game's catalog (`CbCatalogEnsure`, ids 991000+) and texture cache (`CbCacheSet`, `DLCMemoryCash`) and its
+  store entry's skin list names them, so every renderer loads ours (`CbLookEnsure`); `CbOnRack` checks it made the rack
+  (otherwise it's unequipped and the menu says the rack is full); `CbCoreTick` (Real core, `realCore`): the ball in play gets
+  its real RG / differential in the store entry (`src/BallCores.h`, generated from `tools/dev/balls/real_balls.csv`) and an
+  asymmetric core its intermediate axis in the inertia tensor. `CbProbeTick` (every 5 s with our ball in the arsenal) puts
+  what the game draws it with in Copy debug info's custom balls line: the sheet's alpha as the game loaded it against the
+  finish's shine, and for the ball in your hand and our rack slot whether they show our sheet and with which shader. Realistic oil asks `CbCoverFor` for a custom ball's cover.
 - **Arsenal**: `ArsenalTick` filters and orders the Arsenal list (`BFSetArsenalQuery`, `BFArsenalLine`).
 - **Startup and network**: `TutorialTick` (`BFRequestSkipTutorial`, `BFMenuSetSkipTutorialVisible`),
   `StuckTick`, `SpinnerTick`, `DiagTick`; `BFDnsHookStart` / `BFDnsHookSlots`; `BFNetMonitorStart`, `BFNetTest`;
@@ -217,7 +312,8 @@ the game, what it undoes.
 - **Menu and UI glue**: `BFMenuToggle` (shake -> `BFHandleShake`), `BFMenuVisible`, `BFOverlayVisible` (Android:
   a panel is open), `BFMenuButtonRefresh`, `BFShowChoices`, `BFStatusLine`, `BFBallLine`.
 - **Diagnostics**: `BFDebugInfo` (Copy debug info: one line per feature, the place to check anything after a
-  device test), `BFLog` / `BFLogLine` / `BFLogEvent` / `BFLogText` (Copy log), `BFDeviceLine`, `BFAppAssetList`,
+  device test; its `tick:` line is BowlingPlus's own time per frame, `BFEngineTick` timed into `src/TickTime.h`, and the
+  `tick slowest parts` line names the slowest ticks: `TIMED(...)` wraps every call in `BFEngineTick` and its groups), `BFLog` / `BFLogLine` / `BFLogEvent` / `BFLogText` (Copy log), `BFDeviceLine`, `BFAppAssetList`,
   `BFWriteBackup`, `BFDataDir`.
 
 ## 6. Patterns used everywhere
@@ -252,6 +348,15 @@ the game, what it undoes.
 | The engine's `Random.Range` pointer | `PinTurnTick` only. |
 | The trajectory LineRenderers' material, width and texture mode | The game; `TrajTick` (`TjApply` / `TjRestore`) only while `trajCustom` is on or being undone. |
 | The replayer top bar's `anchoredPosition` / `sizeDelta` (`Main/Canvas`, `Fullscreen/Table_main`) | The game; `NotchTick` only. |
+| `DragManager`'s position (your shoes) | The game; `ShotKeepTick` (keep board) only right after a throw, through `checkPositionX` + `set_Position`. |
+| `MoveWithBallAnimated.yStart`, `MoveWithBall.dontMove` / `goToNormal` (the follow cameras) | The game; `ShotKeepTick` (camera stays put) from release to the next ball in hand, then put back. |
+| `RunPsycsTest.positionStart.x` (the spot the game saves after a shot) | The game (`DragManager.ReleaseBall`); `ShotKeepTick` (keep board) from the ball leaving your hand until the pins. |
+| `ReplayManager.playSound` (a replay's sound) | The game; `ReplaySoundTick` turns it back on for a replay playing in the replayer. |
+| `RunPsycsTest._animation`'s "toScreenBackwards" state | The game; `ShotKeepTick` (camera stays put) puts it at its end once after a frozen shot. |
+| `RunPsycsTest.curTime2ShowMenu` (through `tapToSkipPinspotterAnim`) | The game; `ShotKeepTick` (tap to skip with the camera frozen, skip the pinsetter). |
+| The inventory's custom balls (items with store ids 900001+) and their store entries | `CustomBallsTick` only (added in Practice, taken out when you leave, leftovers at the start). |
+| `ItemsVisualData._itemDatas` records and `DLCMemoryCash.loadedTextures` / `loadedVersions` entries with ids 991000+ | `CustomBallsTick` only (`CbLookEnsure`; the game's own ids are never touched). |
+| A store ball's `RGmin` / `RGmax` / `RGmax1`, and the ball's inertia tensor's intermediate axis | The game; `CbCoreTick` while Real core is on in Practice (keeps `sCbCoreOrig`, puts them back). |
 
 ## 8. How to...
 
@@ -259,15 +364,44 @@ the game, what it undoes.
   isn't false/0, the key in `Engine.mm` (load and save) and `Engine.cpp` (`BFConfigJson` and `BFConfigSet`), the
   menu row on both platforms (`Menu.mm`, `Menu.java` via `Config.set`). `static_checks.py` fails if a key is
   missing anywhere.
-- **Add a tick**: a `static void SomethingTick()` in Game.mm and Game.cpp (in a shared block if it's game logic),
-  called from `BFEngineTick` or a parent tick; name it in section 4 above; give it a debug info line.
-- **Add a shared block**: identical text on both platforms between two marker lines, then add the markers to
-  `SHARED` in `tools/tests/static_checks.py`.
+- **Add a tick**: a `static void SomethingTick()` in the `src/shared/` file of its feature, called from `TickAll`
+  (`MainLoop.inc`) or a parent tick; name it in section 4 above; give it a debug info line.
+- **Add shared code**: a `src/shared/Name.inc` (plain C++, the header comment says what it is), then
+  `#include "shared/Name.inc"` at the same place in `src/Game.mm` and `android/native/Game.cpp`. Something only one
+  platform can do (a folder, the screen) is a helper declared at the top of `Core.inc` and defined in both Game files.
 - **Add a check**: a folder under `tools/tests/` with `run.py` (cut the live function with `function()`, compile
   with `build_and_run`), then a `run` line in `tools/tests/run_all.sh` and a row in `TEST_PLAN.md`.
+- **Emulator trial** (`.github/workflows/emulator.yml`, by hand or when `tools/emu/` changes; the game download is
+  kept between runs, `game_cache` to fetch it again): builds the patched
+  Android game, runs it in an Android 11 emulator (x86_64, ARM translation) and prints screenshots and logs into the
+  job log (`tools/emu/run.sh`, playing the steps in `tools/emu/scenario.txt`: waits, taps, swipes, screenshots,
+  BowlingPlus commands, and with the emulator's root the game's saved data: `prefs` prints it, `seed` writes
+  PlayerPrefs before `launch`, e.g. `TutorialComplete=1`, what the game's own skip saves; `waitui` waits for a button,
+  `when` / `unless` run a step only if the last answer has a text, so one scenario copes with the seed taking or not); `tools/emu/shots.py` turns a saved log back into pictures. BowlingPlus answers the trial
+  through `TestBridge` (Java, emulator only, senders with `android.permission.DUMP` only): `adb shell am broadcast -a
+  com.bowlingplus.TEST --es cmd debug` (or `log`, `set` with `--es arg key=value`, `skipTutorial`, and the
+  Android-only test tools `ui`, the buttons on screen, `click <name or label>`, and `tutorial state|popup|close|skip`,
+  the game's `TutorialManager` through its own methods, and `storeBalls`, every store ball with every field the game keeps for
+  it (its trajectories too) plus its friction tables, `Client.Core.Constants`, the power-to-weight table
+  (`Parser.StatsParser`) and the player's strength, for the custom ball import (`docs/BALL_IMPORT.md`, `VERIFIED_NOTES.md` 11c), and `importBall <link>`, the custom ball import as the menu's Import button does it (`Menu.importBallNow`): `BFTestUi` / `BFTestClick` / `BFTestTutorial` /
+  `BFTestStoreBalls`) runs
+  `N.call` and prints the answer to logcat (tag `BowlingPlusTest`). The translator stops on the game's `SEVL` (spin-wait hint, "Undefined instruction
+  0xd50320bf"), so the emulator's copy has `SEVL` / `WFE` made NOPs in the arm64 libraries' code
+  (`tools/emu/nop_hints.py`, never for the APK people install).
+- **Read the game's code** for a class: the iOS build workflow's "game report" (by hand) runs Il2CppDumper, and
+  `tools/dev/disasm_report.py` (CLASSES: classes or `Class$$Method`, with their callers) and `tools/dev/dump_classes.py`
+  (DUMP_CLASSES: a regex of class names, full declarations) print into the log.
 - **Look up the game's own names** (classes, fields, scene objects and their UI layout, line materials):
   `tools/dev/game_report.py` on the game IPA, or run the iOS build workflow by hand with "game report" ticked and
   read the report from the log (`gh run view <id> --log`, between the GAME REPORT lines).
+- **See what a push changed** (the diff viewer, for anyone, no code reading needed): `.github/workflows/diffview.yml`
+  runs `tools/diffview/gen.py` on every push to test or main and publishes `tools/diffview/site/index.html` to GitHub
+  Pages. The page looks like the iOS menu (read from `src/Menu.mm` each push): a red bubble on each feature, card and
+  tab a push changed; a feature shows its changes (what changed, why: the commit's sentence about it, the code's own
+  comment, the diff) and the code that runs it (functions that read its `gBF` field or call its `BF*` functions, and
+  those only they reach), opened from raw.githubusercontent.com at that commit. Changes outside the features are on
+  the Other tab in plain-named groups of files. The entries live on the branch `diffview-data` (one JSON per push).
+  A repository secret `ANTHROPIC_API_KEY` (optional) adds a one-line description per change.
 - **After any change**: `python3 tools/codemap/gen.py`, then `sh tools/tests/run_all.sh`.
 
 <!-- BEGIN GENERATED (tools/codemap/gen.py) -->
@@ -281,7 +415,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | Key | Field | What it is |
 |---|---|---|
 | `tex` | `textureFix` | Match Up BP / Pearl skin fix (looks only, works everywhere) |
-| `pin` | `pinFix` | continuous collision for pins + ball (Practice only) |
 | `speed` | `speedMult` | ball speed multiplier 1...5 (Practice only) |
 | `spin` | `spinMult` | ball spin (RPM) multiplier 1...17 (Practice only) |
 | `menuHelp` | `menuHelp` | show every description in the shake menu (off: they stay hidden) |
@@ -289,7 +422,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `mask` | `lastPinMask` | bit i set = pin (i+1) standing |
 | `auto` | `spareAuto` | rack lastPinMask every frame without asking |
 | `fps120` | `fps120` | 120 FPS mode (needs CADisableMinimumFrameDurationOnPhone in Info.plist) |
-| `pinSpec2` | `pinSpec` | experimental: pins (never the ball) use speculative collisions |
 | `privacyOK` | `privacyOK` | you accepted the My.Games privacy page once: it's pressed for you, out of sight, from now on |
 | `unstick` | `unstick` | time limits for loading waits / spinners that can hang forever |
 | `ipv4` | `gameIPv4` | resolve the game's servers to IPv4 only (their IPv6 doesn't answer) |
@@ -319,7 +451,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `roRamps` | `roRamps` | ...which obstacles it uses (all on by default, set in BFLoadConfig) |
 | `roStools` | `roStools` | ...which obstacles it uses (all on by default, set in BFLoadConfig) |
 | `roGates` | `roGates` | ...which obstacles it uses (all on by default, set in BFLoadConfig) |
-| `backupBall` | `backupBall` | Practice: the ball's spin mirrored at release (hooks the other way) |
 | `loftSwipe` | `loftSwipe` | ...the LOFT slider hides at the right edge until swiped in |
 | `oilReal` | `oilReal` | Practice: realistic oil (src/OilWear.h): the ball wears the lane by its cover, speed and revs |
 | `oilWearX` | `oilWearX` | ...wear speed: 0 Real (x1), 1 Faster (x2), 2 Fastest (x4) |
@@ -335,6 +466,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `trajFade` | `trajFade` | ...fades toward the pins |
 | `trajLength` | `trajLength` | ...how much of the line shows, 0.25-1 (1, set in BFLoadConfig) |
 | `replayNotch` | `replayNotch` | the replay's scoreboard and Select shot below a notch / Dynamic Island (on, set in BFLoadConfig) |
+| `keepBoard` | `keepBoard` | 1.8.1: the next shot starts on the board you started this one from (Practice; src/ShotKeep.h) |
+| `camStill` | `camStill` | 1.8.1: the camera stays where it was when the ball left your hand (looks only, everywhere) |
+| `autoAdvance` | `autoAdvance` | 1.8.1: skip the pinsetter after each shot (the game's own tap to skip; not in the tutorial) |
+| `realCore` | `realCore` | 1.8.2: every ball with known specs rolls with its real RG, differential and asymmetry (Practice; src/BallCores.h) |
 | `pinFricV2` | `(marker)` | - |
 
 ### Per-frame ticks (who calls each)
@@ -342,198 +477,122 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | Tick | File | Called from |
 |---|---|---|
 | `BFEngineGuardTick` | `android/native/Engine.cpp` | `N_tick` |
-| `ArsenalTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `BFEngineTick` | `android/native/Game.cpp` | `N_tick` |
-| `BackupTick` | `android/native/Game.cpp` | `Bp175Tick` |
-| `BallCCDTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `BallStatsTick` | `android/native/Game.cpp` | `Bp175Tick` |
-| `BannerTopTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `BgTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `Bp175Tick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `Bp177Tick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `Bp179Tick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `CurrentBallTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `DampTick` | `android/native/Game.cpp` | `Bp175Tick` |
-| `DiagTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `FpsTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `GameLoggerTick` | `android/native/Game.cpp` | `DiagTick` |
-| `GameModeTick` | `android/native/Game.cpp` | `Bp175Tick` |
-| `InHandFallbackTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `KeepOilTick` | `android/native/Game.cpp` | `Bp177Tick` |
-| `LaneRefTick` | `android/native/Game.cpp` | `Bp175Tick` |
-| `LoftTick` | `android/native/Game.cpp` | `Bp175Tick` |
-| `NoTapTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `NotchTick` | `android/native/Game.cpp` | `Bp179Tick` |
-| `OilBreakdownTick` | `android/native/Game.cpp` | `OilTick` |
-| `OilCustomTick` | `android/native/Game.cpp` | `OilTick` |
-| `OilInvisibleTick` | `android/native/Game.cpp` | `OilTick` |
-| `OilMirrorTick` | `android/native/Game.cpp` | `OilTick` |
-| `OilThicknessTick` | `android/native/Game.cpp` | `OilTick` |
-| `OilTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `OverlayFpsTick` | `android/native/Game.cpp` | `FpsTick` |
-| `OwDispTick` | `android/native/Game.cpp` | `Bp177Tick` |
-| `OwGripTick` | `android/native/Game.cpp` | `Bp177Tick`, `SpinTick` |
-| `OwRingsTick` | `android/native/Game.cpp` | `Bp177Tick` |
-| `OwTextTick` | `android/native/Game.cpp` | `Bp177Tick` |
-| `OwWearTick` | `android/native/Game.cpp` | `Bp177Tick` |
-| `PinImageTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `PinPhysTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `PinTurnTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `PinsetterTurnTick` | `android/native/Game.cpp` | `PinTurnTick` |
-| `RampsScoreTick` | `android/native/Game.cpp` | `GameModeTick` |
-| `RampsTick` | `android/native/Game.cpp` | `Bp175Tick` |
-| `RateTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `ReplayOilTick` | `android/native/Game.cpp` | `OilMirrorTick` |
-| `RoFallTick` | `android/native/Game.cpp` | `RampsTick` |
-| `RoMoveTick` | `android/native/Game.cpp` | `RampsTick`, `RoReplayTick` |
-| `RoPinsTick` | `android/native/Game.cpp` | `RampsTick` |
-| `RoRackTick` | `android/native/Game.cpp` | `RampsTick` |
-| `RoReplayTick` | `android/native/Game.cpp` | `RampsTick` |
-| `RoSnapKeyTick` | `android/native/Game.cpp` | `RampsTick` |
-| `RoStoolsTick` | `android/native/Game.cpp` | `RoThrowTick` |
-| `RoThrowTick` | `android/native/Game.cpp` | `RampsTick` |
-| `SkinDataTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `SkinRefreshTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `SpareTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `SpeedTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `SpinTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `SpinnerTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `StuckTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `SweeperBannerTick` | `android/native/Game.cpp` | `PinTurnTick` |
-| `TrajTick` | `android/native/Game.cpp` | `Bp179Tick` |
-| `TutorialTick` | `android/native/Game.cpp` | `BFEngineTick` |
-| `ArsenalTick` | `src/Game.mm` | `BFEngineTick` |
-| `BFEngineTick` | `src/Game.mm` | `tick:` |
-| `BackupTick` | `src/Game.mm` | `Bp175Tick` |
-| `BallCCDTick` | `src/Game.mm` | `BFEngineTick` |
-| `BallStatsTick` | `src/Game.mm` | `Bp175Tick` |
-| `BannerTopTick` | `src/Game.mm` | `BFEngineTick` |
-| `BgTick` | `src/Game.mm` | `BFEngineTick` |
-| `Bp175Tick` | `src/Game.mm` | `BFEngineTick` |
-| `Bp177Tick` | `src/Game.mm` | `BFEngineTick` |
-| `Bp179Tick` | `src/Game.mm` | `BFEngineTick` |
-| `CurrentBallTick` | `src/Game.mm` | `BFEngineTick` |
-| `DampTick` | `src/Game.mm` | `Bp175Tick` |
-| `DiagTick` | `src/Game.mm` | `BFEngineTick` |
-| `FpsTick` | `src/Game.mm` | `BFEngineTick` |
-| `GameLoggerTick` | `src/Game.mm` | `DiagTick` |
-| `GameModeTick` | `src/Game.mm` | `Bp175Tick` |
-| `InHandFallbackTick` | `src/Game.mm` | `BFEngineTick` |
-| `KeepOilTick` | `src/Game.mm` | `Bp177Tick` |
-| `LaneRefTick` | `src/Game.mm` | `Bp175Tick` |
-| `LoftTick` | `src/Game.mm` | `Bp175Tick` |
-| `NoTapTick` | `src/Game.mm` | `BFEngineTick` |
-| `NotchTick` | `src/Game.mm` | `Bp179Tick` |
-| `OilBreakdownTick` | `src/Game.mm` | `OilTick` |
-| `OilCustomTick` | `src/Game.mm` | `OilTick` |
-| `OilInvisibleTick` | `src/Game.mm` | `OilTick` |
-| `OilMirrorTick` | `src/Game.mm` | `OilTick` |
-| `OilThicknessTick` | `src/Game.mm` | `OilTick` |
-| `OilTick` | `src/Game.mm` | `BFEngineTick` |
-| `OwDispTick` | `src/Game.mm` | `Bp177Tick` |
-| `OwGripTick` | `src/Game.mm` | `Bp177Tick`, `SpinTick` |
-| `OwRingsTick` | `src/Game.mm` | `Bp177Tick` |
-| `OwTextTick` | `src/Game.mm` | `Bp177Tick` |
-| `OwWearTick` | `src/Game.mm` | `Bp177Tick` |
-| `PinImageTick` | `src/Game.mm` | `BFEngineTick` |
-| `PinPhysTick` | `src/Game.mm` | `BFEngineTick` |
-| `PinTurnTick` | `src/Game.mm` | `BFEngineTick` |
-| `PinsetterTurnTick` | `src/Game.mm` | `PinTurnTick` |
-| `RampsScoreTick` | `src/Game.mm` | `GameModeTick` |
-| `RampsTick` | `src/Game.mm` | `Bp175Tick` |
-| `RateTick` | `src/Game.mm` | `BFEngineTick` |
-| `ReplayOilTick` | `src/Game.mm` | `OilMirrorTick` |
-| `RoFallTick` | `src/Game.mm` | `RampsTick` |
-| `RoMoveTick` | `src/Game.mm` | `RampsTick`, `RoReplayTick` |
-| `RoPinsTick` | `src/Game.mm` | `RampsTick` |
-| `RoRackTick` | `src/Game.mm` | `RampsTick` |
-| `RoReplayTick` | `src/Game.mm` | `RampsTick` |
-| `RoSnapKeyTick` | `src/Game.mm` | `RampsTick` |
-| `RoStoolsTick` | `src/Game.mm` | `RoThrowTick` |
-| `RoThrowTick` | `src/Game.mm` | `RampsTick` |
-| `SkinDataTick` | `src/Game.mm` | `BFEngineTick` |
-| `SkinRefreshTick` | `src/Game.mm` | `BFEngineTick` |
-| `SpareTick` | `src/Game.mm` | `BFEngineTick` |
-| `SpeedTick` | `src/Game.mm` | `BFEngineTick` |
-| `SpinTick` | `src/Game.mm` | `BFEngineTick` |
-| `SpinnerTick` | `src/Game.mm` | `BFEngineTick` |
-| `StuckTick` | `src/Game.mm` | `BFEngineTick` |
-| `SweeperBannerTick` | `src/Game.mm` | `PinTurnTick` |
-| `TrajTick` | `src/Game.mm` | `Bp179Tick` |
-| `TutorialTick` | `src/Game.mm` | `BFEngineTick` |
 | `PrivacyTick` | `src/Privacy.mm` | `BFPrivacyStart` |
+| `ArsenalTick` | `src/shared/ArsenalSearch.inc` | `TickAll` |
+| `BannerTopTick` | `src/shared/Banner.inc` | `TickAll` |
+| `CbCoreTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
+| `CbProbeTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
+| `CustomBallsTick` | `src/shared/CustomBalls.inc` | `TickAll` |
+| `BgTick` | `src/shared/EngineMethods.inc` | `TickAll` |
+| `NoTapTick` | `src/shared/GameModes.inc` | `TickAll` |
+| `FpsTick` | `src/shared/HighFps.inc` | `TickAll` |
+| `OverlayFpsTick` | `src/shared/HighFps.inc` | `FpsTick` |
+| `BFEngineTick` | `src/shared/MainLoop.inc` | `tick:` |
+| `OilTick` | `src/shared/MainLoop.inc` | `TickAll` |
+| `OilThicknessTick` | `src/shared/OilColors.inc` | `OilTick` |
+| `OilCustomTick` | `src/shared/OilCustom.inc` | `OilTick` |
+| `OilInvisibleTick` | `src/shared/OilInvisible.inc` | `OilTick` |
+| `OilBreakdownTick` | `src/shared/OilMirror.inc` | `OilTick` |
+| `OilMirrorTick` | `src/shared/OilMirror.inc` | `OilTick` |
+| `ReplayOilTick` | `src/shared/OilMirror.inc` | `OilMirrorTick` |
+| `PinImageTick` | `src/shared/PinImage.inc` | `TickAll` |
+| `PinPhysTick` | `src/shared/PinPhysics.inc` | `TickAll` |
+| `RateTick` | `src/shared/PinPhysics.inc` | `TickAll` |
+| `PinTurnTick` | `src/shared/PinTurn.inc` | `TickAll` |
+| `PinsetterTurnTick` | `src/shared/PinTurn.inc` | `PinTurnTick` |
+| `SweeperBannerTick` | `src/shared/PinTurn.inc` | `PinTurnTick` |
+| `BallStatsTick` | `src/shared/PlayTools.inc` | `Bp175Tick` |
+| `Bp175Tick` | `src/shared/PlayTools.inc` | `TickAll` |
+| `DampTick` | `src/shared/PlayTools.inc` | `Bp175Tick` |
+| `GameModeTick` | `src/shared/PlayTools.inc` | `Bp175Tick` |
+| `HandTick` | `src/shared/PlayTools.inc` | `Bp175Tick` |
+| `LaneRefTick` | `src/shared/PlayTools.inc` | `Bp175Tick` |
+| `LoftTick` | `src/shared/PlayTools.inc` | `Bp175Tick` |
+| `RampsScoreTick` | `src/shared/PlayTools.inc` | `GameModeTick` |
+| `RampsTick` | `src/shared/PlayTools.inc` | `Bp175Tick` |
+| `RoFallTick` | `src/shared/PlayTools.inc` | `RampsTick` |
+| `RoMoveTick` | `src/shared/PlayTools.inc` | `RampsTick`, `RoReplayTick` |
+| `RoPinsTick` | `src/shared/PlayTools.inc` | `RampsTick` |
+| `RoRackTick` | `src/shared/PlayTools.inc` | `RampsTick` |
+| `RoReplayTick` | `src/shared/PlayTools.inc` | `RampsTick` |
+| `RoSnapKeyTick` | `src/shared/PlayTools.inc` | `RampsTick` |
+| `RoStoolsTick` | `src/shared/PlayTools.inc` | `RoThrowTick` |
+| `RoThrowTick` | `src/shared/PlayTools.inc` | `RampsTick` |
+| `Bp177Tick` | `src/shared/RealisticOil.inc` | `TickAll` |
+| `KeepOilTick` | `src/shared/RealisticOil.inc` | `Bp177Tick` |
+| `OwDispTick` | `src/shared/RealisticOil.inc` | `Bp177Tick` |
+| `OwGripTick` | `src/shared/RealisticOil.inc` | `Bp177Tick`, `SpinTick` |
+| `OwRingsTick` | `src/shared/RealisticOil.inc` | `Bp177Tick` |
+| `OwTextTick` | `src/shared/RealisticOil.inc` | `Bp177Tick` |
+| `OwWearTick` | `src/shared/RealisticOil.inc` | `Bp177Tick` |
+| `InHandFallbackTick` | `src/shared/SkinInHand.inc` | `TickAll` |
+| `CurrentBallTick` | `src/shared/Skins.inc` | `TickAll` |
+| `SkinDataTick` | `src/shared/Skins.inc` | `TickAll` |
+| `SkinRefreshTick` | `src/shared/Skins.inc` | `TickAll` |
+| `BallCCDTick` | `src/shared/SpeedSpinSpare.inc` | `TickAll` |
+| `SpareTick` | `src/shared/SpeedSpinSpare.inc` | `TickAll` |
+| `SpeedTick` | `src/shared/SpeedSpinSpare.inc` | `TickAll` |
+| `SpinTick` | `src/shared/SpeedSpinSpare.inc` | `TickAll` |
+| `DiagTick` | `src/shared/Startup.inc` | `TickAll` |
+| `GameLoggerTick` | `src/shared/Startup.inc` | `DiagTick` |
+| `SpinnerTick` | `src/shared/Startup.inc` | `TickAll` |
+| `StuckTick` | `src/shared/Startup.inc` | `TickAll` |
+| `TutorialTick` | `src/shared/Startup.inc` | `TickAll` |
+| `Bp179Tick` | `src/shared/Trajectory.inc` | `TickAll` |
+| `NotchTick` | `src/shared/Trajectory.inc` | `Bp179Tick` |
+| `TrajTick` | `src/shared/Trajectory.inc` | `Bp179Tick` |
+| `Bp181Tick` | `src/shared/YourShot.inc` | `TickAll` |
+| `ReplaySoundTick` | `src/shared/YourShot.inc` | `Bp181Tick` |
+| `ShotKeepTick` | `src/shared/YourShot.inc` | `Bp181Tick` |
 
-### iOS (`src/`)
+### Shared by both platforms (`src/shared/`)
 
-#### `src/BPConfigStore.h` (3)
+#### `src/shared/ArsenalOrder.inc` (7)
 
 | Function | What it does |
 |---|---|
-| `inline int BPCfgPick(int file, int backup, int old, bool *loaded)` | Which candidate to load (BPCFG_*), and whether that counts as loaded (saving allowed). |
-| `inline bool BPCfgMaySave(BPCfgState &s)` | Called at the top of every save: false (and counted) until a load has finished. |
-| `inline std::string BPCfgLine(const BPCfgState &s, bool active, bool dataLocked)` | The "settings:" line for Copy debug info. |
+| `static void ArsNameC(void *item, char *buf, size_t size)` | (for the shared Arsenal order block below) |
+| **Arsenal order (1.7.5)** | |
+| `static void ArsResolve(void *it)` | - |
+| `static float ArsField(void *it, int i)` | - |
+| `static float ArsValue(void *it, int key)` | - |
+| `static int ArsSortWanted()` | key \| 0x100 for high to low (Z to A); 0 = the game's order |
+| `static void ArsSortItems(void **items, int n, int sort)` | - |
+| `static void ArsSortDebug(char *buf, size_t size)` | - |
 
-#### `src/BPTexture.mm` (7)
-
-| Function | What it does |
-|---|---|
-| `static inline float Hash(int x, int y)` | - |
-| `static inline float Fade(float t)` | - |
-| `static float Noise(float x, float y)` | - |
-| `static float Fbm(float x, float y)` | - |
-| `static inline float Mix(float a, float b, float t)` | - |
-| `static inline float Step(float e0, float e1, float x)` | - |
-| `NSData *BFMakeMatchUpBPTexturePNG(int size)` | - |
-
-#### `src/Backup.mm` (1)
+#### `src/shared/ArsenalSearch.inc` (3)
 
 | Function | What it does |
 |---|---|
-| `NSString *BFWriteBackup(void)` | - |
+| `void BFSetArsenalQuery(const Str &q)` | - |
+| `static void ResetArsenalScroll(void *ars)` | The game itself calls ResetScroll() after building the list: it re-counts the items and resizes the scroll area. |
+| `static void ArsenalTick()` | - |
 
-#### `src/BallCovers.h` (4)
-
-| Function | What it does |
-|---|---|
-| `inline std::string BPBallKey(const char *name)` | " pitch black " for "PITCH-BLACK": lower case, anything but letters, digits and '/' is a space, padded. |
-| `inline int BPBallCover(const char *name, int *how)` | The cover for a ball name (BP_REACTIVE / BP_URETHANE / BP_PLASTIC); *how says why (BP_HOW_*). |
-| `inline const char *BPCoverName(int cover)` | - |
-| `inline const char *BPCoverHow(int how)` | - |
-
-#### `src/Dns.mm` (7)
+#### `src/shared/BPTexture.inc` (7)
 
 | Function | What it does |
 |---|---|
-| **Photon (the game's network library) resolves the server name and, in** | |
-| `static bool IsGameHost(const char *node)` | - |
-| `static void LogOnce(const char *node, NSString *what)` | - |
-| `static int BF_getaddrinfo(const char *node, const char *service, const struct addrinfo *hints, struct addri...` | - |
-| `static int Rebind(const struct mach_header_64 *mh, intptr_t slide, const char *symbol, void *replacement)` | Point every import slot for `symbol` in one loaded image at `replacement`. |
-| `static void BFDnsImageAdded(const struct mach_header *mh, intptr_t slide)` | Unity's app loads UnityFramework on demand (NSBundle load from main), after BowlingPlus starts, so the filter is attached when that image... |
-| `void BFDnsHookStart(void)` | - |
-| `int BFDnsHookSlots(void)` | - |
+| `inline float Hash(int x, int y)` | - |
+| `inline float Fade(float t)` | - |
+| `inline float Noise(float x, float y)` | - |
+| `inline float Fbm(float x, float y)` | - |
+| `inline float Mix(float a, float b, float t)` | - |
+| `inline float Step(float e0, float e1, float x)` | - |
+| `static std::vector<uint8_t> MatchUpBPTexturePNG(int size)` | - |
 
-#### `src/Engine.mm` (12)
-
-| Function | What it does |
-|---|---|
-| `void BFMarkHealthy(void)` | - |
-| `void BFExitSafeMode(void)` | - |
-| `void BFLog(NSString *fmt, ...)` | - |
-| `NSString *BFFilesDir(void)` | Library/Application Support/BowlingPlus |
-| `bool BFWriteJsonFile(NSString *name, id obj)` | Writes a plist-type object (dictionary / array) as JSON, atomically, readable after the first unlock. |
-| `id BFReadJsonFile(NSString *name)` | - |
-| `static int CfgCandidate(NSString *path, NSDictionary **out, NSData **raw)` | One place the settings might be |
-| `void BFLoadConfig(void)` | Loads the settings (BPConfigStore.h has the rules): config.json, else config.bak.json (the last file that loaded fine), else the NSUserDe... |
-| `void BFSaveConfig(void)` | - |
-| `- (void)tick:(CADisplayLink *)link` | - |
-| `static void BFEngineStart(void)` | - |
-| `void BFStart(void)` | - |
-
-#### `src/Game.mm` (361)
+#### `src/shared/Banner.inc` (2)
 
 | Function | What it does |
 |---|---|
+| **the sweeper's banner stays in front of the bar (everywhere, looks only)** | |
+| `static void BannerTopFind(void *logo, void *bar)` | - |
+| `static void BannerTopTick()` | - |
+
+#### `src/shared/Core.inc` (24)
+
+| Function | What it does |
+|---|---|
+| **what each platform's Game file supplies (defined there, after the shared code)** | |
 | `static int BallCDM()` | Sweep-based CCD (ContinuousDynamic) only follows straight-line motion. |
 | **Names we look up once the game has loaded** | |
 | `static int Off(Il2CppClass *k, const char *name)` | - |
@@ -548,11 +607,13 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void *GameObjectOf(void *component)` | - |
 | `static void *GetComp(void *go, Il2CppObject *type)` | - |
 | `static void *GetCompInChildren(void *go, Il2CppObject *type)` | - |
-| `static NSString *NameOf(void *unityObject)` | - |
+| `static Str NameOf(void *unityObject)` | - |
 | `static void DontUnload(void *unityObject)` | HideFlags.DontUnloadUnusedAsset |
-| `static NSString *Squash(NSString *s)` | "Match-Up BP" -> "matchupbp" |
+| `static Str Squash(const Str &s)` | "Match-Up BP" -> "matchupbp" |
+| `static const std::vector<Json> &Items(const Json *j)` | - |
 | `static bool ReadList(void *list, ListView &lv)` | System.Collections.Generic.List<T> |
 | **Game state** | |
+| `static double TickNowUs()` | - |
 | `static void NotReady()` | - |
 | `static void *SeekFirst(Seek &k, Il2CppObject *type, int base, int cap)` | - |
 | `static bool AtMainMenu()` | The game's own main menu is up, so its startup (scene, data, login) is done. |
@@ -560,6 +621,286 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | **Pin physics fix** | |
 | `static void SetCDM(void *rb, int mode)` | - |
 | `static void *BallBody()` | - |
+
+#### `src/shared/CustomBalls.inc` (57)
+
+| Function | What it does |
+|---|---|
+| `static Str CbInGameLocked(const BPBallSpec &s)` | The store's name for the ball when the game already has it (else ""): such a ball isn't imported or used, since the player might not have... |
+| `static Str CbInGameText(const BPBallSpec &s, const Str &match)` | What the menu says when a ball is refused for being in the game. |
+| `static Str CbDir()` | - |
+| `static Str CbFile(int id, const char *what)` | - |
+| `static void CbReadLocked()` | balls.json -> sCbList (once) |
+| `static bool CbWriteLocked()` | - |
+| `static CbEntry *CbFindLocked(int id)` | - |
+| `static const char *CbGrit(int polishing)` | - |
+| `static Json CbSummary(const BPBallSpec &s, const BPBallGame &g)` | what the menu shows for a ball |
+| `Str BFBallPresetsJson()` | - |
+| `Str BFBallSetRg(int id, float rg, float diff)` | RG and differential you type in for a library ball (the page had none, or you have better numbers): its game numbers follow, and the game... |
+| `Str BFBallBrandsJson()` | "Find a ball" in the menu (no browser needed): the brands in the built-in list (src/BallCatalog.h), as [{brand, count, turntables}], and... |
+| `Str BFBallFindJson(const Str &brand, const Str &query)` | - |
+| `Str BFBallFetchUrl(const Str &link)` | The address to fetch for a product link (a Shopify store's product: its .json). |
+| `Str BFBallParse(const Str &url, const Str &body)` | Reads a fetched page; on success it waits for its photo (BFBallBuild), and its turntable frames if it has one (BFBallAddFrame first). |
+| `Str BFBallWeights(const Str &reply)` | The store's product search reply for the page read last (its weightsUrl): the 15 lb ball's RG / differential replace the page's. |
+| `bool BFBallAddFrame(int index, int count, const uint8_t *rgba, int w, int h)` | A turntable frame (index of count) of the page read last. |
+| `static bool CbShineCheckLocked(int id)` | - |
+| `static bool CbSaveSheetLocked(int id, const BPImage &sheet, const char *base)` | <id>_<base>.png and .rgba |
+| `Str BFBallBuild(const uint8_t *rgba, int w, int h)` | The photo of the page read last (RGBA, rows top to bottom): builds the ball's sheet (from its turntable when all its frames came, else fr... |
+| `Str BFBallUsePicture(int id, const uint8_t *rgba, int w, int h)` | Your own picture for a library ball: a ball photo (a round ball on a plain or see-through background) goes through the same look as a web... |
+| `void BFBallUseSitePicture(int id)` | Back to the sheet made from the website. |
+| `Str BFBallListJson()` | The library for the menu: [{id, active, custom, turntable, name, brand, line, details, ...}]. |
+| `void BFBallSelect(int id)` | - |
+| `void BFBallRemove(int id)` | - |
+| `Str BFBallStatus()` | - |
+| `bool BFBallPreview(float angle, uint8_t *out, int w, int h)` | One frame of the menu's spinning ball in use (RGBA, w x h). |
+| `static void CbSetStatus(const Str &s)` | - |
+| `static void *CbHolder()` | - |
+| `static void *CbInventory(void *holder)` | ItemHolder._inventory (InventoryItemHolder) |
+| `static int CbOff(void *obj, const char *name)` | A field's offset by name, looked up once per class (these classes don't change while the game runs). |
+| `static void CbSetF(void *obj, const char *name, float v)` | - |
+| `static void CbSetI(void *obj, const char *name, int v)` | - |
+| `static void *CbItemByShop(void *holder, int shopId)` | the item the game holds for a store id (or null) |
+| `static void CbInventoryChanged(void *holder, bool save)` | the rack and arsenal refresh; the local copy saved |
+| `static bool CbIsOursId(int sid)` | - |
+| `static void CbLeaveCurrent(void *holder)` | The ball in your hand isn't ours any more: the game's current ball becomes another owned ball. |
+| `static std::vector<void *> CbOurItems(void *holder)` | Every ball of ours in the game's inventory (ids 900001..900999), from its own list. |
+| `static void CbRemoveAll(bool leftovers)` | Takes our ball out (leaving Practice, another ball chosen) or any left over from an earlier run. |
+| `static void *CbTemplate()` | A store ball to copy |
+| `static void CbApplyNumbers(CbLive &l, void *shop)` | our store entry's numbers (Real core decides the RG) |
+| `static void *CbLoadPng(const Str &path)` | a PNG file as a Texture2D (the game's own LoadImage) |
+| `static int CbTexDlc(int id)` | - |
+| `static bool CbCatalogEnsure(int dlc, int type, int sub)` | The game's catalog record for one of our skin ids (ItemsVisualData |
+| `static bool CbCacheDicts(void *&texD, void *&verD)` | DLCMemoryCash's two dictionaries (static; null until the game first loads a skin). |
+| `static bool CbCacheSet(int dlc, void *tex)` | DLCMemoryCash: the loaded texture and its version for a skin id, so the game finds it already loaded. |
+| `static bool CbCacheHas(int dlc)` | still in the cache (the game can clear it) |
+| `static bool CbLookEnsure(CbLive &l, bool force)` | Our sheet and picture loaded and in the catalog and cache (again if the game freed them). |
+| `static bool CbAdd(CbLive &l, void *tmpl)` | - |
+| `static bool CbOnRack(void *item)` | Is our ball on the rack? |
+| `static void CbKeepRelease(CbLive &l)` | Its release settings, kept when you change them (the release screen writes them on the owned ball). |
+| `static int CbCoverFor(const Str &name)` | The realistic-oil cover of the ball in use by its name, or -1 (RealisticOil.inc asks this first). |
+| `static void CbCoreRestore()` | - |
+| `static void CbCoreTick(bool practice)` | - |
+| `static void CustomBallsTick()` | Every frame: the ball in use into the game in Practice, out of it otherwise; its look; Real core. |
+| `static void CbProbeTick()` | - |
+| `static Str CustomBallsLine()` | Copy debug info's line. |
+
+#### `src/shared/DebugInfo.inc` (3)
+
+| Function | What it does |
+|---|---|
+| **the game's two-lane system (read-only, for Copy debug info)** | |
+| `static void FieldText(void *obj, Il2CppClass *k, const char *name, char *out, size_t n)` | - |
+| `static void LaneDebug(char *buf, size_t size)` | - |
+| `Str BFDebugInfo(void)` | - |
+
+#### `src/shared/EngineMethods.inc` (13)
+
+| Function | What it does |
+|---|---|
+| `Str BFBgImagePath(void)` | Shared by src/Game.mm and android/native/Game.cpp (each includes it at the same place, so it sees the same names around it). |
+| **engine methods for the two parts below, found by full signature on first use** | |
+| `static const MethodInfo *XM(Il2CppClass *k, const char *name, int argc, const char *t0 = nullptr, const cha...` | - |
+| `static void ExtraResolve()` | - |
+| `static bool NameStarts(void *obj, const char *prefix)` | - |
+| **the game's own pin picture, for the pin library's "Off" preview (looks only)** | |
+| `static bool GamePinPNG(std::vector<uint8_t> &png)` | - |
+| **your own alley background (looks only)** | |
+| `static bool BgFileStamp(const std::string &path, double &stamp)` | - |
+| `static void BgDropTexture()` | - |
+| `static bool BgLoad()` | bg_image.png -> texture + 3 sprites (when it changed) |
+| `static void BgFindPanels()` | The panels (OBJ_BG_banner_<n>_940x850 Images) and their TitleSubcanvas, found once and kept. |
+| `static void BgShowTitles(bool show)` | - |
+| `static void BgApply(bool on)` | - |
+| `static void BgTick()` | - |
+| `static void BgDebug(char *buf, size_t size)` | - |
+
+#### `src/shared/GameModes.inc` (6)
+
+| Function | What it does |
+|---|---|
+| **the game's own settings, for the game modes** | |
+| `static void *GameSettingsNow()` | - |
+| `static int GameSettingGet(int type)` | - |
+| `static bool GameSettingSet(int type, int value, bool save)` | save: through GameParams (as the game's own menu does) |
+| **game mode: 9-pin no-tap (Practice)** | |
+| `static bool NtPinStanding(int i, void *go)` | - |
+| `static void NoTapTick()` | - |
+| `static void NoTapDebug(char *buf, size_t size)` | - |
+
+#### `src/shared/HighFps.inc` (5)
+
+| Function | What it does |
+|---|---|
+| **120 FPS mode** | |
+| `static void SetTargetFps(int v)` | - |
+| `static int HighFps()` | High frame rate mode's target: the screen's top refresh rate at its resolution (BP.java: 120, 144 Hz...), or 120 if that isn't known or t... |
+| `static void OverlayFpsTick()` | - |
+| `static void FpsTick()` | - |
+| `Str BFFpsLine(void)` | - |
+
+#### `src/shared/MainLoop.inc` (8)
+
+| Function | What it does |
+|---|---|
+| `static void OilTick()` | Shared by src/Game.mm and android/native/Game.cpp (each includes it at the same place, so it sees the same names around it). |
+| **Every feature's per-frame work, in order.** | |
+| `static void TickAll()` | - |
+| `void BFEngineTick(void)` | - |
+| `Str BFStatusLine(void)` | - |
+| `Str BFBallLine(void)` | - |
+| `Str BFArsenalLine(void)` | - |
+| `static float InvokeFloat(const MethodInfo *m, void *obj, float fallback)` | - |
+| `static Str PathInfo(int id)` | "123 Text_X_Y.png" for the debug info |
+
+#### `src/shared/OilColors.inc` (6)
+
+| Function | What it does |
+|---|---|
+| **5) show oil thickness (display only)** | |
+| `static void HsvToRgb(float h, float s, float v, float out[3])` | - |
+| `static bool ThickApply(bool on)` | - |
+| `static void ThickRedrawIndex(int idx)` | redraw one pattern's cached picture with the current colors |
+| `static void OilThicknessTick()` | every 30 frames |
+| `static Str OilReport(bool live)` | "Copy debug info" oil report: what the engine computed for the custom pattern next to what is on the lane right now, sampled every 5 ft o... |
+| `void BFOilApplyHue(void)` | called by the color picker: the next frame shows it |
+
+#### `src/shared/OilCustom.inc` (17)
+
+| Function | What it does |
+|---|---|
+| **4) custom patterns through the game's Kegel engine** | |
+| `static void *TemplateAsset(int index)` | a real pattern file, for the machine settings |
+| `static bool KegelSteps(void *pattern, const Json *fwd, const Json *rev)` | - |
+| `static Json KegelReadSteps(void *list)` | [[start, stop, loads, speed, endFeet], ...] |
+| `static Json KegelRun(int templateIndex, const Json *fwd, const Json *rev, int drop)` | Runs the game's Kegel engine. |
+| **BowlingPlus's copy of the game's Kegel drawing (Kegel.Drawer.Graph3DForward / Graph3DRever** | |
+| `static int NetRound(double x)` | .NET Math.Round: halves go to the even number |
+| `static void KegelEnds(const Json *fwdIn, const Json *revIn, bool exact, std::vector<KStep> &fwd, std::vecto...` | Step ends: exact = the sheet's "End" column; otherwise LoadScreen.get_EndFootage's new math. |
+| `static void KegelDraw(const std::vector<KStep> &fwd, const std::vector<KStep> &rev, int travel, float U[41]...` | fillGaps (BowlingPlus improvement, custom patterns only): the game only carries oil past a board's LAST oiled foot. |
+| **Kegel-accurate oil, v2 (custom patterns, "Kegel-accurate oil" on)** | |
+| `static float KegelDensity(const KStep &k)` | - |
+| `static void KegelExactChainV(const std::vector<KStep> &fwdIn, const std::vector<KStep> &revIn, int drop, bo...` | Step ends from the sheet's loads and speeds. precise: the given ends are exact (Kegel's .Pattern file, the collection): use them as they... |
+| `static std::vector<KStep> KegelParseSteps(const Json *in)` | - |
+| `static void KegelDrawExactK(const std::vector<KStep> &fwd, const std::vector<KStep> &rev, int drop, int fee...` | - |
+| `static Json KegelDrawPattern(const Json *fwdIn, const Json *revIn, int drop, bool exact, bool custom, int f...` | - |
+| `static Str KegelSelfCheck(int index)` | Engine self-check for the oil report: draw one of the game's own patterns with our copy (its steps and brush drop as the game reads them)... |
+| `static void RestoreCustom()` | - |
+| `static void OilCustomTick()` | - |
+| **4b) the game's own patterns as Kegel steps (the editor's "Start from")** | |
+| `static const Json *BuiltinSpec(int idx, void *desc)` | - |
+| `Json BFOilBuiltinSpec(int idx)` | for the editor's "Start from" |
+
+#### `src/shared/OilInvisible.inc` (2)
+
+| Function | What it does |
+|---|---|
+| **3) invisible oil: hidden drawing + a random unlocked built-in pattern every game** | |
+| `static int RandomUnlockedOil(int avoid)` | returns OIL_SELECTED value (1 + list index), or -1 |
+| `static void OilInvisibleTick()` | - |
+
+#### `src/shared/OilLane.inc` (11)
+
+| Function | What it does |
+|---|---|
+| **Oil (practice)** | |
+| `static bool GridOf(void *arr, OilGrid &g)` | float[,]: bounds at +0x10, data at +0x20 |
+| `static void *OilGenerator()` | - |
+| `static bool OilList(ListView &lv)` | - |
+| `static void OilDescOffsets(void *desc)` | - |
+| `static int OilSelected()` | - |
+| `static void SetOilSelected(int v)` | - |
+| `static void *OilDescAt(int index)` | - |
+| `static void *CurrentOilDesc()` | - |
+| `static bool LiveIsClean(void *desc)` | live grid == clean grid (fresh oil, e.g. a new game) |
+| `static bool InPractice()` | - |
+| `static bool InPracticeOil()` | For the oil features a shot replay is still part of the practice game. |
+
+#### `src/shared/OilLibrary.inc` (6)
+
+| Function | What it does |
+|---|---|
+| **for the pattern library UI** | |
+| `bool BFOilReady(void)` | - |
+| `Json BFOilBuiltins(void)` | - |
+| `Json BFOilCompute(int templateIndex, const Json *fwd, const Json *rev, int drop, bool exact, int feet, bool...` | fwd and rev null: the game's own pattern at templateIndex (its steps, as the game reads them, and its drop). |
+| `void BFOilSetCustom(const Json *pattern)` | - |
+| `bool BFPracticeLobbyOpen(void)` | - |
+| `Str BFOilStatusLine(void)` | - |
+
+#### `src/shared/OilMirror.inc` (8)
+
+| Function | What it does |
+|---|---|
+| **1) mirror fix** | |
+| `static void SetOilWrap(void *tex)` | The flip needs the oil texture on Repeat, but the game makes each pattern's texture on Clamp when it first shows it (GenerateRG16Texture;... |
+| `static void OilPrewarmStep()` | - |
+| `static void ReplayOilTick()` | - |
+| `static void ReloadOilIndex(int idx)` | redraw one pattern's cached picture (carousel previews and the lane use these) |
+| `static void ApplyHueTo(void *mat)` | Oil color: the lane shader only takes a hue (_OilHue; it uses full saturation and brightness). |
+| `static void LaneLengthFix(void *mat, void *tex)` | - |
+| `static void OilMirrorTick()` | - |
+| **2) show breakdown after every shot** | |
+| `static void OilBreakdownTick()` | - |
+
+#### `src/shared/PinImage.inc` (7)
+
+| Function | What it does |
+|---|---|
+| **your own pin image (looks only)** | |
+| `Str BFPinImagePath(void)` | - |
+| `static void *PinImageTexture()` | - |
+| `static int PinMatIndex(void *mat)` | - |
+| `static void PinImageOn(void *mat, void *tex)` | - |
+| `static void PinImageRestore()` | - |
+| `static void PinImageTick()` | - |
+| `Str BFPinImageStatus(void)` | - |
+
+#### `src/shared/PinPhysics.inc` (20)
+
+| Function | What it does |
+|---|---|
+| **realistic pin physics (Practice)** | |
+| `static float PinFricRecommended()` | - |
+| `static float PinFriction()` | - |
+| `static bool PPResolve()` | - |
+| `static float PPFloat(const MethodInfo *m, void *obj, float def)` | - |
+| `static void PPCollect(void *tr, int depth)` | Every collider under the lane pins (the pin GameObject and two levels of children), and its material. |
+| `static void PPSet(int i, float sf, float df)` | - |
+| `static void PPRestore()` | - |
+| `static void PinPhysTick()` | - |
+| `static void PinPhysRack(int knocked, bool fullRack, unsigned leave)` | - |
+| **double physics rate (Practice, experimental)** | |
+| `static float RateManagedStep()` | - |
+| `static const uint8_t *RateFindGetter(const uint32_t *code, const char **why)` | In the native step getter's code: the first BL (the TimeManager getter), if the step is read right after it (ldr x?, [x0, #0x50] and ldr... |
+| `static uint8_t *RateTimeManager()` | - |
+| `static double RateStepAt(const uint8_t *tm, int off)` | a rational at tm+off, in seconds |
+| `static bool RateApply(bool on)` | - |
+| `static void RateSpeedCheck()` | - |
+| `static void RateTick()` | - |
+| `static void RateDebug(char *buf, size_t size)` | - |
+| `static void PinPhysStatus(char *buf, size_t size)` | - |
+| `static void PinPhysDebug(char *buf, size_t size)` | - |
+| `Str BFPinPhysStatus(void)` | for the menu |
+
+#### `src/shared/PinTap.inc` (9)
+
+| Function | What it does |
+|---|---|
+| **tap the game's pin layouts to pick pins (Practice)** | |
+| `static uint16_t StandingMask()` | - |
+| `uint16_t BFStandingMask(void)` | - |
+| `static bool ScreenWH(float &w, float &h)` | - |
+| `static bool ProjectPoint(void *cam, Vec3 p, float &x, float &y)` | world -> screen pixels (y up); false when behind the camera |
+| `static void *WorldCameraFor(int layer)` | the enabled camera that draws this layer to the screen, highest depth |
+| `static bool UiRectOnScreen(void *go, float r[4])` | a UI object's rectangle on screen, as 0..1 of the screen with y up: {minU, minV, maxU, maxV} |
+| `static bool ColliderRectOnScreen(void *col, float r[4])` | a collider's box on screen (the little screen under the ball return) |
+| `static bool Inside(const float r[4], float u, float v)` | with a little extra room for a fingertip |
+| `bool BFPinTapAt(float u, float v)` | u, v: the tap as 0..1 of the screen, v up. |
+
+#### `src/shared/PinTurn.inc` (19)
+
+| Function | What it does |
+|---|---|
 | **pins keep their turn (Practice)** | |
 | `static double PinNow()` | - |
 | `static Il2CppArray *TurnKegels()` | The kegels array (and its length) from the static InventaryData._instance: no object pointer kept around. |
@@ -582,203 +923,17 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TurnHookInstall()` | - |
 | `static void PinTurnTick()` | - |
 | `static void TurnDebug(char *buf, size_t size)` | - |
-| **your own pin image (looks only)** | |
-| `NSString *BFPinImagePath(void)` | - |
-| `static void *PinImageTexture()` | - |
-| `static int PinMatIndex(void *mat)` | - |
-| `static void PinImageOn(void *mat, void *tex)` | - |
-| `static void PinImageRestore()` | - |
-| `static void PinImageTick()` | - |
-| `NSString *BFPinImageStatus(void)` | - |
-| `static void BallCCDTick()` | continuous collision for the ball, while realistic pin physics or a speed boost is on |
-| **Ball speed (Practice only)** | |
-| `static void SpeedTick()` | - |
-| **Spin (RPM) boost (Practice only)** | |
-| `static void *SpinInventary()` | - |
-| `static void SpinGripRestore()` | - |
-| `static void SpinTick()` | - |
-| **Spare shooting mode (Practice only)** | |
-| `static bool ApplyPinMask(uint16_t mask)` | - |
-| `static void SpareTick()` | - |
-| `void BFApplySpareSelection(uint16_t mask)` | - |
-| `void BFSpareDismissed(void)` | Closed the picker with the X: no changes. |
-| `void BFApplySpareSelectionNow(uint16_t mask)` | Tapped a pin layout: re-rack exactly these pins right now (even all ten), and keep them if the game re-racks before you throw (switching... |
-| **Match Up skins (v1.1.1)** | |
-| `static Skin SkinForName(NSString *name)` | - |
-| `static void *FindShopItem(int shopId)` | - |
-| `static void *ShopItemOf(void *item)` | inventory item -> store entry (item_id, then base_ide) |
-| `static NSString *ItemName(void *item)` | - |
-| `static int SkinDlcOf(void *shopItem)` | the skin file the game would load, -1 = none |
-| `static int TexcOff(void *shopBall)` | mdl_Shop_Item_Ball.texc: which half of the file |
-| `static int TexcOf(void *shopBall)` | - |
-| `static void *ShopItemsList()` | ItemHolder._instance._shop._shopItems |
-| `static void *VisualData()` | - |
-| `static NSString *DlcPath(int id)` | the skin file's path inside the game's asset bundles |
-| `static NSSet<NSString *> *AppAssetNames()` | file names of every asset shipped in the app's bundles |
-| `static int Shipped(int id)` | 1 = its skin file ships with the app, 0 = it doesn't, -1 = can't tell |
-| `static int HalfOf(NSString *path, NSString *key)` | Two-ball files are named after both balls, first ball = left half = texc 0 (checked on device |
-| `static bool PathHas(NSString *path, NSString *key)` | - |
-| `static bool SetLink(void *item, int want, int texc, Link &L)` | Make getDLC(TEXTURE) on this store entry return `want`, showing half `texc`. |
-| `static void UndoLink(void *item, Link &L)` | - |
-| `static void SkinDataTick()` | - |
-| `static void CurrentBallTick()` | - |
-| `static void ReloadInHand(void *shopItem)` | same call the game makes when you pick up a ball |
-| `static void SkinRefreshTick()` | - |
-| `NSString *BFBgImagePath(void)` | - |
-| **engine methods for the two parts below, found by full signature on first use** | |
-| `static const MethodInfo *XM(Il2CppClass *k, const char *name, int argc, const char *t0 = nullptr, const cha...` | - |
-| `static void ExtraResolve()` | - |
-| `static bool NameStarts(void *obj, const char *prefix)` | - |
-| **the game's own pin picture, for the pin library's "Off" preview (looks only)** | |
-| `static bool GamePinPNG(std::vector<uint8_t> &png)` | - |
-| **your own alley background (looks only)** | |
-| `static bool BgFileStamp(const std::string &path, double &stamp)` | - |
-| `static void BgDropTexture()` | - |
-| `static bool BgLoad()` | bg_image.png -> texture + 3 sprites (when it changed) |
-| `static void BgFindPanels()` | The panels (OBJ_BG_banner_<n>_940x850 Images) and their TitleSubcanvas, found once and kept. |
-| `static void BgShowTitles(bool show)` | - |
-| `static void BgApply(bool on)` | - |
-| `static void BgTick()` | - |
-| `static void BgDebug(char *buf, size_t size)` | - |
-| **the sweeper's banner stays in front of the bar (everywhere, looks only)** | |
-| `static void BannerTopFind(void *logo, void *bar)` | - |
-| `static void BannerTopTick()` | - |
-| **realistic pin physics (Practice)** | |
-| `static float PinFricRecommended()` | - |
-| `static float PinFriction()` | - |
-| `static bool PPResolve()` | - |
-| `static float PPFloat(const MethodInfo *m, void *obj, float def)` | - |
-| `static void PPCollect(void *tr, int depth)` | Every collider under the lane pins (the pin GameObject and two levels of children), and its material. |
-| `static void PPSet(int i, float sf, float df)` | - |
-| `static void PPRestore()` | - |
-| `static void PinPhysTick()` | - |
-| `static void PinPhysRack(int knocked, bool fullRack, unsigned leave)` | - |
-| **double physics rate (Practice, experimental)** | |
-| `static float RateManagedStep()` | - |
-| `static const uint8_t *RateFindGetter(const uint32_t *code, const char **why)` | In the native step getter's code: the first BL (the TimeManager getter), if the step is read right after it (ldr x?, [x0, #0x50] and ldr... |
-| `static uint8_t *RateTimeManager()` | - |
-| `static double RateStepAt(const uint8_t *tm, int off)` | a rational at tm+off, in seconds |
-| `static bool RateApply(bool on)` | - |
-| `static void RateSpeedCheck()` | - |
-| `static void RateTick()` | - |
-| `static void RateDebug(char *buf, size_t size)` | - |
-| **the game's own settings, for the game modes** | |
-| `static void *GameSettingsNow()` | - |
-| `static int GameSettingGet(int type)` | - |
-| `static bool GameSettingSet(int type, int value, bool save)` | save: through GameParams (as the game's own menu does) |
-| **game mode: 9-pin no-tap (Practice)** | |
-| `static bool NtPinStanding(int i, void *go)` | - |
-| `static void NoTapTick()` | - |
-| `static void NoTapDebug(char *buf, size_t size)` | - |
-| `static void PinPhysStatus(char *buf, size_t size)` | - |
-| `static void PinPhysDebug(char *buf, size_t size)` | - |
-| `NSString *BFPinPhysStatus(void)` | for the menu |
-| `NSData *BFGamePinPNG(void)` | the game's current pin picture (for the pin library), main thread |
-| **last resort, ball in your hand only** | |
-| `static void *LoadPearlFrom(void *bundle)` | - |
-| `static void *LoadPearlTexture()` | - |
-| `static void *PearlTexture()` | - |
-| `static void *BPTexture()` | - |
-| `static void *MaterialOf(void *go)` | - |
-| `static void ApplySkinIfNeeded(void *comp, void *tex, int switchId)` | Hands a texture to the ball's own LoadDLCContentTexture.textureLoaded(), the code the game runs when a skin finishes loading. switchId (0... |
-| `static void InHandFallbackTick()` | every frame, so a wrong skin never flashes |
-| **Skip tutorial** | |
-| `void BFRequestSkipTutorial(void)` | - |
-| `static void ClearTutorialStage(void *tm)` | SkipTutorial() leaves its active stage behind. |
-| `static void TutorialTick()` | - |
-| **Don't get stuck connecting** | |
-| `static bool GOActive(void *go)` | - |
-| `static bool SectionActive(void *lw, int off)` | - |
-| `static void StuckTick()` | - |
-| **Spinner watchdog** | |
-| `static void SpinnerTick()` | - |
-| **Diagnostics: write the loading/connection state to the log whenever it changes** | |
-| `static int SInt(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
-| `static int SBool(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
-| `static NSString *SStr(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
-| `static NSString *QueueStrings(void *q)` | System.Collections.Generic.Queue<string>, read by field names |
-| `static void GameLoggerTick()` | more game output for the first 2 minutes |
-| `static void DiagTick()` | - |
-| **120 FPS mode** | |
-| `static bool PlistAllows120()` | - |
-| `static void SetTargetFps(int v)` | - |
-| `static int HighFps()` | High frame rate mode's target: the screen's top rate (120 on ProMotion), or 120 on a 60 Hz screen (it then just asks for more than it can... |
-| `static void FpsTick()` | - |
-| `NSString *BFFpsLine(void)` | - |
-| `static void ArsNameC(void *item, char *buf, size_t size)` | (for the shared Arsenal order block below) |
-| **Arsenal order (1.7.5)** | |
-| `static void ArsResolve(void *it)` | - |
-| `static float ArsField(void *it, int i)` | - |
-| `static float ArsValue(void *it, int key)` | - |
-| `static int ArsSortWanted()` | key \| 0x100 for high to low (Z to A); 0 = the game's order |
-| `static void ArsSortItems(void **items, int n, int sort)` | - |
-| `static void ArsSortDebug(char *buf, size_t size)` | - |
-| **Arsenal search** | |
-| `void BFSetArsenalQuery(NSString *q)` | - |
-| `static void ResetArsenalScroll(void *ars)` | The game itself calls ResetScroll() after building the list: it re-counts the items and resizes the scroll area. |
-| `static void ArsenalTick()` | - |
-| **Oil (practice)** | |
-| `static bool GridOf(void *arr, OilGrid &g)` | float[,]: bounds at +0x10, data at +0x20 |
-| `static void *OilGenerator()` | - |
-| `static bool OilList(ListView &lv)` | - |
-| `static void OilDescOffsets(void *desc)` | - |
-| `static int OilSelected()` | - |
-| `static void SetOilSelected(int v)` | - |
-| `static void *OilDescAt(int index)` | - |
-| `static void *CurrentOilDesc()` | - |
-| `static bool LiveIsClean(void *desc)` | live grid == clean grid (fresh oil, e.g. a new game) |
-| `static bool InPractice()` | - |
-| `static bool InPracticeOil()` | For the oil features a shot replay is still part of the practice game. |
-| **1) mirror fix** | |
-| `static void SetOilWrap(void *tex)` | The flip needs the oil texture on Repeat, but the game makes each pattern's texture on Clamp when it first shows it (GenerateRG16Texture;... |
-| `static void OilPrewarmStep()` | - |
-| `static void ReplayOilTick()` | - |
-| `static void ReloadOilIndex(int idx)` | redraw one pattern's cached picture (carousel previews and the lane use these) |
-| `static void ApplyHueTo(void *mat)` | Oil color: the lane shader only takes a hue (_OilHue; it uses full saturation and brightness). |
-| `static void LaneLengthFix(void *mat, void *tex)` | - |
-| `static void OilMirrorTick()` | - |
-| **2) show breakdown after every shot** | |
-| `static void OilBreakdownTick()` | - |
-| **3) invisible oil: hidden drawing + a random unlocked built-in pattern every game** | |
-| `static int RandomUnlockedOil(int avoid)` | returns OIL_SELECTED value (1 + list index), or -1 |
-| `static void OilInvisibleTick()` | - |
-| **4) custom patterns through the game's Kegel engine** | |
-| `static void *TemplateAsset(int index)` | a real pattern file, for the machine settings |
-| `static bool KegelSteps(void *pattern, NSArray *fwd, NSArray *rev)` | - |
-| `static NSArray *KegelReadSteps(void *list)` | [[start, stop, loads, speed, endFeet], ...] |
-| `static NSDictionary *KegelRun(int templateIndex, NSArray *fwd, NSArray *rev, int drop)` | Runs the game's Kegel engine. |
-| **BowlingPlus's copy of the game's Kegel drawing (Kegel.Drawer.Graph3DForward / Graph3DRever** | |
-| `static int NetRound(double x)` | .NET Math.Round: halves go to the even number |
-| `static void KegelEnds(NSArray *fwdIn, NSArray *revIn, bool exact, std::vector<KStep> &fwd, std::vector<KSte...` | Step ends: exact = the sheet's "End" column; otherwise LoadScreen.get_EndFootage's new math. |
-| `static void KegelDraw(const std::vector<KStep> &fwd, const std::vector<KStep> &rev, int travel, float U[41]...` | fillGaps (BowlingPlus improvement, custom patterns only): the game only carries oil past a board's LAST oiled foot. |
-| **Kegel-accurate oil, v2 (custom patterns, "Kegel-accurate oil" on)** | |
-| `static float KegelDensity(const KStep &k)` | - |
-| `static void KegelExactChainV(const std::vector<KStep> &fwdIn, const std::vector<KStep> &revIn, int drop, bo...` | Step ends from the sheet's loads and speeds. precise: the given ends are exact (Kegel's .Pattern file, the collection): use them as they... |
-| `static std::vector<KStep> KegelParseSteps(NSArray *in)` | - |
-| `static void KegelDrawExactK(const std::vector<KStep> &fwd, const std::vector<KStep> &rev, int drop, int fee...` | - |
-| `static NSDictionary *KegelDrawPattern(NSArray *fwdIn, NSArray *revIn, int drop, bool exact, bool custom, in...` | - |
-| `static NSString *KegelSelfCheck(int index)` | Engine self-check for the oil report: draw one of the game's own patterns with our copy (its steps and brush drop as the game reads them)... |
-| `static void RestoreCustom()` | - |
-| `static void OilCustomTick()` | - |
-| **4b) the game's own patterns as Kegel steps (the editor's "Start from")** | |
-| `static NSDictionary *BuiltinSpec(int idx, void *desc)` | - |
-| `NSDictionary *BFOilBuiltinSpec(int idx)` | for the editor's "Start from" |
-| **5) show oil thickness (display only)** | |
-| `static void HsvToRgb(float h, float s, float v, float out[3])` | - |
-| `static bool ThickApply(bool on)` | - |
-| `static void ThickRedrawIndex(int idx)` | redraw one pattern's cached picture with the current colors |
-| `static void OilThicknessTick()` | every 30 frames |
-| `static NSString *OilReport(bool live)` | "Copy debug info" oil report: what the engine computed for the custom pattern next to what is on the lane right now, sampled every 5 ft o... |
-| `void BFOilApplyHue(void)` | called by the color picker: the next frame shows it |
+
+#### `src/shared/PlayTools.inc` (74)
+
+| Function | What it does |
+|---|---|
 | **1.7.5: ball stats off, loft, game modes, ramps & obstacles** | |
 | `static void Bp175Log(const char *fmt, ...)` | - |
 | `static bool BpPractice()` | - |
 | `static bool BpBallPos(BFVec3 &p)` | - |
 | `static bool BpBallVel(void *rb, BFVec3 &v)` | - |
-| **hide the ball stats (looks only, everywhere)** | |
-| `static bool BsGetScale(void *tr, BFVec3 &s)` | - |
-| `static void BsSetScale(void *tr, BFVec3 s)` | - |
-| `static void BsHideUnder(void *comp, const char *path)` | - |
+| **hide the ball stats (looks only, everywhere): the game's own switch for them** | |
 | `static void BallStatsTick()` | - |
 | **loft (Practice)** | |
 | `static void LaneRefTick()` | where this lane is (the head pin, standing on its spot) |
@@ -850,16 +1005,19 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void RampsScoreTick()` | the best game in this mode, frame 1 to the end |
 | `int BFRampsLastScore(void)` | - |
 | `static void GameModeTick()` | - |
-| **backup ball (Practice): the spin mirrored, so the ball hooks the other way from the same h** | |
-| `static void BackupTick()` | - |
+| **left or right hand (1.8.1; was "backup ball", which mirrored the spin at release): the gam** | |
+| `int BFLeftHand(void)` | - |
+| `void BFRequestLeftHand(int left)` | - |
+| `static void HandTick()` | - |
 | `static void Bp175Tick()` | after SpeedTick and SpinTick |
 | `static void Bp175Debug(char *buf, size_t size)` | - |
-| `static std::string OwBallName(void *item)` | - |
-| `static std::string OwCustomKey()` | - |
-| `static std::string OwFilePath(const char *name)` | - |
-| `static double OwClock()` | - |
-| `static std::string OwStr(void *s)` | - |
+
+#### `src/shared/RealisticOil.inc` (42)
+
+| Function | What it does |
+|---|---|
 | **1.7.7: realistic oil, don't re-oil, oil rings** | |
+| `static std::string OwFilePath(const char *name)` | - |
 | `static void OwLog(const char *fmt, ...)` | - |
 | `static int KeepOilDecide(const KeepIn &k)` | What Don't re-oil does this frame: keep the worn lane (SAVE), fresh oil (REOIL), or put the clean grid back (RELEASE). |
 | `static bool OwDispZero(bool oilReal, bool practice)` | The game's own oil push (displacement_percent) is 0 only while realistic oil runs in Practice (its replays included). |
@@ -901,8 +1059,90 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFReoilNow(void)` | - |
 | `void BFWipeBall(void)` | - |
 | `float BFOilBallLevel(void)` | - |
-| `static void OilTick()` | - |
-| `static bool NtTopInset(float *top, float *height)` | ---- platform bits for the 1.7.9 block below (iOS): the top safe area and the screen's height, in points (read every 2 s; on an iPhone 8... |
+
+#### `src/shared/SkinInHand.inc` (7)
+
+| Function | What it does |
+|---|---|
+| **last resort, ball in your hand only** | |
+| `static void *LoadPearlFrom(void *bundle)` | - |
+| `static void *LoadPearlTexture()` | - |
+| `static void *PearlTexture()` | - |
+| `static void *BPTexture()` | - |
+| `static void *MaterialOf(void *go)` | - |
+| `static void ApplySkinIfNeeded(void *comp, void *tex, int switchId)` | Hands a texture to the ball's own LoadDLCContentTexture.textureLoaded(), the code the game runs when a skin finishes loading. switchId (0... |
+| `static void InHandFallbackTick()` | every frame, so a wrong skin never flashes |
+
+#### `src/shared/Skins.inc` (20)
+
+| Function | What it does |
+|---|---|
+| **Match Up skins (v1.1.1)** | |
+| `static Skin SkinForName(const Str &name)` | - |
+| `static void *FindShopItem(int shopId)` | - |
+| `static void *ShopItemOf(void *item)` | inventory item -> store entry (item_id, then base_ide) |
+| `static Str ItemName(void *item)` | - |
+| `static int SkinDlcOf(void *shopItem)` | the skin file the game would load, -1 = none |
+| `static int TexcOff(void *shopBall)` | mdl_Shop_Item_Ball.texc: which half of the file |
+| `static int TexcOf(void *shopBall)` | - |
+| `static void *ShopItemsList()` | ItemHolder._instance._shop._shopItems |
+| `static void *VisualData()` | - |
+| `static Str DlcPath(int id)` | the skin file's path inside the game's asset bundles |
+| `static const std::set<Str> &AppAssetNames()` | file names of every asset shipped in the app's bundles |
+| `static int Shipped(int id)` | 1 = its skin file ships with the app, 0 = it doesn't, -1 = can't tell |
+| `static int HalfOf(const Str &path, const Str &key)` | Two-ball files are named after both balls, first ball = left half = texc 0 (checked on device |
+| `static bool PathHas(const Str &path, const Str &key)` | - |
+| `static bool SetLink(void *item, int want, int texc, Link &L)` | Make getDLC(TEXTURE) on this store entry return `want`, showing half `texc`. |
+| `static void UndoLink(void *item, Link &L)` | - |
+| `static void SkinDataTick()` | - |
+| `static void CurrentBallTick()` | - |
+| `static void ReloadInHand(void *shopItem)` | same call the game makes when you pick up a ball |
+| `static void SkinRefreshTick()` | - |
+
+#### `src/shared/SpeedSpinSpare.inc` (10)
+
+| Function | What it does |
+|---|---|
+| `static void BallCCDTick()` | continuous collision for the ball, while realistic pin physics or a speed boost is on |
+| **Ball speed (Practice only)** | |
+| `static void SpeedTick()` | - |
+| **Spin (RPM) boost (Practice only)** | |
+| `static void *SpinInventary()` | - |
+| `static void SpinGripRestore()` | - |
+| `static void SpinTick()` | - |
+| **Spare shooting mode (Practice only)** | |
+| `static bool ApplyPinMask(uint16_t mask)` | - |
+| `static void SpareTick()` | - |
+| `void BFApplySpareSelection(uint16_t mask)` | - |
+| `void BFSpareDismissed(void)` | Closed the picker with the X: no changes. |
+| `void BFApplySpareSelectionNow(uint16_t mask)` | Tapped a pin layout: re-rack exactly these pins right now (even all ten), and keep them if the game re-racks before you throw (switching... |
+
+#### `src/shared/Startup.inc` (13)
+
+| Function | What it does |
+|---|---|
+| **Skip tutorial** | |
+| `void BFRequestSkipTutorial(void)` | - |
+| `static void ClearTutorialStage(void *tm)` | SkipTutorial() leaves its active stage behind. |
+| `static void TutorialTick()` | - |
+| **Don't get stuck connecting** | |
+| `static bool GOActive(void *go)` | - |
+| `static bool SectionActive(void *lw, int off)` | - |
+| `static void StuckTick()` | - |
+| **Spinner watchdog** | |
+| `static void SpinnerTick()` | - |
+| **Diagnostics: write the loading/connection state to the log whenever it changes** | |
+| `static int SInt(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
+| `static int SBool(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
+| `static Str SStr(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
+| `static Str QueueStrings(void *q)` | System.Collections.Generic.Queue<string>, read by field names |
+| `static void GameLoggerTick()` | more game output for the first 2 minutes |
+| `static void DiagTick()` | - |
+
+#### `src/shared/Trajectory.inc` (14)
+
+| Function | What it does |
+|---|---|
 | **1.7.9: custom trajectory line, replay below the notch** | |
 | `static bool TjResolve()` | The Unity pieces the game still has (it has no line getters at all; Renderer.set_sharedMaterial is gone too). |
 | `static int TjLook()` | What the textures show: the settings that change the picture, in one number. |
@@ -915,40 +1155,195 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TrajTick()` | Custom trajectory line: our look on the game's two aim lines while it's on, the game's back when it's switched off. |
 | `static bool NtResolve()` | GameObject.Find and the RectTransform accessors. |
 | `static bool NtFloats(const MethodInfo *m, void *o, float *out, int n)` | n floats from a getter that returns a struct (Vector2: 2, Rect: 4). |
-| `static void NotchTick()` | Replay below the notch: brings the replayer's top bar down below a notch / Dynamic Island, and back when it's off. |
+| `static void NotchTick()` | Replay scoreboard placement fix: brings the replayer's top bar down below a notch / Dynamic Island, and back when it's off. |
 | `static void Bp179Tick()` | after Bp177Tick |
 | `void BFTrajText(char *out, size_t n)` | Copy debug info's 1.7.9 line (the game's thread). |
-| **for the pattern library UI** | |
-| `bool BFOilReady(void)` | - |
-| `NSArray<NSDictionary *> *BFOilBuiltins(void)` | - |
-| `NSDictionary *BFOilCompute(int templateIndex, NSArray *fwd, NSArray *rev, int drop, BOOL exact, int feet, B...` | fwd/rev nil: the game's own pattern at templateIndex (its steps, as the game reads them, and its drop). |
-| `NSArray<UIColor *> *BFOilColors(int n, float *maxHeight)` | - |
-| `void BFOilSetCustom(NSDictionary *pattern)` | - |
-| `bool BFPracticeLobbyOpen(void)` | - |
-| `NSString *BFOilStatusLine(void)` | - |
-| **tap the game's pin layouts to pick pins (Practice)** | |
-| `static uint16_t StandingMask()` | - |
-| `uint16_t BFStandingMask(void)` | - |
-| `static bool ScreenWH(float &w, float &h)` | - |
-| `static bool ProjectPoint(void *cam, Vec3 p, float &x, float &y)` | world -> screen pixels (y up); false when behind the camera |
-| `static void *WorldCameraFor(int layer)` | the enabled camera that draws this layer to the screen, highest depth |
-| `static bool UiRectOnScreen(void *go, float r[4])` | a UI object's rectangle on screen, as 0..1 of the screen with y up: {minU, minV, maxU, maxV} |
-| `static bool ColliderRectOnScreen(void *col, float r[4])` | a collider's box on screen (the little screen under the ball return) |
-| `static bool Inside(const float r[4], float u, float v)` | with a little extra room for a fingertip |
-| `bool BFPinTapAt(float u, float v)` | u, v: the tap as 0..1 of the screen, v up. |
-| **Main loop + menu text** | |
-| `void BFEngineTick(void)` | - |
-| `NSString *BFStatusLine(void)` | - |
-| `NSString *BFBallLine(void)` | - |
-| `NSString *BFArsenalLine(void)` | - |
-| `static float InvokeFloat(const MethodInfo *m, void *obj, float fallback)` | - |
-| `static NSString *PathInfo(int id)` | "123 Text_X_Y.png" for the debug info |
-| **the game's two-lane system (read-only, for Copy debug info)** | |
-| `static void FieldText(void *obj, Il2CppClass *k, const char *name, char *out, size_t n)` | - |
-| `static void LaneDebug(char *buf, size_t size)` | - |
-| `NSString *BFDebugInfo(void)` | - |
 
-#### `src/Il2Cpp.mm` (27)
+#### `src/shared/YourShot.inc` (14)
+
+| Function | What it does |
+|---|---|
+| **1.8.1: keep board, camera stays put** | |
+| `static void SkEvent(const char *fmt, ...)` | - |
+| `static void SkResolve()` | - |
+| `static void SkGateOut(void *obj, int off)` | Move one camera's follow gate out of reach, remembering its own value. |
+| `static void SkUnfreeze()` | The cameras back to following (their own values, unless the game has set new ones meanwhile). |
+| `static int SkBallId()` | The ball in your hand (its item id, the game's cached InventoryHelper._currentBall; -1 not known). |
+| `static bool SkSnapBack(void *rpt)` | The game's camera trip back after a shot ("toScreenBackwards" on RunPsycsTest._animation) at its end, the way RunPsycsTest.ChangeBall put... |
+| `static bool SkHoldEnd(void *rpt)` | Start the game's camera trip back already at its end (on, weight 1, time 1), so its own Play finishes it there. |
+| `static bool SkCamPos(BFVec3 &p)` | Where the main camera is (for debug info: did it stay put?). |
+| `void BFShotKeepTap(void)` | A tap on the screen (the tap listeners, before BFPinTapAt; any thread): the frame after, ShotKeepTick passes it to the game's tap to skip... |
+| `static void SkSaveForGame(BFVec3 pos, float x, int ball)` | Each frame on the lane: what the game shows into BPShotStep, and what it says done. |
+| `static void ShotKeepTick()` | - |
+| `static void ReplaySoundTick()` | - |
+| `static void Bp181Tick()` | after Bp179Tick |
+| `void BFShotKeepText(char *out, size_t n)` | Copy debug info's 1.8.1 lines (the game's thread). |
+
+### iOS (`src/`)
+
+#### `src/BFShared.h` (3)
+
+| Function | What it does |
+|---|---|
+| `inline NSString *NS(const Str &s)` | Objective-C <-> the C++ types the shared game code uses (Bridge.mm) |
+| `inline Str StrOf(NSString *s)` | - |
+| `inline void BFLogEvent(const Str &source, const Str &msg)` | - |
+
+#### `src/BPConfigStore.h` (3)
+
+| Function | What it does |
+|---|---|
+| `inline int BPCfgPick(int file, int backup, int old, bool *loaded)` | Which candidate to load (BPCFG_*), and whether that counts as loaded (saving allowed). |
+| `inline bool BPCfgMaySave(BPCfgState &s)` | Called at the top of every save: false (and counted) until a load has finished. |
+| `inline std::string BPCfgLine(const BPCfgState &s, bool active, bool dataLocked)` | The "settings:" line for Copy debug info. |
+
+#### `src/Backup.mm` (1)
+
+| Function | What it does |
+|---|---|
+| `NSString *BFWriteBackup(void)` | - |
+
+#### `src/BallCores.h` (1)
+
+| Function | What it does |
+|---|---|
+| `inline const BPBallCore *BPBallCoreFor(const char *name)` | The real core of a store ball by its in-game name (exact), or null. |
+
+#### `src/BallCovers.h` (4)
+
+| Function | What it does |
+|---|---|
+| `inline std::string BPBallKey(const char *name)` | " pitch black " for "PITCH-BLACK": lower case, anything but letters, digits and '/' is a space, padded. |
+| `inline int BPBallCover(const char *name, int *how)` | The cover for a ball name (BP_REACTIVE / BP_URETHANE / BP_PLASTIC); *how says why (BP_HOW_*). |
+| `inline const char *BPCoverName(int cover)` | - |
+| `inline const char *BPCoverHow(int how)` | - |
+
+#### `src/BallImport.h` (30)
+
+| Function | What it does |
+|---|---|
+| `inline Str BPHtmlUnescape(const Str &s)` | "&ndash;" etc. in page text: the few entities product pages use; numeric ones become UTF-8. |
+| `inline std::vector<Str> BPHtmlLines(const Str &h)` | A page's visible text, one line per paragraph / row / break (table cells joined by a space), scripts dropped. |
+| `inline Str BPMetaProp(const Str &h, const char *key)` | content="..." of the first <meta itemprop="key" ...>. |
+| `inline Str BPTitleCase(const Str &s)` | "PITCH BLACK" -> "Pitch Black" (words in capitals only; "!Q" and "A.I." stay). |
+| `inline float BPNumAfter(const Str &l, const char *key)` | The number after "(" in "RG (2.524)". |
+| `inline bool BPHasWordAsym(const Str &low)` | "asymmetric", "asymmetrical", "asym" as a word |
+| `inline void BPReadWeightLine(const Str &l, BPBallSpec &s, bool &have15)` | "15 lb - RG (2.524) DIFF (0.053) ASY (0.020)" |
+| `inline bool BPParseShopify(const Str &body, BPBallSpec &s)` | - |
+| `inline bool BPParseCommercebuild(const Str &h, BPBallSpec &s)` | - |
+| `inline Str BPBallFetchUrl(const Str &link)` | The address to fetch for a product link: a Shopify product (/products/<name>) is read as .json. |
+| `inline bool BPParseBallPage(const Str &body, const Str &url, BPBallSpec &s)` | Reads a fetched page (HTML or a Shopify .json) into s. |
+| `inline int BPGritColumn(float grit, bool polished)` | The friction table's column for a finish: polished -> 4000; otherwise the nearest of 500..4000 grit (log scale). |
+| `inline float BPHalfStep(float v)` | - |
+| `inline void BPFinishTerms(const Str &finish, float &grit, bool &polished, bool &sheen)` | The finish as grit (the last step of "500, 1500 Siaair"; "4K" is 4000) and whether it's polished or a sheen. |
+| `inline int BPBallCoverOf(const BPBallSpec &s)` | Reactive, urethane or plastic: what the page's cover says (urethane, polyester or plastic, or reactive / resin / hybrid), else the ball's... |
+| `inline BPBallGame BPBallMap(const BPBallSpec &s)` | - |
+| `inline bool BPBallSetRg(BPBallSpec &s, float rg, float diff)` | RG and differential you type in (from the box or a review) for a ball: false for numbers no ball has (RG 2.3..2.9, differential 0..0.08). |
+| `inline bool BPBallAskRg(const BPBallSpec &s)` | Whether to ask for the ball's 15 lb RG / differential: the page had none, or gave a light ball's (12 lb: a higher RG, which reads as more... |
+| `inline Str BPStormWeightsUrl(const BPBallSpec &s)` | Storm-family pages (Storm, Roto Grip, 900 Global) show one weight's RG / differential; the store's product search (what the page's weight... |
+| `inline Str BPStormWeightsBody(const BPBallSpec &s)` | The product search's JSON body for the page's item (as the carousel sends it, first page). |
+| `inline bool BPStormWeightsApply(BPBallSpec &s, const Str &reply)` | The product search's reply: the 15 lb ball's RG / differential (else the nearest weight, heavier first) and its PSA (Storm's intermediate... |
+| `inline float BPBallShine(const BPBallSpec &s)` | How shiny the ball is, 0..1, from its box finish: the game's 3D ball draws with Legacy Reflective/Diffuse (material cmyk_2_cubemaped, _Re... |
+| `inline Str BPBallMatchKey(const Str &name)` | A ball's name reduced for matching: lower case, letters and digits only, "!Q" as "iq", a Roman numeral word as a number (Phaze II = Phaze... |
+| `inline Str BPBallInGame(const BPBallSpec &s, const std::vector<Str> &store)` | The store's name of the ball the page is about when the game has it (else ""). |
+| `inline int BPNextBallId(const std::vector<int> &used, int next)` | A new library ball's id (1..999): never one handed out before while ids are left (the game and BowlingPlus remember a ball by its id: its... |
+| `inline Str BPCatalogUrl(const BPCatalogBall &b)` | A listed ball's page link. |
+| `inline std::vector<BPCatalogBrand> BPCatalogBrands()` | The brands in the list (Storm first, as the list has them), with how many balls and how many with a 360 view. |
+| `inline std::vector<BPFoundBall> BPCatalogFind(const Str &brand, const Str &query, size_t max = 2000)` | The balls of a brand ("" = every brand) whose name matches the search ("" = all), best first: the name itself, then names starting with i... |
+| `inline Json BPBallSpecJson(const BPBallSpec &s)` | - |
+| `inline BPBallSpec BPBallSpecFrom(const Json &j)` | - |
+
+#### `src/BallStoreNames.h` (1)
+
+| Function | What it does |
+|---|---|
+| `inline std::vector<Str> BPStoreBallNames()` | The names in the game's store (id order). |
+
+#### `src/BallTexture.h` (21)
+
+| Function | What it does |
+|---|---|
+| `inline bool BPFindBallDisc(const BPImage &im, float &cx, float &cy, float &r)` | Where the ball is in the photo: from its cut-out (alpha), else from the colour that differs from the corners. |
+| `inline void BPSample(const BPImage &im, float x, float y, float out[4])` | Bilinear RGBA sample (x, y in pixels, clamped). |
+| `inline void BPBoxBlur(std::vector<float> &v, std::vector<float> &wt, int W, int H, int rad)` | A box blur of a float plane, of radius rad (three passes approximate a Gaussian); weights let masked pixels out. |
+| `inline bool BPBallDiscEven(const BPImage &photo, int n, BPImage &w, std::vector<uint8_t> &inside, bool even...` | The photo's ball as an n x n picture (inside = on the ball), its studio light evened out (even = false: as it is). |
+| `inline bool BPBallLookFrom(const BPImage &photo, BPBallLook &L, int n = 384)` | The photo's ball, light evened and the logo found (work size n). |
+| `inline void BPBallLookAt(const BPBallLook &L, float f, float u, float rt, uint8_t out[4])` | The ball's colour in a direction (unit; f = towards the photo's front, u = its up, rt = its right): the photo on the front half, the same... |
+| `inline bool BPBallDirAt(float uMesh, float v, float d[3])` | The direction (in the measuring tool's OBJ frame) a texel of one ball half shows, or false off both discs. uMesh, v: the mesh's UV (u in... |
+| `inline BPImage BPBallSheet(const BPBallLook &L, const float front[3], const float up[3], bool mirror, int s...` | The game's 512 sheet for the look, both halves the same ball. front / up: where the photo's front and up go on the ball (OBJ frame, unit,... |
+| `inline BPImage BPBallIcon(const BPImage &photo, int size = 256)` | The arsenal's picture: the photo's ball, square, size x size, with its cut-out kept. |
+| `template <typename F> inline BPImage BPBallSheetBy(F fn, const uint8_t fill[3], int size = 512)` | The game's 512 sheet painted by fn(direction d (OBJ frame, unit), out RGBA): both halves the same ball. |
+| `inline bool BPTurntableAdd(BPBallTurntable &T, const BPImage &frame, int index, int count, int n = 320)` | Frame `index` of `count` (frame 0 faces you). |
+| `inline bool BPTurntablePlace(const BPTurntableCam &cam, float u, float v, float &lonw, float &lat, float &c...` | Where a place in a frame (u, v: -1..1 across the ball's outline, v up) is on the ball, before the ball's turn: lonw (radians: what faces... |
+| `inline bool BPTurntableSpot(const BPTurntableCam &cam, float X, float Y, float Z, float &u, float &v, float...` | Where a point (the camera's height undone: up = Y, unit) shows in a frame (u, v as in BPTurntablePlace), and how squarely the camera sees... |
+| `inline float BPTurntableFit(BPBallTurntable &T)` | The camera of this turntable (Storm's rigs differ a little from ball to ball): the distance, height and outline size that make the frames... |
+| `inline BPImage BPBallSheetFromTurntable(const BPBallTurntable &T, const float front[3], const float up[3], ...` | The sheet from the frames. |
+| `inline BPImage BPBallSheetFromWrap(const BPImage &img, const float front[3], const float up[3])` | A flat design wrapped round the ball (your own picture that isn't a ball photo): longitude across, latitude down. |
+| `inline void BPBallUVAt(const float d[3], float &u, float &v)` | Where a direction (OBJ frame, unit) is on one ball half of the sheet (u in 0.5..1, v up) |
+| `inline void BPSheetSetShine(BPImage &sheet, float shine)` | How shiny the ball is (0..1, BPBallShine) into the sheet's alpha: the game's ball shader multiplies its reflection by it (Legacy Reflecti... |
+| `inline void BPSampleRaw(const uint8_t *img, int size, float x, float y, float out[4])` | Bilinear RGBA sample of a square RGBA picture (size x size; x, y in pixels, clamped). |
+| `inline void BPBallRenderView(const uint8_t *sheet, int size, const float fwd[3], const float up[3], float R...` | The sheet (RGBA, size x size) on a sphere of radius R pixels in the middle of out (RGBA, w x h, see-through around it), seen with the bal... |
+| `inline void BPBallPreviewRender(const uint8_t *sheet, int size, float angle, uint8_t *out, int w, int h)` | One frame of the menu's spinning ball: the sheet (RGBA, size x size) on a lit sphere turned by angle (radians) round its up axis, the pho... |
+
+#### `src/Bridge.mm` (2)
+
+| Function | What it does |
+|---|---|
+| `id NSOfJson(const Json &j)` | Json -> Foundation: objects -> NSDictionary, arrays -> NSArray, float grids -> NSData of floats, null -> nil. |
+| `Json JsonOfNS(id obj)` | Foundation -> Json (NSNumber booleans stay booleans; NSData is read as floats; anything else is null) |
+
+#### `src/Dns.mm` (7)
+
+| Function | What it does |
+|---|---|
+| **Photon (the game's network library) resolves the server name and, in** | |
+| `static bool IsGameHost(const char *node)` | - |
+| `static void LogOnce(const char *node, NSString *what)` | - |
+| `static int BF_getaddrinfo(const char *node, const char *service, const struct addrinfo *hints, struct addri...` | - |
+| `static int Rebind(const struct mach_header_64 *mh, intptr_t slide, const char *symbol, void *replacement)` | Point every import slot for `symbol` in one loaded image at `replacement`. |
+| `static void BFDnsImageAdded(const struct mach_header *mh, intptr_t slide)` | Unity's app loads UnityFramework on demand (NSBundle load from main), after BowlingPlus starts, so the filter is attached when that image... |
+| `void BFDnsHookStart(void)` | - |
+| `int BFDnsHookSlots(void)` | - |
+
+#### `src/Engine.mm` (13)
+
+| Function | What it does |
+|---|---|
+| `void BFMarkHealthy(void)` | - |
+| `void BFExitSafeMode(void)` | - |
+| `void BFLog(NSString *fmt, ...)` | - |
+| `NSString *BFFilesDir(void)` | Library/Application Support/BowlingPlus |
+| `Str BFDataDir(void)` | - |
+| `bool BFWriteJsonFile(NSString *name, id obj)` | Writes a plist-type object (dictionary / array) as JSON, atomically, readable after the first unlock. |
+| `id BFReadJsonFile(NSString *name)` | - |
+| `static int CfgCandidate(NSString *path, NSDictionary **out, NSData **raw)` | One place the settings might be |
+| `void BFLoadConfig(void)` | Loads the settings (BPConfigStore.h has the rules): config.json, else config.bak.json (the last file that loaded fine), else the NSUserDe... |
+| `void BFSaveConfig(void)` | - |
+| `- (void)tick:(CADisplayLink *)link` | - |
+| `static void BFEngineStart(void)` | - |
+| `void BFStart(void)` | - |
+
+#### `src/Game.mm` (13)
+
+| Function | What it does |
+|---|---|
+| **iOS only: what the shared code asks each platform for (declared at the top of src/shared/C** | |
+| `static Str PictureDir()` | Documents/BowlingPlus (the Files app can see it) |
+| `static Str StreamingAssetsDir()` | Unity's streamingAssetsPath on iOS: <app>/Data/Raw |
+| `static bool NtTopInset(float *top, float *height)` | The top safe area and the screen's height, in points (read every 2 s; on an iPhone 8 the top is 20 or 0, on a notch / Dynamic Island iPho... |
+| `static bool PlistAllows120()` | Above 60 Hz needs CADisableMinimumFrameDurationOnPhone in the app's Info.plist (the patched IPA has it) |
+| `static const char *FpsBlocked()` | - |
+| `static void AppState(bool *foreground, bool *dataLocked)` | In front, and whether the phone is locked with its files protected (Copy debug info's settings line; main thread) |
+| `static void RunGuarded(void (*body)())` | One frame's work; an Objective-C exception (UIKit, Foundation) is logged instead of taking the game down |
+| `Str BFAppAssetList(void)` | Every asset bundle's .manifest in the app ("- Assets/..." lines), read once |
+| `Str BFDeviceLine(void)` | "iOS 17.2 \| iPhone14,2" (Copy debug info's first line) |
+| `int BFScreenMaxHz(void)` | The screen's top refresh rate (120 on ProMotion) |
+| `bool BFOverlayVisible(void)` | Android caps the game to 30 FPS while one of its panels is open; on iOS the game keeps its rate |
+| **iOS only: for the pin library and the oil colors** | |
+| `NSData *BFGamePinPNG(void)` | the game's current pin picture (for the pin library), main thread |
+| `NSArray<UIColor *> *BFOilColors(int n, float *maxHeight)` | - |
+
+#### `src/Il2Cpp.mm` (28)
 
 | Function | What it does |
 |---|---|
@@ -971,7 +1366,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `int IL::InvokeInt(const MethodInfo *m, void *obj, void **args, int fallback)` | - |
 | `void *IL::Unbox(Il2CppObject *boxed)` | - |
 | `Il2CppString *IL::NewString(const char *utf8)` | - |
-| `NSString *IL::Str(void *s)` | - |
+| `Str IL::Text(void *s)` | - |
+| `NSString *IL::NSStr(void *s)` | - |
 | `Il2CppArray *IL::NewArray(Il2CppClass *elementClass, size_t length)` | - |
 | `Il2CppObject *IL::NewObject(Il2CppClass *k)` | - |
 | `IL::GCHandle IL::Keep(void *obj)` | - |
@@ -1010,7 +1406,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (139)
+#### `src/Menu.mm` (166)
 
 | Function | What it does |
 |---|---|
@@ -1019,6 +1415,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static UIColor *PanelColor(void)` | - |
 | `NSString *BFPinsText(uint16_t mask)` | 0x240 -> "7-10" |
 | `static UIWindow *HostWindow(void)` | - |
+| `- (instancetype)init` | - |
+| `- (void)reload` | - |
+| `- (void)pan:(UIPanGestureRecognizer *)g` | - |
+| `- (void)frame:(CADisplayLink *)l` | - |
 | `+ (instancetype)shared` | - |
 | `- (instancetype)init` | - |
 | `- (UILabel *)label:(NSString *)text size:(CGFloat)size weight:(UIFontWeight)weight color:(UIColor *)color` | - |
@@ -1069,6 +1469,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)unstickChanged:(UISwitch *)s` | - |
 | `- (void)ipv4Changed:(UISwitch *)s` | - |
 | `- (void)menuButtonChanged:(UISwitch *)s` | - |
+| `- (void)ringerChanged:(UISwitch *)s` | - |
 | `- (void)fpsChanged:(UISwitch *)s` | - |
 | `- (void)spareChanged:(UISwitch *)s` | - |
 | `- (void)oilMirrorChanged:(UISwitch *)s` | - |
@@ -1081,6 +1482,9 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)oilColorTapped` | - |
 | `- (void)noTapChanged:(UISwitch *)s` | - |
 | `- (void)notchChanged:(UISwitch *)s` | - |
+| `- (void)keepBoardChanged:(UISwitch *)s` | - |
+| `- (void)camStillChanged:(UISwitch *)s` | - |
+| `- (void)autoAdvanceChanged:(UISwitch *)s` | - |
 | `- (void)trajChanged:(UISwitch *)s` | - |
 | `- (void)trajFadeChanged:(UISwitch *)s` | - |
 | `- (void)trajColorTapped:(UIButton *)b` | - |
@@ -1094,6 +1498,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)oilInvisChanged:(UISwitch *)s` | - |
 | `- (void)card:(UIView *)card tab:(int)tab in:(UIStackView *)stack` | A card in one of the tabs (0 Play, 1 Oil, 2 Look, 3 Setup): added to the stack, shown only on its tab. |
 | `- (void)showTab:(int)tab` | - |
+| `- (void)placeTabLine:(NSInteger)i` | the cyan line sits under tab i of 4 (its centre at (2i + 1) / 8 of the row) |
 | `- (void)tabChanged:(UISegmentedControl *)seg` | - |
 | `- (void)quickItemChanged:(UISwitch *)s` | - |
 | `- (void)oilRealChanged:(UISwitch *)s` | - |
@@ -1121,6 +1526,24 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)searchTapped` | - |
 | `- (void)clearTapped` | - |
 | `- (BOOL)textFieldShouldReturn:(UITextField *)textField` | - |
+| `- (void)realCoreChanged:(UISwitch *)s` | - |
+| `- (void)ballFetch:(NSURL *)u tries:(int)tries done:(void (^)(NSData *, NSInteger))done` | A GET, tried again after a pause when the site says it's busy (429 / 5xx |
+| `- (NSData *)ballFetchSync:(NSURL *)u code:(NSInteger *)code` | The same GET, waited for (the import runs on a background queue, never the session's own). |
+| `- (NSData *)ballPostSync:(NSURL *)u json:(NSString *)json` | A JSON POST, waited for: a Storm-family store's product search (every weight's RG). nil unless it answers 200. |
+| `static std::vector<uint8_t> BallRGBA(UIImage *im, size_t max, int &ow, int &oh)` | A picture as RGBA (rows top to bottom, not premultiplied), no side over max. |
+| `static NSArray *BallJson(const Str &s)` | "Find a ball": the maker, then the ball (the built-in list, BFBallBrandsJson / BFBallFindJson), then the import. |
+| `- (void)findBallTapped` | - |
+| `- (void)showBalls:(NSArray *)balls title:(NSString *)title withBrand:(BOOL)withBrand` | - |
+| `- (void)ballPresetTapped:(UIButton *)b` | - |
+| `- (void)importBallTapped` | A custom ball: the page, Storm's 360-degree frames if it has them, its photo (NSURLSession, decoded to RGBA here); the rest in CustomBall... |
+| `static void ClearStack(UIStackView *s)` | - |
+| `- (void)refreshBallList` | The ball in use (its spinning preview, what was read from its page, its picture) and the library under it: each ball with Use and Remove. |
+| `- (void)rgTapped` | RG and differential for a ball (the page had none, or you have the box's numbers) |
+| `- (void)askRgFor:(int)ballId name:(NSString *)name rg:(float)rg diff:(float)diff why:(NSString *)why` | - |
+| `- (void)useBallTapped:(UIButton *)b` | - |
+| `- (void)removeBallTapped:(UIButton *)b` | - |
+| `- (void)sitePictureTapped` | - |
+| `- (void)ownPictureTapped` | - |
 | `- (void)resumeTapped` | - |
 | `- (void)refresh` | - |
 | `- (void)syncControls` | - |
@@ -1179,11 +1602,13 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static NSArray *B(int a, int b, int loads, int speed, double ft)` | - |
 | `NSArray<NSDictionary *> *BFOilCollection(void)` | - |
 
-#### `src/OilUI.mm` (208)
+#### `src/OilUI.mm` (214)
 
 | Function | What it does |
 |---|---|
 | **A pattern is what you'd program into a real Kegel lane machine: forward and reverse load s** | |
+| `static NSDictionary *OilCompute(int base, NSArray *fwd, NSArray *rev, int drop, BOOL exact, int feet, BOOL ...` | The game side's oil engine (src/shared/OilLibrary.inc) with Foundation values: nil fwd and rev = the game's own pattern |
+| `static NSArray<NSDictionary *> *OilBuiltins(void)` | The game's own patterns: [{index, name, feet, ml}] |
 | `static UIColor *OAccent(void)` | - |
 | `static UIColor *OYellow(void)` | - |
 | `static UIColor *OPanel(void)` | - |
@@ -1201,6 +1626,9 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void OToast(NSString *text)` | - |
 | `static void OChoose(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items)` | items: [{title, action (block), primary?, destructive?, confirm? |
 | `void BFShowChoices(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSInteger current, voi...` | For the menu (Menu.mm): a list of choices on our own panel, the current one marked |
+| `static NSString *OFilterKey(NSString *t)` | A list's text reduced for the filter box: lower case, letters and digits only, "!q" as "iq" (Storm's !Q balls). |
+| `void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSString *filter, v...` | For the menu (Menu.mm): a long list to pick from on our own panel (the top of the screen, so the keyboard doesn't cover it), with a box t... |
+| `void BFAskNumbers(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *> *va...` | For the menu (Menu.mm): a few numbers to type (decimal keypad), on our own panel at the top of the screen (the keyboard below it); Save h... |
 | `static void OPresentVC(UIViewController *vc)` | - |
 | `static void ODonePresenting(void)` | hide our window and give the game its window back |
 | `static NSArray *MirroredArray(NSString *key, NSString *oldKey, NSString *file)` | Your patterns live in NSUserDefaults (as up to 1.7.6) and, since 1.7.7, also in oil_patterns.json in BowlingPlus's own folder, which is u... |
@@ -1329,6 +1757,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)c` | - |
 | `static void PinImageUpgrade(void)` | When a version improves the processing, redo the saved picture from the original (kept since 1.4.8). |
 | `void BFPinImagePick(BOOL fromFiles, void (^done)(NSString *message))` | - |
+| `void BFPictureImagePick(void (^done)(NSString *message), void (^onImage)(UIImage *))` | - |
 | `static void PickPicture(BOOL fromFiles, void (^done)(NSString *message), void (^onImage)(UIImage *))` | - |
 | `void BFPinImageShareGuide(void)` | The layout guide and a clean template (the game's own pin, 1024 x 1024), as files to save or send. |
 | `static NSString *PinLibDir(void)` | - |
@@ -1428,13 +1857,25 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void PinWrapToLayout(const uint8_t *wrap, int ww, int wh, const uint8_t *tmpl, uint8_t *out, int side)` | "Wrap" layout -> the game's pin picture. |
 | `static void PinFillAround(uint8_t *px, int side, int cleanEdges)` | Seam fix. |
 
+#### `src/Platform.h` (5)
+
+| Function | What it does |
+|---|---|
+| **printf with std::string arguments** | |
+| `template <typename T> inline T Arg(T v)` | - |
+| `inline const char *Arg(const std::string &s)` | - |
+| `inline const char *Arg(std::string &s)` | - |
+| `inline Str Fmt(const char *fmt)` | - |
+| **time** | |
+| `inline double BFNow()` | seconds, monotonic (CFAbsoluteTimeGetCurrent() on iOS) |
+
 #### `src/Privacy.mm` (12)
 
 | Function | What it does |
 |---|---|
 | **At startup the game always asks My.Games' privacy SDK (MRGS) to show its agreement page** | |
 | `int BFPrivacyAcceptCount(void)` | - |
-| `NSString *BFPrivacyDebug(void)` | - |
+| `Str BFPrivacyDebug(void)` | - |
 | `static void CollectWebViews(UIView *v, Class wk, NSMutableArray *out)` | - |
 | `static NSArray<UIWindow *> *AllWindows(void)` | - |
 | `bool BFPrivacyPageVisible(void)` | any web page on screen (the SDK shows its pages in a WKWebView) |
@@ -1454,6 +1895,27 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline int BPQuickShown(int chosen, bool oilReal)` | The chosen buttons that can show now: unknown bits dropped, Wipe only while Realistic oil is on (there's no oil on the ball without it).... |
 | `inline const char *BPQuickName(int bit)` | The name of one button (for the menu); nullptr for an unknown one. |
 
+#### `src/RingerSound.mm` (6)
+
+| Function | What it does |
+|---|---|
+| `static bool UnityBool(const void *m)` | - |
+| `static void Look(void)` | - |
+| `static void Check(void)` | - |
+| `void BFRingerStart(void)` | - |
+| `void BFRingerApply(void)` | - |
+| `Str BFRingerLine(void)` | - |
+
+#### `src/SavedDataWatch.mm` (5)
+
+| Function | What it does |
+|---|---|
+| `static Counts Count(void)` | - |
+| `void BFSavedDataEarly(void)` | At process start (from BFStart, before the game runs): read only. |
+| `static void Save(Counts c)` | - |
+| `void BFSavedDataCheck(void)` | Once BowlingPlus starts (the app in front, its data readable): compare with when you last left the game. |
+| `Str BFSavedDataLine(void)` | - |
+
 #### `src/Shake.mm` (3)
 
 | Function | What it does |
@@ -1462,6 +1924,17 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void OnAccel(CMAcceleration a, NSTimeInterval t)` | - |
 | `void BFShakeStart(void)` | - |
 
+#### `src/ShotKeep.h` (6)
+
+| Function | What it does |
+|---|---|
+| `inline int BPShotFind(const BPShotState &s, int ball)` | - |
+| `inline void BPShotKeep(BPShotState &s, int ball, float x, float y)` | - |
+| `inline void BPShotBegin(BPShotState &s, const BPShotIn &in)` | At START_POS with a ball: its spot, and waiting to put the shoes on it. |
+| `inline BPShotOut BPShotStep(BPShotState &s, const BPShotIn &in)` | - |
+| `inline bool BPHoldTripBack(const BPShotState &s, const BPShotIn &in, float countdownNow)` | The camera's trip back after a frozen shot, before the game plays it. |
+| `inline bool BPReplaySoundBack(int loc, bool playing, bool soundOn)` | Replay sound (1.8.1, a fix for the game). |
+
 #### `src/SpinInput.h` (3)
 
 | Function | What it does |
@@ -1469,6 +1942,27 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline bool BPSpinFromText(const char *text, float *mult)` | Reads what was typed; false (and *mult untouched) for anything that isn't a positive number. |
 | `inline int BPSpinRpm(float mult)` | The rpm a full-spin throw gets with this multiplier. |
 | `inline std::string BPSpinLabel(float mult)` | The label next to the slider |
+
+#### `src/Theme.h` (4)
+
+| Function | What it does |
+|---|---|
+| `static inline UIColor *BPAccent(void)` | - |
+| `static inline UIColor *BPAccentDeep(void)` | - |
+| `static inline UIColor *BPCardColor(void)` | - |
+| `static inline UIColor *BPGlassColor(void)` | - |
+
+#### `src/Theme.mm` (7)
+
+| Function | What it does |
+|---|---|
+| `static void RegisterFont(const unsigned char *bytes, size_t len)` | - |
+| `UIFont *BPFont(CGFloat size, UIFontWeight weight)` | - |
+| `void BPGlow(UIView *v, CGFloat radius, float opacity)` | - |
+| `void BPFrost(UIView *panel, CGFloat radius)` | - |
+| `- (instancetype)initWithFrame:(CGRect)frame` | - |
+| `- (void)setOn:(BOOL)on animated:(BOOL)animated` | - |
+| `- (void)syncGlow` | - |
 
 #### `src/TinyPng.h` (4)
 
@@ -1496,18 +1990,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline void BPNotchApply(float shift, float pivotY, float *posY, float *sizeY)` | Bring the top edge of a RectTransform stretched to its parent's height down by shift, its bottom edge staying where it is (Unity: offsetM... |
 
 ### Android native (`android/native/`)
-
-#### `android/native/BPTexture.cpp` (7)
-
-| Function | What it does |
-|---|---|
-| `static inline float Hash(int x, int y)` | - |
-| `static inline float Fade(float t)` | - |
-| `static float Noise(float x, float y)` | - |
-| `static float Fbm(float x, float y)` | - |
-| `static inline float Mix(float a, float b, float t)` | - |
-| `static inline float Step(float e0, float e1, float x)` | - |
-| `std::vector<uint8_t> BFMakeMatchUpBPTexturePNG(int size)` | - |
 
 #### `android/native/Dns.cpp` (8)
 
@@ -1543,424 +2025,30 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFEngineStart(void)` | - |
 | `void BFEngineGuardTick(void)` | A launch still running after 60 s didn't crash, even if the game is stuck loading (for example its server can't be reached): that must no... |
 
-#### `android/native/Game.cpp` (362)
+#### `android/native/Game.cpp` (19)
 
 | Function | What it does |
 |---|---|
-| `static int BallCDM()` | Sweep-based CCD (ContinuousDynamic) only follows straight-line motion. |
-| **Names we look up once the game has loaded** | |
-| `static int Off(Il2CppClass *k, const char *name)` | - |
-| `static const MethodInfo *Meth(Il2CppClass *k, const char *name, int argc, const char *p0 = nullptr, const c...` | - |
-| `static bool Resolve()` | - |
-| `static void *ReadStaticObj(FieldInfo *&f, Il2CppClass *k, const char *name)` | Reads a static object field directly - no game getters, so no side effects (e.g. ItemHolder.Instance CREATES the item database if it does... |
-| **Helpers** | |
-| `static void *Elem(Il2CppArray *a, size_t i)` | - |
-| `static Il2CppArray *FindAll(Il2CppObject *type)` | active scene objects |
-| `static Il2CppArray *FindAllLoaded(Il2CppObject *type)` | everything in memory, incl. assets |
-| `static void *FirstAlive(Il2CppArray *a)` | - |
-| `static void *GameObjectOf(void *component)` | - |
-| `static void *GetComp(void *go, Il2CppObject *type)` | - |
-| `static void *GetCompInChildren(void *go, Il2CppObject *type)` | - |
-| `static Str NameOf(void *unityObject)` | - |
-| `static void DontUnload(void *unityObject)` | HideFlags.DontUnloadUnusedAsset |
-| `static Str Squash(const Str &s)` | "Match-Up BP" -> "matchupbp" |
-| `static const std::vector<Json> &Items(const Json *j)` | - |
-| `static bool ReadList(void *list, ListView &lv)` | System.Collections.Generic.List<T> |
-| **Game state** | |
-| `static void NotReady()` | - |
-| `static void *SeekFirst(Seek &k, Il2CppObject *type, int base, int cap)` | - |
-| `static bool AtMainMenu()` | The game's own main menu is up, so its startup (scene, data, login) is done. |
-| `static void UpdateState()` | - |
-| **Pin physics fix** | |
-| `static void SetCDM(void *rb, int mode)` | - |
-| `static void *BallBody()` | - |
-| **pins keep their turn (Practice)** | |
-| `static double PinNow()` | - |
-| `static Il2CppArray *TurnKegels()` | The kegels array (and its length) from the static InventaryData._instance: no object pointer kept around. |
-| `static int TurnPinUp(int i)` | Is kegel i up for this rack? 1 up, 0 down, -1 unknown. |
-| `static float TurnPinLean(int i)` | How far kegel i leans, in degrees (-1 if it can't be read). |
-| `static int32_t TurnRandom16()` | xorshift32, seeded from the clock |
-| `static int32_t TurnPending(int i)` | - |
-| `static int32_t TurnPredict(int i)` | The turn kegel i will get at the next rack if it's up then: the same rule as TurnPick, decided now. |
-| `static int32_t TurnPick(int32_t r)` | Kegel i's turn for this rack. r is the game's own random draw. |
-| **the pinsetter's pins show the same turns (Practice)** | |
-| `static Quat QMul(Quat a, Quat b)` | - |
-| `static Quat QTurnZ(float deg)` | - |
-| `static int SetterTwist(void *go, void **seen, Quat *base, float deg, bool restore)` | Sets one model root to its own rotation turned `deg` about its long axis (or back to its own rotation). |
-| `static void PinsetterTurnTick()` | - |
-| **the sweeper's banner (everywhere, looks only)** | |
-| `static int BannerPlace(void *tr, float h)` | h: the layer's own rect height (canvas units) |
-| `static void SweeperBannerTick()` | - |
-| `static void *RandSlotIn(const uint32_t *code)` | The data pointer a Random.Range(int, int) / RandomRangeInt body loads the engine's function from: adrp xN, page ... ldr x2, [xN, #off] ..... |
-| `static int FindTurnSites(const uint32_t *code, void *slot, uintptr_t *out, int max)` | Return addresses of the Random.Range(0, 16) calls in UpdatePinPositions (the first 4 KB of it): a BL whose target loads the engine functi... |
-| `static void TurnHookInstall()` | - |
-| `static void PinTurnTick()` | - |
-| `static void TurnDebug(char *buf, size_t size)` | - |
-| **your own pin image (looks only)** | |
-| `Str BFPinImagePath(void)` | files/BowlingPlus/pin_image.png (Documents/BowlingPlus on iOS) |
-| `static void *PinImageTexture()` | - |
-| `static int PinMatIndex(void *mat)` | - |
-| `static void PinImageOn(void *mat, void *tex)` | - |
-| `static void PinImageRestore()` | - |
-| `static void PinImageTick()` | - |
-| `Str BFPinImageStatus(void)` | - |
-| `static void BallCCDTick()` | continuous collision for the ball, while realistic pin physics or a speed boost is on |
-| **Ball speed (Practice only)** | |
-| `static void SpeedTick()` | - |
-| **Spin (RPM) boost (Practice only)** | |
-| `static void *SpinInventary()` | - |
-| `static void SpinGripRestore()` | - |
-| `static void SpinTick()` | - |
-| **Spare shooting mode (Practice only)** | |
-| `static bool ApplyPinMask(uint16_t mask)` | - |
-| `static void SpareTick()` | - |
-| `void BFApplySpareSelection(uint16_t mask)` | - |
-| `void BFSpareDismissed(void)` | Closed the picker with the X: no changes. |
-| `void BFApplySpareSelectionNow(uint16_t mask)` | Tapped a pin layout: re-rack exactly these pins right now (even all ten), and keep them if the game re-racks before you throw (switching... |
-| **Match Up skins (v1.1.1)** | |
-| `static Skin SkinForName(const Str &name)` | - |
-| `static void *FindShopItem(int shopId)` | - |
-| `static void *ShopItemOf(void *item)` | inventory item -> store entry (item_id, then base_ide) |
-| `static Str ItemName(void *item)` | - |
-| `static int SkinDlcOf(void *shopItem)` | the skin file the game would load, -1 = none |
-| `static int TexcOff(void *shopBall)` | mdl_Shop_Item_Ball.texc: which half of the file |
-| `static int TexcOf(void *shopBall)` | - |
-| `static void *ShopItemsList()` | ItemHolder._instance._shop._shopItems |
-| `static void *VisualData()` | - |
-| `static Str DlcPath(int id)` | the skin file's path inside the game's asset bundles |
-| `static const std::set<Str> &AppAssetNames()` | file names of every asset shipped in the app's bundles |
-| `static int Shipped(int id)` | 1 = its skin file ships with the app, 0 = it doesn't, -1 = can't tell |
-| `static int HalfOf(const Str &path, const Str &key)` | Two-ball files are named after both balls, first ball = left half = texc 0 (checked on device |
-| `static bool PathHas(const Str &path, const Str &key)` | - |
-| `static bool SetLink(void *item, int want, int texc, Link &L)` | Make getDLC(TEXTURE) on this store entry return `want`, showing half `texc`. |
-| `static void UndoLink(void *item, Link &L)` | - |
-| `static void SkinDataTick()` | - |
-| `static void CurrentBallTick()` | - |
-| `static void ReloadInHand(void *shopItem)` | same call the game makes when you pick up a ball |
-| `static void SkinRefreshTick()` | - |
-| `Str BFBgImagePath(void)` | - |
-| **engine methods for the two parts below, found by full signature on first use** | |
-| `static const MethodInfo *XM(Il2CppClass *k, const char *name, int argc, const char *t0 = nullptr, const cha...` | - |
-| `static void ExtraResolve()` | - |
-| `static bool NameStarts(void *obj, const char *prefix)` | - |
-| **the game's own pin picture, for the pin library's "Off" preview (looks only)** | |
-| `static bool GamePinPNG(std::vector<uint8_t> &png)` | - |
-| **your own alley background (looks only)** | |
-| `static bool BgFileStamp(const std::string &path, double &stamp)` | - |
-| `static void BgDropTexture()` | - |
-| `static bool BgLoad()` | bg_image.png -> texture + 3 sprites (when it changed) |
-| `static void BgFindPanels()` | The panels (OBJ_BG_banner_<n>_940x850 Images) and their TitleSubcanvas, found once and kept. |
-| `static void BgShowTitles(bool show)` | - |
-| `static void BgApply(bool on)` | - |
-| `static void BgTick()` | - |
-| `static void BgDebug(char *buf, size_t size)` | - |
-| **the sweeper's banner stays in front of the bar (everywhere, looks only)** | |
-| `static void BannerTopFind(void *logo, void *bar)` | - |
-| `static void BannerTopTick()` | - |
-| **realistic pin physics (Practice)** | |
-| `static float PinFricRecommended()` | - |
-| `static float PinFriction()` | - |
-| `static bool PPResolve()` | - |
-| `static float PPFloat(const MethodInfo *m, void *obj, float def)` | - |
-| `static void PPCollect(void *tr, int depth)` | Every collider under the lane pins (the pin GameObject and two levels of children), and its material. |
-| `static void PPSet(int i, float sf, float df)` | - |
-| `static void PPRestore()` | - |
-| `static void PinPhysTick()` | - |
-| `static void PinPhysRack(int knocked, bool fullRack, unsigned leave)` | - |
-| **double physics rate (Practice, experimental)** | |
-| `static float RateManagedStep()` | - |
-| `static const uint8_t *RateFindGetter(const uint32_t *code, const char **why)` | In the native step getter's code: the first BL (the TimeManager getter), if the step is read right after it (ldr x?, [x0, #0x50] and ldr... |
-| `static uint8_t *RateTimeManager()` | - |
-| `static double RateStepAt(const uint8_t *tm, int off)` | a rational at tm+off, in seconds |
-| `static bool RateApply(bool on)` | - |
-| `static void RateSpeedCheck()` | - |
-| `static void RateTick()` | - |
-| `static void RateDebug(char *buf, size_t size)` | - |
-| **the game's own settings, for the game modes** | |
-| `static void *GameSettingsNow()` | - |
-| `static int GameSettingGet(int type)` | - |
-| `static bool GameSettingSet(int type, int value, bool save)` | save: through GameParams (as the game's own menu does) |
-| **game mode: 9-pin no-tap (Practice)** | |
-| `static bool NtPinStanding(int i, void *go)` | - |
-| `static void NoTapTick()` | - |
-| `static void NoTapDebug(char *buf, size_t size)` | - |
-| `static void PinPhysStatus(char *buf, size_t size)` | - |
-| `static void PinPhysDebug(char *buf, size_t size)` | - |
-| `Str BFPinPhysStatus(void)` | for the menu |
+| **Android only: what the shared code asks each platform for (declared at the top of src/shar** | |
+| `static Str PictureDir()` | - |
+| `static Str StreamingAssetsDir()` | The APK's assets folder, as Unity reads it |
+| `static const char *FpsBlocked()` | Android has no Info.plist switch: a screen with a fast mode can use it (BP.java asks the window for it) |
+| `static void AppState(bool *foreground, bool *dataLocked)` | Runs on Unity's thread while the app is in front; Android has no "protected data" lock |
+| `static void RunGuarded(void (*body)())` | - |
+| `Str BFSavedDataLine(void)` | iOS watches the game's saved data being emptied (SavedDataWatch.mm); Android's game data isn't shared with ours |
+| `Str BFRingerLine(void)` | - |
 | `bool BFGamePinToFile(const Str &path)` | the game's current pin picture (for the pin library), Unity's thread |
-| **last resort, ball in your hand only** | |
-| `static void *LoadPearlFrom(void *bundle)` | - |
-| `static void *LoadPearlTexture()` | - |
-| `static void *PearlTexture()` | - |
-| `static void *BPTexture()` | - |
-| `static void *MaterialOf(void *go)` | - |
-| `static void ApplySkinIfNeeded(void *comp, void *tex, int switchId)` | Hands a texture to the ball's own LoadDLCContentTexture.textureLoaded(), the code the game runs when a skin finishes loading. switchId (0... |
-| `static void InHandFallbackTick()` | every frame, so a wrong skin never flashes |
-| **Skip tutorial** | |
-| `void BFRequestSkipTutorial(void)` | - |
-| `static void ClearTutorialStage(void *tm)` | SkipTutorial() leaves its active stage behind. |
-| `static void TutorialTick()` | - |
-| **Don't get stuck connecting** | |
-| `static bool GOActive(void *go)` | - |
-| `static bool SectionActive(void *lw, int off)` | - |
-| `static void StuckTick()` | - |
-| **Spinner watchdog** | |
-| `static void SpinnerTick()` | - |
-| **Diagnostics: write the loading/connection state to the log whenever it changes** | |
-| `static int SInt(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
-| `static int SBool(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
-| `static Str SStr(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
-| `static Str QueueStrings(void *q)` | System.Collections.Generic.Queue<string>, read by field names |
-| `static void GameLoggerTick()` | more game output for the first 2 minutes |
-| `static void DiagTick()` | - |
-| **120 FPS mode** | |
-| `static void SetTargetFps(int v)` | - |
-| `static int HighFps()` | High frame rate mode's target: the screen's top refresh rate at its resolution (BP.java: 120, 144 Hz...), or 120 if that isn't known or t... |
-| `static void OverlayFpsTick()` | - |
-| `static void FpsTick()` | - |
-| `Str BFFpsLine(void)` | - |
-| `static void ArsNameC(void *item, char *buf, size_t size)` | (for the shared Arsenal order block below) |
-| **Arsenal order (1.7.5)** | |
-| `static void ArsResolve(void *it)` | - |
-| `static float ArsField(void *it, int i)` | - |
-| `static float ArsValue(void *it, int key)` | - |
-| `static int ArsSortWanted()` | key \| 0x100 for high to low (Z to A); 0 = the game's order |
-| `static void ArsSortItems(void **items, int n, int sort)` | - |
-| `static void ArsSortDebug(char *buf, size_t size)` | - |
-| **Arsenal search** | |
-| `void BFSetArsenalQuery(const Str &q)` | - |
-| `static void ResetArsenalScroll(void *ars)` | The game itself calls ResetScroll() after building the list: it re-counts the items and resizes the scroll area. |
-| `static void ArsenalTick()` | - |
-| **Oil (practice)** | |
-| `static bool GridOf(void *arr, OilGrid &g)` | float[,]: bounds at +0x10, data at +0x20 |
-| `static void *OilGenerator()` | - |
-| `static bool OilList(ListView &lv)` | - |
-| `static void OilDescOffsets(void *desc)` | - |
-| `static int OilSelected()` | - |
-| `static void SetOilSelected(int v)` | - |
-| `static void *OilDescAt(int index)` | - |
-| `static void *CurrentOilDesc()` | - |
-| `static bool LiveIsClean(void *desc)` | live grid == clean grid (fresh oil, e.g. a new game) |
-| `static bool InPractice()` | - |
-| `static bool InPracticeOil()` | For the oil features a shot replay is still part of the practice game. |
-| **1) mirror fix** | |
-| `static void SetOilWrap(void *tex)` | The flip needs the oil texture on Repeat, but the game makes each pattern's texture on Clamp when it first shows it (GenerateRG16Texture;... |
-| `static void OilPrewarmStep()` | - |
-| `static void ReplayOilTick()` | - |
-| `static void ReloadOilIndex(int idx)` | redraw one pattern's cached picture (carousel previews and the lane use these) |
-| `static void ApplyHueTo(void *mat)` | Oil color: the lane shader only takes a hue (_OilHue; it uses full saturation and brightness). |
-| `static void LaneLengthFix(void *mat, void *tex)` | - |
-| `static void OilMirrorTick()` | - |
-| **2) show breakdown after every shot** | |
-| `static void OilBreakdownTick()` | - |
-| **3) invisible oil: hidden drawing + a random unlocked built-in pattern every game** | |
-| `static int RandomUnlockedOil(int avoid)` | returns OIL_SELECTED value (1 + list index), or -1 |
-| `static void OilInvisibleTick()` | - |
-| **4) custom patterns through the game's Kegel engine** | |
-| `static void *TemplateAsset(int index)` | a real pattern file, for the machine settings |
-| `static bool KegelSteps(void *pattern, const Json *fwd, const Json *rev)` | - |
-| `static Json KegelReadSteps(void *list)` | [[start, stop, loads, speed, endFeet], ...] |
-| `static Json KegelRun(int templateIndex, const Json *fwd, const Json *rev, int drop)` | Runs the game's Kegel engine. |
-| **BowlingPlus's copy of the game's Kegel drawing (Kegel.Drawer.Graph3DForward / Graph3DRever** | |
-| `static int NetRound(double x)` | .NET Math.Round: halves go to the even number |
-| `static void KegelEnds(const Json *fwdIn, const Json *revIn, bool exact, std::vector<KStep> &fwd, std::vecto...` | Step ends: exact = the sheet's "End" column; otherwise LoadScreen.get_EndFootage's new math. |
-| `static void KegelDraw(const std::vector<KStep> &fwd, const std::vector<KStep> &rev, int travel, float U[41]...` | fillGaps (BowlingPlus improvement, custom patterns only): the game only carries oil past a board's LAST oiled foot. |
-| **Kegel-accurate oil, v2 (custom patterns, "Kegel-accurate oil" on)** | |
-| `static float KegelDensity(const KStep &k)` | - |
-| `static void KegelExactChainV(const std::vector<KStep> &fwdIn, const std::vector<KStep> &revIn, int drop, bo...` | Step ends from the sheet's loads and speeds. precise: the given ends are exact (Kegel's .Pattern file, the collection): use them as they... |
-| `static std::vector<KStep> KegelParseSteps(const Json *in)` | - |
-| `static void KegelDrawExactK(const std::vector<KStep> &fwd, const std::vector<KStep> &rev, int drop, int fee...` | - |
-| `static Json KegelDrawPattern(const Json *fwdIn, const Json *revIn, int drop, bool exact, bool custom, int f...` | - |
-| `static Str KegelSelfCheck(int index)` | Engine self-check for the oil report: draw one of the game's own patterns with our copy (its steps and brush drop as the game reads them)... |
-| `static void RestoreCustom()` | - |
-| `static void OilCustomTick()` | - |
-| **4b) the game's own patterns as Kegel steps (the editor's "Start from")** | |
-| `static const Json *BuiltinSpec(int idx, void *desc)` | - |
-| `Json BFOilBuiltinSpec(int idx)` | for the editor's "Start from" |
-| **5) show oil thickness (display only)** | |
-| `static void HsvToRgb(float h, float s, float v, float out[3])` | - |
-| `static bool ThickApply(bool on)` | - |
-| `static void ThickRedrawIndex(int idx)` | redraw one pattern's cached picture with the current colors |
-| `static void OilThicknessTick()` | every 30 frames |
-| `static Str OilReport(bool live)` | "Copy debug info" oil report: what the engine computed for the custom pattern next to what is on the lane right now, sampled every 5 ft o... |
-| `void BFOilApplyHue(void)` | called by the color picker: the next frame shows it |
-| **1.7.5: ball stats off, loft, game modes, ramps & obstacles** | |
-| `static void Bp175Log(const char *fmt, ...)` | - |
-| `static bool BpPractice()` | - |
-| `static bool BpBallPos(BFVec3 &p)` | - |
-| `static bool BpBallVel(void *rb, BFVec3 &v)` | - |
-| **hide the ball stats (looks only, everywhere)** | |
-| `static bool BsGetScale(void *tr, BFVec3 &s)` | - |
-| `static void BsSetScale(void *tr, BFVec3 s)` | - |
-| `static void BsHideUnder(void *comp, const char *path)` | - |
-| `static void BallStatsTick()` | - |
-| **loft (Practice)** | |
-| `static void LaneRefTick()` | where this lane is (the head pin, standing on its spot) |
-| `static void DampStart(double seconds)` | - |
-| `static float LoftVz(float ft, float vh, float h0, bool &capped)` | The upward speed for a loft of ft feet, the ball let go at vh m/s (along the lane) h0 m above where it rolls (its centre's height on the... |
-| `static void LoftTick()` | - |
-| `bool BFLoftHudVisible(void)` | the loft slider: holding the ball in Practice |
-| **game modes (Practice)** | |
-| `int BFGameModeNow(void)` | - |
-| `void BFGameModeSelect(int m)` | from the UI; the restart happens on the next frames, on Unity's thread |
-| `static void *GmField(void *obj, const char *name)` | - |
-| `static void *GmSession()` | InfoScreenManager.SessionP1 (the session Practice plays in) |
-| `static void *GmGame()` | the game being played |
-| `static bool GmGameInfo(void *g, int &cur, int &count, bool &end)` | - |
-| `static bool GmRestartGame()` | - |
-| **ramps & obstacles (Practice)** | |
-| `static uint32_t RoRand()` | xorshift, seeded from the clock |
-| `static bool RoResolve()` | - |
-| `static void *RoTexture(int i)` | - |
-| `static void *RoMaterial(int i)` | a copy of the pins' material with our texture |
-| `static void RoClear(const char *why)` | - |
-| `static void *RoPiece(int type, BFVec3 pos, BPQuat q, BFVec3 scale, int mat, int layer, int collider, const ...` | one piece: a primitive (3 cube, 2 cylinder) at a world position, turned, scaled, with a material and a layer |
-| `static int RoLayer()` | The lane's own layer: lane_2 and pindeck are on Default (0), which every lane camera draws and the ball and the pins collide with (level1... |
-| `static void RoRampPose(const BPRamp &r, float x, BFVec3 &pos, BPQuat &q, BFVec3 &scale)` | a ramp's box: front top edge 2 mm under the lane at y0, back top edge h up, deep enough to reach under the lane |
-| **the barstool: a Brunswick-style pin stool** | |
-| `static BPQuat QMul(BPQuat a, BPQuat b)` | - |
-| `static BPQuat QAxis(float ax, float ay, float az, float rad)` | - |
-| `static void RoFindPinModel()` | - |
-| `static void *RoStoolPin(float x, float y, float z, int layer)` | the post: a clone of the game's pin, 1.15 x |
-| `static void RoStool(float x, float y, int layer)` | - |
-| **gates: barriers across part of the lane (as in Wii bowling)** | |
-| `static void RoGates(const BPGateLayout &G, int layer)` | - |
-| `static bool RoBuildShot(const RoShot &sh, bool log)` | - |
-| `static bool RoBuild(bool lastFrame)` | a new random layout for a new rack |
-| `static float RoRampX(int i)` | a ramp's x now (lane-relative), sliding in the last frame |
-| `static void RoMoveTick()` | - |
-| `static void RoToGutter(const BFVec3 &p, const char *why, float speed = 0)` | speed: down the gutter (0: the ball's own) |
-| `static float SegDist2(float ax, float ay, float bx, float by, float px, float py)` | point to segment, squared |
-| `static bool RoOnRamp(const BFVec3 &p)` | over a ramp's footprint (or just before it) |
-| `static bool RoStoolBounce(const BFVec3 &p, int i)` | the ball meets a barstool (it has no collider of its own): it bounces off the legs like off a heavy steel stand. |
-| `static void RoStoolsTick(const BFVec3 &p, float lx, float ly, float lz)` | the throw among barstools, each frame (p: the ball; lx, ly, lz: the same against the lane's centre, foul line and surface). |
-| `static bool RoGateBounce(const BFVec3 &p, float cx, float face, int i)` | the ball meets a gate's panel: it's put against the face, bounces back a little and runs along the face toward the nearer gutter, spin mo... |
-| `static void RoThrowTick()` | - |
-| **replays: show the layout each shot was bowled on** | |
-| `static int RoTypedOff(Il2CppClass *k, const char *name, const char *type)` | - |
-| `static bool RoReplayResolve()` | - |
-| `static bool RoZero(const BFVec3 &a)` | - |
-| `static bool RoVecOf(const MethodInfo *m, void *obj, BFVec3 &out)` | - |
-| `static bool RoReplayKey(void *mgr, void *&data, int &frame, int &thr, BFVec3 &foul, BFVec3 &brk)` | the shot's key, from a ReplayManager holding its data |
-| `static void RoSnapStart()` | a throw on a layout begins |
-| `static void RoSnapSample(const BFVec3 &p)` | a sliding ramp's x against the ball's distance down the lane |
-| `static void RoSnapKeyTick()` | after the throw: read the recording's key (kept up to date until |
-| `static void *RoReplayPlayer()` | the ReplayManager the replayer is playing |
-| `static void RoReplayTick()` | - |
-| `static void RoReplayDone()` | out of the replayer: the rack's own layout again |
-| `static bool DampBounced(bool air, float vz, float prevVz, float h)` | A ball that was in the air came down and bounced since the last look: going up now and coming down then (a bounce at 60 looks a second ca... |
-| `static void DampTick()` | - |
-| `static bool RoOnLane()` | - |
-| `static bool RoFullRack()` | - |
-| `static uint16_t RoPinsUp()` | the pins up for this rack (_kegsUp), bit i for pin i + 1 |
-| `static bool RoPinState(int i, BFVec3 &pos, float &lean)` | where kegel i is now, and how far it leans (degrees) |
-| `static bool RoKindOn(int kind)` | - |
-| `static int RoRackDecide(bool parts, bool full, bool threw, bool info, bool same, bool reset, bool restore, ...` | - |
-| `static void RoPinsStart()` | the ball is let go |
-| `static void RoPinsTick()` | during the throw, every 5 frames |
-| `static void RoFallTick()` | every 5 frames outside the replayer |
-| `static void RoRackTick()` | - |
-| `static void RampsTick()` | - |
-| `static void RampsScoreTick()` | the best game in this mode, frame 1 to the end |
-| `int BFRampsLastScore(void)` | - |
-| `static void GameModeTick()` | - |
-| **backup ball (Practice): the spin mirrored, so the ball hooks the other way from the same h** | |
-| `static void BackupTick()` | - |
-| `static void Bp175Tick()` | after SpeedTick and SpinTick |
-| `static void Bp175Debug(char *buf, size_t size)` | - |
-| `static std::string OwBallName(void *item)` | - |
-| `static std::string OwCustomKey()` | - |
-| `static std::string OwFilePath(const char *name)` | - |
-| `static double OwClock()` | - |
-| `static std::string OwStr(void *s)` | - |
-| **1.7.7: realistic oil, don't re-oil, oil rings** | |
-| `static void OwLog(const char *fmt, ...)` | - |
-| `static int KeepOilDecide(const KeepIn &k)` | What Don't re-oil does this frame: keep the worn lane (SAVE), fresh oil (REOIL), or put the clean grid back (RELEASE). |
-| `static bool OwDispZero(bool oilReal, bool practice)` | The game's own oil push (displacement_percent) is 0 only while realistic oil runs in Practice (its replays included). |
-| `static float OwGripWant(bool spinActive, float spinGrip, bool ringActive, float ringGrip)` | InventaryData.rpmFactor's one writer multiplies these: the RPM boost's grip and the oily-ball grip, each while active. |
-| `static FieldInfo *OwStaticFloat(Il2CppClass *k, const char *const *names, float lo, float hi, float *out, c...` | A static float field of k by one of `names`, if it holds a value in [lo, hi]. |
-| `static void OwResolve()` | - |
-| `static void OwDispTick()` | Holds the game's oil push at 0 while realistic oil runs, and puts its value back the moment it doesn't. |
-| `static bool OwLiveGrid(OilGrid &g)` | The current pattern's live grid. |
-| `static void OwYoursLoad()` | - |
-| `static void OwYoursSave()` | - |
-| `static OwBall *OwCurrentBall()` | - |
-| `static void OwAsks(OwBall *b)` | Menu requests, done here on the game's thread. |
-| `static bool OwBallFrame(ow::Frame &f)` | ---- the ball, as the model needs it (relative to the lane: x from its centre, y from the foul line, z above it) |
-| `static void OwWearTick()` | - |
-| `static void OwGripTick()` | The one writer of InventaryData.rpmFactor: the RPM boost's grip (SpinTick's sSpinGripNow) times the oily-ball grip. |
-| `static bool RgResolve()` | - |
-| `static void *RgTransform(void *go)` | - |
-| `static void *RgBallGo()` | The ball you see: the one in your hand (sphere_render) when it's showing, else the rolling ball. |
-| `static void RgDestroy()` | - |
-| `static void *RgTexture(const OwBall &b)` | - |
-| `static void *RgEnsure(void *ballGo)` | The overlay sphere under ballGo: made once per ball object, centred on it and a hair bigger. |
-| `static void OwRingsTick()` | - |
-| `static std::string KeepKeyNow()` | - |
-| `static bool KeepGrids(void *d, OilGrid &src, OilGrid &live)` | - |
-| `static void KeepRedraw()` | - |
-| `static void KeepRelease(bool fresh, bool forgetFile)` | The clean grid back into its pattern's _sourceOilMatrix (and the live grid too with fresh). |
-| `static void KeepOilReleaseFor(void *desc)` | Custom oil calls this before it changes a pattern's grids, so it never takes the worn grid for the original. |
-| `static void KeepWriteFile(const std::string &key, const OilGrid &g)` | kept_oil.bin |
-| `static bool KeepReadFile(std::string &key, std::vector<float> &grid, int &w, int &h)` | - |
-| `static void KeepSave(void *d, const std::string &key)` | After a shot: the worn grid becomes the pattern's clean grid (the game's new-game reset then puts it back). |
-| `static void KeepTryFile(void *d, const std::string &key)` | Practice opened with the same pattern as last time: the worn lane comes back from kept_oil.bin. |
-| `static void KeepOilTick()` | - |
-| `static void OwTextTick()` | - |
-| `static void Bp177Tick()` | after SpinTick and Bp175Tick |
-| `static std::string OwBallsList()` | Every ball in the store with its type (Copy debug info's "balls:" lines; paste them into a file for tools/dev/balls/list_balls.py). |
-| `void BFOilBallText(char *out, size_t n)` | ---- for the menus (any thread) |
-| `void BFOilWearText(char *out, size_t n)` | - |
-| `void BFOilBallCoverSet(int cover)` | - |
-| `void BFReoilNow(void)` | - |
-| `void BFWipeBall(void)` | - |
-| `float BFOilBallLevel(void)` | - |
-| `static void OilTick()` | - |
 | `void BFSetTopInset(float top, float height)` | - |
 | `static bool NtTopInset(float *top, float *height)` | - |
-| **1.7.9: custom trajectory line, replay below the notch** | |
-| `static bool TjResolve()` | The Unity pieces the game still has (it has no line getters at all; Renderer.set_sharedMaterial is gone too). |
-| `static int TjLook()` | What the textures show: the settings that change the picture, in one number. |
-| `static void *TjTexture(const unsigned char *px, int w, int h)` | A texture from RGBA pixels (as a PNG through the game's own LoadImage), clamped at its ends. |
-| `static bool TjMakeLook()` | Our two materials (made once: queue 3100; the throw line's picture spans the lane) wearing the current look. |
-| `static void TjWidth(void *lr, float w)` | A line's width: start and end (the game's own way; it has no multiplier setter). |
-| `static float TjGameWidth(void *holder, void *mat)` | The game's width for one of its materials, from TrajectoryHolder._data; -1 if it isn't there. |
-| `static void TjApply(int i, void *lr)` | One line while it's on |
-| `static void TjRestore(int i, void *lr, void *holder)` | Switching off: the game's material and its width back on a line wearing ours (a hidden line stays hidden). |
-| `static void TrajTick()` | Custom trajectory line: our look on the game's two aim lines while it's on, the game's back when it's switched off. |
-| `static bool NtResolve()` | GameObject.Find and the RectTransform accessors. |
-| `static bool NtFloats(const MethodInfo *m, void *o, float *out, int n)` | n floats from a getter that returns a struct (Vector2: 2, Rect: 4). |
-| `static void NotchTick()` | Replay below the notch: brings the replayer's top bar down below a notch / Dynamic Island, and back when it's off. |
-| `static void Bp179Tick()` | after Bp177Tick |
-| `void BFTrajText(char *out, size_t n)` | Copy debug info's 1.7.9 line (the game's thread). |
-| **for the pattern library UI** | |
-| `bool BFOilReady(void)` | - |
-| `Json BFOilBuiltins(void)` | - |
-| `Json BFOilCompute(int templateIndex, const Json *fwd, const Json *rev, int drop, bool exact, int feet, bool...` | fwd/rev nil: the game's own pattern at templateIndex (its steps, as the game reads them, and its drop). |
-| `void BFOilSetCustom(const Json *pattern)` | - |
-| `bool BFPracticeLobbyOpen(void)` | - |
-| `Str BFOilStatusLine(void)` | - |
-| **tap the game's pin layouts to pick pins (Practice)** | |
-| `static uint16_t StandingMask()` | - |
-| `uint16_t BFStandingMask(void)` | - |
-| `static bool ScreenWH(float &w, float &h)` | - |
-| `static bool ProjectPoint(void *cam, Vec3 p, float &x, float &y)` | world -> screen pixels (y up); false when behind the camera |
-| `static void *WorldCameraFor(int layer)` | the enabled camera that draws this layer to the screen, highest depth |
-| `static bool UiRectOnScreen(void *go, float r[4])` | a UI object's rectangle on screen, as 0..1 of the screen with y up: {minU, minV, maxU, maxV} |
-| `static bool ColliderRectOnScreen(void *col, float r[4])` | a collider's box on screen (the little screen under the ball return) |
-| `static bool Inside(const float r[4], float u, float v)` | with a little extra room for a fingertip |
-| `bool BFPinTapAt(float u, float v)` | u, v: the tap as 0..1 of the screen, v up. |
-| **Main loop + menu text** | |
-| `void BFEngineTick(void)` | - |
-| `Str BFStatusLine(void)` | - |
-| `Str BFBallLine(void)` | - |
-| `Str BFArsenalLine(void)` | - |
-| `static float InvokeFloat(const MethodInfo *m, void *obj, float fallback)` | - |
-| `static Str PathInfo(int id)` | "123 Text_X_Y.png" for the debug info |
-| **the game's two-lane system (read-only, for Copy debug info)** | |
-| `static void FieldText(void *obj, Il2CppClass *k, const char *name, char *out, size_t n)` | - |
-| `static void LaneDebug(char *buf, size_t size)` | - |
-| `Str BFDebugInfo(void)` | - |
+| `static void TestUiLook()` | The UI names, looked up until they're all found (an early call, at the login screen, used to latch a miss forever: every later ui / click... |
+| `static Str TestUiLabel(void *go)` | - |
+| `Str BFTestUi()` | Each active button on screen |
+| `Str BFTestTutorial(const Str &what)` | The game's tutorial through its own methods (Bowling.GUI.TutorialManager.Instance) |
+| `Str BFTestClick(const Str &want)` | Press the first active button with that name (or label). |
+| `static bool TestFieldsLook()` | - |
+| `static Str TestValue(const Str &t, const unsigned char *p)` | one field's value, by its C# type name |
+| `static Str TestFields(void *obj, Il2CppClass *k, bool statics)` | "name=value ..." for every instance field of obj (parents first), or of k's static fields when obj is null. |
+| `Str BFTestStoreBalls()` | - |
 
 #### `android/native/Il2Cpp.cpp` (29)
 
@@ -1996,7 +2084,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `bool IL::Alive(void *o)` | - |
 | `const MethodInfo *IL::FindMethodSig(Il2CppClass *k, const char *name, int argc, const char *const *types)` | - |
 
-#### `android/native/Jni.cpp` (37)
+#### `android/native/Jni.cpp` (40)
 
 | Function | What it does |
 |---|---|
@@ -2008,7 +2096,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | **Unity-thread job queue** | |
 | `static bool RunOnGame(std::function<void()> fn, int timeoutMs)` | Runs fn on Unity's thread. timeoutMs = 0: fire and forget. |
 | `static void DrainJobs()` | - |
-| **what Game.cpp / Log.cpp / BPTexture.cpp ask of the platform** | |
+| **what the game code (Game.cpp, src/shared) and Log.cpp ask of the platform** | |
 | `bool BFMenuVisible(void)` | - |
 | `bool BFOverlayVisible(void)` | - |
 | `bool BFMenuPickerVisible(void)` | - |
@@ -2022,7 +2110,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `Str BFPrivacyDebug(void)` | - |
 | `Str BFDeviceLine(void)` | - |
 | `int BFScreenMaxHz(void)` | - |
-| `std::vector<uint8_t> BFEncodePNG(const uint8_t *rgba, int w, int h)` | - |
 | `Str BFAppAssetList(void)` | - |
 | `void BFHttpTest(const char *url)` | called on Log.cpp's worker thread |
 | **Java -> native** | |
@@ -2034,10 +2121,14 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void JNICALL N_tick(JNIEnv *, jclass)` | once per frame, on Unity's thread |
 | `static void JNICALL N_drain(JNIEnv *, jclass)` | just the menu's queued actions |
 | `static void JNICALL N_logLine(JNIEnv *env, jclass, jstring jsource, jstring jmsg)` | - |
-| `static jbyteArray JNICALL N_bytes(JNIEnv *env, jclass, jstring jname)` | the embedded PNGs (PinGuide.h, Logo.h) |
+| `static jbyteArray JNICALL N_bytes(JNIEnv *env, jclass, jstring jname)` | the embedded PNGs (PinGuide.h, Logo.h) and fonts |
 | `static void JNICALL N_pinPreviewTexture(JNIEnv *env, jclass, jbyteArray jrgba, jint side)` | - |
 | `static jboolean JNICALL N_pinPreviewRender(JNIEnv *env, jclass, jfloat angle, jint w, jint h, jintArray jout)` | - |
 | `static jbyteArray JNICALL N_pinWrap(JNIEnv *env, jclass, jbyteArray jsrc, jint ww, jint wh, jbyteArray jtmp...` | OilUI.mm SavePinImage, the two pixel steps (PinWrap.h, shared with iOS). |
+| `static jstring JNICALL N_ballBuild(JNIEnv *env, jclass, jbyteArray jpx, jint w, jint h)` | A custom ball's photo (RGBA, w x h) from the menu: its sheet and icon made and saved (CustomBalls.inc). |
+| `static jboolean JNICALL N_ballFrame(JNIEnv *env, jclass, jint index, jint count, jbyteArray jpx, jint w, ji...` | A turntable frame (index of count) of the custom ball page read last (CustomBalls.inc). |
+| `static jstring JNICALL N_ballPicture(JNIEnv *env, jclass, jint id, jbyteArray jpx, jint w, jint h)` | Your own picture (RGBA) for library ball id (CustomBalls.inc). |
+| `static jboolean JNICALL N_ballPreview(JNIEnv *env, jclass, jfloat angle, jint w, jint h, jintArray jout)` | One frame of the menu's spinning ball in use, as ARGB ints. |
 | `static void JNICALL N_pinFill(JNIEnv *env, jclass, jbyteArray jpx, jint side, jboolean clean)` | - |
 | **Inside JNI_OnLoad, FindClass uses the class loader that is loading this library: the game'** | |
 | `static jclass FindAppClass(JNIEnv *env, const char *name)` | - |
@@ -2057,49 +2148,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static Str TcpConnect(const struct sockaddr *sa, socklen_t len, int port, int timeoutMs)` | - |
 | `static void TestHost(const char *host, int tcpPort)` | - |
 | `void BFNetTest(void)` | - |
-
-#### `android/native/Platform.cpp` (25)
-
-| Function | What it does |
-|---|---|
-| `Str VFmt(const char *fmt, ...)` | - |
-| `bool StrHas(const Str &s, const Str &sub)` | - |
-| `bool StrHasPrefix(const Str &s, const Str &p)` | - |
-| `bool StrHasSuffix(const Str &s, const Str &p)` | - |
-| `Str StrLower(const Str &s)` | - |
-| `Str StrTrim(const Str &s, const char *chars)` | - |
-| `std::vector<Str> StrSplit(const Str &s, const Str &sep)` | - |
-| `std::vector<Str> StrSplitWS(const Str &s)` | - |
-| `Str StrJoin(const std::vector<Str> &parts, const Str &sep)` | - |
-| `Str StrLastPath(const Str &p)` | - |
-| `Str StrDelExt(const Str &p)` | - |
-| `Str StrStripTags(const Str &s)` | - |
-| `int StrInt(const Str &s)` | - |
-| `Str Utf16ToUtf8(const uint16_t *c, int n)` | - |
-| `bool ReadFile(const Str &path, std::vector<uint8_t> &out)` | - |
-| `bool WriteFile(const Str &path, const void *data, size_t n)` | - |
-| `bool FileMTime(const Str &path, double &mtime)` | - |
-| `void MakeDirs(const Str &dir)` | - |
-| `Json JNums(std::initializer_list<double> v)` | - |
-| **JSON text** | |
-| `static Str B64(const uint8_t *p, size_t n)` | - |
-| `static std::vector<uint8_t> UnB64(const Str &s)` | - |
-| `static void DumpStr(const Str &s, Str &o)` | - |
-| `static void DumpTo(const Json &j, Str &o)` | - |
-| `Str Json::Dump() const` | - |
-| `Json Json::Parse(const Str &text, bool *okOut)` | - |
-
-#### `android/native/Platform.h` (5)
-
-| Function | What it does |
-|---|---|
-| **printf with std::string arguments** | |
-| `template <typename T> inline T Arg(T v)` | - |
-| `inline const char *Arg(const std::string &s)` | - |
-| `inline const char *Arg(std::string &s)` | - |
-| `inline Str Fmt(const char *fmt)` | - |
-| **time** | |
-| `inline double BFNow()` | seconds, monotonic (CFAbsoluteTimeGetCurrent() on iOS) |
 
 ### Android Java (`android/java/com/bowlingplus/`)
 
@@ -2276,7 +2324,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int u16(byte[] b, int o) { return (b[o] & 0xff) \| (b[o + 1] & 0xff) << 8; }` | - |
 | `static long u32(byte[] b, int o) { return (b[o] & 0xffL) \| (b[o + 1] & 0xffL) << 8 \| (b[o + 2] & 0xffL) <...` | - |
 
-#### `android/java/com/bowlingplus/Menu.java` (59)
+#### `android/java/com/bowlingplus/Menu.java` (75)
 
 | Function | What it does |
 |---|---|
@@ -2318,6 +2366,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void pickWear(Context c)` | - |
 | `static void pickCover(Context c)` | - |
 | `static View card(int tab, View v)` | a card in one of the tabs (0 Play, 1 Oil, 2 Look, 3 Setup): shown only on its tab |
+| `static android.graphics.drawable.Drawable tabLine(Context c)` | the open tab's cyan line: 2 dp along the bottom, the middle ~90% of the tab wide |
 | `static int curTab() { int t = Config.i("menuTab", 0); return t < 0 \|\| t > 3 ? 0 : t; }` | - |
 | `static void showTab(int tab)` | - |
 | `static void updateSpeedLabels()` | - |
@@ -2328,6 +2377,21 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void onPinPicked(String msg) { if (pinImageLabel != null) pinImageLabel.setText(msg); tickRefresh(); }` | - |
 | `static void copyAsync(final Button b, final String reset, final boolean withLog)` | - |
 | `static void copy(Button b, String reset, String text)` | - |
+| `static void findBall(final Activity a)` | ---- "Find a ball": the maker, then the ball (the built-in list, BFBallBrandsJson / BFBallFindJson), then the import |
+| `static void showBalls(final Activity a, final org.json.JSONArray balls, String title, boolean withBrand)` | A list of balls with a box that narrows it as you type; picking one imports it. |
+| `static void askRg(final Activity a, final int id, final String name, double rg, double diff, String why)` | RG and differential for a library ball (the page had none, or the box's numbers): ballSetRg. |
+| `static boolean isBallLink(String t)` | A web address rather than a ball's name: http, www., .com, or a dot and a slash (a name can have a slash |
+| `static String filterKey(String t)` | A list entry reduced for the filter box: lower case, letters and digits only, "!q" as "iq" (Storm's !Q balls). |
+| `static void importBall(String link)` | ---- custom balls: the import runs on its own thread (the page, then its photo), the native side does the rest |
+| `static String importBallNow(String link, Found found)` | The whole import, blocking (the menu's thread, or the emulator trial's "importBall"): what to tell the player. |
+| `static byte[] rgbaOf(android.graphics.Bitmap bm, int max, int[] wh)` | A bitmap as RGBA bytes (rows top to bottom), no side over max; wh gets its size. |
+| `static byte[] httpGet(String url, int max) throws Exception` | A GET, tried again after a pause when the site says it's busy (429 / 5xx |
+| `static byte[] httpPostJson(String url, String json, int max) throws Exception` | A JSON POST: a Storm-family store's product search (every weight's RG). |
+| `static byte[] httpGetOnce(String url, int max) throws Exception` | - |
+| `static void refreshBallList()` | The ball in use (its spinning preview, what was read from its page, its picture) and the library under it: each ball with Use and Remove. |
+| `BallSpin(Context c)` | - |
+| `void reload() { has = true; }   // the next frame reads the ball in use again (native side caches it)` | - |
+| `private void loop()` | - |
 | `static void checkForUpdates()` | - |
 | `static void setText(TextView t, String s)` | The menu refreshes twice a second; re-setting identical text still costs a layout pass of the whole menu, which is felt while scrolling. |
 | `static void setTextOrHide(TextView t, String s)` | - |
@@ -2422,7 +2486,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void copyToClip(String s) { ((android.content.ClipboardManager) act.getSystemService(Context.CLIPBOA...` | - |
 | `static String stripExt(String f) { if (f == null) return "Kegel pattern"; int d = f.lastIndexOf('.'); retur...` | - |
 
-#### `android/java/com/bowlingplus/OilTab.java` (28)
+#### `android/java/com/bowlingplus/OilTab.java` (29)
 
 | Function | What it does |
 |---|---|
@@ -2446,7 +2510,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `private static boolean inside(View v, float x, float y)` | - |
 | `static void touchUp()` | - |
 | `private static void syncStats()` | - |
-| `private static int quickShown()` | which Quick bar buttons can show now (the native side asks src/QuickBar.h, so both platforms agree) |
+| `private static int handNow()` | which Quick bar buttons can show now (the native side asks src/QuickBar.h, so both platforms agree) The game's own left-hand setting (1 l... |
+| `private static int quickShown()` | - |
 | `private static Button quickButton(Activity a, View.OnClickListener click)` | - |
 | `private static void removeLoft()` | - |
 | `LoftSlider(Context c) { super(c); }` | - |
@@ -2537,10 +2602,20 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static Bitmap encode(String text, int size)` | - |
 | `static String decode(Bitmap bmp)` | - |
 
-#### `android/java/com/bowlingplus/UiKit.java` (23)
+#### `android/java/com/bowlingplus/TestBridge.java` (3)
 
 | Function | What it does |
 |---|---|
+| `static boolean onEmulator()` | - |
+| `static void start(Activity act)` | - |
+| `private static void print(String cmd, String text)` | logcat keeps a line to about 4 KB: the answer in pieces, line by line. |
+
+#### `android/java/com/bowlingplus/UiKit.java` (25)
+
+| Function | What it does |
+|---|---|
+| `static int accent(float a) { return Color.argb((int) (a * 255), 0, 172, 237); }` | - |
+| `static Typeface font(int weight) {             // 400, 500 or 600` | 400, 500 or 600 |
 | `private UiKit() {}` | - |
 | `static int dim(float a) { return Color.argb((int) (a * 255), 255, 255, 255); }` | - |
 | `static int dp(Context c, float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP...` | - |
@@ -2590,7 +2665,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 
 | Function | What it does |
 |---|---|
-| `def read(path)` | - |
+| `def read(path)` | A file's text; src/Game.mm and android/native/Game.cpp with their shared code (src/shared/*.inc) put back in |
 | `def region(src, start, end)` | The text from the line holding `start` up to (not including) `end`. |
 | `def function(src, head)` | A whole function (from `head`, e.g. 'static float LoftVz(', to its closing brace). |
 | `def build_and_run(cpp_text, name, here)` | - |

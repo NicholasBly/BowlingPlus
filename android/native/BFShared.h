@@ -6,7 +6,8 @@
 #include "Platform.h"
 
 #define BF_ALL_PINS ((uint16_t)0x3FF)
-#define BF_VERSION "1.8.0"
+#define BF_VERSION "2.0.0"
+#define BF_VERSION_C BF_VERSION      // (the shared code's name for it; iOS has an NSString BF_VERSION)
 #define BF_PLATFORM_VERSION "android-1"
 #define BF_MAX_SPEED 5.0f
 #define BF_MAX_SPIN 17.0f          // 17 x the game's 600 rpm cap ~ 10,000 rpm
@@ -16,13 +17,11 @@
 // Settings (saved as JSON in the app's files folder: files/BowlingPlus/config.json)
 typedef struct {
     bool     textureFix;   // Match Up BP / Pearl skin fix (looks only, works everywhere)
-    bool     pinFix;       // continuous collision for pins + ball (Practice only)
     float    speedMult;    // ball speed multiplier 1...5 (Practice only)
     bool     spareMode;    // pick pins at the start of each frame (Practice only)
     uint16_t lastPinMask;  // bit i set = pin (i+1) standing
     bool     spareAuto;    // rack lastPinMask every frame without asking
     bool     fps120;       // 120 FPS mode
-    bool     pinSpec;      // experimental: pins (never the ball) use speculative collisions
     bool     privacyOK;    // you accepted the My.Games privacy page once: it's pressed for you, out of sight, from now on
     bool     unstick;      // time limits for loading waits / spinners that can hang forever
     bool     gameIPv4;     // resolve the game's servers to IPv4 only (their IPv6 doesn't answer)
@@ -55,7 +54,6 @@ typedef struct {
     bool     rampsMode;    // game mode: ramps & obstacles (Practice)
     int      rampsBest;    // ...the best game played in it
     bool     roRamps, roStools, roGates;   // ...which obstacles it uses (all on by default, set in BFLoadConfig)
-    bool     backupBall;   // Practice: the ball's spin mirrored at release (hooks the other way)
     bool     loftSwipe;    // ...the LOFT slider hides at the right edge until swiped in
     bool     oilReal;      // Practice: realistic oil (src/OilWear.h): the ball wears the lane by its cover, speed and revs
     int      oilWearX;     // ...wear speed: 0 Real (x1), 1 Faster (x2), 2 Fastest (x4)
@@ -71,6 +69,11 @@ typedef struct {
     bool     trajFade;     // ...fades toward the pins
     float    trajLength;   // ...how much of the line shows, 0.25-1 (1, set in BFLoadConfig)
     bool     replayNotch;  // the replay's scoreboard and Select shot below a notch / Dynamic Island (on, set in BFLoadConfig)
+    bool     keepBoard;    // 1.8.1: the next shot starts on the board you started this one from (Practice; src/ShotKeep.h)
+    bool     camStill;     // 1.8.1: the camera stays where it was when the ball left your hand (looks only, everywhere)
+    bool     autoAdvance;  // 1.8.1: skip the pinsetter after each shot (the game's own tap to skip; not in the tutorial)
+    bool     ringerOff;    // iPhone: the game's sound plays with the ringer (silent) switch off (on, set in BFLoadConfig; Android: unused)
+    bool     realCore;     // 1.8.2: every ball with known specs rolls with its real RG, differential and asymmetry (Practice; src/BallCores.h)
 } BFConfig;
 
 // Live game status for the menu
@@ -107,8 +110,12 @@ void BFOilWearText(char *out, size_t n);          // Game: realistic oil / don't
 void BFOilBallCoverSet(int cover);                // Game: the ball in your hand: -1 its spec sheet, 0 reactive, 1 urethane, 2 plastic
 void BFReoilNow(void);                            // Game: fresh oil on the lane (next safe moment)
 void BFWipeBall(void);                            // Game: wipe the oil off the ball in your hand
+int  BFLeftHand(void);                            // Game: the game's own left-hand setting (1 left, 0 right, -1 not read yet)
+void BFRequestLeftHand(int left);                 // Game: set it (on the game's thread, saved, as the game's own switch does)
 float BFOilBallLevel(void);                       // Game: how oily the ball in your hand is, 0..1 (any thread)
 void BFTrajText(char *out, size_t n);             // Game: the 1.7.9 line for Copy debug info (trajectory line, replay notch)
+void BFShotKeepText(char *out, size_t n);         // Game: the 1.8.1 line for Copy debug info (keep board, camera stays put)
+void BFShotKeepTap(void);                         // Game: a tap on the screen (any thread; before BFPinTapAt), for tap to skip
 void BFSetTopInset(float top, float height);     // Game: the camera cut-out's safe top and the screen height, in dp (Java, any thread)
 uint16_t BFStandingMask(void);                    // Game: the pins standing now (game thread)
 Str BFDebugInfo(void);
@@ -145,6 +152,8 @@ int BFDnsHookSlots(void);
 // Privacy (Java side reports what it sees)
 int BFPrivacyAcceptCount(void);
 Str BFPrivacyDebug(void);
+Str BFRingerLine(void);      // iOS only (sound with the ringer off); Android: nothing
+Str BFSavedDataLine(void);   // iOS only (the game's NSUserDefaults being emptied); Android: nothing
 bool BFPrivacyPageVisible(void);
 
 // pin layouts + the spare picker
@@ -160,6 +169,25 @@ void BFSetArsenalQuery(const Str &query);   // "" = cleared
 Str BFStatusLine(void);
 Str BFBallLine(void);
 Str BFArsenalLine(void);
+// 1.8.2 custom balls (src/shared/CustomBalls.inc), the menu's side (any thread): the address to fetch for a product
+// link, the fetched page read (JSON: ok, error, image, summary), the photo turned into the ball (RGBA, rows top to
+// bottom; JSON: ok, error, id, summary), the library ([{id, name, line, ...}]) and removing a ball.
+Str BFBallFetchUrl(const Str &link);
+Str BFBallParse(const Str &url, const Str &body);
+Str BFBallWeights(const Str &reply);   // the store's product search reply (BFBallParse's weightsUrl / weightsBody)
+Str BFBallBuild(const uint8_t *rgba, int w, int h);
+Str BFBallListJson(void);
+void BFBallRemove(int id);
+Str BFBallPresetsJson(void);                                   // ready-made balls: [{name, url}]
+Str BFBallSetRg(int id, float rg, float diff);                // your RG / differential for a library ball: {ok, error, line}
+Str BFBallBrandsJson(void);                                    // "Find a ball": [{brand, count, turntables}]
+Str BFBallFindJson(const Str &brand, const Str &query);        // a brand's balls / a search: [{brand, name, url, turntable, checked}]
+bool BFBallAddFrame(int index, int count, const uint8_t *rgba, int w, int h);   // a turntable frame of the page read last
+Str BFBallUsePicture(int id, const uint8_t *rgba, int w, int h);            // your own picture for a library ball
+void BFBallUseSitePicture(int id);                            // back to the website's picture
+void BFBallSelect(int id);                                    // the ball in use (0: none)
+Str BFBallStatus(void);                                       // a line about the ball in use (rack full...)
+bool BFBallPreview(float angle, uint8_t *out, int w, int h);  // one frame of the menu's spinning ball in use
 
 // the menu lives in Java (Menu.java); these post to it (Jni.cpp)
 void BFMenuShowPinPicker(uint16_t mask);
@@ -168,8 +196,6 @@ bool BFMenuPickerVisible(void);
 void BFMenuSetSkipTutorialVisible(bool visible);
 
 // BPTexture.cpp + Jni.cpp
-std::vector<uint8_t> BFMakeMatchUpBPTexturePNG(int size);
-std::vector<uint8_t> BFEncodePNG(const uint8_t *rgba, int w, int h);   // Java's Bitmap.compress
 Str BFAppAssetList(void);           // every .manifest's "- Assets/..." lines, from the APK (Java)
 Str BFDeviceLine(void);             // "Android 14 (API 34) | Pixel 8"
 int BFScreenMaxHz(void);

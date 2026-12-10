@@ -119,7 +119,8 @@ def main():
         if m['Name'] in want:
             out.write(f"sig {m['Name']}: {m.get('Signature', '')}\n")
     out.write('\n')
-    targets = {a: n for a, n in meth if any(n.startswith(c + '$$') for c in classes)}
+    # a class (every method) or Class$$Method (that method, all its overloads)
+    targets = {a: n for a, n in meth if any(n == c or n.startswith(c + '$$') if '$$' not in c else n == c for c in classes)}
     for a in sorted(targets):
         disasm(a, targets[a])
 

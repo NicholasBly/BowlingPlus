@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "BFShared.h"
+#import "Theme.h"
 #include "Trajectory.h"
 #import "Logo.h"
 #include "SpinInput.h"
@@ -12,9 +13,9 @@
 // Layout: one card per topic (collapsible), rows with a switch on the right. Descriptions stay hidden so the menu
 // stays short: the (i) button in the header shows all of them, and tapping a row's title shows just that one.
 
-static UIColor *Accent(void) { return [UIColor colorWithRed:1.0 green:0.48 blue:0.10 alpha:1.0]; }
+static UIColor *Accent(void) { return BPAccent(); }   // the look: Theme.h
 static UIColor *Dim(CGFloat a) { return [UIColor colorWithWhite:1.0 alpha:a]; }
-static UIColor *PanelColor(void) { return [UIColor colorWithWhite:1.0 alpha:0.055]; }
+static UIColor *PanelColor(void) { return BPCardColor(); }
 static const void *kHelpKey = &kHelpKey;          // associated-object key: a row title -> its description label
 
 NSString *BFPinsText(uint16_t mask) {             // 0x240 -> "7-10"
@@ -40,6 +41,81 @@ static UIWindow *HostWindow(void) {
     return fallback;
 }
 
+// The custom ball in use, spinning (BallTexture.h's preview via BFBallPreview), rendered on a background queue
+// 30 times a second while it's on screen. Drag to turn it.
+@interface BFBallSpin : UIView
+@property (nonatomic, strong) UIImageView *imageView;
+@property (nonatomic, strong) CADisplayLink *link;
+@property (nonatomic) dispatch_queue_t queue;
+@property (nonatomic) CFTimeInterval lastTime, holdUntil;
+@property (atomic) float angle;
+@property (atomic) BOOL busy, has;
+- (void)reload;
+@end
+
+@implementation BFBallSpin {
+    std::vector<uint8_t> _out;
+}
+- (instancetype)init {
+    if ((self = [super initWithFrame:CGRectZero])) {
+        self.queue = dispatch_queue_create("bowlingplus.ballspin", DISPATCH_QUEUE_SERIAL);
+        self.imageView = [UIImageView new];
+        self.imageView.contentMode = UIViewContentModeScaleAspectFit;
+        self.imageView.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:self.imageView];
+        [NSLayoutConstraint activateConstraints:@[
+            [self.imageView.topAnchor constraintEqualToAnchor:self.topAnchor],
+            [self.imageView.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+            [self.imageView.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+            [self.imageView.widthAnchor constraintEqualToAnchor:self.heightAnchor],
+        ]];
+        [self addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(pan:)]];
+        self.link = [CADisplayLink displayLinkWithTarget:self selector:@selector(frame:)];
+        self.link.preferredFramesPerSecond = 30;
+        [self.link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+    }
+    return self;
+}
+- (void)reload { self.has = YES; }
+- (void)pan:(UIPanGestureRecognizer *)g {
+    CGPoint t = [g translationInView:self];
+    [g setTranslation:CGPointZero inView:self];
+    self.angle += (float)t.x * 0.02f;
+    self.holdUntil = CACurrentMediaTime() + 1.5;
+}
+- (void)frame:(CADisplayLink *)l {
+    CFTimeInterval now = CACurrentMediaTime();
+    float dt = self.lastTime > 0 ? (float)(now - self.lastTime) : 0;
+    self.lastTime = now;
+    if (now >= self.holdUntil) self.angle += dt * 6.2831853f / 6.0f;   // one turn every 6 s
+    if (self.busy || !self.has || !self.window || self.hidden) return;   // the menu closed: nothing to draw
+    CGFloat scale = MIN(self.window.screen.scale, 2.0);
+    int side = (int)(self.bounds.size.height * scale);
+    if (side < 8) return;
+    self.busy = YES;
+    float a = self.angle;
+    dispatch_async(self.queue, ^{
+        self->_out.resize((size_t)side * side * 4);
+        if (!BFBallPreview(a, self->_out.data(), side, side)) { self.has = NO; self.busy = NO; return; }
+        for (size_t i = 0; i < (size_t)side * side; i++) {   // premultiply for Core Graphics
+            uint8_t *q = &self->_out[i * 4];
+            if (q[3] < 255) for (int k = 0; k < 3; k++) q[k] = (uint8_t)(q[k] * q[3] / 255);
+        }
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        CGContextRef ctx = CGBitmapContextCreate(self->_out.data(), side, side, 8, side * 4, cs, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+        CGImageRef cg = ctx ? CGBitmapContextCreateImage(ctx) : NULL;
+        if (ctx) CGContextRelease(ctx);
+        CGColorSpaceRelease(cs);
+        UIImage *ui = cg ? [UIImage imageWithCGImage:cg scale:scale orientation:UIImageOrientationUp] : nil;
+        if (cg) CGImageRelease(cg);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (ui) self.imageView.image = ui;
+            self.busy = NO;
+        });
+    });
+}
+@end
+
 @interface BFMenu : NSObject <UITextFieldDelegate>
 @property (nonatomic, strong) UIView *menuOverlay;
 @property (nonatomic, strong) UIView *card;
@@ -57,7 +133,7 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UILabel *bgLabel;
 @property (nonatomic, copy) NSString *updateURL;
 @property (nonatomic, strong) UIButton *oilColorButton;
-@property (nonatomic, strong) UISwitch *specSwitch, *fpsSwitch, *unstickSwitch, *ipv4Switch, *menuButtonSwitch;
+@property (nonatomic, strong) UISwitch *specSwitch, *fpsSwitch, *unstickSwitch, *ipv4Switch, *menuButtonSwitch, *ringerSwitch;
 @property (nonatomic, strong) UIButton *autoButton, *skipButton, *debugButton, *logButton, *netButton;
 @property (nonatomic, strong) UISlider *speedSlider, *spinSlider;
 @property (nonatomic, strong) UILabel *spinLabel;
@@ -66,7 +142,10 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UISwitch *oilRealSwitch, *keepOilSwitch, *oilRingsSwitch, *wipeAutoSwitch;   // 1.7.7 realistic oil
 @property (nonatomic, strong) NSArray<UISwitch *> *quickSwitches;      // 1.7.8: the Quick bar's buttons (tag = BP_QB_* bit)
 @property (nonatomic, strong) UISegmentedControl *tabs;                // 1.7.8: Play / Oil / Look / Setup
+@property (nonatomic, strong) UIView *tabLine;                           // the cyan line under the open tab
+@property (nonatomic, strong) NSLayoutConstraint *tabLineX;
 @property (nonatomic, strong) UISwitch *trajSwitch, *trajFadeSwitch, *notchSwitch;      // 1.7.9 trajectory line, replay notch
+@property (nonatomic, strong) UISwitch *keepBoardSwitch, *camStillSwitch, *autoAdvanceSwitch;   // 1.8.1 keep board, camera, skip
 @property (nonatomic, strong) UISlider *trajAlphaSlider, *trajWidthSlider, *trajLengthSlider;
 @property (nonatomic, strong) UILabel *trajAlphaLabel, *trajWidthLabel, *trajLengthLabel;
 @property (nonatomic, strong) NSArray<UIButton *> *trajSwatches;        // one per BP_TRAJ_* color (tag = the color)
@@ -76,7 +155,14 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UISlider *loftSlider;
 @property (nonatomic, strong) UILabel *loftLabel, *rampsLabel;
 @property (nonatomic, strong) UIButton *arsSortButton;
-@property (nonatomic, strong) UITextField *searchField;
+@property (nonatomic, strong) UITextField *searchField, *ballField;
+@property (nonatomic, strong) UILabel *ballStatus;
+@property (nonatomic, strong) UIStackView *ballListStack, *ballPicStack;
+@property (nonatomic, strong) NSDictionary *ballRgFor;   // the ball in use, for the RG / diff button
+@property (nonatomic, strong) UILabel *ballRackLabel, *ballDetails;
+@property (nonatomic, strong) UIView *ballSpin;
+@property (nonatomic, strong) NSArray *ballPresets;
+@property (nonatomic, strong) UISwitch *realCoreSwitch;
 @property (nonatomic, strong) NSTimer *refreshTimer;
 @property (nonatomic, strong) NSMutableArray<UILabel *> *helpLabels;
 @property (nonatomic) BOOL menuShowing;
@@ -119,7 +205,7 @@ static UIWindow *HostWindow(void) {
 - (UILabel *)label:(NSString *)text size:(CGFloat)size weight:(UIFontWeight)weight color:(UIColor *)color {
     UILabel *l = [UILabel new];
     l.text = text;
-    l.font = [UIFont systemFontOfSize:size weight:weight];
+    l.font = BPFont(size, weight);
     l.textColor = color;
     l.numberOfLines = 0;
     return l;
@@ -146,18 +232,13 @@ static UIWindow *HostWindow(void) {
 - (UIView *)cardView {
     UIView *card = [UIView new];
     card.translatesAutoresizingMaskIntoConstraints = NO;
-    card.backgroundColor = [UIColor colorWithRed:0.08 green:0.09 blue:0.11 alpha:0.97];
-    card.layer.cornerRadius = 20;
-    card.layer.borderWidth = 1;
-    card.layer.borderColor = Dim(0.08).CGColor;
-    card.clipsToBounds = YES;
+    BPFrost(card, 20);                               // frosted glass, cyan edge and glow (Theme.mm)
     return card;
 }
 
 - (UISwitch *)switchOn:(BOOL)on action:(SEL)action {
-    UISwitch *s = [UISwitch new];
+    UISwitch *s = [BPSwitch new];                    // glows while on
     s.on = on;
-    s.onTintColor = Accent();
     [s addTarget:self action:action forControlEvents:UIControlEventValueChanged];
     return s;
 }
@@ -165,11 +246,14 @@ static UIWindow *HostWindow(void) {
 - (UIButton *)button:(NSString *)title filled:(BOOL)filled small:(BOOL)small action:(SEL)action {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
     [b setTitle:title forState:UIControlStateNormal];
-    [b setTitleColor:filled ? [UIColor colorWithWhite:0.08 alpha:1] : UIColor.whiteColor forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont systemFontOfSize:small ? 13 : 15 weight:UIFontWeightSemibold];
+    [b setTitleColor:filled ? UIColor.whiteColor : Accent() forState:UIControlStateNormal];
+    b.titleLabel.font = BPFont(small ? 13 : 15, UIFontWeightSemibold);
     b.titleLabel.adjustsFontSizeToFitWidth = YES;
-    b.backgroundColor = filled ? Accent() : Dim(0.12);
-    b.layer.cornerRadius = 10;
+    b.backgroundColor = filled ? Accent() : UIColor.clearColor;
+    b.layer.cornerRadius = small ? 16 : 19;          // pills
+    b.layer.borderWidth = filled ? 0 : 1;
+    b.layer.borderColor = Accent().CGColor;
+    if (filled) BPGlow(b, 8, 0.5);
     b.contentEdgeInsets = small ? UIEdgeInsetsMake(8, 6, 8, 6) : UIEdgeInsetsMake(10, 14, 10, 14);
     [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     return b;
@@ -177,7 +261,7 @@ static UIWindow *HostWindow(void) {
 
 - (UIButton *)linkButton:(NSString *)title url:(NSString *)url {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-    NSDictionary *attrs = @{ NSFontAttributeName: [UIFont systemFontOfSize:13 weight:UIFontWeightBold],
+    NSDictionary *attrs = @{ NSFontAttributeName: BPFont(13, UIFontWeightBold),
                              NSForegroundColorAttributeName: Accent(),
                              NSUnderlineStyleAttributeName: @(NSUnderlineStyleSingle) };
     [b setAttributedTitle:[[NSAttributedString alloc] initWithString:title attributes:attrs] forState:UIControlStateNormal];
@@ -192,12 +276,12 @@ static UIWindow *HostWindow(void) {
 // A row: title (and a dim (i) when it has a description), the control on the right. The description sits under
 // it, hidden until you ask for it: the header's (i) shows all of them, tapping this title shows just this one.
 - (UIView *)row:(NSString *)title help:(NSString *)help control:(UIView *)control {
-    UIFont *tf = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    UIFont *tf = BPFont(16, UIFontWeightSemibold);
     UILabel *t = [self label:title size:16 weight:UIFontWeightSemibold color:UIColor.whiteColor];
     UILabel *h = nil;
     if (help.length) {
         NSMutableAttributedString *as = [[NSMutableAttributedString alloc] initWithString:title attributes:@{ NSFontAttributeName: tf, NSForegroundColorAttributeName: UIColor.whiteColor }];
-        [as appendAttributedString:[[NSAttributedString alloc] initWithString:@"  \u24D8" attributes:@{ NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightRegular], NSForegroundColorAttributeName: Dim(0.38) }]];
+        [as appendAttributedString:[[NSAttributedString alloc] initWithString:@"  \u24D8" attributes:@{ NSFontAttributeName: BPFont(14, UIFontWeightRegular), NSForegroundColorAttributeName: Dim(0.38) }]];
         t.attributedText = as;
         h = [self label:help size:12 weight:UIFontWeightRegular color:Dim(0.6)];
         h.hidden = !gBF.menuHelp;
@@ -265,7 +349,7 @@ static UIWindow *HostWindow(void) {
     NSString *dk = [@"BowlingPlus.menuOpen." stringByAppendingString:key];
     BOOL open = [ud objectForKey:dk] ? [ud boolForKey:dk] : defOpen;
 
-    UILabel *head = [self label:[NSString stringWithFormat:@"%@  %@", icon, title.uppercaseString] size:12 weight:UIFontWeightBold color:Dim(0.6)];
+    UILabel *head = [self label:[NSString stringWithFormat:@"%@  %@", icon, title] size:16 weight:UIFontWeightSemibold color:Accent()];
     UILabel *chev = [self label:@"\u203A" size:22 weight:UIFontWeightBold color:Dim(0.45)];
     chev.transform = open ? CGAffineTransformMakeRotation(M_PI_2) : CGAffineTransformIdentity;
     [chev setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -275,18 +359,16 @@ static UIWindow *HostWindow(void) {
     UIButton *headButton = [UIButton buttonWithType:UIButtonTypeCustom];
     [headButton addSubview:headRow];
     [NSLayoutConstraint activateConstraints:@[
-        [headRow.leadingAnchor constraintEqualToAnchor:headButton.leadingAnchor constant:4],
-        [headRow.trailingAnchor constraintEqualToAnchor:headButton.trailingAnchor constant:-4],
-        [headRow.topAnchor constraintEqualToAnchor:headButton.topAnchor constant:2],
-        [headRow.bottomAnchor constraintEqualToAnchor:headButton.bottomAnchor constant:-2],
-        [headButton.heightAnchor constraintGreaterThanOrEqualToConstant:30],
+        [headRow.leadingAnchor constraintEqualToAnchor:headButton.leadingAnchor constant:14],
+        [headRow.trailingAnchor constraintEqualToAnchor:headButton.trailingAnchor constant:-14],
+        [headRow.topAnchor constraintEqualToAnchor:headButton.topAnchor constant:10],
+        [headRow.bottomAnchor constraintEqualToAnchor:headButton.bottomAnchor constant:-4],
+        [headButton.heightAnchor constraintGreaterThanOrEqualToConstant:40],
     ]];
 
     UIView *panel = [UIView new];
     panel.backgroundColor = PanelColor();
-    panel.layer.cornerRadius = 14;
-    panel.layer.borderWidth = 1;
-    panel.layer.borderColor = Dim(0.06).CGColor;
+    panel.layer.cornerRadius = 12;
     panel.clipsToBounds = YES;
     UIStackView *inner = [UIStackView new];
     inner.axis = UILayoutConstraintAxisVertical;
@@ -301,28 +383,28 @@ static UIWindow *HostWindow(void) {
         }
         [inner addArrangedSubview:cells[i]];
     }
-    [panel addSubview:inner];
+    UIStackView *whole = [[UIStackView alloc] initWithArrangedSubviews:@[headButton, inner]];   // the title, then the rows
+    whole.axis = UILayoutConstraintAxisVertical;
+    whole.translatesAutoresizingMaskIntoConstraints = NO;
+    [panel addSubview:whole];
     [NSLayoutConstraint activateConstraints:@[
-        [inner.topAnchor constraintEqualToAnchor:panel.topAnchor], [inner.bottomAnchor constraintEqualToAnchor:panel.bottomAnchor],
-        [inner.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor], [inner.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor],
+        [whole.topAnchor constraintEqualToAnchor:panel.topAnchor], [whole.bottomAnchor constraintEqualToAnchor:panel.bottomAnchor],
+        [whole.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor], [whole.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor],
     ]];
-    panel.hidden = !open;
+    inner.hidden = !open;
 
     __weak BFMenu *weak = self;
     [headButton addAction:[UIAction actionWithHandler:^(UIAction *a) {
-        BOOL nowOpen = panel.hidden;
+        BOOL nowOpen = inner.hidden;
         [ud setBool:nowOpen forKey:dk];
         [UIView animateWithDuration:0.22 animations:^{
-            panel.hidden = !nowOpen;
+            inner.hidden = !nowOpen;
             chev.transform = nowOpen ? CGAffineTransformMakeRotation(M_PI_2) : CGAffineTransformIdentity;
             [weak.card layoutIfNeeded];
         }];
     }] forControlEvents:UIControlEventTouchUpInside];
 
-    UIStackView *g = [[UIStackView alloc] initWithArrangedSubviews:@[headButton, panel]];
-    g.axis = UILayoutConstraintAxisVertical;
-    g.spacing = 6;
-    return g;
+    return panel;
 }
 
 // title + live value + reset button, the slider, and a description
@@ -411,14 +493,12 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIButton *updates = [self linkButton:@"Check for updates" url:nil];
     [updates addTarget:self action:@selector(checkForUpdates) forControlEvents:UIControlEventTouchUpInside];
     self.updateButton = [UIButton buttonWithType:UIButtonTypeSystem];       // what the check found (tap it to open the release)
-    self.updateButton.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    self.updateButton.titleLabel.font = BPFont(12, UIFontWeightSemibold);
     self.updateButton.titleLabel.numberOfLines = 0;
     self.updateButton.titleLabel.textAlignment = NSTextAlignmentCenter;
     self.updateButton.hidden = YES;
     [self.updateButton addTarget:self action:@selector(openUpdate) forControlEvents:UIControlEventTouchUpInside];
-    UILabel *ver = [self label:[NSString stringWithFormat:@"v%@ \u00B7 Shake again or tap outside to close", BF_VERSION] size:11 weight:UIFontWeightRegular color:Dim(0.35)];
-    ver.textAlignment = NSTextAlignmentCenter;
-    UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[row1, updates, self.updateButton, ver]];
+    UIStackView *col = [[UIStackView alloc] initWithArrangedSubviews:@[row1, updates, self.updateButton]];   // (the version line is in the header)
     col.axis = UILayoutConstraintAxisVertical;
     col.alignment = UIStackViewAlignmentCenter;
     col.spacing = 4;
@@ -441,6 +521,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIScrollView *scroll = [UIScrollView new];
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
     scroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
+    scroll.layer.cornerRadius = 20;                  // the panel itself doesn't clip (its glow)
     [card addSubview:scroll];
     UIStackView *stack = [self vstack];
     stack.spacing = 12;
@@ -449,12 +530,13 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     // header: title, the (i) that shows every description, close
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
     [close setTitle:@"\u2715" forState:UIControlStateNormal];
-    close.titleLabel.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold];
-    [close setTitleColor:Dim(0.7) forState:UIControlStateNormal];
+    close.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];   // (Poppins has no \u2715)
+    [close setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     [close addTarget:self action:@selector(hideMenu) forControlEvents:UIControlEventTouchUpInside];
-    close.contentHorizontalAlignment = UIControlContentHorizontalAlignmentRight;
-    [close.widthAnchor constraintEqualToConstant:44].active = YES;
-    [close.heightAnchor constraintEqualToConstant:44].active = YES;
+    close.backgroundColor = Dim(0.1);
+    close.layer.cornerRadius = 17;
+    [close.widthAnchor constraintEqualToConstant:34].active = YES;
+    [close.heightAnchor constraintEqualToConstant:34].active = YES;
     self.helpButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.helpButton.layer.cornerRadius = 17;
     [self.helpButton.widthAnchor constraintEqualToConstant:34].active = YES;
@@ -462,13 +544,40 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     [self.helpButton addTarget:self action:@selector(helpToggled) forControlEvents:UIControlEventTouchUpInside];
     self.helpButton.accessibilityLabel = @"Show or hide the descriptions";
     [self syncHelpButton];
-    UILabel *title = [self label:@"\U0001F3B3 BowlingPlus" size:22 weight:UIFontWeightHeavy color:UIColor.whiteColor];
+    UILabel *title = [self label:@"" size:24 weight:UIFontWeightSemibold color:UIColor.whiteColor];
+    NSMutableAttributedString *tt = [[NSMutableAttributedString alloc] initWithString:@"\U0001F3B3 Bowling" attributes:@{ NSFontAttributeName: BPFont(26, UIFontWeightSemibold), NSForegroundColorAttributeName: UIColor.whiteColor }];
+    NSShadow *glow = [NSShadow new];
+    glow.shadowColor = [Accent() colorWithAlphaComponent:0.8];
+    glow.shadowBlurRadius = 10;
+    glow.shadowOffset = CGSizeZero;
+    [tt appendAttributedString:[[NSAttributedString alloc] initWithString:@"Plus" attributes:@{ NSFontAttributeName: BPFont(26, UIFontWeightSemibold), NSForegroundColorAttributeName: Accent(), NSShadowAttributeName: glow }]];
+    title.attributedText = tt;
+    title.textAlignment = NSTextAlignmentCenter;
     title.numberOfLines = 1;
     title.adjustsFontSizeToFitWidth = YES;
+    title.minimumScaleFactor = 0.6;
     [title setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     [self.helpButton setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [close setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [stack addArrangedSubview:[self hstack:@[title, self.helpButton, close] spacing:8]];
+    [stack addArrangedSubview:[self hstack:@[self.helpButton, title, close] spacing:8]];   // (i) left, close right: the title in the middle
+    UILabel *ver = [self label:[NSString stringWithFormat:@"v%@ \u00B7 Shake again or tap outside to close", BF_VERSION] size:12 weight:UIFontWeightRegular color:Dim(0.6)];
+    ver.textAlignment = NSTextAlignmentCenter;
+    UIView *bar = [UIView new];                      // the short cyan bar under the title
+    bar.backgroundColor = BPAccentDeep();
+    bar.layer.cornerRadius = 1.5;
+    bar.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *barRow = [UIView new];
+    [barRow addSubview:bar];
+    [NSLayoutConstraint activateConstraints:@[
+        [bar.widthAnchor constraintEqualToConstant:56], [bar.heightAnchor constraintEqualToConstant:3],
+        [bar.centerXAnchor constraintEqualToAnchor:barRow.centerXAnchor], [bar.topAnchor constraintEqualToAnchor:barRow.topAnchor],
+        [bar.bottomAnchor constraintEqualToAnchor:barRow.bottomAnchor],
+    ]];
+    UIStackView *verCol = [[UIStackView alloc] initWithArrangedSubviews:@[ver, barRow]];
+    verCol.axis = UILayoutConstraintAxisVertical;
+    verCol.spacing = 8;
+    [stack addArrangedSubview:verCol];
+    [stack setCustomSpacing:2 afterView:stack.arrangedSubviews[stack.arrangedSubviews.count - 2]];
     self.statusLabel = [self label:@"" size:13 weight:UIFontWeightMedium color:Accent()];
     [stack addArrangedSubview:self.statusLabel];
     self.resumeButton = [self button:@"Turn BowlingPlus back on" filled:YES small:NO action:@selector(resumeTapped)];
@@ -477,23 +586,43 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     // ---- tabs (1.7.8): Play, Oil, Look, Setup; each card belongs to one (card:tab:in:), the others hide
     self.tabCards = [NSMutableArray array];
     UISegmentedControl *tabs = [[UISegmentedControl alloc] initWithItems:@[ @"Play", @"Oil", @"Look", @"Setup" ]];
-    tabs.selectedSegmentTintColor = Accent();
-    tabs.backgroundColor = Dim(0.08);
-    [tabs setTitleTextAttributes:@{ NSForegroundColorAttributeName: Dim(0.75), NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold] } forState:UIControlStateNormal];
-    [tabs setTitleTextAttributes:@{ NSForegroundColorAttributeName: [UIColor colorWithWhite:0.08 alpha:1], NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightBold] } forState:UIControlStateSelected];
-    [tabs.heightAnchor constraintEqualToConstant:34].active = YES;
+    UIImage *none = [UIImage new];
+    for (NSNumber *st in @[ @(UIControlStateNormal), @(UIControlStateSelected), @(UIControlStateHighlighted) ])
+        [tabs setBackgroundImage:none forState:st.unsignedIntegerValue barMetrics:UIBarMetricsDefault];
+    [tabs setDividerImage:none forLeftSegmentState:UIControlStateNormal rightSegmentState:UIControlStateNormal barMetrics:UIBarMetricsDefault];
+    [tabs setTitleTextAttributes:@{ NSForegroundColorAttributeName: Dim(0.75), NSFontAttributeName: BPFont(15, UIFontWeightMedium) } forState:UIControlStateNormal];
+    [tabs setTitleTextAttributes:@{ NSForegroundColorAttributeName: Accent(), NSFontAttributeName: BPFont(15, UIFontWeightSemibold) } forState:UIControlStateSelected];
+    tabs.translatesAutoresizingMaskIntoConstraints = NO;
     tabs.selectedSegmentIndex = gBF.menuTab >= 0 && gBF.menuTab <= 3 ? gBF.menuTab : 0;
     [tabs addTarget:self action:@selector(tabChanged:) forControlEvents:UIControlEventValueChanged];
     self.tabs = tabs;
-    [stack addArrangedSubview:tabs];
+    UIView *tabBox = [UIView new];
+    [tabBox addSubview:tabs];
+    self.tabLine = [UIView new];
+    self.tabLine.backgroundColor = Accent();
+    self.tabLine.layer.cornerRadius = 1;
+    self.tabLine.translatesAutoresizingMaskIntoConstraints = NO;
+    [tabBox addSubview:self.tabLine];
+    [NSLayoutConstraint activateConstraints:@[
+        [tabs.leadingAnchor constraintEqualToAnchor:tabBox.leadingAnchor], [tabs.trailingAnchor constraintEqualToAnchor:tabBox.trailingAnchor],
+        [tabs.topAnchor constraintEqualToAnchor:tabBox.topAnchor], [tabs.heightAnchor constraintEqualToConstant:36],
+        [self.tabLine.topAnchor constraintEqualToAnchor:tabs.bottomAnchor], [self.tabLine.heightAnchor constraintEqualToConstant:2],
+        [self.tabLine.bottomAnchor constraintEqualToAnchor:tabBox.bottomAnchor],
+        [self.tabLine.widthAnchor constraintEqualToAnchor:tabs.widthAnchor multiplier:0.22],
+    ]];
+    [self placeTabLine:tabs.selectedSegmentIndex];
+    [stack addArrangedSubview:tabBox];
 
     // ---- Arsenal search (near the top so the keyboard never covers it)
     UITextField *f = [UITextField new];
     f.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Ball name, e.g. match up" attributes:@{ NSForegroundColorAttributeName: Dim(0.35) }];
     f.textColor = UIColor.whiteColor;
-    f.backgroundColor = Dim(0.08);
-    f.layer.cornerRadius = 10;
-    f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 10, 10)];
+    f.backgroundColor = [UIColor colorWithWhite:0 alpha:0.3];
+    f.layer.cornerRadius = 20;
+    f.layer.borderWidth = 1;
+    f.layer.borderColor = Dim(0.15).CGColor;
+    f.font = BPFont(15, UIFontWeightRegular);
+    f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 14, 10)];
     f.leftViewMode = UITextFieldViewModeAlways;
     f.clearButtonMode = UITextFieldViewModeWhileEditing;
     f.returnKeyType = UIReturnKeySearch;
@@ -519,8 +648,73 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     [self syncArsSortButton];
     self.hideStatsSwitch = [self switchOn:gBF.hideBallStats action:@selector(hideStatsChanged:)];
     [self card:[self group:@"Arsenal" icon:@"\U0001F50E" key:@"search" open:YES cells:@[[self cell:searchCell],
-        [self cell:[self row:@"Arsenal order" help:@"Every time you open the Arsenal, your balls are sorted this way: by name, or by a stat (power, hook, length, RPM, condition), high to low or low to high. Works with the search too." control:self.arsSortButton]],
+        [self cell:[self row:@"Arsenal order" help:@"The arsenal will be sorted by name or stat (power, hook, length, RPM, condition), high to low or low to high. Works with the search too." control:self.arsSortButton]],
         [self cell:[self row:@"Hide ball stats" help:@"Hides the ball's stats: the style name and the axis tilt, axis rotation and RPM arcs on the ball in your hand, and the stat arcs on the balls in the ball rack. The STATS button under the LOFT slider turns this on and off too. Looks only." control:self.hideStatsSwitch]]]] tab:0 in:stack];
+
+    // ---- Custom balls (1.8.2): a maker's product page into a device-only ball (src/shared/CustomBalls.inc)
+    UITextField *bf = [UITextField new];
+    bf.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"A ball's name (e.g. Storm Concept) or its web page" attributes:@{ NSForegroundColorAttributeName: Dim(0.35) }];
+    bf.textColor = UIColor.whiteColor;
+    bf.backgroundColor = [UIColor colorWithWhite:0 alpha:0.3];
+    bf.layer.cornerRadius = 20;
+    bf.layer.borderWidth = 1;
+    bf.layer.borderColor = Dim(0.15).CGColor;
+    bf.font = BPFont(15, UIFontWeightRegular);
+    bf.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 14, 10)];
+    bf.leftViewMode = UITextFieldViewModeAlways;
+    bf.clearButtonMode = UITextFieldViewModeWhileEditing;
+    bf.returnKeyType = UIReturnKeyGo;
+    bf.keyboardType = UIKeyboardTypeDefault;   // a name or a link
+    bf.autocorrectionType = UITextAutocorrectionTypeNo;
+    bf.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    bf.keyboardAppearance = UIKeyboardAppearanceDark;
+    bf.delegate = self;
+    [bf.heightAnchor constraintEqualToConstant:40].active = YES;
+    [bf setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [bf setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    self.ballField = bf;
+    UIButton *imp = [self button:@"Import" filled:YES small:NO action:@selector(importBallTapped)];
+    [imp setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [imp setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    self.ballStatus = [self label:@"Find a ball by its maker, type its name, or paste the link to its page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server." size:12 weight:UIFontWeightRegular color:Dim(0.55)];
+    self.ballStatus.numberOfLines = 0;
+    UIButton *findBall = [self button:@"\U0001F50E  Find a ball\u2026" filled:NO small:YES action:@selector(findBallTapped)];
+    UIStackView *findRow = [self hstack:@[findBall, [UIView new]] spacing:6];
+    NSMutableArray *presetViews = [NSMutableArray arrayWithObject:[self label:@"Ready-made:" size:12 weight:UIFontWeightRegular color:Dim(0.55)]];
+    self.ballPresets = [NSJSONSerialization JSONObjectWithData:[NS(BFBallPresetsJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    if (![self.ballPresets isKindOfClass:[NSArray class]]) self.ballPresets = @[];
+    for (NSUInteger i = 0; i < self.ballPresets.count; i++) {
+        NSString *n = [self.ballPresets[i][@"name"] stringByReplacingOccurrencesOfString:@"Hammer " withString:@""];
+        UIButton *pb = [self button:n filled:NO small:YES action:@selector(ballPresetTapped:)];
+        pb.tag = (NSInteger)i;
+        [presetViews addObject:pb];
+    }
+    [presetViews addObject:[UIView new]];
+    UIStackView *presetRow = [self hstack:presetViews spacing:6];
+    self.ballRackLabel = [self label:@"" size:12 weight:UIFontWeightBold color:Accent()];
+    self.ballRackLabel.numberOfLines = 0;
+    self.ballRackLabel.hidden = YES;
+    BFBallSpin *ballSpinView = [BFBallSpin new];
+    ballSpinView.translatesAutoresizingMaskIntoConstraints = NO;
+    [ballSpinView.heightAnchor constraintEqualToConstant:170].active = YES;
+    self.ballSpin = ballSpinView;
+    self.ballDetails = [self label:@"" size:12 weight:UIFontWeightRegular color:Dim(0.7)];
+    self.ballDetails.numberOfLines = 0;
+    self.ballPicStack = [[UIStackView alloc] init];
+    self.ballPicStack.axis = UILayoutConstraintAxisHorizontal;
+    self.ballPicStack.spacing = 8;
+    self.ballPicStack.alignment = UIStackViewAlignmentCenter;
+    self.ballListStack = [[UIStackView alloc] init];
+    self.ballListStack.axis = UILayoutConstraintAxisVertical;
+    self.ballListStack.spacing = 8;
+    UIStackView *ballCell = [[UIStackView alloc] initWithArrangedSubviews:@[[self hstack:@[bf, imp] spacing:8], findRow, presetRow, self.ballStatus, self.ballRackLabel,
+                                                                             ballSpinView, self.ballDetails, self.ballPicStack, self.ballListStack]];
+    ballCell.axis = UILayoutConstraintAxisVertical;
+    ballCell.spacing = 8;
+    self.realCoreSwitch = [self switchOn:gBF.realCore action:@selector(realCoreChanged:)];
+    [self card:[self group:@"Custom balls" icon:@"\U0001F3B3" key:@"customBalls" open:YES cells:@[[self cell:ballCell],
+        [self cell:[self row:@"Real core" help:@"Every ball whose real specs BowlingPlus knows (your custom balls and 107 of the game's Storm and Roto Grip balls) rolls with its real RG, differential and, for an asymmetric core, its intermediate differential. The game itself gives every ball the same core (RG 2.53, differential 0.04). Practice only." control:self.realCoreSwitch]]]] tab:0 in:stack];
+    [self refreshBallList];
 
     // ---- Practice fun
     self.speedLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
@@ -558,21 +752,31 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIView *loftCell = [self sliderCell:@"Loft" value:self.loftLabel reset:@selector(loftReset) slider:loft
                                    help:@"Throws the ball out over the lane: it comes down this many feet past where it leaves your hand. Off is the game's own release. While you hold the ball, the LOFT slider on the right of the screen sets it too (double-tap it for Off). Kept until you change it."];
     self.loftHudSwitch = [self switchOn:gBF.loftHud action:@selector(loftHudChanged:)];
-    UIView *loftHudCell = [self cell:[self row:@"Quick bar" help:@"A bar on the right edge of the screen while you hold the ball in Practice, with the buttons you pick below: the LOFT slider, ball stats on or off, backup ball, Re-oil now (fresh oil), Wipe ball (shows how oily your ball is; with Realistic oil) and Pick pins (for this shot). It hides the moment you start a throw, like the game's own buttons." control:self.loftHudSwitch]];
+    UIView *loftHudCell = [self cell:[self row:@"Quick bar" help:@"A bar on the right edge of the screen while you hold the ball in Practice, with the buttons you pick below: the LOFT slider, ball stats on or off, left or right hand, Re-oil now (fresh oil), Wipe ball (shows how oily your ball is; with Realistic oil) and Pick pins (for this shot). It hides the moment you start a throw, like the game's own buttons." control:self.loftHudSwitch]];
     self.loftSwipeSwitch = [self switchOn:gBF.loftSwipe action:@selector(loftSwipeChanged:)];
-    UIView *loftSwipeCell = [self cell:[self row:@"Tuck it away" help:@"Keeps the Quick bar tucked away at the right edge (a small grip shows where): swipe in from the right edge, or tap the grip, to bring it out, and swipe it back to the right (or tap \u00BB) to put it away. It also goes away when you throw." control:self.loftSwipeSwitch]];
-    self.backupSwitch = [self switchOn:gBF.backupBall action:@selector(backupChanged:)];
-    UIView *backupCell = [self cell:[self row:@"Backup ball" help:@"Spins the ball the other way while you still throw with the same hand: a right-hander's ball hooks to the right, like a backup ball. The spin is mirrored the moment the ball leaves your hand; speed, line and RPM stay as thrown. Also the BACKUP button under the LOFT slider. Practice only." control:self.backupSwitch]];
+    UIView *loftSwipeCell = [self cell:[self row:@"Tuck it away" help:@"Keeps the quick bar slotted at the right edge: swipe in from the right edge, or tap the grip, to bring it out, and swipe it back to the right (or tap \u00BB) to put it away. It also goes away when you throw." control:self.loftSwipeSwitch]];
+    self.backupSwitch = [self switchOn:BFLeftHand() == 1 action:@selector(backupChanged:)];
+    UIView *backupCell = [self cell:[self row:@"Left-handed" help:@"The game's own left or right hand, the same switch as in its Settings: switch hands to throw the ball the other way (a backup ball). The game saves it, so it stays until you change it here, on the Quick bar's HAND button, or in the game's settings." control:self.backupSwitch]];
     self.spareSwitch = [self switchOn:gBF.spareMode action:@selector(spareChanged:)];
     self.autoSwitch = [self switchOn:gBF.spareAuto action:@selector(autoChanged:)];
     self.autoLabel = [self label:@"" size:12 weight:UIFontWeightSemibold color:Accent()];
-    UIView *spareCell = [self cell:[self row:@"Spare shooting mode" help:@"Pick which pins stand at the start of every frame. Tip: you don't need this on to pick pins for one shot. Tap the pin layout (top right while you hold the ball, or the little screen under the ball return in the overhead view) and the pin picker opens just for that shot. Scores in this mode are just for fun."
+    UIView *spareCell = [self cell:[self row:@"Spare shooting mode" help:@"Pick which pins stand at the start of every frame. Tip: you don't need this on to pick pins for one shot. Tap the pin layout (top right while holding your ball, or the little screen under the ball return in the overhead view) and the pin picker opens just for that shot. Scores in this mode are just for fun."
                                      control:self.spareSwitch]];
     UIStackView *autoStack = [[UIStackView alloc] initWithArrangedSubviews:@[[self row:@"Auto-rack" help:@"Sets up the same pins every frame without asking. Tip: pick your pins once and tap Auto in the pin picker." control:self.autoSwitch], self.autoLabel]];
     autoStack.axis = UILayoutConstraintAxisVertical;
     autoStack.spacing = 6;
     [self card:[self group:@"Practice fun" icon:@"\U0001F3AF" key:@"fun" open:YES
                                     cells:@[speedCell, spinCell, loftCell, backupCell, spareCell, [self cell:autoStack]]] tab:0 in:stack];
+
+    // ---- Your shot (1.8.1)
+    self.keepBoardSwitch = [self switchOn:gBF.keepBoard action:@selector(keepBoardChanged:)];
+    self.camStillSwitch = [self switchOn:gBF.camStill action:@selector(camStillChanged:)];
+    self.autoAdvanceSwitch = [self switchOn:gBF.autoAdvance action:@selector(autoAdvanceChanged:)];
+    [self card:[self group:@"Your shot" icon:@"\U0001F45F" key:@"shot" open:YES cells:@[
+        [self cell:[self row:@"Keep my board" help:@"Practice: Records and saves your board position at the starting location of the last shot, instead of at the foul line, preventing board drift over multiple shots." control:self.keepBoardSwitch]],
+        [self cell:[self row:@"Camera stays at the line" help:@"When you let go, the camera stays where it is (behind the foul line) instead of following the ball down the lane." control:self.camStillSwitch]],
+        [self cell:[self row:@"Skip the pinsetter" help:@"Skips the pinsetter animation after throwing a shot, bringing you right back to the ball return." control:self.autoAdvanceSwitch]],
+    ]] tab:0 in:stack];
 
     // ---- Quick bar (1.7.8; the LOFT panel up to 1.7.7)
     NSMutableArray *qbRows = [NSMutableArray array], *qbSwitches = [NSMutableArray array];
@@ -685,17 +889,19 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     // ---- Fixes
     self.skinSwitch = [self switchOn:gBF.textureFix action:@selector(skinChanged:)];
     self.ballLabel = [self label:@"" size:12 weight:UIFontWeightRegular color:Dim(0.5)];
-    UIStackView *skinStack = [[UIStackView alloc] initWithArrangedSubviews:@[[self row:@"Match Up skins" help:@"Fixes the Match Up Pearl/BP ball textures." control:self.skinSwitch], self.ballLabel]];
+    UIStackView *skinStack = [[UIStackView alloc] initWithArrangedSubviews:@[[self row:@"Match Up skins" help:@"Fixes the Match Up Pearl/BP missing/incorrect ball textures." control:self.skinSwitch], self.ballLabel]];
     skinStack.axis = UILayoutConstraintAxisVertical;
     skinStack.spacing = 6;
     self.unstickSwitch = [self switchOn:gBF.unstick action:@selector(unstickChanged:)];
     self.ipv4Switch = [self switchOn:gBF.gameIPv4 action:@selector(ipv4Changed:)];
     self.notchSwitch = [self switchOn:gBF.replayNotch action:@selector(notchChanged:)];
+    self.ringerSwitch = [self switchOn:gBF.ringerOff action:@selector(ringerChanged:)];
     [self card:[self group:@"Fixes" icon:@"\U0001F6E0" key:@"fixes" open:YES cells:@[
         [self cell:skinStack],
+        [self cell:[self row:@"Sound with the ringer off" help:@"Plays the game's sound while your iPhone is on silent. The volume buttons control it, and music from other apps keeps playing." control:self.ringerSwitch]],
         [self cell:[self row:@"Fix connection" help:@"If loading sits on \"connecting\" for 30 s, shows the game's gray offline button. A loading circle stuck for 30 s gets hidden so you can try again." control:self.unstickSwitch]],
-        [self cell:[self row:@"Game server over IPv4" help:@"The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4." control:self.ipv4Switch]],
-        [self cell:[self row:@"Replay below the notch" help:@"In replays the scoreboard and Select shot sit at the very top of the screen, under the notch or Dynamic Island on newer iPhones. This moves them down just enough to see and tap all of it. iPhones without a notch (iPhone 8, SE) are left as they are." control:self.notchSwitch]],
+        [self cell:[self row:@"Game server over IPv4" help:@"The game always picks IPv6 when some DNS servers offer it, but its servers don't answer on IPv6, so it hangs indefinitely. This forces IPv4 to fix an infinite loading screen bug." control:self.ipv4Switch]],
+        [self cell:[self row:@"Replay scoreboard placement fix" help:@"During replays the scoreboard at the very top of the screen gets cut off on newer iPhones with a Dynamic Island or notch. This moves it down to see all of it. iPhones without a notch (iPhone 8, SE) are unaffected." control:self.notchSwitch]],
     ]] tab:3 in:stack];
 
     // ---- Pins & display
@@ -785,12 +991,12 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     // ---- Menu button (an alternative/addition to shaking)
     self.menuButtonSwitch = [self switchOn:gBF.menuButton action:@selector(menuButtonChanged:)];
     [self card:[self group:@"Menu button" icon:@"\U0001F518" key:@"menubtn" open:NO cells:@[
-        [self cell:[self row:@"On-screen menu button" help:@"A small round button you can tap to open the menu, instead of shaking. Press and drag it to move it; it remembers where you put it. Shake keeps working too." control:self.menuButtonSwitch]]
+        [self cell:[self row:@"On-screen menu button" help:@"An on-screen button you can tap to open the menu. Press, hold, and drag it to move it; it remembers where you put it. Shake keeps working too." control:self.menuButtonSwitch]]
     ]] tab:3 in:stack];
 
     // ---- Back up my data
     UIButton *backup = [self button:@"\U0001F4E6  Back up my data" filled:YES small:NO action:@selector(backupTapped)];
-    UILabel *bh = [self label:@"Saves everything the game keeps on this device - settings, save data, and cached Facebook login state - to one file you can keep in Files, AirDrop or email. A safety net if the game or its Facebook login ever stop working. Doesn't include anything that only lives on the game's servers."
+    UILabel *bh = [self label:@"Saves everything the game keeps on this device - settings, save data, and cached Facebook login state - to one file you can keep in Files, AirDrop or email. A safety net if the game or its Facebook login ever stop working. Doesn't include anything from the game's servers."
                          size:12 weight:UIFontWeightRegular color:Dim(0.6)];
     bh.hidden = !gBF.menuHelp;
     [self.helpLabels addObject:bh];
@@ -906,7 +1112,7 @@ static float RecommendedPinFric(void) { return gBF.pinRate2x ? 0.25f : 0.40f; } 
     float f = rec ? RecommendedPinFric() : gBF.pinFric;
     self.pinFricLabel.text = rec ? [NSString stringWithFormat:@"%.2f \u2605", f] : [NSString stringWithFormat:@"%.2f", f];
 }
-static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @"Hook", @"Length", @"RPM", @"Condition" };
+static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", @"Length", @"RPM", @"Condition" };
 - (void)syncArsSortButton {
     int k = gBF.arsSort >= 0 && gBF.arsSort < 7 ? gBF.arsSort : 0;
     NSString *dir = k == 0 ? @"" : k == 1 ? (gBF.arsDesc ? @" Z\u2192A" : @" A\u2192Z") : (gBF.arsDesc ? @" \u2193" : @" \u2191");
@@ -915,7 +1121,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)arsSortTapped {                         // our own panel: iOS pop-up menus don't open inside the game
     NSMutableArray<NSString *> *titles = [NSMutableArray array];
     NSMutableArray<NSArray *> *opts = [NSMutableArray array];   // @[key, desc]
-    [titles addObject:@"The game's order"]; [opts addObject:@[@0, @NO]];
+    [titles addObject:@"Original"]; [opts addObject:@[@0, @NO]];
     [titles addObject:@"Name A\u2192Z"]; [opts addObject:@[@1, @NO]];
     [titles addObject:@"Name Z\u2192A"]; [opts addObject:@[@1, @YES]];
     for (int key = 2; key < 7; key++) {
@@ -936,7 +1142,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)hideStatsChanged:(UISwitch *)s { gBF.hideBallStats = s.on; BFSaveConfig(); }
 - (void)loftHudChanged:(UISwitch *)s { gBF.loftHud = s.on; BFSaveConfig(); }
 - (void)loftSwipeChanged:(UISwitch *)s { gBF.loftSwipe = s.on; BFSaveConfig(); }
-- (void)backupChanged:(UISwitch *)s { gBF.backupBall = s.on; BFSaveConfig(); }
+- (void)backupChanged:(UISwitch *)s { BFRequestLeftHand(s.on ? 1 : 0); }   // the game's own setting (saved by the game)
 - (void)rampsChanged:(UISwitch *)s { gBF.rampsMode = s.on; BFSaveConfig(); [self syncControls]; }
 - (void)roKindChanged:(UISwitch *)s {             // ramps / barstools / gates: at least one stays on
     if (!self.roRampsSwitch.on && !self.roStoolsSwitch.on && !self.roGatesSwitch.on) { [s setOn:YES animated:YES]; return; }
@@ -952,6 +1158,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)unstickChanged:(UISwitch *)s { gBF.unstick = s.on; BFSaveConfig(); }
 - (void)ipv4Changed:(UISwitch *)s  { gBF.gameIPv4 = s.on; BFSaveConfig(); }
 - (void)menuButtonChanged:(UISwitch *)s { gBF.menuButton = s.on; BFSaveConfig(); BFMenuButtonRefresh(); }
+- (void)ringerChanged:(UISwitch *)s { gBF.ringerOff = s.on; BFSaveConfig(); BFRingerApply(); }
 - (void)fpsChanged:(UISwitch *)s   { gBF.fps120 = s.on; BFSaveConfig(); [self refresh]; }
 - (void)spareChanged:(UISwitch *)s { gBF.spareMode = s.on; BFSaveConfig(); [self refresh]; }
 - (void)oilMirrorChanged:(UISwitch *)s { gBF.oilMirrorFix = s.on; BFSaveConfig(); }
@@ -970,7 +1177,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)pinLibraryTapped { [self hideMenu]; BFPinShowLibrary(); }
 - (void)bgTapped { [self hideMenu]; BFBgShowSheet(); }
 - (void)bgChanged:(UISwitch *)s {
-    if (s.on && ![[NSFileManager defaultManager] fileExistsAtPath:BFBgImagePath()]) { s.on = NO; [self bgTapped]; return; }   // nothing picked yet
+    if (s.on && ![[NSFileManager defaultManager] fileExistsAtPath:NS(BFBgImagePath())]) { s.on = NO; [self bgTapped]; return; }   // nothing picked yet
     gBF.bgImage = s.on;
     BFSaveConfig();
     [self refresh];
@@ -978,6 +1185,9 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)oilColorTapped { [self hideMenu]; BFOilShowColorPicker(); }
 - (void)noTapChanged:(UISwitch *)s { gBF.noTap9 = s.on; BFSaveConfig(); }
 - (void)notchChanged:(UISwitch *)s { gBF.replayNotch = s.on; BFSaveConfig(); }
+- (void)keepBoardChanged:(UISwitch *)s { gBF.keepBoard = s.on; BFSaveConfig(); }
+- (void)camStillChanged:(UISwitch *)s { gBF.camStill = s.on; BFSaveConfig(); }
+- (void)autoAdvanceChanged:(UISwitch *)s { gBF.autoAdvance = s.on; BFSaveConfig(); }
 - (void)trajChanged:(UISwitch *)s { gBF.trajCustom = s.on; BFSaveConfig(); }
 - (void)trajFadeChanged:(UISwitch *)s { gBF.trajFade = s.on; BFSaveConfig(); }
 - (void)trajColorTapped:(UIButton *)b {
@@ -997,6 +1207,9 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.trajSwitch.on = gBF.trajCustom;
     self.trajFadeSwitch.on = gBF.trajFade;
     self.notchSwitch.on = gBF.replayNotch;
+    self.keepBoardSwitch.on = gBF.keepBoard;
+    self.camStillSwitch.on = gBF.camStill;
+    self.autoAdvanceSwitch.on = gBF.autoAdvance;
     if (!self.trajAlphaSlider.isTracking) self.trajAlphaSlider.value = gBF.trajAlpha;
     if (!self.trajWidthSlider.isTracking) self.trajWidthSlider.value = gBF.trajWidth;
     if (!self.trajLengthSlider.isTracking) self.trajLengthSlider.value = gBF.trajLength;
@@ -1021,7 +1234,17 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     for (UIView *c in self.tabCards) c.hidden = (int)c.tag - 1000 != tab;
     [self.searchField resignFirstResponder];
 }
+// the cyan line sits under tab i of 4 (its centre at (2i + 1) / 8 of the row)
+- (void)placeTabLine:(NSInteger)i {
+    if (!self.tabLine || !self.tabs) return;
+    self.tabLineX.active = NO;
+    self.tabLineX = [NSLayoutConstraint constraintWithItem:self.tabLine attribute:NSLayoutAttributeCenterX relatedBy:NSLayoutRelationEqual
+                                                    toItem:self.tabs attribute:NSLayoutAttributeTrailing multiplier:(2 * MAX(0, i) + 1) / 8.0 constant:0];
+    self.tabLineX.active = YES;
+}
 - (void)tabChanged:(UISegmentedControl *)seg {
+    [self placeTabLine:seg.selectedSegmentIndex];
+    [UIView animateWithDuration:0.2 animations:^{ [self.tabLine.superview layoutIfNeeded]; }];
     gBF.menuTab = (int)seg.selectedSegmentIndex;
     BFSaveConfig();
     [self showTab:gBF.menuTab];
@@ -1057,7 +1280,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 - (void)autoChanged:(UISwitch *)s  { gBF.spareAuto = s.on; BFSaveConfig(); [self refresh]; }
 
 - (void)copyLogTapped {
-    [UIPasteboard generalPasteboard].string = [NSString stringWithFormat:@"%@\n%@", BFDebugInfo(), BFLogText()];
+    [UIPasteboard generalPasteboard].string = [NSString stringWithFormat:@"%@\n%@", NS(BFDebugInfo()), BFLogText()];
     [self.logButton setTitle:@"Copied!" forState:UIControlStateNormal];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [self.logButton setTitle:@"Copy log" forState:UIControlStateNormal];
@@ -1073,7 +1296,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 }
 
 - (void)copyDebugTapped {
-    [UIPasteboard generalPasteboard].string = BFDebugInfo();
+    [UIPasteboard generalPasteboard].string = NS(BFDebugInfo());
     [self.debugButton setTitle:@"Copied! Paste it in your message" forState:UIControlStateNormal];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [self.debugButton setTitle:@"Copy debug info" forState:UIControlStateNormal];
@@ -1116,7 +1339,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 // Tap the spin number: type the rpm a full-spin throw should have, or a multiplier (src/SpinInput.h reads it).
 - (void)spinTyped {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Ball spin"
-        message:@"The rpm for a full-spin throw (the game's top is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm."
+        message:@"The rpm for a full-spin throw (the game's max is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm."
         preferredStyle:UIAlertControllerStyleAlert];
     [a addTextFieldWithConfigurationHandler:^(UITextField *f) {
         f.placeholder = @"e.g. 450";
@@ -1151,18 +1374,285 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 
 - (void)searchTapped {
     [self.searchField resignFirstResponder];
-    BFSetArsenalQuery(self.searchField.text);
+    BFSetArsenalQuery(StrOf(self.searchField.text));
     [self hideMenu];
 }
 - (void)clearTapped {
     self.searchField.text = @"";
     [self.searchField resignFirstResponder];
-    BFSetArsenalQuery(nil);
+    BFSetArsenalQuery(Str());
     [self refresh];
 }
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {
-    [self searchTapped];
+    if (textField == self.ballField) [self importBallTapped];
+    else [self searchTapped];
     return YES;
+}
+
+- (void)realCoreChanged:(UISwitch *)s { gBF.realCore = s.on; BFSaveConfig(); }
+
+// A GET, tried again after a pause when the site says it's busy (429 / 5xx: Shopify stores do that to quick requests).
+- (void)ballFetch:(NSURL *)u tries:(int)tries done:(void (^)(NSData *, NSInteger))done {
+    NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:u cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30];
+    [r setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" forHTTPHeaderField:@"User-Agent"];
+    __weak BFMenu *weak = self;
+    [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *resp, NSError *e) {
+        NSInteger code = [resp isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)resp).statusCode : 0;
+        if ((code == 429 || code >= 500) && tries > 1) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * (5 - tries) * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                [weak ballFetch:u tries:tries - 1 done:done];
+            });
+            return;
+        }
+        done(code == 200 ? d : nil, code);
+    }] resume];
+}
+
+// The same GET, waited for (the import runs on a background queue, never the session's own).
+- (NSData *)ballFetchSync:(NSURL *)u code:(NSInteger *)code {
+    __block NSData *out = nil;
+    __block NSInteger c = 0;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    [self ballFetch:u tries:4 done:^(NSData *d, NSInteger cc) { out = d; c = cc; dispatch_semaphore_signal(sem); }];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(120 * NSEC_PER_SEC)));
+    if (code) *code = c;
+    return out;
+}
+
+// A JSON POST, waited for: a Storm-family store's product search (every weight's RG). nil unless it answers 200.
+- (NSData *)ballPostSync:(NSURL *)u json:(NSString *)json {
+    NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:u cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30];
+    r.HTTPMethod = @"POST";
+    r.HTTPBody = [json dataUsingEncoding:NSUTF8StringEncoding];
+    [r setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    [r setValue:@"XMLHttpRequest" forHTTPHeaderField:@"X-Requested-With"];
+    [r setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" forHTTPHeaderField:@"User-Agent"];
+    __block NSData *out = nil;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    [[NSURLSession.sharedSession dataTaskWithRequest:r completionHandler:^(NSData *d, NSURLResponse *resp, NSError *e) {
+        NSInteger code = [resp isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)resp).statusCode : 0;
+        if (code == 200) out = d;
+        dispatch_semaphore_signal(sem);
+    }] resume];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(40 * NSEC_PER_SEC)));
+    return out;
+}
+
+// A picture as RGBA (rows top to bottom, not premultiplied), no side over max.
+static std::vector<uint8_t> BallRGBA(UIImage *im, size_t max, int &ow, int &oh) {
+    std::vector<uint8_t> px;
+    CGImageRef cg = im.CGImage;
+    if (!cg) return px;
+    size_t w = CGImageGetWidth(cg), h = CGImageGetHeight(cg);
+    if (MAX(w, h) > max) { double k = (double)max / MAX(w, h); w = MAX((size_t)1, (size_t)(w * k)); h = MAX((size_t)1, (size_t)(h * k)); }
+    px.resize(w * h * 4);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(px.data(), w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(cs);
+    if (!ctx) { px.clear(); return px; }
+    CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), cg);
+    CGContextRelease(ctx);
+    for (size_t i = 0; i < w * h; i++) {   // un-premultiply (the cut-out's soft edge)
+        uint8_t *q = &px[i * 4];
+        if (q[3] && q[3] < 255) for (int k = 0; k < 3; k++) q[k] = (uint8_t)MIN(255, q[k] * 255 / q[3]);
+    }
+    ow = (int)w; oh = (int)h;
+    return px;
+}
+
+// "Find a ball": the maker, then the ball (the built-in list, BFBallBrandsJson / BFBallFindJson), then the import.
+static NSArray *BallJson(const Str &s) {
+    id a = [NSJSONSerialization JSONObjectWithData:[NS(s) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    return [a isKindOfClass:[NSArray class]] ? a : @[];
+}
+- (void)findBallTapped {
+    [self.ballField resignFirstResponder];
+    NSArray *brands = BallJson(BFBallBrandsJson());
+    NSMutableArray *titles = [NSMutableArray array];
+    for (NSDictionary *b in brands) {
+        int n = [b[@"count"] intValue], t = [b[@"turntables"] intValue];
+        [titles addObject:t ? [NSString stringWithFormat:@"%@  (%d, %d with a 360\u00B0 view)", b[@"brand"], n, t] : [NSString stringWithFormat:@"%@  (%d)", b[@"brand"], n]];
+    }
+    __weak BFMenu *weak = self;
+    BFShowChoices(@"Find a ball", @"Pick the maker, then the ball. Balls the game already has aren't listed. A 360\u00B0 view makes the whole ball; the others come from one photo.", titles, -1, ^(NSInteger i) {
+        if (i >= 0 && i < (NSInteger)brands.count) [weak showBalls:BallJson(BFBallFindJson(StrOf(brands[i][@"brand"]), Str())) title:brands[i][@"brand"] withBrand:NO];
+    });
+}
+- (void)showBalls:(NSArray *)balls title:(NSString *)title withBrand:(BOOL)withBrand {
+    NSMutableArray *titles = [NSMutableArray array];
+    for (NSDictionary *b in balls)
+        [titles addObject:[NSString stringWithFormat:@"%@%@%@%@", withBrand ? [b[@"brand"] stringByAppendingString:@" "] : @"", b[@"name"],
+                           [b[@"turntable"] boolValue] ? @"  \u00B7 360\u00B0" : @"", [b[@"checked"] boolValue] ? @"  \u2713" : @""]];
+    __weak BFMenu *weak = self;
+    BFShowFilterList(title, @"360\u00B0: the whole ball from its maker's 360\u00B0 view. \u2713: checked, comes out right.", titles, @"", ^(NSInteger i) {
+        BFMenu *m = weak;
+        if (!m || i < 0 || i >= (NSInteger)balls.count) return;
+        m.ballField.text = balls[i][@"url"];
+        [m importBallTapped];
+    });
+}
+
+- (void)ballPresetTapped:(UIButton *)b {
+    if (b.tag < 0 || (NSUInteger)b.tag >= self.ballPresets.count) return;
+    self.ballField.text = self.ballPresets[b.tag][@"url"];
+    [self importBallTapped];
+}
+
+// A custom ball: the page, Storm's 360-degree frames if it has them, its photo (NSURLSession, decoded to RGBA
+// here); the rest in CustomBalls.inc.
+- (void)importBallTapped {
+    [self.ballField resignFirstResponder];
+    NSString *link = [self.ballField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!link.length) { self.ballStatus.text = @"Type a ball's name or paste its page first, or tap Find a ball."; return; }
+    NSString *low = link.lowercaseString;
+    BOOL isLink = [low hasPrefix:@"http"] || [low containsString:@"www."] || [low containsString:@".com"] || ([low containsString:@"."] && [low containsString:@"/"]);
+    if (!isLink) {   // a name (even with a slash, Identity B/C/P): the built-in list
+        NSArray *hits = BallJson(BFBallFindJson(Str(), StrOf(link)));
+        BOOL one = hits.count == 1 || (hits.count > 1 && [hits[0][@"exact"] boolValue] && ![hits[1][@"exact"] boolValue]);
+        if (!hits.count) { self.ballStatus.text = [NSString stringWithFormat:@"No ball called \u201C%@\u201D in the list. Tap Find a ball to browse by maker, or paste the link to its page.", link]; return; }
+        if (!one) { [self showBalls:hits title:[NSString stringWithFormat:@"Balls matching \u201C%@\u201D", link] withBrand:YES]; return; }
+        self.ballField.text = link = hits[0][@"url"];
+    }
+    self.ballStatus.text = @"Reading the page\u2026";
+    __weak BFMenu *weak = self;
+    void (^say)(NSString *, BOOL) = ^(NSString *msg, BOOL last) {
+        dispatch_async(dispatch_get_main_queue(), ^{ BFMenu *m = weak; if (!m) return; m.ballStatus.text = msg; if (last) [m refreshBallList]; });
+    };
+    NSString *url = NS(BFBallFetchUrl(StrOf(link)));
+    NSURL *u = [NSURL URLWithString:url];
+    if (!u) { say(@"Couldn't import that ball: that isn't a web address.", YES); return; }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSInteger code = 0;
+        NSData *d = [weak ballFetchSync:u code:&code];
+        if (!d) { say([NSString stringWithFormat:@"Couldn't import that ball: the site answered %ld.", (long)code], YES); return; }
+        Str body((const char *)d.bytes, d.length);
+        NSDictionary *p = [NSJSONSerialization JSONObjectWithData:[NS(BFBallParse(StrOf(url), body)) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        if (![p isKindOfClass:[NSDictionary class]] || ![p[@"ok"] boolValue]) {
+            say([NSString stringWithFormat:@"Couldn't import that ball: %@", [p isKindOfClass:[NSDictionary class]] ? p[@"error"] : @"nothing found"], YES);
+            return;
+        }
+        NSString *found = p[@"name"], *spin = p[@"spin"];
+        NSString *wu = p[@"weightsUrl"], *wb = p[@"weightsBody"];
+        if (wu.length && wb.length) {   // Storm-family: the page shows one weight's RG; the store has the 15 lb ball's
+            say([NSString stringWithFormat:@"Found %@, getting its 15 lb specs\u2026", found], NO);
+            NSURL *wurl = [NSURL URLWithString:wu];
+            NSData *wd = wurl ? [weak ballPostSync:wurl json:wb] : nil;
+            BFBallWeights(wd ? Str((const char *)wd.bytes, wd.length) : Str());   // nothing back: the page's numbers stay
+        }
+        int frames = [p[@"frames"] intValue], got = 0;
+        say([NSString stringWithFormat:@"Found %@, getting its picture\u2026", found], NO);
+        for (int k = 0; spin.length && k < frames; k++) {   // Storm's 360-degree view: every side of the ball
+            NSURL *fu = [NSURL URLWithString:[spin stringByAppendingFormat:@"%05d.png", k]];
+            NSData *fd = fu ? [weak ballFetchSync:fu code:nil] : nil;
+            UIImage *fi = fd ? [UIImage imageWithData:fd] : nil;
+            if (!fi) { if (k == 0) break; continue; }      // no viewer after all: the photo alone
+            int w = 0, h = 0;
+            std::vector<uint8_t> px = BallRGBA(fi, 480, w, h);
+            if (!px.empty() && BFBallAddFrame(k, frames, px.data(), w, h)) got++;
+            if (got % 6 == 0 && got) say([NSString stringWithFormat:@"Found %@, getting its 360\u00B0 view (%d/%d)\u2026", found, got, frames], NO);
+        }
+        NSURL *iu = [NSURL URLWithString:p[@"image"]];
+        NSData *img = iu ? [weak ballFetchSync:iu code:nil] : nil;
+        UIImage *im = img ? [UIImage imageWithData:img] : nil;
+        int w = 0, h = 0;
+        std::vector<uint8_t> px = im ? BallRGBA(im, 1600, w, h) : std::vector<uint8_t>();   // plenty for a 512 sheet
+        NSDictionary *b = [NSJSONSerialization JSONObjectWithData:[NS(BFBallBuild(px.empty() ? nullptr : px.data(), w, h)) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        if (![b isKindOfClass:[NSDictionary class]] || ![b[@"ok"] boolValue]) {
+            say([NSString stringWithFormat:@"Couldn't import that ball: %@", [b isKindOfClass:[NSDictionary class]] ? b[@"error"] : @"it couldn't be made"], YES);
+            return;
+        }
+        say([NSString stringWithFormat:@"Added %@%@: %@. It's the ball in use: it joins your arsenal in Practice.", b[@"name"],
+             [b[@"turntable"] boolValue] ? @" (from its 360\u00B0 view)" : @"", b[@"line"]], YES);
+        if ([b[@"rgAsk"] boolValue])   // no RG / differential on the page, or a light ball's: ask for the 15 lb ones
+            dispatch_async(dispatch_get_main_queue(), ^{ [weak askRgFor:[b[@"id"] intValue] name:b[@"name"] rg:[b[@"rg"] floatValue] diff:[b[@"diff"] floatValue] why:b[@"rgWhy"]]; });
+    });
+}
+
+static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) { [s removeArrangedSubview:v]; [v removeFromSuperview]; } }
+
+// The ball in use (its spinning preview, what was read from its page, its picture) and the library under it:
+// each ball with Use and Remove.
+- (void)refreshBallList {
+    ClearStack(self.ballListStack);
+    ClearStack(self.ballPicStack);
+    NSArray *a = [NSJSONSerialization JSONObjectWithData:[NS(BFBallListJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    if (![a isKindOfClass:[NSArray class]]) a = @[];
+    NSDictionary *active = nil;
+    if (a.count) [self.ballListStack addArrangedSubview:[self label:[NSString stringWithFormat:@"Your balls (%lu)", (unsigned long)a.count] size:13 weight:UIFontWeightBold color:UIColor.whiteColor]];
+    for (NSDictionary *b in a) {
+        if (![b isKindOfClass:[NSDictionary class]]) continue;
+        BOOL on = [b[@"active"] boolValue];
+        if (on) active = b;
+        UILabel *name = [self label:[NSString stringWithFormat:@"%@ %@%@", b[@"brand"], b[@"name"], [b[@"custom"] boolValue] ? @" (your picture)" : @""] size:14 weight:UIFontWeightBold color:on ? Accent() : UIColor.whiteColor];
+        UILabel *line = [self label:b[@"line"] size:12 weight:UIFontWeightRegular color:Dim(0.6)];
+        line.numberOfLines = 0;
+        UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[name, line]];
+        text.axis = UILayoutConstraintAxisVertical;
+        text.spacing = 2;
+        UIButton *use = [self button:on ? @"In use" : @"Use" filled:!on small:YES action:@selector(useBallTapped:)];
+        use.tag = on ? 0 : [b[@"id"] integerValue];
+        UIButton *rm = [self button:@"Remove" filled:NO small:YES action:@selector(removeBallTapped:)];
+        rm.tag = [b[@"id"] integerValue];
+        for (UIButton *x in @[use, rm]) {
+            [x setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+            [x setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        }
+        [self.ballListStack addArrangedSubview:[self hstack:@[text, use, rm] spacing:8]];
+    }
+    BOOL has = active != nil;
+    self.ballSpin.hidden = self.ballDetails.hidden = self.ballPicStack.hidden = !has;
+    [(BFBallSpin *)self.ballSpin reload];
+    if (!has) return;
+    self.ballDetails.text = [NSString stringWithFormat:@"%@ %@ (in use; tap In use to put none in your arsenal)\n%@", active[@"brand"], active[@"name"], active[@"details"]];
+    self.ballPicStack.tag = [active[@"id"] integerValue];
+    UIButton *own = [self button:@"Use my own picture" filled:NO small:YES action:@selector(ownPictureTapped)];
+    [self.ballPicStack addArrangedSubview:own];
+    self.ballRgFor = active;
+    [self.ballPicStack addArrangedSubview:[self button:@"RG / diff\u2026" filled:[active[@"rgAsk"] boolValue] small:YES action:@selector(rgTapped)]];
+    if ([active[@"custom"] boolValue]) [self.ballPicStack addArrangedSubview:[self button:@"Website's picture" filled:NO small:YES action:@selector(sitePictureTapped)]];
+    UILabel *hint = [self label:@"A ball photo, or any picture to wrap round it." size:11 weight:UIFontWeightRegular color:Dim(0.5)];
+    hint.numberOfLines = 0;
+    [self.ballPicStack addArrangedSubview:hint];
+}
+
+// RG and differential for a ball (the page had none, or you have the box's numbers): BFBallSetRg.
+- (void)rgTapped {
+    NSDictionary *a = self.ballRgFor;
+    if (a) [self askRgFor:[a[@"id"] intValue] name:a[@"name"] rg:[a[@"rg"] floatValue] diff:[a[@"diff"] floatValue] why:nil];
+}
+- (void)askRgFor:(int)ballId name:(NSString *)name rg:(float)rg diff:(float)diff why:(NSString *)why {
+    __weak BFMenu *weak = self;
+    NSString *sub = why.length ? why : @"The 15 lb numbers from its box or a review. Hook and Length follow them.";
+    BFAskNumbers([NSString stringWithFormat:@"RG and differential: %@", name], sub, @[@"RG (2.300 to 2.900)", @"Differential (0.000 to 0.080)"],
+                 @[[NSString stringWithFormat:@"%.3f", rg], [NSString stringWithFormat:@"%.3f", diff]], ^(NSArray<NSString *> *v) {
+        NSDictionary *r = [NSJSONSerialization JSONObjectWithData:[NS(BFBallSetRg(ballId, v[0].floatValue, v[1].floatValue)) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        BFMenu *m = weak;
+        if (!m) return;
+        m.ballStatus.text = [r isKindOfClass:[NSDictionary class]] && [r[@"ok"] boolValue]
+            ? [NSString stringWithFormat:@"%@: %@.", name, r[@"line"]]
+            : [NSString stringWithFormat:@"Couldn't use those numbers: %@.", [r isKindOfClass:[NSDictionary class]] ? r[@"error"] : @"?"];
+        [m refreshBallList];
+    });
+}
+
+- (void)useBallTapped:(UIButton *)b { BFBallSelect((int)b.tag); [self refreshBallList]; }
+- (void)removeBallTapped:(UIButton *)b { BFBallRemove((int)b.tag); [self refreshBallList]; }
+- (void)sitePictureTapped { BFBallUseSitePicture((int)self.ballPicStack.tag); self.ballStatus.text = @"Back to the website's picture."; [self refreshBallList]; }
+- (void)ownPictureTapped {
+    int ballId = (int)self.ballPicStack.tag;
+    __weak BFMenu *weak = self;
+    BFPictureImagePick(^(NSString *m) { if (m.length) weak.ballStatus.text = m; }, ^(UIImage *img) {
+        if (!img) return;
+        weak.ballStatus.text = @"Making its look from your picture\u2026";
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            int w = 0, h = 0;
+            std::vector<uint8_t> px = BallRGBA(img, 1600, w, h);
+            NSDictionary *r = [NSJSONSerialization JSONObjectWithData:[NS(BFBallUsePicture(ballId, px.empty() ? nullptr : px.data(), w, h)) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+            NSString *msg = [r isKindOfClass:[NSDictionary class]] && [r[@"ok"] boolValue] ? [NSString stringWithFormat:@"Your picture is on it (%@).", r[@"how"]]
+                          : [NSString stringWithFormat:@"Couldn't use that picture: %@", [r isKindOfClass:[NSDictionary class]] ? r[@"error"] : @"it couldn't be read"];
+            dispatch_async(dispatch_get_main_queue(), ^{ weak.ballStatus.text = msg; [weak refreshBallList]; });
+        });
+    });
 }
 
 - (void)resumeTapped {
@@ -1171,17 +1661,20 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 }
 
 - (void)refresh {
-    self.statusLabel.text = BFStatusLine();
+    self.statusLabel.text = NS(BFStatusLine());
     self.resumeButton.hidden = !gBFSafeMode;
-    NSString *ball = BFBallLine();
+    NSString *ball = NS(BFBallLine());
     self.ballLabel.text = ball;
     self.ballLabel.hidden = ball.length == 0;
-    self.arsenalLabel.text = BFArsenalLine();
-    self.fpsLabel.text = BFFpsLine();
+    NSString *cb = NS(BFBallStatus());
+    self.ballRackLabel.text = cb;
+    self.ballRackLabel.hidden = cb.length == 0;
+    self.arsenalLabel.text = NS(BFArsenalLine());
+    self.fpsLabel.text = NS(BFFpsLine());
     char ob[240];
     BFOilBallText(ob, sizeof(ob));
     self.oilBallLabel.text = ob[0] ? [@"In your hand: " stringByAppendingString:@(ob)] : @"Pick up a ball in Practice to see its type.";
-    NSString *oil = BFOilStatusLine();
+    NSString *oil = NS(BFOilStatusLine());
     self.oilLabel.text = oil;
     self.oilLabel.hidden = oil.length == 0;
     self.autoSwitch.on = gBF.spareAuto;
@@ -1203,16 +1696,17 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.pinRateSwitch.on = gBF.pinRate2x;
     if (!self.pinFricSlider.isTracking) self.pinFricSlider.value = gBF.pinFric >= 0.05f ? gBF.pinFric : RecommendedPinFric();
     [self updatePinFricLabel];
-    self.pinPhysStats.text = BFPinPhysStatus();
+    self.pinPhysStats.text = NS(BFPinPhysStatus());
     self.unstickSwitch.on = gBF.unstick;
     self.ipv4Switch.on = gBF.gameIPv4;
     self.menuButtonSwitch.on = gBF.menuButton;
+    self.ringerSwitch.on = gBF.ringerOff;
     self.fpsSwitch.on = gBF.fps120;
     self.oilMirrorSwitch.on = gBF.oilMirrorFix;
     self.oilBreakSwitch.on = gBF.oilBreakdown;
     self.oilInvisSwitch.on = gBF.oilInvisible;
     for (UISwitch *q in self.quickSwitches) q.on = (gBF.quickItems & (int)q.tag) != 0;
-    if (self.tabs && self.tabs.selectedSegmentIndex != gBF.menuTab) { self.tabs.selectedSegmentIndex = gBF.menuTab; [self showTab:gBF.menuTab]; }
+    if (self.tabs && self.tabs.selectedSegmentIndex != gBF.menuTab) { self.tabs.selectedSegmentIndex = gBF.menuTab; [self placeTabLine:gBF.menuTab]; [self showTab:gBF.menuTab]; }
     [self syncTraj];
     self.oilRealSwitch.on = gBF.oilReal; self.keepOilSwitch.on = gBF.keepOil; self.oilRingsSwitch.on = gBF.oilRings; self.wipeAutoSwitch.on = gBF.wipeAuto;
     [self syncOilWearButton];
@@ -1223,9 +1717,10 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.rampsLabel.text = gBF.rampsBest > 0 ? [NSString stringWithFormat:@"Best game: %d%@", gBF.rampsBest, lastRamps >= 0 ? [NSString stringWithFormat:@" \u00B7 last: %d", lastRamps] : @""] : @"";
     self.rampsLabel.hidden = self.rampsLabel.text.length == 0;
     self.hideStatsSwitch.on = gBF.hideBallStats;
+    self.realCoreSwitch.on = gBF.realCore;
     self.loftHudSwitch.on = gBF.loftHud;
     self.loftSwipeSwitch.on = gBF.loftSwipe;
-    self.backupSwitch.on = gBF.backupBall;
+    self.backupSwitch.on = BFLeftHand() == 1;
     if (!self.loftSlider.isTracking) self.loftSlider.value = fminf(fmaxf(gBF.loftFt, 0), BF_MAX_LOFT);
     [self updateLoftLabel];
     [self syncArsSortButton];
@@ -1234,11 +1729,11 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     self.bgSwitch.on = gBF.bgImage;
     self.bgLabel.text = BFBgStatus();
     NSString *pinName = BFPinActiveName();
-    self.pinImageLabel.text = gBF.pinImage && pinName ? [NSString stringWithFormat:@"%@ \u00B7 %@", pinName, BFPinImageStatus()] : BFPinImageStatus();
+    self.pinImageLabel.text = gBF.pinImage && pinName ? [NSString stringWithFormat:@"%@ \u00B7 %@", pinName, NS(BFPinImageStatus())] : NS(BFPinImageStatus());
     self.oilColorButton.backgroundColor = gBF.oilHue < 0 ? [UIColor colorWithRed:0.86 green:0.70 blue:0.50 alpha:1]
                                                         : [UIColor colorWithHue:gBF.oilHue saturation:0.85 brightness:0.95 alpha:1];
     [self.oilColorButton setTitle:gBF.oilHue < 0 ? @"game" : @"" forState:UIControlStateNormal];
-    self.oilColorButton.titleLabel.font = [UIFont systemFontOfSize:10 weight:UIFontWeightBold];
+    self.oilColorButton.titleLabel.font = BPFont(10, UIFontWeightBold);
     [self.oilColorButton setTitleColor:[UIColor colorWithWhite:0.2 alpha:1] forState:UIControlStateNormal];
     self.spareSwitch.on = gBF.spareMode;
     self.autoSwitch.on = gBF.spareAuto;
@@ -1253,7 +1748,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
     b.tag = pin;
     [b setTitle:[NSString stringWithFormat:@"%d", pin] forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+    b.titleLabel.font = BPFont(17, UIFontWeightBold);
     b.layer.cornerRadius = 23;
     b.layer.borderWidth = 2;
     b.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1275,7 +1770,7 @@ static NSString *const kArsKeys[7] = { @"The game's order", @"Name", @"Power", @
 
     UIButton *x = [UIButton buttonWithType:UIButtonTypeSystem];            // leaves without changing anything
     [x setTitle:@"\u2715" forState:UIControlStateNormal];
-    x.titleLabel.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold];
+    x.titleLabel.font = BPFont(20, UIFontWeightBold);
     [x setTitleColor:Dim(0.7) forState:UIControlStateNormal];
     x.contentHorizontalAlignment = UIControlContentHorizontalAlignmentRight;
     [x.widthAnchor constraintEqualToConstant:44].active = YES;

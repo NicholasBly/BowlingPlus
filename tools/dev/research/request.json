@@ -1,0 +1,7 @@
+{
+ "why": "Custom balls: which shader the 3D ball (mesh bowling_ball) draws with (Reflective/Diffuse: the texture's alpha sets the reflection), so a custom ball's shine can follow its finish",
+ "pages": [],
+ "game": true,
+ "code_classes": [],
+ "dump_classes": ""
+}

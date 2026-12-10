@@ -24,6 +24,14 @@ on:
       - ".github/workflows/build-android.yml"
       - "**.md"
       - "Port/**"
+      - "tools/emu/**"                 # the emulator trial (emulator.yml) has its own workflow
+      - ".github/workflows/emulator.yml"
+      - "tools/diffview/**"            # the diff viewer (diffview.yml) has its own workflow
+      - "tools/dev/research/**"        # research requests (research.yml)
+      - "tools/dev/balls/**"           # the ball tools and the texture pipeline (balls.yml)
+      - ".github/workflows/balls.yml"
+      - ".github/workflows/research.yml"
+      - ".github/workflows/diffview.yml"
   release:
     types: [published]     # publishing a GitHub release builds it and attaches its files
   workflow_dispatch:
@@ -45,12 +53,20 @@ on:
         required: false
         type: boolean
         default: false
+      code_classes:
+        description: "With the game report: classes to disassemble with their callers (space-separated; blank = TrajectoryHolder)"
+        required: false
+        type: string
+      dump_classes:
+        description: "With the game report: a regex of class names to print in full (fields, methods)"
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -91,6 +107,8 @@ jobs:
         env:
           GAME_IPA_URL: ${{ secrets.GAME_IPA_URL }}
           INPUT_URL: ${{ github.event.inputs.ipa_url }}
+          EVENT: ${{ github.event_name }}
+          TAG_INPUT: ${{ github.event.inputs.release_tag }}
         run: |
           URL="${INPUT_URL:-$GAME_IPA_URL}"
           if [ -z "$URL" ]; then
@@ -99,9 +117,18 @@ jobs:
           fi
           curl -fL --retry 3 -o "$RUNNER_TEMP/game.ipa" "$URL"
           VER="$(sed -n 's/^Version: //p' control)"
-          python3 tools/inject_ipa.py "$RUNNER_TEMP/game.ipa" out/BowlingPlus.dylib "out/BowlingPlus-$VER.ipa"
+          # a test build's name carries its date and time (Eastern), e.g. BowlingPlus-1_8_2_12_08_26_1007.ipa, so each
+          # build is told apart; a release keeps the plain BowlingPlus-<version>.ipa the release step attaches.
+          # Only letters, digits, - and _ before .ipa: Signulous renamed 12.08.26 to 12_08_26 and that build never
+          # showed in its app (December 2026), so the name is already what Signulous keeps.
+          NAME="BowlingPlus-$VER.ipa"
+          if [ "$EVENT" != "release" ] && [ -z "$TAG_INPUT" ]; then
+            NAME="BowlingPlus-${VER//./_}_$(TZ=America/New_York date '+%m_%d_%y_%H%M').ipa"
+          fi
+          echo "IPA name: $NAME"
+          python3 tools/inject_ipa.py "$RUNNER_TEMP/game.ipa" out/BowlingPlus.dylib "out/$NAME"
           # check the result instead of trusting it: the 120 Hz key must be YES and the dylib must be inside
-          python3 - "out/BowlingPlus-$VER.ipa" <<'PY'
+          python3 - "out/$NAME" <<'PY'
           import plistlib, re, sys, zipfile
           z = zipfile.ZipFile(sys.argv[1])
           plist = next(n for n in z.namelist() if re.match(r'Payload/[^/]+\.app/Info\.plist$', n))
@@ -131,7 +158,8 @@ jobs:
         continue-on-error: true
         env:
           DOTNET_ROLL_FORWARD: Major
-          CLASSES: "TrajectoryHolder"
+          CLASSES: ${{ github.event.inputs.code_classes || 'TrajectoryHolder' }}
+          DUMP_CLASSES: ${{ github.event.inputs.dump_classes || '' }}   # a regex of class names to print in full (tools/dev/dump_classes.py)
         run: |
           set -x
           python3 -m pip install --quiet --break-system-packages capstone numpy || true
@@ -150,7 +178,8 @@ jobs:
           ls -la "$D/out"
           python3 tools/dev/disasm_report.py "$UF" "$D/out/script.json" "$D/out/dump.cs" out/game-code.txt $CLASSES
           { echo "===== GAME CODE BEGIN"; cat out/game-code.txt; echo "===== GAME CODE END"; } || true
-          python3 tools/dev/verify_names.py "$D/out/dump.cs" src/Game.mm src/Engine.mm src/OilUI.mm android/native/Game.cpp android/native/Engine.cpp > out/game-names.txt || true
+          [ -n "$DUMP_CLASSES" ] && { echo "===== GAME CLASSES BEGIN"; python3 tools/dev/dump_classes.py "$D/out/dump.cs" "$DUMP_CLASSES"; echo "===== GAME CLASSES END"; } || true
+          python3 tools/dev/verify_names.py "$D/out/dump.cs" src/Game.mm src/shared/*.inc src/Engine.mm src/OilUI.mm android/native/Game.cpp android/native/Engine.cpp > out/game-names.txt || true
           { echo "===== GAME NAMES BEGIN"; cat out/game-names.txt; echo "===== GAME NAMES END"; } || true
 
       - uses: actions/upload-artifact@v6

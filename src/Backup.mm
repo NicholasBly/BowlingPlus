@@ -88,7 +88,7 @@ NSString *BFWriteBackup(void) {
         @"app": [NSBundle mainBundle].bundleIdentifier ?: @"",
         @"device": [NSString stringWithFormat:@"%@ / iOS %@", [UIDevice currentDevice].model, [UIDevice currentDevice].systemVersion],
         @"backedUpAt": [iso stringFromDate:[NSDate date]],
-        @"gameDebugInfo": BFDebugInfo() ?: @"",
+        @"gameDebugInfo": NS(BFDebugInfo()),
         @"note": @"Bowling by Jason Belmonte's own on-device data: NSUserDefaults (Library/Preferences/*.plist, "
                  "including cached Facebook login state), save files and app-support data. The Facebook access "
                  "token lives in the keychain and is not included. Nothing from the game's servers is in here.",

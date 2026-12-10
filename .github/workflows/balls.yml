@@ -1,0 +1,82 @@
+# The ball texture pipeline (docs/BALL_LIBRARY.md): for each product link, does what the phone's custom ball import
+# does (the page read, the maker's photo and Storm's 360-degree frames fetched, the game's texture sheet built by the
+# same C++ the phone runs) and keeps every step, plus pictures of the result from every side and a check of the sheet
+# against each frame. Started by pushing tools/dev/balls/request.json ({"links": [...], "log_frames": 0, "catalog": false};
+# catalog: every ball on the makers' sites, tools/dev/balls/catalog.py, into the log) or by hand (links box; a
+# workflow started by hand has to be on the default branch first). The results are the "ball-textures" artifact
+# (`gh run download <id> -n ball-textures`), kept one day: they are the makers' pictures, for checking only, and
+# nothing of them ships with BowlingPlus (the phone fetches the maker's own pictures itself). Each ball's contact sheet
+# and check also go into the job log as small pictures (and, with log_frames, the frames), since the artifact's storage
+# can't be reached from every machine: python3 tools/dev/balls/fit_balls.py images LOG DIR cuts them out.
+name: Ball textures
+
+on:
+  push:
+    paths:
+      - "tools/dev/balls/request.json"
+  workflow_dispatch:
+    inputs:
+      links:
+        description: "Product links (space-separated)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  balls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Tools
+        run: |
+          python3 -m pip install --quiet pillow
+          g++ -std=c++17 -O2 -Isrc src/Platform.cpp tools/dev/balls/ballkit.cpp -o tools/dev/balls/ballkit
+
+      - name: Fetch and build
+        env:
+          EVENT: ${{ github.event_name }}
+          BALLS_SHOW_LINES: ${{ hashFiles('tools/dev/balls/request.json') != '' && '1' || '' }}
+          IN_LINKS: ${{ github.event.inputs.links }}
+        run: |
+          LOG="--log"
+          if [ "$EVENT" = push ]; then
+            LINKS="$(python3 -c "import json; print(' '.join(json.load(open('tools/dev/balls/request.json'))['links']))")"
+            N="$(python3 -c "import json; print(json.load(open('tools/dev/balls/request.json')).get('log_frames', 0))")"
+            [ "$N" != 0 ] && LOG="--log-frames $N"
+          else
+            LINKS="$IN_LINKS"
+          fi
+          echo "===== BALLS BEGIN"
+          python3 tools/dev/balls/fetch_ball.py $LOG out $LINKS
+          echo "===== BALLS END"
+          for f in out/*/fit.txt; do [ -f "$f" ] && { echo "== $f"; cat "$f"; }; done
+          du -sh out
+
+      - name: Bars research (the game's balls against their pages)
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          if python3 -c "import json,sys; sys.exit(0 if json.load(open('tools/dev/balls/request.json')).get('bars') else 1)"; then
+            echo "===== BARS BEGIN"; python3 tools/dev/balls/bars_research.py; echo "===== BARS END"
+          fi
+
+      - name: Probe (research, the addresses in request.json probe)
+        if: ${{ github.event_name == 'push' }}
+        run: python3 tools/dev/balls/probe.py
+
+      - name: Catalog (every ball on the makers' sites)
+        if: ${{ github.event_name == 'push' && hashFiles('tools/dev/balls/request.json') != '' }}
+        run: |
+          if python3 -c "import json,sys; sys.exit(0 if json.load(open('tools/dev/balls/request.json')).get('catalog') else 1)"; then
+            python3 tools/dev/balls/catalog.py --frames > out/ball_list.csv
+            echo "===== CATALOG BEGIN"; cat out/ball_list.csv; echo "===== CATALOG END"
+          fi
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ball-textures
+          path: out
+          retention-days: 1

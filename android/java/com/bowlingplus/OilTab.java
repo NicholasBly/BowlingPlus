@@ -195,11 +195,11 @@ final class OilTab {
             LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(a, 30));
             sp.leftMargin = sp.rightMargin = UiKit.dp(a, 4);
             loftBox.addView(statsBtn, sp);
-            backupBtn = UiKit.button(a, "", false, true);              // backup ball: the spin mirrored at release
+            backupBtn = UiKit.button(a, "", false, true);              // the game's left / right hand (N.call("leftHand"))
             backupBtn.setTextSize(9);
             backupBtn.setPadding(0, 0, 0, 0);
             backupBtn.setMinHeight(0); backupBtn.setMinimumHeight(0); backupBtn.setMinWidth(0); backupBtn.setMinimumWidth(0);
-            backupBtn.setOnClickListener(v -> { Config.set("backupBall", !Config.b("backupBall", false)); syncStats(); });
+            backupBtn.setOnClickListener(v -> { int h = handNow(); if (h >= 0) N.call("leftHand", h == 1 ? "0" : "1"); syncStats(); });
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(a, 30));
             bp.leftMargin = bp.rightMargin = UiKit.dp(a, 4);
             bp.topMargin = UiKit.dp(a, 3);
@@ -376,8 +376,9 @@ final class OilTab {
         statsBtn.setTextColor(off ? UiKit.dim(0.6f) : Color.rgb(20, 20, 20));
         statsBtn.setBackground(UiKit.round(off ? UiKit.dim(0.10f) : UiKit.YELLOW, 9, statsBtn.getContext()));
         if (backupBtn == null) return;
-        boolean bk = Config.b("backupBall", false);
-        backupBtn.setText(bk ? "BACKUP\nON" : "BACKUP\nOFF");
+        int hand = handNow();
+        boolean bk = hand == 1;
+        backupBtn.setText(hand == 1 ? "HAND\nLEFT" : hand == 0 ? "HAND\nRIGHT" : "HAND\n-");
         backupBtn.setTextColor(bk ? Color.rgb(20, 20, 20) : UiKit.dim(0.6f));
         backupBtn.setBackground(UiKit.round(bk ? UiKit.YELLOW : UiKit.dim(0.10f), 9, backupBtn.getContext()));
         if (reoilBtn == null) return;
@@ -397,6 +398,10 @@ final class OilTab {
     }
 
     // which Quick bar buttons can show now (the native side asks src/QuickBar.h, so both platforms agree)
+    // The game's own left-hand setting (1 left, 0 right, -1 not read yet): cached on the native side, a change shows at once.
+    private static int handNow() {
+        try { String m = N.call("leftHand"); return m == null ? -1 : Integer.parseInt(m.trim()); } catch (Throwable t) { return -1; }
+    }
     private static int quickShown() {
         try { String m = N.call("quickShown"); return m == null ? 0 : Integer.parseInt(m.trim()); } catch (Throwable t) { return 0; }
     }

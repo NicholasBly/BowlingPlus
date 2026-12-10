@@ -7,7 +7,9 @@ Usage: python3 tools/dev/physrate/check.py --so libunity.so --ios UnityFramework
 import argparse, os, struct, subprocess, sys, tempfile, numpy as np
 ap = argparse.ArgumentParser(); ap.add_argument('--so'); ap.add_argument('--ios'); a = ap.parse_args()
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../..')
-src = open(os.path.join(root, 'src/Game.mm')).read()
+sys.path.insert(0, os.path.join(root, 'tools/tests'))
+from common import read   # the Game file with its shared code (src/shared) in place
+src = read('src/Game.mm')
 i = src.index('static const uint8_t *RateFindGetter('); j = src.index('\n}\n', i) + 3
 tmp = tempfile.mkdtemp()
 open(os.path.join(tmp, 't.cpp'), 'w').write('#include <cstdint>\n#include <cstdio>\n#include <cstdlib>\n#include <cstring>\n' + src[i:j] + r'''

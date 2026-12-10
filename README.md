@@ -12,8 +12,8 @@ Nothing shows up on screen until you **shake your phone**. Shake again (or tap o
 | Realistic pin physics | Sets the pins' friction so the game's strike rate on the bowling congress's Bowlscore test lands inside real pins' 42-44% (0.40, or 0.25 with the double physics rate: 44% in a PhysX copy of the game, which strikes 46.5% as it comes; see PIN_PHYSICS_STUDY.md). Counts first-ball strikes with it on and off | Practice only |
 | Ball speed | Slider from 1x to 5x | Practice only |
 | Loft | A LOFT slider on the right edge of the screen while you hold the ball (it gets out of the way as you swipe): 0 to 16 ft, kept until you change it. The ball comes down that far past your release, without bouncing. It can stay tucked at the edge until you swipe it in | Practice only |
-| Quick bar | A bar on the right edge while you hold the ball, with the buttons you pick in the menu: the LOFT slider, ball stats on or off, backup ball, Re-oil now, Wipe ball (shows how oily your ball is) and Pick pins (for this shot). It gets out of the way as you swipe, and can stay tucked at the edge until you swipe it in | Practice only |
-| Backup ball | The ball spins the other way while you throw with the same hand, so it hooks the other way (menu, or the BACKUP button under the LOFT slider) | Practice only |
+| Quick bar | A bar on the right edge while you hold the ball, with the buttons you pick in the menu: the LOFT slider, ball stats on or off, left or right hand, Re-oil now, Wipe ball (shows how oily your ball is) and Pick pins (for this shot). It gets out of the way as you swipe, and can stay tucked at the edge until you swipe it in | Practice only |
+| Left-handed | The game's own left or right hand (the same switch as its Settings), to throw the ball the other way: menu, or the Quick bar's HAND button | Everywhere |
 | Ball spin (RPM) | Slider from 0.5x to 17x, or tap the number and type the rpm you want (100 to 10,200: a 300 rpm stroker, a 450 rpm tweener, past the game's ~600 rpm cap up to about 10,000), with the grip (hook) that spin gives | Practice only |
 | Realistic oil | Your ball wears the lane like a real ball: it picks oil up where it rolls, soaks it in and carries some down the lane, by its type (reactive, urethane or plastic, from the real ball it's based on), your speed and your revs (the RPM setting included). Over 3-4 games the track dries into your ball's curve, like the colored oil on TV. Wear speed Real, 2x or 4x | Practice only |
 | Don't re-oil | A new game keeps the worn lane, for as long as you like (even after closing the app), until you pick a different pattern or tap Re-oil now | Practice only |
@@ -38,6 +38,9 @@ Nothing shows up on screen until you **shake your phone**. Shake again (or tap o
 | BowlingPlus collection | Real Kegel patterns ready to play: Baton Rouge (2012 USBC Open), PBA Regional 37 (2026) | Practice |
 | Oil color | Pick the color the lane shows oil in, or keep the game's | Everywhere (looks only) |
 | Custom pins | A library of pin pictures: Brunswick Max Crown built in, plus as many of your own as you like (draw on the 2:1 wrap template: one sheet that wraps around the pin, so no seams). Each one turns in 3D before you choose it | Everywhere (looks only) |
+| Custom balls | Bring a real ball into the game: pick the maker and the ball from a built-in list of about 1,000 (Storm, Roto Grip, 900 Global, Hammer, Ebonite, Track, Columbia 300), type its name, or paste its page. BowlingPlus reads its specs (cover, finish, core, the 15 lb ball's RG and differential), works out the Hook and Length the game's developers would give it (urethane and plastic included), and makes its look from the maker's photos, with a shine that follows the finish. A library of your imports, one in your arsenal at a time; balls the game already sells can't be imported | Practice only |
+| Real core | Every ball whose real specs BowlingPlus knows (your custom balls and 107 of the game's Storm and Roto Grip balls) rolls with its real RG and differential, and an asymmetric core with its third axis (the game gives every ball the same core). Off by default | Practice only |
+| Sound with the ringer off | The game's sound plays while the iPhone is on silent, mixed with your music; the volume buttons control it. On by default | Everywhere (iPhone) |
 | Alley background | Your own picture behind the lanes instead of the room's (Orange Tenpin Bowl...): fill, fit, stretch or tile, with or without the alley name | Everywhere (looks only) |
 | Game mode button | A 🎲 Mode button on the practice pattern screen (under Custom oil): Normal, Invisible oil, 9-pin no-tap, or Ramps & obstacles. Picking one starts the game again at frame 1 | Practice only |
 | 9-pin no-tap | Game mode: 9 or more on a full rack is a strike; the game scores it itself | Practice only |
@@ -133,6 +136,8 @@ Then sign/install `BowlingPlus.ipa`.
 
 Short version below. Full list in [CHANGELOG.md](CHANGELOG.md).
 
+- **2.0.0:** Custom balls (find a real ball by maker and name, or paste its page: its numbers worked out the way the game's developers did, its look from the maker's photos or 360° view; Practice), Real core, sound with the ringer off (iPhone). The release of the 1.8.2 test builds.
+- **1.8.1:** Keep my board (the next shot starts on the board you started from), Camera stays at the line (no following the ball down the lane), Skip the pinsetter, and replay sound after a pause.
 - **1.8.0:** The release of 1.7.6-1.7.9 (below): realistic oil, oil rings and Don't re-oil, typed RPM, the custom trajectory line, the replay scoreboard below the notch, the Quick bar and menu tabs, settings that no longer reset.
 - **1.7.9:** A trajectory line drawn your way (color, opacity, width, length toward the pins, fade); in replays the scoreboard and Select shot come down from under the notch or Dynamic Island (iPhones without a notch are left alone; Android: the camera cut-out).
 - **1.7.8:** The Quick bar (the LOFT panel, renamed): pick its buttons (LOFT slider, ball stats, backup ball, Re-oil now, Wipe ball with how oily your ball is, Pick pins); the menu has tabs (Play, Oil, Look, Setup) and remembers the last one; builds on GitHub's newer Node 24 actions.
@@ -185,12 +190,13 @@ Short version below. Full list in [CHANGELOG.md](CHANGELOG.md).
 |---|---|
 | `Tweak.xm` | Starts the tweak + catches the shake |
 | `src/Il2Cpp.*` | Talks to the game's code by name |
-| `src/Game.mm` | All the fixes and fun features |
+| `src/shared/` | All the fixes and fun features: one copy of the game code that iPhone and Android both run |
+| `src/Game.mm` | The iPhone-only parts the shared code asks for (folders, the screen) |
 | `src/Menu.mm` | The shake menu, the pin picker, and the tap listener for the pin layouts |
+| `src/Theme.mm` | The menu's look: blue frosted glass and the Poppins font |
 | `src/Privacy.mm` | Remembers the privacy page once, then hides it and presses it for you |
 | `src/KegelParse.h` | Reads Kegel's text pattern files (the game's 48 patterns and `.txt` imports) |
 | `src/Shake.mm` | Backup shake detector (accelerometer) |
-| `src/BPTexture.mm` | Draws the Match Up BP look-alike skin |
 | `src/OilUI.mm` | Custom oil: pattern library, editor, QR share, Kegel file import, oil color picker |
 | `src/OilCollection.mm` | The BowlingPlus collection of real Kegel patterns |
 | `src/RampLayouts.h` | Ramps & obstacles: the 42 lane layouts and their textures (generated by `tools/dev/ramps/make_ramps.py`, which checks every ramp in the PhysX model) |

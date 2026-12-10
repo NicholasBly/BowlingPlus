@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <sys/stat.h>
 
-BFConfig gBF = { true, true, 1.0f, false, BF_ALL_PINS, false, false, false, false, true, true, true, false, false, false, -1.0f, false, 1.0f, false, false, false, true };
+BFConfig gBF = { true, 1.0f, false, BF_ALL_PINS, false, false, false, true, true, true, false, false, false, -1.0f, false, 1.0f, false, false, false, true };
 BFStatus gBFStatus = { false, false, -1, -1 };
 bool gBFSafeMode = false;
 
@@ -49,10 +49,10 @@ void BFExitSafeMode(void) {
 // Same keys as the iOS NSUserDefaults dictionary, so the two builds read the same way.
 Json BFConfigJson(void) {
     Json d = Json::Obj();
-    d.set("tex", Json::Bool_(gBF.textureFix)); d.set("pin", Json::Bool_(gBF.pinFix)); d.set("speed", gBF.speedMult);
+    d.set("tex", Json::Bool_(gBF.textureFix)); d.set("speed", gBF.speedMult);
     d.set("spin", gBF.spinMult); d.set("menuHelp", Json::Bool_(gBF.menuHelp));
     d.set("spare", Json::Bool_(gBF.spareMode)); d.set("mask", gBF.lastPinMask); d.set("auto", Json::Bool_(gBF.spareAuto));
-    d.set("fps120", Json::Bool_(gBF.fps120)); d.set("pinSpec2", Json::Bool_(gBF.pinSpec)); d.set("privacyOK", Json::Bool_(gBF.privacyOK));
+    d.set("fps120", Json::Bool_(gBF.fps120)); d.set("privacyOK", Json::Bool_(gBF.privacyOK));
     d.set("unstick", Json::Bool_(gBF.unstick)); d.set("ipv4", Json::Bool_(gBF.gameIPv4));
     d.set("oilMirror", Json::Bool_(gBF.oilMirrorFix)); d.set("oilBreak", Json::Bool_(gBF.oilBreakdown));
     d.set("oilInvis", Json::Bool_(gBF.oilInvisible)); d.set("oilThick2", Json::Bool_(gBF.oilThickness));
@@ -64,9 +64,12 @@ Json BFConfigJson(void) {
     d.set("menuButton", Json::Bool_(gBF.menuButton)); d.set("fbWebLogin", Json::Bool_(gBF.fbWebLogin));
     d.set("hideBallStats", Json::Bool_(gBF.hideBallStats)); d.set("loftHud", Json::Bool_(gBF.loftHud)); d.set("loftFt", gBF.loftFt);
     d.set("arsSort", gBF.arsSort); d.set("arsDesc", Json::Bool_(gBF.arsDesc)); d.set("rampsMode", Json::Bool_(gBF.rampsMode)); d.set("rampsBest", gBF.rampsBest);
-    d.set("roRamps", Json::Bool_(gBF.roRamps)); d.set("roStools", Json::Bool_(gBF.roStools)); d.set("roGates", Json::Bool_(gBF.roGates)); d.set("backupBall", Json::Bool_(gBF.backupBall)); d.set("loftSwipe", Json::Bool_(gBF.loftSwipe));
+    d.set("roRamps", Json::Bool_(gBF.roRamps)); d.set("roStools", Json::Bool_(gBF.roStools)); d.set("roGates", Json::Bool_(gBF.roGates)); d.set("loftSwipe", Json::Bool_(gBF.loftSwipe));
     d.set("oilReal", Json::Bool_(gBF.oilReal)); d.set("oilWearX", gBF.oilWearX); d.set("keepOil", Json::Bool_(gBF.keepOil)); d.set("oilRings", Json::Bool_(gBF.oilRings)); d.set("wipeAuto", Json::Bool_(gBF.wipeAuto)); d.set("quickItems", gBF.quickItems); d.set("menuTab", gBF.menuTab);
     d.set("trajCustom", Json::Bool_(gBF.trajCustom)); d.set("trajColor", gBF.trajColor); d.set("trajAlpha", gBF.trajAlpha); d.set("trajWidth", gBF.trajWidth); d.set("trajFade", Json::Bool_(gBF.trajFade)); d.set("trajLength", gBF.trajLength); d.set("replayNotch", Json::Bool_(gBF.replayNotch));
+    d.set("keepBoard", Json::Bool_(gBF.keepBoard)); d.set("camStill", Json::Bool_(gBF.camStill));
+    d.set("autoAdvance", Json::Bool_(gBF.autoAdvance));
+    d.set("realCore", Json::Bool_(gBF.realCore));
     d.set("pinFricV2", 1);
     return d;
 }
@@ -91,7 +94,6 @@ static void Clamp() {
 bool BFConfigSet(const Str &k, double v) {
     bool on = v != 0;
     if (k == "tex") gBF.textureFix = on;
-    else if (k == "pin") gBF.pinFix = on;
     else if (k == "speed") gBF.speedMult = (float)v;
     else if (k == "spin") gBF.spinMult = (float)v;
     else if (k == "menuHelp") gBF.menuHelp = on;
@@ -99,7 +101,6 @@ bool BFConfigSet(const Str &k, double v) {
     else if (k == "mask") gBF.lastPinMask = (uint16_t)v;
     else if (k == "auto") gBF.spareAuto = on;
     else if (k == "fps120") gBF.fps120 = on;
-    else if (k == "pinSpec2") gBF.pinSpec = on;
     else if (k == "privacyOK") gBF.privacyOK = on;
     else if (k == "unstick") gBF.unstick = on;
     else if (k == "ipv4") gBF.gameIPv4 = on;
@@ -129,7 +130,6 @@ bool BFConfigSet(const Str &k, double v) {
     else if (k == "roRamps") gBF.roRamps = on;
     else if (k == "roStools") gBF.roStools = on;
     else if (k == "roGates") gBF.roGates = on;
-    else if (k == "backupBall") gBF.backupBall = on;
     else if (k == "loftSwipe") gBF.loftSwipe = on;
     else if (k == "oilReal") gBF.oilReal = on;
     else if (k == "oilWearX") gBF.oilWearX = (int)v;
@@ -145,6 +145,10 @@ bool BFConfigSet(const Str &k, double v) {
     else if (k == "trajFade") gBF.trajFade = on;
     else if (k == "trajLength") gBF.trajLength = (float)v;
     else if (k == "replayNotch") gBF.replayNotch = on;
+    else if (k == "keepBoard") gBF.keepBoard = on;
+    else if (k == "camStill") gBF.camStill = on;
+    else if (k == "autoAdvance") gBF.autoAdvance = on;
+    else if (k == "realCore") gBF.realCore = on;
     else if (k == "pinFricV2") {}                  // marker: pinFric 0 means recommended (1.7.5)
     else return false;
     Clamp();

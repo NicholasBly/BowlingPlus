@@ -2,7 +2,7 @@
 
 Two parts: checks that run on a computer (on every push in GitHub Actions, or locally in a couple of minutes), and
 a list to go through on a phone before a release. The first part runs the live code: the checks cut the real
-functions out of `android/native/Game.cpp`, `src/MenuButton.mm` and `ButtonSpot.java` and run them against fake
+functions out of the shared game code (`src/shared`, as `android/native/Game.cpp` includes it), `src/MenuButton.mm` and `ButtonSpot.java` and run them against fake
 games and screens, so they test what ships, not a copy. They can't test what the game itself does (that's what
 the second part is for), and every fake says which game behaviour it assumes.
 
@@ -22,10 +22,15 @@ against the SDK's own android.jar).
 | `tools/tests/spin/run.py` | Typed RPM (`src/SpinInput.h`, used by both menus): "750", "300 rpm", "2x", decimal and thousands commas read right; empty, text, 0, negative, nan and trailing junk ignored; values held to 100-10,200 rpm; the label text. |
 | `tools/tests/oil/run.py` | Realistic oil (`src/OilWear.h`): whole games at a fake house shot. 30 reactive throws leave the track from 10 to 35 ft with 30-65 % of its oil while boards 6+ away keep 95 %+, and carry oil past the pattern; plastic removes less than half of what reactive does and carries the most down, urethane in between; a slower ball removes more in the first 20 ft; more revs remove more; Fastest wear speed wears more; oil conserved every frame, no cell under 0 or over 99.99; 10,000 rpm at 30 Hz stays bounded; a ball in the air, the gutter, off either end or moved 3 m wears nothing; an oily ball loses grip (at most `gripLoss`, at most 0.03 a frame). `tools/dev/oilwear/render.py` draws the lane after 0-4 games. |
 | `tools/tests/balls/run.py` | Ball types (`src/BallCovers.h`): the urethane and plastic lines by name, the look-alikes that are reactive (Rubicon UC2, Honey Badger, Match Up, "Icon", "Mixer"), names written differently, unknown balls reactive by default. |
-| `tools/tests/keepoil/run.py` | Don't re-oil, the oil push and the grip owner: the live `KeepOilDecide`, `OwDispZero` and `OwGripWant` cut from `Game.cpp`: the worn lane kept after every shot and across new games, fresh oil for a different pattern or Re-oil now, the clean oil back when switched off or leaving Practice; the game's push at 0 only with realistic oil in Practice; the RPM grip and the oily-ball grip multiplied, each only while active. |
+| `tools/tests/keepoil/run.py` | Don't re-oil, the oil push and the grip owner: the live `KeepOilDecide`, `OwDispZero` and `OwGripWant` cut from the shared code (`src/shared/RealisticOil.inc`): the worn lane kept after every shot and across new games, fresh oil for a different pattern or Re-oil now, the clean oil back when switched off or leaving Practice; the game's push at 0 only with realistic oil in Practice; the RPM grip and the oily-ball grip multiplied, each only while active. |
 | `tools/tests/rings/run.py` | Oil rings: the ring picture (`ow::RingTexture`) clear for a clean ball, an oily ring shown all the way round with no seam; the PNG writer (`src/TinyPng.h`) decoded by Python's zlib to exactly the picture. |
+| `tools/tests/bptex/run.py` | The drawn Match Up BP skin (`MatchUpBPTexturePNG`, `src/shared/BPTexture.inc`): a valid 512 x 512 PNG (decoded with Python's zlib), opaque, in the icon's colours, the two halves the same as the game's ball sheets, navy bands and silver highlights both showing. |
 | `tools/tests/quickbar/run.py` | The Quick bar (`src/QuickBar.h`): the default buttons for someone coming from 1.7.7, Wipe only with Realistic oil, no bar when nothing chosen can show, bits from a newer version ignored, every button named. |
+| `tools/tests/ticktime/run.py` | Copy debug info's `tick:` line (`src/TickTime.h`): the average and slowest frame of BowlingPlus's own per-frame work per 600 frames, and the slowest since start. |
+| `tools/tests/diffview/run.py` | The diff viewer's generator (`tools/diffview/gen.py`): the menu read from `src/Menu.mm` (rows, their settings and controls, rows placed through variables, cards of buttons), functions found in code, hunks cut at long unchanged runs, files in plain groups, renamed rows followed, a change's sentence from its commit message, and the last commit built end to end. |
 | `tools/tests/traj/run.py` | The trajectory line and the replay's notch fix (`src/Trajectory.h`): each color, opacity, soft edges, fade and length in the line's picture; width 0.25x-3x of the game's 0.05; no move for an iPhone 8 (20 pt) or no inset, the notch / Dynamic Island share of the screen (never over 12 %), and the top edge coming down with the bottom staying for any pivot. |
+| `tools/tests/shotkeep/run.py` | Keep board, camera stays put and replay sound (`src/ShotKeep.h`), through a throw as the game does it (each ball its own spot; shoes not showing aren't moved): the board you started from back after the walk-up drift and the game's own placement (and again, no creeping), off leaves the game's spot, your own dragging wins, the game moving the shoes again soon after is undone; the camera frozen from release to the next ball in hand, freed when switched off mid-throw, and after a throw that never ends. |
+| `tools/emu/nop_hints.py --selftest` | The emulator trial's patch: `SEVL` / `WFE` made NOPs only in an ELF's executable segments and only at instruction boundaries. |
 | `tools/dev/pinsim/run.py` | Pin turns: 41 checks against a lane that racks like the game's decoded `UpdatePinPositions`. |
 | `tools/tests/rack/run.py` | Obstacles: a new layout only for a new rack. Whole games through a fake game whose `_kegsUp` behaves like the real one (written only when it racks; after a strike all ten up directly): strikes, open frames, redos (a ball off the lane), gutters, the 10th frame (strike, spare, gutter, open), a pinsetter that moves the pins late, scene changes, a kind switched off, restarts, the game's frame number moving late, and the frame fields not found. Mutation-checked: the rule up to 1.7.6's second build fails 6 of its checks. |
 | `tools/tests/stools/run.py` | Barstools: 187,488 throws over every stool layout (30-144 Hz, 4-10.5 m/s, straight and hooking both ways, 31 aims across each stool) with a fake ball the engine moves by its velocity: every ball that comes within reach is bounced, never goes on into the stool, never heads back up the lane more steeply than 1 in 2 or more than 1 m, never speeds up, and ends in the gutter before the pins; a ball that stays clear is never bounced. Against the second 1.7.6 test build's code it finds 1,251 balls rolling through a stool and 132 crossing one into the gutter. |
@@ -71,7 +76,12 @@ debug info** right after it.
    landing, not on ordinary throws.
 2. A lofted ball lands about where the setting says (count boards/arrows) and doesn't hop after landing. A slow
    ball with a long loft comes down short (`capped` goes up).
-3. Backup ball: the hook goes the other way, speed and RPM unchanged.
+3. Left-handed (Practice fun, and the Quick bar's HAND button): the bowler switches hands and the ball hooks the
+   other way, the same as the game's own Settings switch, which shows the change too (and back). Debug info's 1.7.5
+   line: `hand 1` is left.
+4. Hide ball stats (Play tab, Arsenal; or the Quick bar's STATS while holding the ball): the stats go from the ball in
+   your hand at once and from the rack's balls, **the board number on your shoes still shows**, and the Arsenal's ball
+   list is unchanged. Off: they're back. Debug info's 1.7.5 line: `stats hidden=1 (the game's level N...)`.
 
 ### Menu button (Display & startup: on-screen menu button)
 1. Drag it slowly along the very top edge from one side to the other: it goes up to the top on both sides of the
@@ -85,6 +95,59 @@ debug info** right after it.
    the patched IPA (`plist120=1`).
 2. Android: open the menu and scroll: smooth at the top rate, with High frame rate on and off.
 
+### Sound with the ringer off (1.8.2, iPhone; Setup tab, Fixes)
+1. Ringer switch on silent, Sound with the ringer off on: the game's sound plays, the volume buttons change it, music
+   from another app keeps playing. Off: silent on silent, as the game does. Debug info's `ringer:` line.
+
+### Custom balls and Real core (1.8.2; Play tab, Custom balls)
+1. Tap the ready-made **Zero Mercy Solid**: "Found Zero Mercy Solid, getting its picture", then "Added Zero Mercy Solid:
+   Hook 9.5, Length 6, Power 7, 2000 grit | RG 2.524, diff 0.053, asym 0.020 | reactive". It's the ball in use: the
+   spinning ball under the status shows it (drag it to turn it), with what was read from Hammer's page under it. Same for
+   **Zero Mercy Tour** (Hook 6.5, Length 5.5, 1000 grit). Paste `https://www.stormbowling.com/storm-ion-max-pearl-bowling-ball`:
+   "getting its 360° view (6/30)..." then "Added Ion Max Pearl (from its 360° view)"; its logo and pattern all round.
+2. The library lists each ball with Use / Remove; Use another and the preview changes. "In use" again: none is used.
+3. Practice with a full rack: the ball goes in the arsenal, not the rack, and the menu says the rack is full. Take a ball
+   off the rack in the Arsenal and put the custom one on: no restart needed. With room: it's on the rack right away.
+4. No white ball any more: the ball coming back to the rack, picking it up, and the release screen (stroker / two-handed)
+   all show its look at once (debug info: `skin cache sets` above 0).
+5. Set it to two-handed (or change tilt / RPM), leave Practice, come back (and restart the app): still two-handed.
+6. Use my own picture: a ball photo (round, plain background) becomes its look the same way; any other picture is
+   wrapped round it. Website's picture puts the made one back. Both change the ball in the game without leaving Practice.
+7. Leave Practice (a challenge or the main menu): it's gone from the arsenal, and the ball you hold is one of your own.
+8. Real core on (Practice): debug info's `custom balls:` line shows the ball in play's real core
+   (`Phaze II: RG 2.480 / 2.531 / 2.531`; a custom asymmetric ball's third number is lower, and `tensor axes set` counts
+   up each shot). A ball the game made up: "no real core known". Off: `entries changed 0`.
+9. Debug info's `tick:` line: `CustomBallsTick`, `StuckTick` and `DiagTick` no longer spike (no searches once the game's up).
+
+### Keep board and camera stays put (1.8.1)
+1. **Keep my board** (Play tab, Your shot; Practice). Stand on board 37 (the bubble on your shoes), throw hard to the
+   right. When the next shot's set up the bubble says 37 again (before it would say 36, 35...), and the feet are already
+   there when the shot's set up or the ball's picked at the rack (no slide back a moment later: debug info's `the game's
+   own spot set to yours` counts throws, and `put back` stays put). Throw a few more: it
+   stays on 37. Drag to 30 and throw: next shot on 30. Switch balls: still on your board. Off: the game's own creep is
+   back. Online: nothing changes. Debug info's `1.8.1 keep board:` line: `throws` counts throws, `put back` goes up
+   when the game had moved you, `spot kept x=` is your board. Two balls: throw ball A from 37, pick ball B at the
+   rack: B goes to its own spot (not 37), with your hands, feet and ball showing, and you can throw it. Back to A:
+   37 again. Debug info: `ball` is the one in your hand, `spots for N balls`, `last put back:` the last move. With
+   Without throwing: pick a ball, drag to another board, back to the rack, pick it again: the feet land there at once
+   (no jump; before, the game put them on its old spot and keep board moved them a moment later, every pick). Debug
+   info: `your spot into the game's save` counts, `it had` is the game's spot before. Change the oil pattern and pick a
+   ball: one put back at most, then none.
+   Match Up BP and Fight (the balls that lost their hands, feet and ball): whenever your feet are moved back, the camera
+   slides over with them, as after your own drag (debug info: `camera re-centred` counts as `put back` does).
+3. **Skip the pinsetter** (Your shot). Throw: once the pins are down you're straight on to the next ball, no tap.
+   The score's right (strikes, spares, the pins left). Off: the pinsetter runs as before. In the tutorial: no change.
+   With the camera at the line, the end of a game: no jump to the pinsetter and ride back. Debug info's `1.8.1 skip
+   the pinsetter:` counts skips, the camera line `trips back snapped`, and `1.8.1 recent:` lists what happened lately
+   (if the hands, feet or ball go missing, copy debug info then: it says `MISSING at the start`).
+4. **Replay sound.** In the replayer, play a replay, pause, play: the sound's there (before: silent until you
+   started over). Scrub back and play: sound. Debug info's `1.8.1 replay sound:` line counts `sound back on`.
+2. **Camera stays at the line.** Throw: the camera stays behind the foul line, the ball rolls away down the lane.
+   Once the pins are down, tap: on to the next shot right away, like without the option. Don't tap: the next shot comes
+   after the pinsetter, as usual. Turn it off mid-roll: the camera's free again. Online and in the tutorial: the same
+   (looks only). Debug info's `1.8.1 camera stays put:` line: `frozen` counts throws, `taps to skip` your skips,
+   `camera moved 0.00 m while frozen` (near 0 means it stayed put), and which camera the game uses (`on=1`).
+
 ### Trajectory line and replay notch (1.7.9)
 1. **The game's line first.** Custom trajectory line off: the line is the game's own (purple or light blue, as picked
    in the game's settings), in Practice and online.
@@ -97,7 +160,7 @@ debug info** right after it.
 3. **The game putting its own back.** With it on, change the trajectory in the game's own settings (the other look),
    start a new game, go online and back: still your line. Turn it off: the game's look you picked is back, as wide as
    before.
-4. **Replay below the notch.** On a notch / Dynamic Island iPhone, watch a replay: the scoreboard and Select shot sit
+4. **Replay scoreboard placement fix.** On a notch / Dynamic Island iPhone, watch a replay: the scoreboard and Select shot sit
    just under the notch, all of it visible; tap a frame and Select shot. Fullscreen replay: the scoreboard is below the
    notch too. Switch it off (Setup, Fixes) and open a replay: the bar is back at the very top. On an iPhone 8 / SE:
    nothing moves (debug info: `inset 20 of 667` or `inset 0`, `shift 0.0`). Android with a camera cut-out: same as a
@@ -108,7 +171,7 @@ debug info** right after it.
    tab: Play (Arsenal, Practice fun, Quick bar, Game modes), Oil (Oil, Realistic oil), Look (Pin physics, Pins &
    display), Setup (Fixes, Help & diagnostics, Menu button, Account & login on Android, Backup). The Arsenal search
    still works from Play.
-2. **Quick bar buttons.** Coming from 1.7.7 it shows LOFT, STATS, BACKUP, RE-OIL and WIPE. Switch each off in the
+2. **Quick bar buttons.** Coming from 1.7.7 it shows LOFT, STATS, HAND, RE-OIL and WIPE. Switch each off in the
    Quick bar card: it goes from the bar at once. Pick pins on: PINS opens the pin picker for this shot, starting
    from the pins standing. Everything off: no bar (and no grip at the edge).
 3. **Re-oil / Wipe.** RE-OIL says DONE for a moment and the lane gets fresh oil. With Realistic oil on, WIPE shows a

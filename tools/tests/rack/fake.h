@@ -36,7 +36,7 @@ static bool RoPinState(int i, BFVec3 &pos, float &lean) {
 }
 // the clock and the ball, for the pin watch's window (the ball is at the pins from the deck on)
 static double gClock = 0;
-#define BP175_CLOCK gClock
+static double BFNow() { return gClock; }   // the shared code's clock (src/Platform.h), faked
 static float sHeadY = 18.263f;
 static bool gBallAtPins = false;
 static bool BpBallPos(BFVec3 &p) { p = BFVec3{ 0, gBallAtPins ? 18.3f : 5.0f, 0.1f }; return true; }

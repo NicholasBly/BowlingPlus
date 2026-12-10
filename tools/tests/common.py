@@ -1,14 +1,23 @@
 """Helpers for the checks in tools/tests: the repo root, cutting code out of the live sources, compiling and running."""
-import os, subprocess, sys
+import os, re, subprocess, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 IOS = os.path.join(ROOT, 'src', 'Game.mm')
 ANDROID = os.path.join(ROOT, 'android', 'native', 'Game.cpp')
 
 
+INCLUDE = re.compile(r'^#include "(shared/[\w.]+)"[^\n]*\n', re.M)
+
+
 def read(path):
-    with open(path if os.path.isabs(path) else os.path.join(ROOT, path), encoding='utf-8', errors='replace') as f:
-        return f.read()
+    """A file's text; src/Game.mm and android/native/Game.cpp with their shared code (src/shared/*.inc) put back in
+    place of the #include lines, so checks cut functions out of what each platform compiles."""
+    full = path if os.path.isabs(path) else os.path.join(ROOT, path)
+    with open(full, encoding='utf-8', errors='replace') as f:
+        text = f.read()
+    if os.path.basename(full) in ('Game.mm', 'Game.cpp'):
+        text = INCLUDE.sub(lambda m: read(os.path.join(ROOT, 'src', m.group(1))), text)
+    return text
 
 
 def region(src, start, end):

@@ -1,10 +1,11 @@
-// Android stand-ins for the bits of Foundation the iOS code uses: strings (std::string), printf-style
-// formatting that accepts std::string for "%s", a monotonic clock, and a small JSON value for the oil
-// patterns that NSArray / NSDictionary carried on iOS.
+// The plain C++ both platforms' game code is written in (src/shared, Game.mm, Game.cpp): strings (std::string),
+// printf-style formatting that accepts std::string for "%s", a monotonic clock, files, and a small JSON value.
+// Compiled into both builds (src/Platform.cpp: the Makefile's files, android/native/CMakeLists.txt).
 #pragma once
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <memory>
@@ -84,9 +85,9 @@ struct Json {
         for (auto &kv : o) if (kv.first == k) return &kv.second;
         return nullptr;
     }
-    const Json &operator[](const char *k) const { const Json *j = find(k); return j ? *j : Nil(); }
-    const Json &operator[](size_t idx) const { return (t == Array && idx < a.size()) ? a[idx] : Nil(); }
-    const Json &operator[](int idx) const { return idx >= 0 ? (*this)[(size_t)idx] : Nil(); }
+    const Json &operator[](const char *k) const { const Json *j = find(k); return j ? *j : None(); }
+    const Json &operator[](size_t idx) const { return (t == Array && idx < a.size()) ? a[idx] : None(); }
+    const Json &operator[](int idx) const { return idx >= 0 ? (*this)[(size_t)idx] : None(); }
     Json &set(const char *k, const Json &v) {
         if (t != Object) { t = Object; o.clear(); }
         for (auto &kv : o) if (kv.first == k) { kv.second = v; return kv.second; }
@@ -100,7 +101,7 @@ struct Json {
     void push(const Json &v) { if (t != Array) { t = Array; a.clear(); } a.push_back(v); }
     const std::vector<Json> &items() const { static const std::vector<Json> none; return t == Array ? a : none; }
 
-    static const Json &Nil() { static const Json n; return n; }
+    static const Json &None() { static const Json n; return n; }
     static Json Parse(const Str &text, bool *ok = nullptr);
     Str Dump() const;
 };

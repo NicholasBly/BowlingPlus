@@ -5,7 +5,7 @@
 #include "Trajectory.h"
 #include <math.h>
 
-BFConfig gBF = { true, true, 1.0f, false, BF_ALL_PINS, false, false, false, false, true, true, true, false, false, false, -1.0f, false, 1.0f, false };
+BFConfig gBF = { true, 1.0f, false, BF_ALL_PINS, false, false, false, true, true, true, false, false, false, -1.0f, false, 1.0f, false };
 BFStatus gBFStatus = { false, false, -1, -1 };
 bool gBFSafeMode = false;
 
@@ -48,6 +48,8 @@ NSString *BFFilesDir(void) {
     return dir;
 }
 
+Str BFDataDir(void) { return StrOf(BFFilesDir()); }   // the same folder, for the shared game code (src/shared)
+
 // Writes a plist-type object (dictionary / array) as JSON, atomically, readable after the first unlock.
 bool BFWriteJsonFile(NSString *name, id obj) {
     if (!obj || ![NSJSONSerialization isValidJSONObject:obj]) return false;
@@ -85,6 +87,7 @@ void BFLoadConfig(void) {
     gBF.trajWidth = BP_TRAJ_WIDTH_DEFAULT;
     gBF.trajLength = 1;
     gBF.replayNotch = true;
+    gBF.ringerOff = true;
     gBF.roRamps = gBF.roStools = gBF.roGates = true;
     NSString *file = [BFFilesDir() stringByAppendingPathComponent:@"config.json"];
     NSString *bak = [BFFilesDir() stringByAppendingPathComponent:@"config.bak.json"];
@@ -120,7 +123,6 @@ void BFLoadConfig(void) {
     }
     if (![d isKindOfClass:[NSDictionary class]]) return;
     if (d[@"tex"])   gBF.textureFix  = [d[@"tex"] boolValue];
-    if (d[@"pin"])   gBF.pinFix      = [d[@"pin"] boolValue];
     if (d[@"speed"]) gBF.speedMult   = [d[@"speed"] floatValue];
     if (d[@"spin"])  gBF.spinMult    = [d[@"spin"] floatValue];
     if (d[@"menuHelp"]) gBF.menuHelp = [d[@"menuHelp"] boolValue];
@@ -129,7 +131,6 @@ void BFLoadConfig(void) {
     if (d[@"mask"])  gBF.lastPinMask = (uint16_t)[d[@"mask"] unsignedIntValue];
     if (d[@"auto"])  gBF.spareAuto   = [d[@"auto"] boolValue];
     if (d[@"fps120"]) gBF.fps120     = [d[@"fps120"] boolValue];
-    if (d[@"pinSpec2"]) gBF.pinSpec  = [d[@"pinSpec2"] boolValue];   // 1.2.0's "pinSpec" is ignored on purpose
     if (d[@"unstick"]) gBF.unstick   = [d[@"unstick"] boolValue];
     if (d[@"ipv4"])    gBF.gameIPv4  = [d[@"ipv4"] boolValue];
     if (d[@"oilMirror"]) gBF.oilMirrorFix = [d[@"oilMirror"] boolValue];
@@ -157,7 +158,6 @@ void BFLoadConfig(void) {
     if (d[@"roRamps"])  gBF.roRamps = [d[@"roRamps"] boolValue];
     if (d[@"roStools"]) gBF.roStools = [d[@"roStools"] boolValue];
     if (d[@"roGates"])  gBF.roGates = [d[@"roGates"] boolValue];
-    if (d[@"backupBall"]) gBF.backupBall = [d[@"backupBall"] boolValue];
     if (d[@"loftSwipe"]) gBF.loftSwipe = [d[@"loftSwipe"] boolValue];
     if (d[@"oilReal"])  gBF.oilReal = [d[@"oilReal"] boolValue];
     if (d[@"oilWearX"]) gBF.oilWearX = [d[@"oilWearX"] intValue];
@@ -173,6 +173,11 @@ void BFLoadConfig(void) {
     if (d[@"trajFade"]) gBF.trajFade = [d[@"trajFade"] boolValue];
     if (d[@"trajLength"]) gBF.trajLength = [d[@"trajLength"] floatValue];
     if (d[@"replayNotch"]) gBF.replayNotch = [d[@"replayNotch"] boolValue];
+    if (d[@"keepBoard"]) gBF.keepBoard = [d[@"keepBoard"] boolValue];
+    if (d[@"camStill"]) gBF.camStill = [d[@"camStill"] boolValue];
+    if (d[@"autoAdvance"]) gBF.autoAdvance = [d[@"autoAdvance"] boolValue];
+    if (d[@"ringerOff"]) gBF.ringerOff = [d[@"ringerOff"] boolValue];
+    if (d[@"realCore"]) gBF.realCore = [d[@"realCore"] boolValue];
     if (d[@"privacyOK"]) gBF.privacyOK = [d[@"privacyOK"] boolValue];
     else if ([d[@"privacy"] boolValue]) gBF.privacyOK = true;     // auto-accept was on: you had accepted before
     if (isnan(gBF.speedMult) || gBF.speedMult < 1.f) gBF.speedMult = 1.f;
@@ -196,16 +201,16 @@ void BFSaveConfig(void) {
         if (gBFCfg.early == 1) BFLog(@"settings: a save before the settings were loaded - skipped (nothing saved over them)");
         return;
     }
-    NSDictionary *d = @{ @"tex": @(gBF.textureFix), @"pin": @(gBF.pinFix), @"speed": @(gBF.speedMult), @"spin": @(gBF.spinMult), @"menuHelp": @(gBF.menuHelp), @"menuButton": @(gBF.menuButton),
+    NSDictionary *d = @{ @"tex": @(gBF.textureFix), @"speed": @(gBF.speedMult), @"spin": @(gBF.spinMult), @"menuHelp": @(gBF.menuHelp), @"menuButton": @(gBF.menuButton),
                          @"spare": @(gBF.spareMode), @"mask": @(gBF.lastPinMask),
                          @"auto": @(gBF.spareAuto),
-                         @"fps120": @(gBF.fps120), @"pinSpec2": @(gBF.pinSpec), @"privacyOK": @(gBF.privacyOK),
+                         @"fps120": @(gBF.fps120), @"privacyOK": @(gBF.privacyOK),
                          @"unstick": @(gBF.unstick), @"ipv4": @(gBF.gameIPv4),
                          @"oilMirror": @(gBF.oilMirrorFix), @"oilBreak": @(gBF.oilBreakdown), @"oilInvis": @(gBF.oilInvisible), @"oilThick2": @(gBF.oilThickness), @"oilHue": @(gBF.oilHue), @"pinImage": @(gBF.pinImage), @"bgImage": @(gBF.bgImage), @"bgTitle": @(gBF.bgTitle), @"pinPhys": @(gBF.pinPhys), @"pinFric": @(gBF.pinFric), @"pinRate2x": @(gBF.pinRate2x), @"oilShowOrig": @(gBF.oilShowOrig), @"noTap9": @(gBF.noTap9),
-                         @"hideBallStats": @(gBF.hideBallStats), @"loftHud": @(gBF.loftHud), @"loftFt": @(gBF.loftFt), @"arsSort": @(gBF.arsSort), @"arsDesc": @(gBF.arsDesc), @"rampsMode": @(gBF.rampsMode), @"rampsBest": @(gBF.rampsBest), @"roRamps": @(gBF.roRamps), @"roStools": @(gBF.roStools), @"roGates": @(gBF.roGates), @"backupBall": @(gBF.backupBall), @"loftSwipe": @(gBF.loftSwipe),
+                         @"hideBallStats": @(gBF.hideBallStats), @"loftHud": @(gBF.loftHud), @"loftFt": @(gBF.loftFt), @"arsSort": @(gBF.arsSort), @"arsDesc": @(gBF.arsDesc), @"rampsMode": @(gBF.rampsMode), @"rampsBest": @(gBF.rampsBest), @"roRamps": @(gBF.roRamps), @"roStools": @(gBF.roStools), @"roGates": @(gBF.roGates), @"loftSwipe": @(gBF.loftSwipe),
                          @"oilReal": @(gBF.oilReal), @"oilWearX": @(gBF.oilWearX), @"keepOil": @(gBF.keepOil), @"oilRings": @(gBF.oilRings), @"wipeAuto": @(gBF.wipeAuto),
                          @"quickItems": @(gBF.quickItems), @"menuTab": @(gBF.menuTab),
-                         @"trajCustom": @(gBF.trajCustom), @"trajColor": @(gBF.trajColor), @"trajAlpha": @(gBF.trajAlpha), @"trajWidth": @(gBF.trajWidth), @"trajFade": @(gBF.trajFade), @"trajLength": @(gBF.trajLength), @"replayNotch": @(gBF.replayNotch), @"pinFricV2": @1 };
+                         @"trajCustom": @(gBF.trajCustom), @"trajColor": @(gBF.trajColor), @"trajAlpha": @(gBF.trajAlpha), @"trajWidth": @(gBF.trajWidth), @"trajFade": @(gBF.trajFade), @"trajLength": @(gBF.trajLength), @"replayNotch": @(gBF.replayNotch), @"keepBoard": @(gBF.keepBoard), @"camStill": @(gBF.camStill), @"autoAdvance": @(gBF.autoAdvance), @"ringerOff": @(gBF.ringerOff), @"realCore": @(gBF.realCore), @"pinFricV2": @1 };
     [[NSUserDefaults standardUserDefaults] setObject:d forKey:kCfgKey];   // kept too, so 1.7.6 and older still read them
     if (BFWriteJsonFile(@"config.json", d)) gBFCfg.saves++;
     else gBFCfg.writeFails++;
@@ -238,6 +243,8 @@ static void BFEngineStart(void) {
         return;                                    // did-become-active / protected-data-available try again
     }
     BFLoadConfig();
+    BFSavedDataCheck();      // was the game's saved data emptied since last time? (the Facebook sign-outs)
+    BFRingerStart();         // the game's sound with the ringer off (RingerSound.mm)
     // Crash guard: count launches that crashed before the game finished starting. After 2 in a row, BowlingPlus
     // stays out of the way so the game still works (the shake menu can turn it back on).
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
@@ -265,8 +272,7 @@ static void BFEngineStart(void) {
         BFPrivacyStart();
         BFPinTapInstall();
         BFOilUIStart();
-        BFNetMonitorStart();
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ BFNetTest(); });
+        BFNetMonitorStart();   // network changes into the log (event-driven); the connection test runs only from the menu, as on Android
     }
     BFLog(@"v%@ started - shake the phone to open the menu", BF_VERSION);
 }
@@ -274,6 +280,7 @@ static void BFEngineStart(void) {
 void BFStart(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
+        BFSavedDataEarly();    // the game's saved data before the game can touch it (SavedDataWatch.mm)
         BFLogCaptureStart();   // record the game's console output from the very start
         BFDnsHookStart();      // before the game's first server lookup
         // runs as soon as the app's main loop starts

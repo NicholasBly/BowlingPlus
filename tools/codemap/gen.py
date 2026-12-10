@@ -16,6 +16,7 @@ BEGIN, END = '<!-- BEGIN GENERATED (tools/codemap/gen.py) -->', '<!-- END GENERA
 # data headers: pictures, meshes and layouts as literals, no logic worth listing
 SKIP = {'PinPresets.h', 'PinGuide.h', 'RampLayouts.h', 'PinMesh.h', 'PinMask.h', 'Logo.h'}
 GROUPS = [
+    ('Shared by both platforms (`src/shared/`)', 'src/shared', ('.inc',)),
     ('iOS (`src/`)', 'src', ('.mm', '.h', '.xm')),
     ('Android native (`android/native/`)', 'android/native', ('.cpp', '.h')),
     ('Android Java (`android/java/com/bowlingplus/`)', 'android/java/com/bowlingplus', ('.java',)),

@@ -1,0 +1,168 @@
+# The emulator trial's steps (tools/emu/run.sh reads them in order). Coordinates are in the screenshots' terms: the
+# 320x640 screen fit into 480x480, so 240 wide and 480 high, (0,0) top left.
+#   consent <s>               the game's consent dialog, agreed to until the lane's up
+#   waitlog <text> <s>        wait for a line in the game's log
+#   waitbp <text> <s>         wait for text in BowlingPlus's Copy debug info (a grep pattern, no spaces: . for one)
+#   sleep <s> | shot <label> [box: 640 for full size] | tap <x> <y> <label> | swipe <x1> <y1> <x2> <y2> <ms> <label>
+#   bp <cmd> [arg]            a BowlingPlus command (TestBridge): debug, log, set key=value, skipTutorial, storeBalls, importBall <link>, ballList,
+#                             ui (the buttons on screen), click <name or label>, tutorial state|popup|close|skip,
+#                             menu <tab> (opens the menu on that tab) | menu close
+#   watch <s> <every>         screenshots every <every> s for <s> s
+#   prefs <label>             the game's saved data (shared_prefs; the emulator's adb runs as root)
+#   seed <key=n> ...          whole numbers into the game's PlayerPrefs, before it starts
+#   launch                    start the game
+#   waitui <text> <s>         wait for a button (name or label, a grep pattern: \| for or)
+#   when <text> <step...>     the step only if the last bp answer has the text; unless: only if it doesn't
+
+# Before it starts: the tutorial marked done (what the game's own SkipTutorial saves: TutorialComplete, and the game
+# mode out of the tutorial's 5), so it should start past the tutorial's lane.
+seed TutorialComplete=1 bowling_game_mode=0
+launch
+
+# The game's consent dialog (terms and privacy, shown in Korean here): agreed to until the lane's up.
+consent 900
+
+# With the tutorial marked done the game starts on its login screen (Login with Facebook, Play as Guest), then goes
+# straight into Practice (game mode 0) and its Oil Manager (the pattern card, a green Apply, Close at the top right).
+# The seed didn't always take (the tutorial's lane again, Jason's "G'Day mate"): then BowlingPlus's own skip (what the
+# tutorial's "Skip" runs), the main screen's Practice and the pattern screen's Continue, as before the seed.
+sleep 15
+shot start 640
+prefs start
+bp set keepBoard=1
+bp set camStill=1
+bp set autoAdvance=1
+bp tutorial state
+when tutorial.0 bp click Play as Guest
+bp tutorial state
+when tutorial.1 bp skipTutorial
+waitui Practice\|BtnApply 150
+shot after-start 640
+when Practice bp click Practice
+waitui Continue\|BtnApply 60
+unless BtnApply bp click Continue
+waitui BtnApply 120
+shot oil-manager 640
+bp click Apply
+sleep 20
+shot after-apply 640
+bp click Close
+sleep 15
+shot after-close 640
+
+# The menu's look (each tab), opened by the trial's own "menu" command; then closed again.
+bp menu 0
+sleep 4
+shot menu-play 640
+bp menu close
+bp menu 3
+sleep 4
+shot menu-setup 640
+bp menu close
+sleep 2
+bp ui
+bp debug
+# Every store ball's data (the catalog the game got), its friction tables and physics constants: research for the custom
+# ball import (the balls' spec sheets against what the game made of them).
+bp storeBalls
+# 1.8.2 custom balls: the two Zero Mercys imported as the menu's Import button does it (the page and its photo from
+# Hammer's store); Storm Pitch Black is refused (the game has it); two Storm 360-degree balls (Ion Max Pearl, then
+# !Q Tour Sapphire: their 30 frames make the sheet, the camera fitted from them: the game's log line "custom ball N:
+# ... look: turntable, 30 frames, camera ..."), Real core on; in Practice the ball in use (the last import) joins the
+# arsenal as a device-only ball (debug info's custom balls line: skin cache sets, rack on it / full, in-game balls
+# refused). ballPreview: the menu's spinning ball from 4 sides as a picture in the log (the logos once and sharp, no
+# grey circle on the top or bottom).
+bp importBall https://hammerbowling.com/products/zero-mercy-solid
+bp importBall https://hammerbowling.com/products/zero-mercy-tour
+bp importBall https://www.stormbowling.com/storm-pitch-black-bowling-ball
+bp importBall https://www.stormbowling.com/storm-ion-max-pearl-bowling-ball
+bp ballPreview
+bp importBall https://www.stormbowling.com/storm-iq-tour-sapphire-bowling-ball
+bp ballPreview
+# "Find a ball": the built-in list's brands, and an import by name (Storm Concept: the list gives its link)
+bp ballBrands
+bp importBall Storm Concept
+bp ballPreview
+# a removed ball's id isn't handed out again (5, Concept, removed: Storm Bionic gets 6; the game and the oil model
+# remember a ball by its id): ballList's ids
+bp ballRemove 5
+bp importBall Storm Bionic
+# a Storm page with a 12 lb ball's specs (!Q Tour 78/U, 2.65 / 0.035): the phone asks the store's product search for
+# every weight and uses the 15 lb ball's (2.49 / 0.029; the log's "15 lb RG ... from the store")
+bp importBall https://www.stormbowling.com/storm-iq-tour-78u-bowling-ball
+bp log
+# a page without RG / differential (Columbia 300 Gold Dot Urethane): imported on the game's 2.53 / 0.040 as a
+# urethane (id 8), then your own numbers (ballSetRg): its line follows
+bp importBall Gold Dot Urethane
+bp ballSetRg 8 2.6 0.02
+bp ballList
+bp ballPresets
+bp set realCore=1
+sleep 8
+bp ballList
+# Zero Mercy Tour (sanded, 500/1000 grit: shine 0.25) in use: debug info's custom balls "look:" says the sheet's alpha
+# as the game loaded it and the shader the rack's ball draws with (the game's reflection is scaled by that alpha)
+bp ballSelect 2
+sleep 30
+bp debug
+
+# Found: offline (the game can't reach its server from here: debug info's offline=1) a new guest account has no ball
+# (keep board's `ball -1`), so the ball on the rack can't be picked and there's no throw yet.
+# The rack (loc 1), seen from above. The game's first-time tutorial still runs here on a new account (a hand points at
+# the green ball, then Jason's bubble), even with TutorialComplete saved: its own "Tap to continue" (PopupClick), then
+# closeTutorial, then the ball (a 3D ball: tapped, not a button) and a throw.
+sleep 25
+shot rack 640
+bp tutorial state
+bp tutorial popup
+sleep 6
+shot after-popup 640
+bp tutorial close
+sleep 8
+shot after-close-tutorial 640
+bp tutorial state
+tap 105 167 rack-ball
+sleep 20
+shot after-ball 640
+bp debug
+bp debug
+
+# A throw from the start position: a swipe from the shoes up the lane (not from the bottom edge: Android's "go home").
+swipe 120 430 120 150 350 throw
+sleep 1
+shot throw-1s 640
+sleep 3
+shot throw-4s
+sleep 6
+shot throw-10s
+bp debug
+sleep 15
+shot after-shot 640
+bp debug
+
+# The second ball (Skip the pinsetter brought the rack straight back): keep board's spot should already be under the
+# feet when the shot's set up (debug info: "the game's own spot set to yours 1 times", put back 0), the camera on them.
+tap 105 167 rack-ball-2
+sleep 20
+shot second-ball 640
+bp debug
+swipe 120 430 120 150 350 throw-2
+sleep 15
+shot after-shot-2 640
+bp debug
+watch 30 15
+
+# 1.8.2: a custom ball from the rack (the second slot), in the hand and thrown; debug info's custom balls line after.
+tap 105 265 custom-ball
+sleep 20
+shot custom-ball 640
+bp debug
+swipe 120 430 120 150 350 custom-throw
+sleep 2
+shot custom-throw-2s 640
+sleep 4
+shot custom-throw-6s 640
+sleep 10
+bp debug
+bp ballStatus
+

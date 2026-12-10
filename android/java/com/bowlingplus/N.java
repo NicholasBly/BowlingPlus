@@ -19,6 +19,10 @@ public final class N {
     public static native void pinFill(byte[] rgba, int side, boolean cleanEdges);              // game-layout fill
     public static native void pinPreviewTexture(byte[] rgba, int side);                        // the 3D preview's picture (game layout)
     public static native boolean pinPreviewRender(float angle, int w, int h, int[] argbOut);   // one frame of the 3D preview
+    public static native String ballBuild(byte[] rgba, int w, int h);                           // a custom ball's photo -> its sheet (JSON)
+    public static native boolean ballFrame(int index, int count, byte[] rgba, int w, int h);    // a turntable frame of the page read last
+    public static native String ballPicture(int id, byte[] rgba, int w, int h);                 // your own picture for a library ball (JSON)
+    public static native boolean ballPreview(float angle, int w, int h, int[] argbOut);         // one frame of the spinning ball in use
 
     // convenience
     static String call(String cmd) { return call(cmd, ""); }

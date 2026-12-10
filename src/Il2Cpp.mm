@@ -232,7 +232,14 @@ int IL::InvokeInt(const MethodInfo *m, void *obj, void **args, int fallback) {
 void *IL::Unbox(Il2CppObject *boxed) { return boxed ? il2cpp_object_unbox_(boxed) : nullptr; }
 Il2CppString *IL::NewString(const char *utf8) { return il2cpp_string_new_(utf8 ? utf8 : ""); }
 
-NSString *IL::Str(void *s) {
+Str IL::Text(void *s) {
+    if (!s) return Str();
+    Il2CppString *str = (Il2CppString *)s;
+    if (str->length <= 0 || str->length > 1 << 20) return Str();
+    return Utf16ToUtf8(str->chars, str->length);
+}
+
+NSString *IL::NSStr(void *s) {
     if (!s) return nil;
     Il2CppString *str = (Il2CppString *)s;
     if (str->length <= 0) return @"";

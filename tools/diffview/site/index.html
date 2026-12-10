@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<title>BowlingPlus changes</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎳</text></svg>">
+<style>
+/* The BowlingPlus menu (src/Menu.mm): Accent() orange, Dim(a) white at alpha a, PanelColor() white 5.5 %, the card
+   rgba(20,23,28,.97) with a 20 pt corner, 16 pt semibold row titles, 12 pt bold uppercase card headers. */
+:root {
+  --accent: rgb(255,122,26); --card: rgba(20,23,28,.97); --panel: rgba(255,255,255,.055);
+  --d06: rgba(255,255,255,.06); --d07: rgba(255,255,255,.07); --d08: rgba(255,255,255,.08); --d12: rgba(255,255,255,.12);
+  --d35: rgba(255,255,255,.35); --d38: rgba(255,255,255,.38); --d45: rgba(255,255,255,.45); --d55: rgba(255,255,255,.55);
+  --d60: rgba(255,255,255,.6); --d70: rgba(255,255,255,.7); --d75: rgba(255,255,255,.75);
+  --red: #ff3b30; --add: rgba(52,199,89,.16); --addT: #7ee2a0; --del: rgba(255,69,58,.16); --delT: #ff8f87;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body {
+  font: 15px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #fff; background: #0b0d10;
+  background-image: radial-gradient(120% 70% at 50% 110%, #3a2a1a 0%, transparent 60%),
+                    linear-gradient(180deg, #151a22 0%, #0b0d10 55%);
+  background-attachment: fixed;
+}
+.overlay { min-height: 100%; background: rgba(0,0,0,.45); padding: max(12px, env(safe-area-inset-top)) 12px 24px; }
+.card {
+  max-width: 470px; margin: 0 auto; background: var(--card); border-radius: 20px; border: 1px solid var(--d08);
+  padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.5);
+}
+.head { display: flex; align-items: center; gap: 8px; }
+.title { flex: 1; font-size: 22px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.round { width: 34px; height: 34px; border-radius: 17px; border: 0; background: var(--d08); color: var(--d70);
+  font-size: 17px; font-weight: 600; display: grid; place-items: center; cursor: pointer; }
+.round.on { color: var(--accent); background: rgba(255,122,26,.16); }
+.x { width: 44px; height: 44px; border: 0; background: none; color: var(--d70); font-size: 20px; font-weight: 700;
+  text-align: right; cursor: pointer; padding: 0; }
+.status { color: var(--accent); font-size: 13px; font-weight: 500; min-height: 1em; }
+.picker { position: relative; }
+.picker select {
+  width: 100%; height: 40px; border-radius: 10px; border: 0; background: var(--d08); color: #fff; padding: 0 34px 0 10px;
+  font: 600 14px/1 inherit; font-family: inherit; appearance: none; -webkit-appearance: none; cursor: pointer;
+}
+.picker::after { content: "\203A"; position: absolute; right: 14px; top: 7px; transform: rotate(90deg); color: var(--d45);
+  font-size: 22px; font-weight: 700; pointer-events: none; }
+.seg { display: flex; background: var(--d08); border-radius: 9px; height: 34px; padding: 2px; gap: 2px; }
+.seg button { flex: 1; position: relative; border: 0; border-radius: 7px; background: none; color: var(--d75);
+  font: 600 14px/1 inherit; font-family: inherit; cursor: pointer; }
+.seg button.sel { background: var(--accent); color: #141414; font-weight: 700; }
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: 10px; background: var(--red); color: #fff; font: 600 13px/1 -apple-system, sans-serif;
+  box-shadow: 0 0 0 2px var(--card); flex: none; }
+.seg .badge { position: absolute; top: -8px; right: -3px; min-width: 18px; height: 18px; font-size: 12px; z-index: 2; }
+.group { display: flex; flex-direction: column; gap: 6px; }
+.ghead { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 4px; background: none; border: 0;
+  color: var(--d60); font: 700 12px/1.2 inherit; font-family: inherit; letter-spacing: .02em; text-transform: uppercase;
+  cursor: pointer; text-align: left; }
+.ghead .gt { flex: 1; }
+.chev { color: var(--d45); font-size: 22px; font-weight: 700; line-height: 1; transition: transform .2s; }
+.group.open .chev { transform: rotate(90deg); }
+.go { color: var(--d45); font-size: 22px; font-weight: 700; line-height: 1; }
+.panel { background: var(--panel); border: 1px solid var(--d06); border-radius: 14px; overflow: hidden; }
+.group:not(.open) .panel { display: none; }
+.cell { padding: 12px 14px; border-top: 1px solid var(--d07); cursor: pointer; }
+.cell:first-child { border-top: 0; }
+.cell:active { background: var(--d06); }
+.row { display: flex; align-items: center; gap: 12px; }
+.rt { flex: 1; font-size: 16px; font-weight: 600; }
+.rt i { font-style: normal; font-weight: 400; font-size: 14px; color: var(--d38); }
+.help { font-size: 12px; color: var(--d60); margin-top: 6px; display: none; }
+.showhelp .help { display: block; }
+.sw { width: 51px; height: 31px; border-radius: 16px; background: rgba(120,120,128,.32); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 14px; background: #fff;
+  box-shadow: 0 3px 8px rgba(0,0,0,.15); }
+.sw.on { background: var(--accent); } .sw.on::after { left: 22px; }
+.btn { border: 0; border-radius: 10px; background: var(--d12); color: #fff; font: 600 13px/1 inherit; font-family: inherit;
+  padding: 8px 10px; flex: none; }
+.wide { width: 100%; text-align: center; font-size: 15px; padding: 10px 14px; }
+.swatch { width: 44px; height: 30px; border-radius: 15px; border: 2px solid var(--d35); background: #dbb380; flex: none; }
+.slider { width: 110px; height: 4px; border-radius: 2px; background: var(--accent); position: relative; flex: none; }
+.slider::after { content: ""; position: absolute; right: 30px; top: -12px; width: 28px; height: 28px; border-radius: 14px;
+  background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+.search { display: flex; gap: 8px; padding: 12px 14px; }
+.search span { flex: 1; height: 40px; border-radius: 10px; background: var(--d08); color: var(--d35); padding: 11px 10px; font-size: 15px; }
+.ver { text-align: center; color: var(--d35); font-size: 11px; margin-top: 4px; }
+.empty { color: var(--d55); font-size: 13px; padding: 4px 4px 0; }
+.chip { display: inline-block; border-radius: 8px; background: var(--d08); color: var(--d75); font-size: 12px; font-weight: 600;
+  padding: 3px 7px; margin: 2px 4px 2px 0; cursor: pointer; }
+.chip.hot { background: rgba(255,59,48,.18); color: #ffb0aa; }
+.sub { color: var(--d55); font-size: 12px; }
+.commit { padding: 10px 14px; border-top: 1px solid var(--d07); cursor: pointer; }
+.commit:first-child { border-top: 0; }
+.commit b { font-weight: 600; font-size: 14px; }
+.commit pre { white-space: pre-wrap; font: 12px/1.4 inherit; font-family: inherit; color: var(--d60); margin: 6px 0 0; display: none; }
+.commit.open pre { display: block; }
+/* sheets */
+.sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; z-index: 10; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 560px; max-height: 92vh; overflow: auto;
+  background: #14171c; border-radius: 20px 20px 0 0; border: 1px solid var(--d08); border-bottom: 0;
+  padding: 0 16px max(20px, env(safe-area-inset-bottom)); transform: translateY(105%); transition: transform .25s ease;
+  z-index: 11; -webkit-overflow-scrolling: touch; }
+.sheet.open { transform: none; }
+.sheet.code { max-width: 980px; height: 92vh; }
+.shead { position: sticky; top: 0; background: #14171c; z-index: 3; display: flex; align-items: center; gap: 8px;
+  padding: 14px 0 10px; border-bottom: 1px solid var(--d07); margin-bottom: 10px; }
+.shead .st { flex: 1; font-size: 18px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
+.shead .st small { display: block; font-size: 12px; font-weight: 500; color: var(--d55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.back { border: 0; background: none; color: var(--accent); font: 600 16px/1 inherit; font-family: inherit; cursor: pointer; padding: 6px 0; }
+.sec { color: var(--d60); font: 700 12px/1.2 inherit; text-transform: uppercase; letter-spacing: .02em; margin: 16px 4px 6px; }
+.change { background: var(--panel); border: 1px solid var(--d06); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+.change .desc { font-size: 15px; font-weight: 600; }
+.change .ai { font-size: 14px; color: #fff; margin-top: 4px; }
+.change .why { font-size: 13px; color: var(--d70); margin-top: 6px; }
+.change .why b { color: var(--accent); font-weight: 600; }
+.change .where { font: 12px/1.3 var(--mono); color: var(--d55); margin-top: 6px; word-break: break-all; }
+.change .what { font-size: 12px; color: var(--d60); margin-top: 4px; }
+.change .acts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.diff { margin-top: 8px; border-radius: 10px; overflow: hidden; background: rgba(0,0,0,.35); font: 11.5px/1.45 var(--mono); }
+.dl { display: flex; white-space: pre-wrap; word-break: break-word; }
+.dl .n { flex: none; width: 3.6em; text-align: right; padding-right: 8px; color: var(--d35); user-select: none; }
+.dl .s { flex: 1; padding-right: 8px; }
+.dl.a { background: var(--add); } .dl.a .s { color: var(--addT); }
+.dl.d { background: var(--del); } .dl.d .s { color: var(--delT); }
+.dl.gap { color: var(--d45); justify-content: center; padding: 3px 0; cursor: pointer; }
+.fn { padding: 10px 14px; border-top: 1px solid var(--d07); cursor: pointer; }
+.fn:first-child { border-top: 0; }
+.fn .nm { font: 600 14px/1.3 var(--mono); display: flex; align-items: center; gap: 8px; }
+.fn .nm span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.fn .fl { font: 11px/1.3 var(--mono); color: var(--d45); margin-top: 2px; }
+.fn .wh { font-size: 12px; color: var(--d60); margin-top: 4px; }
+.src { font: 12px/1.5 var(--mono); background: rgba(0,0,0,.3); border-radius: 10px; padding: 8px 0; }
+.cl { display: flex; white-space: pre-wrap; word-break: break-word; }
+.cl .n { flex: none; width: 4.2em; text-align: right; padding-right: 10px; color: var(--d35); user-select: none; }
+.cl .s { flex: 1; padding-right: 10px; tab-size: 4; }
+.cl.a { background: var(--add); } .cl.d { background: var(--del); } .cl.d .s { color: var(--delT); text-decoration: line-through; text-decoration-color: rgba(255,143,135,.4); }
+.cl.focus .n { color: var(--accent); }
+.k { color: #ff7ab2; } .c { color: #7f8c98; font-style: italic; } .q { color: #ffa14f; } .f { color: #67b7ff; }
+.more { display: block; width: 100%; margin: 6px 0; }
+.load { color: var(--d55); padding: 20px; text-align: center; }
+a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="overlay">
+  <div class="card" id="card">
+    <div class="head">
+      <div class="title">🎳 BowlingPlus</div>
+      <button class="round" id="helpBtn" title="Show or hide the descriptions">ⓘ</button>
+      <button class="x" id="topBtn" title="Back to the top">✕</button>
+    </div>
+    <div class="status" id="status">Loading the pushes...</div>
+    <div class="picker"><select id="pushSel" aria-label="Which push"></select></div>
+    <div id="pushCard"></div>
+    <div class="seg" id="tabs"></div>
+    <div id="cards"></div>
+    <div class="ver" id="ver">Changes in BowlingPlus, push by push · tap a feature to see its code</div>
+  </div>
+</div>
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet"></div>
+<div class="sheet code" id="codeSheet"></div>
+
+<script>
+'use strict';
+// The page: data/pushes/index.json (every push, newest first) and data/pushes/<id>.json (one push: the menu, each
+// feature's code and changes, the other changes in groups) from tools/diffview/gen.py; the files themselves from
+// raw.githubusercontent.com at the push's commit.
+const RAW = 'https://raw.githubusercontent.com/NicholasBly/BowlingPlus/';
+const GROUP_ICONS = { 'Game features': '🎳', 'Pictures & built-in data': '🖼', 'iPhone menu & Quick bar': '📱',
+  'Android menu & Quick bar': '🤖', 'Saving your settings': '💾', 'Connecting to the game': '🔌',
+  'Start-up, logs & network': '📡', 'Automatic checks': '✅', 'Emulator test runs': '🧪', 'This diff viewer': '🔍',
+  'Building & publishing': '📦', 'Developer tools': '🧰', 'Notes & documentation': '📝', 'Everything else': '📁' };
+const st = { index: [], push: null, tab: 0, help: false, open: {}, files: {} };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const store = { get(k, d) { try { const v = localStorage.getItem('bpdiff.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem('bpdiff.' + k, JSON.stringify(v)); } catch (e) {} } };
+
+async function getJSON(url) {
+  const r = await fetch(url, { cache: 'no-cache' });
+  if (!r.ok) throw new Error(url + ': ' + r.status);
+  return r.json();
+}
+
+function when(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return iso || '';
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+// ------------------------------------------------------------------------------------------------ start
+async function start() {
+  st.help = store.get('help', false);
+  st.open = store.get('open', {});
+  st.tab = store.get('tab', 0);
+  $('helpBtn').onclick = () => { st.help = !st.help; store.set('help', st.help); syncHelp(); };
+  $('topBtn').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+  $('sheetBg').onclick = closeSheets;
+  syncHelp();
+  try { st.index = await getJSON('data/pushes/index.json'); }
+  catch (e) { $('status').textContent = 'No pushes yet: the first one appears after the next push to GitHub.'; return; }
+  const sel = $('pushSel');
+  sel.innerHTML = st.index.map((p) => {
+    const n = p.commits.length, s = p.summary || {};
+    const first = (p.commits[n - 1] || {}).subject || '';
+    return `<option value="${esc(p.id)}">${esc(when(p.date))} · ${esc(p.branch)} · ${esc(first.slice(0, 60))}${n > 1 ? ` (+${n - 1} more)` : ''}</option>`;
+  }).join('');
+  sel.onchange = () => { location.hash = sel.value; };
+  window.onhashchange = route;
+  route();
+}
+
+async function route() {
+  const parts = location.hash.slice(1).split('/');      // id / f|g / an encoded row id or file path
+  const id = decodeURIComponent(parts[0] || ''), what = parts[1], arg = decodeURIComponent(parts.slice(2).join('/'));
+  const want = st.index.find((p) => p.id === id) ? id : (st.index[0] || {}).id;
+  if (!want) return;
+  if (!st.push || st.push.id !== want) {
+    $('status').textContent = 'Loading...';
+    st.push = await getJSON('data/pushes/' + want + '.json');
+    st.files = {};
+    $('pushSel').value = want;
+    render();
+  }
+  closeSheets(true);
+  if (what === 'f' && arg) openFeature(arg, true);
+  else if (what === 'g' && arg) openFile(arg, true);
+}
+
+function syncHelp() {
+  $('card').classList.toggle('showhelp', st.help);
+  $('helpBtn').classList.toggle('on', st.help);
+}
+
+// ------------------------------------------------------------------------------------------------ the menu
+function render() {
+  const p = st.push, s = p.summary;
+  $('status').textContent = s.features || s.other
+    ? `This push: ${s.features} feature${s.features === 1 ? '' : 's'} changed, ${s.other} other change${s.other === 1 ? '' : 's'} · ${s.files} files, +${s.added} −${s.removed}`
+    : 'This push changed no code.';
+  renderPushCard();
+  const tabs = p.menu.tabs.concat(['Other']);
+  const tabCount = tabs.map((t, i) => i < p.menu.tabs.length
+    ? p.menu.cards.filter((c) => c.tab === i).reduce((n, c) => n + c.rows.filter((r) => p.badges[r.id]).length, 0)
+    : p.groups.reduce((n, g) => n + (g.changes.length ? 1 : 0), 0));
+  if (st.tab >= tabs.length) st.tab = 0;
+  $('tabs').innerHTML = tabs.map((t, i) =>
+    `<button class="${i === st.tab ? 'sel' : ''}" data-i="${i}">${esc(t)}${tabCount[i] ? `<span class="badge">${tabCount[i]}</span>` : ''}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => b.onclick = () => { st.tab = +b.dataset.i; store.set('tab', st.tab); render(); });
+  $('cards').innerHTML = st.tab < p.menu.tabs.length ? menuCards(st.tab) : otherCards();
+  $('cards').querySelectorAll('.ghead').forEach((h) => h.onclick = () => {
+    const g = h.parentElement, k = g.dataset.key, open = !g.classList.contains('open');
+    g.classList.toggle('open', open); st.open[k] = open; store.set('open', st.open);
+  });
+  $('cards').querySelectorAll('[data-row]').forEach((c) => c.onclick = () => { location.hash = p.id + '/f/' + encodeURIComponent(c.dataset.row); });
+  $('cards').querySelectorAll('[data-file]').forEach((c) => c.onclick = () => { location.hash = p.id + '/g/' + encodeURIComponent(c.dataset.file); });
+}
+
+function renderPushCard() {
+  const p = st.push, k = 'push';
+  const open = st.open[k] !== undefined ? st.open[k] : false;
+  const range = p.before ? `${p.repo}/compare/${p.before.slice(0, 12)}...${p.after.slice(0, 12)}` : `${p.repo}/commit/${p.after}`;
+  $('pushCard').innerHTML = `<div class="group ${open ? 'open' : ''}" data-key="${k}">
+    <button class="ghead"><span class="gt">🧾  This push · ${p.commits.length} commit${p.commits.length === 1 ? '' : 's'} · ${esc(p.branch)}</span><span class="chev">›</span></button>
+    <div class="panel">${p.commits.slice().reverse().map((c) => `<div class="commit"><b>${esc(c.subject)}</b>
+      <div class="sub">${esc(when(c.date))} · ${esc(c.sha.slice(0, 7))}${c.body ? ' · tap for the details' : ''}</div>
+      ${c.body ? `<pre>${esc(c.body)}</pre>` : ''}</div>`).join('')}
+      <div class="commit"><a href="${range}" target="_blank" rel="noopener">See it on GitHub</a></div></div></div>`;
+  const g = $('pushCard').firstElementChild;
+  g.querySelector('.ghead').onclick = () => { const o = !g.classList.contains('open'); g.classList.toggle('open', o); st.open[k] = o; store.set('open', st.open); };
+  g.querySelectorAll('.commit').forEach((c) => c.onclick = (e) => { if (e.target.tagName !== 'A') c.classList.toggle('open'); });
+}
+
+function control(r) {
+  const c = r.ctl || { kind: 'none' };
+  if (c.kind === 'switch') return '<span class="sw"></span>';
+  if (c.kind === 'slider') return '<span class="slider"></span>';
+  if (c.kind === 'button' && !c.text && /color/i.test(r.title)) return '<span class="swatch"></span>';
+  if (c.kind === 'button') return `<span class="btn">${esc(c.text || 'Change')}</span>`;
+  return '';
+}
+
+function menuCards(tab) {
+  const p = st.push;
+  return p.menu.cards.filter((c) => c.tab === tab).map((c) => {
+    const k = 'card.' + c.key, open = st.open[k] !== undefined ? st.open[k] : c.open;
+    const hot = c.rows.filter((r) => p.badges[r.id]).length;
+    const cells = c.rows.map((r) => {
+      const b = p.badges[r.id];
+      if (r.ctl && r.ctl.kind === 'wide')
+        return `<div class="cell" data-row="${esc(r.id)}"><div class="row"><span class="btn wide">${esc(r.title)}</span>${b ? `<span class="badge">${b}</span>` : ''}</div></div>`;
+      return `<div class="cell" data-row="${esc(r.id)}"><div class="row"><div class="rt">${esc(r.title)}${r.help ? ' <i>ⓘ</i>' : ''}</div>
+        ${b ? `<span class="badge">${b}</span>` : ''}${control(r)}</div>${r.help ? `<div class="help">${esc(r.help)}</div>` : ''}</div>`;
+    }).join('');
+    const search = c.key === 'search' ? '<div class="search"><span>Ball name, e.g. match up</span><span class="btn" style="flex:none;background:var(--accent);color:#141414;padding:12px 14px">Search</span></div>' : '';
+    return `<div class="group ${open ? 'open' : ''}" data-key="${k}">
+      <button class="ghead"><span class="gt">${esc(c.icon)}  ${esc(c.title)}</span>${hot ? `<span class="badge">${hot}</span>` : ''}<span class="chev">›</span></button>
+      <div class="panel">${search}${cells || '<div class="cell"><div class="sub">(no switches here)</div></div>'}</div></div>`;
+  }).join('') || '<div class="empty">Nothing on this tab.</div>';
+}
+
+function otherCards() {
+  const p = st.push;
+  const out = p.groups.map((g) => {
+    const k = 'grp.' + g.name, open = st.open[k] !== undefined ? st.open[k] : true;
+    const byFile = {};
+    g.changes.forEach((id) => { const h = p.hunks[id]; byFile[h.file] = (byFile[h.file] || 0) + 1; });
+    const cells = g.files.map((f) => {
+      const n = byFile[f.path] || 0;
+      const inFeat = p.hunks.filter((h) => h.file === f.path && h.features && h.features.length).length;
+      const label = f.status === 'added' ? 'new file' : f.status === 'deleted' ? 'removed' : f.status === 'renamed' ? 'moved' : '';
+      return `<div class="cell" data-file="${esc(f.path)}"><div class="row"><div class="rt" style="font-size:15px">${esc(f.path.split('/').pop())}
+        <div class="sub">${esc(f.path)}${label ? ' · ' + label : ''} · +${f.added} −${f.removed}${inFeat ? ` · ${inFeat} in features` : ''}</div></div>
+        ${n ? `<span class="badge">${n}</span>` : ''}<span class="go">›</span></div></div>`;
+    }).join('');
+    return `<div class="group ${open ? 'open' : ''}" data-key="${k}">
+      <button class="ghead"><span class="gt">${GROUP_ICONS[g.name] || '📁'}  ${esc(g.name)}</span>${g.changes.length ? `<span class="badge">${g.changes.length}</span>` : ''}<span class="chev">›</span></button>
+      <div class="help" style="display:block;margin:0 4px 4px">${esc(g.what)}</div>
+      <div class="panel">${cells}</div></div>`;
+  }).join('');
+  return out || '<div class="empty">No other changes in this push.</div>';
+}
+
+// ------------------------------------------------------------------------------------------------ sheets
+function closeSheets(quiet) {
+  $('sheet').classList.remove('open'); $('codeSheet').classList.remove('open'); $('sheetBg').style.display = 'none';
+  if (quiet !== true && st.push) history.replaceState(null, '', '#' + st.push.id);
+}
+
+function showSheet(el) {
+  $('sheetBg').style.display = 'block';
+  el.scrollTop = 0;
+  requestAnimationFrame(() => el.classList.add('open'));
+}
+
+function rowById(id) {
+  for (const c of st.push.menu.cards) for (const r of c.rows) if (r.id === id) return { card: c, row: r };
+  return null;
+}
+
+function openFeature(id) {
+  const p = st.push, f = p.features[id], hit = rowById(id);
+  if (!f || !hit) return;
+  const changed = new Set(f.changes.map((i) => p.hunks[i].func + '|' + p.hunks[i].file));
+  const sh = $('sheet');
+  sh.innerHTML = `<div class="shead"><div class="st">${esc(hit.row.title)}<small>${esc(hit.card.icon)} ${esc(hit.card.title)} · ${esc(p.menu.tabs[hit.card.tab] || '')} tab</small></div><button class="x" data-close>✕</button></div>
+    ${hit.row.help ? `<div class="sub" style="font-size:13px">${esc(hit.row.help)}</div>` : ''}
+    <div class="sec">${f.changes.length ? `Changed in this push (${f.changes.length})` : 'No change to this feature in this push'}</div>
+    ${f.changes.map((i) => changeCard(p.hunks[i], id)).join('')}
+    <div class="sec">The code that runs it</div>
+    ${f.code.length ? `<div class="panel">${f.code.map((c, k) => `<div class="fn" data-code="${k}">
+      <div class="nm"><span>${esc(c.name)}</span>${changed.has(c.name + '|' + c.file) ? '<span class="badge">!</span>' : ''}</div>
+      <div class="fl">${esc(c.file)} · lines ${c.start}–${c.end}${c.how === 'direct' ? '' : ' · used by the code above'}</div>
+      ${c.what ? `<div class="wh">${esc(c.what.slice(0, 220))}${c.what.length > 220 ? '…' : ''}</div>` : ''}</div>`).join('')}</div>`
+      : '<div class="empty">This switch is handled by the menu itself (no game code reads it directly).</div>'}`;
+  wireSheet(sh);
+  sh.querySelectorAll('[data-code]').forEach((el) => el.onclick = () => { const c = f.code[+el.dataset.code]; openCode(c.file, c.start, c.end, c.name); });
+  showSheet(sh);
+}
+
+function openFile(path) {
+  const p = st.push, hs = p.hunks.filter((h) => h.file === path);
+  const g = p.groups.find((x) => x.files.some((f) => f.path === path));
+  const sh = $('sheet');
+  sh.innerHTML = `<div class="shead"><div class="st">${esc(path.split('/').pop())}<small>${esc(path)}${g ? ' · ' + esc(g.name) : ''}</small></div><button class="x" data-close>✕</button></div>
+    ${g ? `<div class="sub" style="font-size:13px">${esc(g.what)}</div>` : ''}
+    <div class="sec">Changes in this file (${hs.length})</div>
+    ${hs.map((h) => changeCard(h)).join('') || '<div class="empty">No line changes (moved or renamed).</div>'}`;
+  wireSheet(sh);
+  showSheet(sh);
+}
+
+function changeCard(h, fromFeature) {
+  const p = st.push;
+  const why = (h.commits || []).map((sha) => p.commits.find((c) => c.sha === sha)).filter(Boolean);
+  const feats = (h.features || []).filter((f) => f !== fromFeature).map((f) => rowById(f)).filter(Boolean);
+  return `<div class="change">
+    <div class="desc">${esc(h.desc)}</div>
+    ${h.ai ? `<div class="ai">${esc(h.ai)}</div>` : h.note ? `<div class="ai">${esc(h.note)}</div>` : ''}
+    ${why.length ? `<div class="why"><b>Why:</b> ${why.map((c) => esc(c.subject)).join(' · ')}</div>` : ''}
+    ${h.what ? `<div class="what">What this code does: ${esc(h.what.slice(0, 260))}${h.what.length > 260 ? '…' : ''}</div>` : ''}
+    <div class="where">${esc(h.file)}${h.func ? ' › ' + esc(h.func) : ''}${h.newStart ? ' · line ' + h.newStart : ''}</div>
+    ${feats.length ? `<div style="margin-top:6px">${feats.map((x) => `<span class="chip hot" data-feat="${esc(x.row.id)}">${esc(x.row.title)}</span>`).join('')}</div>` : ''}
+    ${h.data ? '' : diffView(h)}
+    ${h.data ? '' : `<div class="acts"><button class="btn" data-open="${h.id}">Open in the code</button></div>`}
+  </div>`;
+}
+
+function diffView(h, all) {
+  const L = h.lines || [];
+  let o = h.oldStart, n = h.newStart;
+  const rows = L.map(([t, s]) => {
+    const r = { t, s, o: t === '+' ? '' : o, n: t === '-' ? '' : n };
+    if (t !== '+') o++;
+    if (t !== '-') n++;
+    return r;
+  });
+  const keep = rows.map((r, i) => all || r.t !== ' ' || rows.slice(Math.max(0, i - 2), i + 3).some((x) => x.t !== ' '));
+  let out = '', skipped = 0;
+  const cap = all ? Infinity : 40;
+  let shown = 0;
+  rows.forEach((r, i) => {
+    if (!keep[i]) { skipped++; return; }
+    if (skipped) { out += `<div class="dl gap">⋯ ${skipped} unchanged line${skipped === 1 ? '' : 's'} ⋯</div>`; skipped = 0; }
+    if (shown++ >= cap) return;
+    out += `<div class="dl ${r.t === '+' ? 'a' : r.t === '-' ? 'd' : ''}"><span class="n">${r.t === '-' ? r.o : r.n}</span><span class="s">${r.t === ' ' ? ' ' : r.t}${esc(r.s)}</span></div>`;
+  });
+  if (shown > cap) out += `<div class="dl gap" data-all="${h.id}">Show all ${rows.length} lines</div>`;
+  return `<div class="diff" data-diff="${h.id}">${out}</div>`;
+}
+
+function wireSheet(sh) {
+  sh.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => closeSheets());
+  sh.querySelectorAll('[data-feat]').forEach((b) => b.onclick = () => { location.hash = st.push.id + '/f/' + b.dataset.feat; });
+  sh.querySelectorAll('[data-open]').forEach((b) => b.onclick = () => {
+    const h = st.push.hunks[+b.dataset.open];
+    const line = h.newStart || 1;
+    openCode(h.file, Math.max(1, line - 20), line + 40, h.func || '', line);
+  });
+  sh.querySelectorAll('[data-all]').forEach((b) => b.onclick = () => {
+    const h = st.push.hunks[+b.dataset.all];
+    b.parentElement.outerHTML = diffView(h, true);
+  });
+  sh.querySelectorAll('[data-diff]').forEach((d) => d.querySelectorAll('.gap:not([data-all])').forEach((g) => g.onclick = () => {
+    const h = st.push.hunks[+d.dataset.diff]; d.outerHTML = diffView(h, true); wireSheet(sh);
+  }));
+}
+
+// ------------------------------------------------------------------------------------------------ the code
+async function fileAt(path) {
+  const key = st.push.after + ':' + path;
+  if (!st.files[key]) {
+    const r = await fetch(RAW + st.push.after + '/' + path);
+    if (!r.ok) throw new Error('could not load ' + path + ' (' + r.status + ')');
+    st.files[key] = (await r.text()).split('\n');
+  }
+  return st.files[key];
+}
+
+const KW = /\b(static|const|void|bool|int|float|double|char|auto|struct|enum|return|if|else|for|while|switch|case|break|continue|true|false|nullptr|NULL|YES|NO|nil|self|class|public|private|new|this|unsigned|size_t|uint8_t|uint16_t|uint32_t|int64_t|volatile|inline|template|typename|try|catch|import|def|in|not|and|or|None|True|False)\b/g;
+function hl(s) {
+  // comments and strings first (they win), then keywords and calls in what's left
+  let out = '', i = 0;
+  const code = (t) => esc(t).replace(KW, '<span class="k">$1</span>').replace(/\b([A-Za-z_]\w*)(?=\()/g, '<span class="f">$1</span>');
+  while (i < s.length) {
+    const c2 = s.indexOf('//', i), q = s.slice(i).search(/@?"/);
+    const qi = q < 0 ? -1 : i + q;
+    if (c2 >= 0 && (qi < 0 || c2 < qi)) { out += code(s.slice(i, c2)) + `<span class="c">${esc(s.slice(c2))}</span>`; return out; }
+    if (qi < 0) { out += code(s.slice(i)); return out; }
+    let j = s.indexOf('"', qi) + 1;
+    while (j < s.length && s[j] !== '"') j += s[j] === '\\' ? 2 : 1;
+    out += code(s.slice(i, qi)) + `<span class="q">${esc(s.slice(qi, j + 1))}</span>`;
+    i = j + 1;
+  }
+  return out;
+}
+
+async function openCode(path, start, end, name, focus) {
+  const sh = $('codeSheet');
+  sh.innerHTML = `<div class="shead"><button class="back" data-back>‹ Back</button><div class="st">${esc(name || path.split('/').pop())}<small>${esc(path)} · as of ${esc(st.push.after.slice(0, 7))}</small></div><button class="x" data-close>✕</button></div><div class="load">Loading the file...</div>`;
+  sh.querySelector('[data-close]').onclick = () => closeSheets();
+  sh.querySelector('[data-back]').onclick = () => sh.classList.remove('open');
+  $('sheetBg').style.display = 'block';
+  requestAnimationFrame(() => sh.classList.add('open'));
+  let lines;
+  try { lines = await fileAt(path); }
+  catch (e) { sh.querySelector('.load').textContent = e.message; return; }
+  // this push's changes to the file: added lines (new numbering), removed lines (shown before the line they preceded)
+  const added = new Set(), removedBefore = {};
+  st.push.hunks.filter((h) => h.file === path && !h.data).forEach((h) => {
+    let n = h.newStart;
+    (h.lines || []).forEach(([t, s]) => {
+      if (t === '+') { added.add(n); n++; }
+      else if (t === '-') { (removedBefore[n] = removedBefore[n] || []).push(s); }
+      else n++;
+    });
+  });
+  let lo = Math.max(1, start - 6), hi = Math.min(lines.length, end + 6);
+  const draw = () => {
+    let out = '';
+    if (lo > 1) out += `<button class="btn more" data-up>Show 60 lines above (from line ${Math.max(1, lo - 60)})</button>`;
+    out += '<div class="src">';
+    for (let i = lo; i <= hi; i++) {
+      (removedBefore[i] || []).forEach((s) => { out += `<div class="cl d"><span class="n">−</span><span class="s">${esc(s)}</span></div>`; });
+      const cls = (added.has(i) ? ' a' : '') + (i >= start && i <= end && name ? '' : '') + (focus === i ? ' focus' : '');
+      out += `<div class="cl${cls}" ${focus === i ? 'id="focusLine"' : ''}><span class="n">${i}</span><span class="s">${hl(lines[i - 1] || '')}</span></div>`;
+    }
+    out += '</div>';
+    if (hi < lines.length) out += `<button class="btn more" data-down>Show 60 lines below (to line ${Math.min(lines.length, hi + 60)})</button>`;
+    const body = sh.querySelector('.body') || Object.assign(document.createElement('div'), { className: 'body' });
+    body.innerHTML = out;
+    const ld = sh.querySelector('.load'); if (ld) ld.replaceWith(body);
+    const up = body.querySelector('[data-up]'), down = body.querySelector('[data-down]');
+    if (up) up.onclick = () => { lo = Math.max(1, lo - 60); draw(); };
+    if (down) down.onclick = () => { hi = Math.min(lines.length, hi + 60); draw(); };
+  };
+  draw();
+  const f = sh.querySelector('#focusLine');
+  if (f) f.scrollIntoView({ block: 'center' });
+}
+
+start();
+</script>
+</body>
+</html>

@@ -221,6 +221,8 @@ See `PIN_PHYSICS_STUDY.md` (and `tools/dev/pinlab`) for the simulations; the fac
 - **The in-hand fields**: `Ball_Description` ( `canvas`, `ballStyle`, `rpm`, `power`, `hook`, `lenght`, `conditionLabel`, `axisRotation`, `axisTilt`, `condition`, `NeedShow`). Its child **`Hook`** holds every stat (`OBJ_dots_empty`, `Power`, `Lenght`, the tilt / rpm / rotation arcs, `TXT_20px_bold`, `OBJ_bar_220x8_empty/ConditionLabel`, `TXT_30px_bold`). The game turns the Canvas component on and off (`enableCanvas` / `disableCanvas` -> `Behaviour.set_enabled`) and moves it in `Update`; it never touches `Hook`. Setting 10 (`G_SHOW_BALLINFO`) is the ball's shadow projector (`PracticeSettings.SetProjector`), not the stats.
 - **The ball rack**: `ObjectsToShift/ObjectsOnBallSelect/ball1..ball10` (`BallOnReturnerInfo`, with its own Canvas). Children: **`OBJ_arc_all_120x90`** (Image + Button: the arcs `OBJ_arc_green/blue/purple` and the style name `TXT_20px_bold`) and `butt` (the select button). Its `Update` (Android `0x17fa44c`) calls `SetActive(true)` on one of them and `SetActive(CanShowBallInfo())` on the field at `+0x60` (the arc) **every frame**, so switching the arc off doesn't stick [device, 1.7.5's first build]; its localScale is never set.
 - **The ball in your hand**: `Ball_Description` is on **`BallManager`** itself; the stats are `BallManager/Canvas/Hook` (`Transform.Find("Canvas/Hook")` from BallManager). [files: hierarchy read from level1 with UnityPy, MonoBehaviour headers resolved to `globalgamemanagers.assets` MonoScripts]
+- **Ball stats are a level unlock** [files, 1.907, research build]: `Client.Core.Constants.BALL_INFO_SHOW_LEVEL` (static `0xB4`) is read only by `BallOnReturnerInfo.CanShowBallInfo` / `Update` (the rack's stats child, every frame) and `Ball_Description.CanShowBallInfo` / `Handledragchange` / `HandlelocationChange` (`Ball_Description.canvas` `0x20` enabled when `PlayerManager.GetPlayerLevel() >= it`) - found by scanning every caller of `GetPlayerLevel` for a `Constants` `0xB4` read. 1.8.1's hide ball stats sets it to INT_MAX.
+- **Left or right hand** [files, 1.907]: `SettingType.G_LEFT_HAND` (12), 1 = left (the Settings slider shows `1 - value`). `Bowling.GUI.SettingsManager.LeftRightLogic(float)` is only `GameParams.SetSetting(12, 1 - (int)slider)`; it's read by `RunPsycsTest.ReleaseBall`, `UpdateShoes`, `updateGloves`, `ShoesNumber.Update`, `ReleaseManager.Init` / `Update`, `BallDescription.PrepareIndication`, `ProfileMain`, `TutorialBallSetup`.
 - **Restarting a Practice game** (`PracticeOil.HandlePlayPracticeUpdated`, Android `0x16e89c8`, after a pattern is applied): `GameParams.SetSetting`, `RunPsycsTest.applySetting`, `PlayerContext.set_PracticeOil`, then `infoManager.SessionP1.AddMode = 1` (`GameSession` `+0x24`), **`RunPsycsTest.restartGame(true)`**, `oilGenerator.SaveCurrentOilMap()`, **`RunPsycsTest.StartFun(1, 1, 0)`** (switchToFun, LoadLocalSession, Reset, toTopScreenFromAny...), and `FloatingMenu.closeClick()`. `PracticeSettings.Restart` (the settings window's Restart) does `restartGame(true)`, `DeactivateFloatingMenuScript(false)`, `toTopScreenFromAny`, `SelectBall`, `delegateUnhadnled`. `RunPsycsTest` fields used: `infoManager`, `floatingMenuManager` (a `FloatingMenu`), `oilGenerator`, `sphere`.
 - **The score**: `InfoScreenManager.get_SessionP1` -> `GameSession.GetLastGame()` -> `Game` (`frames`, `FRAME_COUNT`, `PIN_NUMBER`, `curFrame`, `storedFrame`, `endOfGame`...). `Game.GetGameScore()` returns the last frame score that isn't -1 (an int). `isCurFrameEmpty()` exists.
 - **Making things** (1.7.5's ramps and barstools): `GameObject.CreatePrimitive(PrimitiveType)` (Sphere 0, Capsule 1, Cylinder 2, Cube 3, Plane 4, Quad 5), `AddComponent(Type)`, `set_layer`, `Transform.set_position` / `set_rotation` / `set_localScale`, `Renderer.set_material`, `Collider.set_enabled`, `BoxCollider.set_size`, `Rigidbody.set_position`, `Object.set_name` / `Destroy` all exist in the scripts and as engine internal calls in both libunity.so and UnityFramework. `MeshCollider` and `CapsuleCollider` have no setters left. Shaders in the scene: mostly `Mobile/Diffuse` (no color tint) and `Mobile/Unlit`; the pins' `pin_diff` is `Legacy Shaders/Reflective/Diffuse` (`_Color`, `_ReflectColor`, `_Cube`, `_MainTex`), so BowlingPlus copies the pins' material (`InventaryData.pinMaterial`) and gives it its own small PNG textures rather than tinting.
@@ -233,6 +235,20 @@ See `PIN_PHYSICS_STUDY.md` (and `tools/dev/pinlab`) for the simulations; the fac
 - **A ball the game gives back** (thrown off the lane onto the next one) and a first ball that knocks nothing down leave a full rack and don't advance `Game.curFrame` [device: both re-rolled the obstacles in the second 1.7.6 test build, which rebuilt them on any full rack after a throw]. That `_kegsUp` stays all up through such a ball, and that the kegels' transforms show a 10th-frame strike (tilted or moved before the game racks again) are read from the code (5a), not yet seen on a phone.
 - **Enums**: `ForceMode` Force 0, Impulse 1, VelocityChange 2, Acceleration 5.
 - **Layers** (TagManager; level1): 0 Default (`lane_2`, `pindeck`), 5 UI, 9 Objects, 12 CoolInReplay, 13 RenderOnPindeck, 14 VikatShara, 15 **Kegels** (the lane pins and their colliders), 16 BallNoCollision, 21 BallOnReturner, 27 FistLanes, 28 SecondLanes... The collision matrix lets Default collide with Objects (9) and Kegels (15). The ball and the pins hit the lane on Default, so BowlingPlus's ramps and stools stay on Default. `BallSoundManager.OnCollisionEnter/Stay` tells what the ball touched by tag (`GameObject.get_tag`), not by layer.
+
+## 5j. The game's sounds [files, 1.8.2]
+> **The pin sound feature these notes were gathered for was taken out before 1.8.2's release** (to come back to later). Its code (`src/shared/PinSounds.inc`, `src/PinAudio.h`, `src/PinSoundCfg.h`, `src/AudioOut.mm`, `android/native/AudioOut.cpp`, `tools/tests/pinaudio`) is on the branch `research-pin-sounds`; `docs/PIN_SOUNDS.md` sums up what was tried and learned. The measuring tools stay: `tools/dev/audio_report.py`, `tools/dev/sound_report.py`, `tools/dev/pinmodes.py` and the emulator workflow's `sounds_only` box.
+
+- **Pins**: each lane pin has a `KegelSoundManager` (MonoBehaviour): `hit_keg_wals` `0x20`, `hit_keg_road` `0x28`, `pin_to_pin_buttom` `0x30`, `pin_roll` `0x38` (all `AudioSource[]`, soft to hard), `otherKeg` `0x58`, `enabledSound` `0x60`, `replayMan` `0x68` (`ReplayManager`). `OnCollisionEnter(Collision)` reads `relativeVelocity`, the contacts' normal and `gameObject.tag` ("Road", "Wall", "Kegel", "Table"), picks a hardness (`ComputeHardnessToWall` / `ComputeHardnessToPin`; the softest skipped), plays that source only if `!isPlaying` (no `set_volume` anywhere in it), and calls `ReplayManager.AddSoundEventToLastFrame(GameObject, SoundEvent.ObjType, SoundEvent.SndEvtType, string soundName)`. `PinPhysic.OnCollision` (`0x58`, an `Action`) has one subscriber, `PinSoundBroadcaster.HandlePinCollision`, which is empty.
+- **Ball**: `BallSoundManager` `ball_hit_first_kegel` `0x60`, `ball_hit_next_kegel` `0x68` (`AudioSource[]`), `test` (`RunPsycsTest`) `0xA8`, `replayMan` `0xC0`; replays play the ball's recorded events with `BallSoundHolder` (`_sources` `0x20`, `PlayAudio(clipName)`).
+- **Replays**: `ReplayManager.PlaySoundInFrame(int)` (from `FixedUpdateCall`) plays the frame's `SoundEvent`s when `playSound` (`0x80`) is on; `ReplayData._frames` (`List<OneFrame>`, `0x18`); `_compressionRate` `0x84`.
+- **The clips** [game files, measured in CI by `tools/dev/audio_report.py`; 41 AudioClips, mono 44.1 kHz]: pins `pin_to_pin_{soft,mid,hard}_low`, `pin_fall_{soft,mid,hard}_1` (on the deck), `pin_to_side_and_back_{soft,mid,hard}`, `pin_roll_1`-`4`; ball on pin `ball_to_pin_*` and `ball_to_next_pin_*` (soft / mid / hard); plus ball drops, rolls, gutter, ball return, pinsetter and rake sequences. Measured: every pin clip rings at 1.05-1.12 kHz (with peaks from 850 Hz to 1.17 kHz), 1-2 kHz holds 53-92% of a pin-on-pin's energy and 2-16 kHz under 1%; a pin on the deck is mostly 150-550 Hz; a ball on a pin carries 26-40% at 500 Hz-1 kHz (peaks 490-640 Hz) and a knock at ~105 Hz; brightness (spectral centroid) 600-1100 Hz.
+- **The engine's audio functions** [files, `tools/dev/audio_report.py` on the Android game's libunity.so]: only 14 left: `AudioListener::set_pause`, `set_volume`; `AudioSettings::StartAudioOutput`, `StopAudioOutput`; `AudioSource::PlayHelper_Injected`, `PlayOneShotHelper_Injected`, `Stop_Injected`, `get_isPlaying_Injected`, `get_resource_Injected`, `get_volume_Injected`, `set_loop_Injected`, `set_resource_Injected`, `set_velocityUpdateMode_Injected`, `set_volume_Injected`. No `AudioClip::GetData` (a clip's samples can't be read), no pitch, no stereo pan, no spatial settings. **[emulator, 1.8.2] Real pins works:** with 3 pins pushed, the game's own handler played 4 hits and BowlingPlus 47 more (`PlayOneShot(clip, volume)` found, 0 fails); the ball's `OnCollisionEnter` hook went in place too. The pin and ball clips are PCM, load type 1 (compressed in memory), not preloaded.
+- **The ball's sounds** [files]: `BallSoundManager`: `ball_roll_road` `0x28` (`AudioSource[]`, with `AudioFader[]` `0x30`), `ball_roll_gutters` `0x38`, `ball_hit_gutters` `0x48`, `ball_hit_wall` `0x50`, `ball_hit_wall_borders` `0x58`, `ball_hit_first_kegel` `0x60` / `ball_hit_next_kegel` `0x68` (`AudioSource[]`), `ball_hit_table` `0x70`, `fall_on_the_road` `0x78` (`AudioSource[]`), `fall_on_approuch` `0x80`, `firstKegCollision` `0x94`, `collidedWithTable` `0x95`. Clips include `ball_hits_table` (a crack, then an 80 Hz boom, to -40 dB in 0.44 s), `ball_hits_wall` (200 Hz), `ball_hits_wall_border`, `ball_in_basket`, `ball_just_fall_down`. Its `OnCollisionEnter` compares tags, plays a source if it isn't playing, and notes it for the replay; one branch calls `RunPsycsTest.endThrought`.
+- **No new clips**: `AudioClip.Create` and `AudioClip.SetData` are stripped from the game, so a mod can't hand Unity new sound; BowlingPlus 1.8.2 plays through the phone's own audio instead (`src/AudioOut.mm`, `android/native/AudioOut.cpp`). `AudioSource` keeps `get_clip`, `set_clip`, `get_volume`, `set_volume`, `Play`, `PlayOneShot`, `get_isPlaying`, `Stop`.
+- **Collision** (Unity): `get_relativeVelocity`, `get_gameObject`, `get_rigidbody`, `get_collider`, `get_contacts` (a new `ContactPoint[]`); `ContactPoint` is 0x30 bytes: point `0x0`, normal `0xC`, impulse `0x18`, this / other collider ids `0x24` / `0x28`, separation `0x2C`. Unity reuses `Collision` objects: read them only inside the callback.
+- **The hook**: BowlingPlus points `KegelSoundManager.OnCollisionEnter`'s MethodInfo code pointer (offset 0; offset 8 too when it's equal, IL2CPP 29+) at its own function, which then calls the original. [emulator, Android API 34: `in place (both pointers)`, 118-183 calls after pins were pushed; not yet seen on an iPhone]
+- **The surfaces' tags** [emulator, from where the hits landed, measured from the head pin]: "Road" is the lane and the pin deck (up 0.00), "Table" the pit's floor (0.2-0.35 m below the deck, 1.5-3.7 m behind the head pin), "Wall" the side kickbacks and the pit's walls, "Gutter" the gutters. `InventaryData.kegels[0..9]` are pins 1-10 (the 7-10 spacing 0.914 m and the back row 0.792 m behind the head pin matched), and a pin's origin is its base (contact heights 0 to 0.99 of 0.381 m). Contact impulses (the sum over `ContactPoint.impulse`) reached 9 N s with pins pushed at 3.5 m/s; a pin in the pit rides along (a hit every few cm at 0.6 m/s, 4-6 m behind the head pin and 0.4-0.55 m below the deck).
 
 ## 6. Ball skins (the DLC system)
 
@@ -859,6 +875,113 @@ Read from `global-metadata.dat` (record sizes: type 88 bytes, method 36, field 1
 - **Not known yet:** whether a lane moved by `shiftToLaneNumber` stays, and whether the two lanes keep separate oil.
 
 **Startup** [device, 1.6.1]: BowlingPlus found the lane controller at 6.40 s, the core loop was in `MainMenuState` at the same moment, Practice was entered at 10.14 s, and the 4 s settle wait put the oil and ball fixes at 10.42-10.59 s. 1.6.2 settled 1.5 s after `MainMenuState` [device: better, still beatable]; 1.6.3 settles the moment the core loop is in `MainMenuState` (exact class name; any other state keeps the 4 s wait).
+
+## 11c. Ball stats and how the physics uses them [files + emulator, 1.907 build 1597]
+
+Read from the game's code (Il2CppDumper + disassembly, `.github/workflows/research.yml`) and its live data (the
+emulator trial's `storeBalls`, `BFTestStoreBalls`, game 1.907 on the emulator, 284 store balls). For the custom ball
+import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
+
+- **Where a ball's numbers live.** `Models.mdl_Shop_Item_Ball` (the store entry, from the game's server, shared by
+  every copy): `RGmin 0x60`, `RGmax 0x64`, `RGmax1 0x68`, `centerMassDisp 0x6c`, `centerMassRotation` (Vector3[4], by
+  spin type), `drillingRotation 0x78`, `angularVelocityRotation 0x90`, `ballType 0xa8` (0 REGULAR, 1 REACTIVE,
+  2 PROACTIVE), `polishing 0xac` (0..4 = 500, 1000, 2000, 3000, 4000 grit), `power 0xe8`, `hook 0xec`, `lenght 0xf0`,
+  `conditionMax 0xf4`, `maxVelocity`, `velocityPercent`, `angularVecocityDiffPercent`, `oilIdForThisBall`,
+  `ball_trajectory` (mdl_Ball_Trajectory[4]: `str brk ep` Vector2s and a `storm` List<int>, the shop's path picture,
+  empty `storm` everywhere). `Models.mdl_Item_Ball` (an owned ball, saved to the server): `polishingC 0x58`,
+  `axisTilt 0x5c`, `axisRotation 0x60`, `RPM 0x64`, `power 0x68`, `extraPower 0x6c`, `hook 0x70`, `lenght 0x74`
+  (added to the store's), `conditionMax 0x78`, `conditionCurrent 0x7c`. `BuyItem` copies the store's polishing,
+  condition and rotations into the owned ball; `InventoryItemHolder.CloneShopBall` (the game's own "custom ball
+  inventory") also copies `power` and zeroes `hook` / `lenght`.
+- **Mass** (`BallDescription.GetMass`): `Parser.StatsParser.Stats[round(power + extraPower + PlayerManager.getCurrentStrength())].power`
+  (pounds) x `POUND_TO_KILO` 0.453592. The `Stats` table (47 rows, `mdl_Stats_Data`: `id power speed`): row 1 = 8 lb,
+  then +0.5 lb a row to 12 lb at row 9, +0.2 lb a row to 18.2 lb at row 40 and after; `speed` 22.93 (row 1) to 38.62.
+  A new player's strength is 2, so a power-7 ball starts at 12 lb.
+- **Inertia** (`getInertia`, set by `RunPsycsTest.setBallPhysParams` on every reset): (Imax, Imax, Imin) with
+  I = mass x (RG x `INCH_TO_METER` 0.0254)^2, RG in inches straight from `RGmin` / `RGmax`; the local z axis has the
+  low one. `RGmax1` (an intermediate axis) is never read. `inertiaTensorRotation` is identity.
+- **Centre of mass** (`getCenterMass`): `Quaternion.Euler(centerMassRotation[spinType]) * Vector3.forward * centerMassDisp`.
+- **Lane friction** (`BallSoundManager.OnCollisionStay`, written to the lane material's static and dynamic friction
+  every contact): the table is always `GameParams.ballOilMatrix[2]` (PROACTIVE), whatever the ball's `ballType`, and
+  its column is the owned ball's `polishingC`; `getFriction(oil)` reads it at the contact's oil.
+  - oil <= 1 (dry): table x `HOOK_INFLUENCE` 2 x (hook x dur) / 10, hook = store `hook` + owned `hook`.
+  - oil > 1: table x min(|w|, BallMaxOmega) / BallMaxOmega x `rpmFactor` x `LENGTH_INFLUENCE` 2 x ((10 - length) x dur + 1) / 10.
+  - dur = `GameParams.getBallValueDurability`: log10(c) + 1 for c >= 0.15 (1 for a new ball), linear to 0 below.
+  - The PROACTIVE table, dry to oily (21 steps): 500 grit 0.573 .. 0.020, 1000 0.510 .. 0.013, 2000 0.465 .. 0.007,
+    3000 0.423 .. 0 (from step 17), 4000 0.376 .. 0 (from step 14). REGULAR is one column for every grit
+    (0.306 .. 0); REACTIVE is in between. (Text assets `proball_fric`, `reball_fric`, `regularball_fric`, rows
+    reversed by `ParseBallOil`.)
+- **Constants** (`Client.Core.Constants`): `MAX_STATS 30`, `MIN_HOOK 1`, `MAX_HOOK 10`, `MIN_LENGTH 1`,
+  `MAX_LENGTH 10`, `HOOK_INFLUENCE 2`, `LENGTH_INFLUENCE 2`, `MIN/MAX_WEIGHT_BALL_IN_POUND 8 / 17`, `MAX_RPM 2000`,
+  `MAX_TILT 90`, `BALL_RADIUS 0.10915`, `INCH_TO_METER 0.0254`, `POUND_TO_KILO 0.453592`, `BALL_INFO_SHOW_LEVEL 5`.
+- **What the 284 store balls hold.** Every ball: `RGmin 2.53`, `RGmax 2.57`, `RGmax1 2.57`, `centerMassDisp 0`
+  (so `centerMassRotation` changes nothing). `ballType` 0 or 2 (never 1; urethane balls are 2). Every ball since
+  about 2021 (ids 250+): `power 7`, `extraPowerMax 3`, `conditionMax 1000`, no trajectories. `polishing`: 4 up to
+  about 2020; from the box finish for ids 250-269 (2000 grit -> 2, 3000 -> 3, polished -> 4); 2 for everything since.
+  So in the game, balls differ only by hook, length, power and grit: the core numbers are never used.
+- **The inventory** (`Managers.InventoryItemHolder`, `ItemHolder._inventory`): `_items` (`Dictionary<int, mdl_Item>`,
+  by the owned ball's `base_ide`) and `_reservedItems`; `ActiveItems` is `_reservedItems` when it's set (the game's
+  own custom ball inventory, `SwitchToCustomBallInventory(List<int> shop ids)`: clones of store balls with
+  `base_ide = shop id ^ 0x7fffffff`), else `_items`. `SaveInventory` writes `ActiveItems` to the local file
+  `inventory` (FSerialize); `LoadInventory` reads it at start; the server's list arrives through `SetInventoryItems`.
+- **[emulator, 1.907] A device-only ball works**: a copy of a store entry (`il2cpp_object_new` + the template's fields)
+  under a new `itm_id`, added to `ShopItemHolder._shopItems`, then `CloneShopBall(entry, 0)` + `AddItem` and
+  `ItemHolder.HandleInventoryItemUpdated()`: `GetShopItemById` and `GetItemById` find them, and the ball is on the rack
+  with the next refresh. `InventaryData._ballRenderersOnReturner` (`Dictionary<int, GameObject>`) holds the rack's ball
+  renderers; their `LoadDLCContentTexture.textureLoaded(our Texture2D)` shows our sheet (seen: Zero Mercy Tour dark
+  red, Pitch Black black, Zero Mercy Solid's pour in pink, purple and white). The arsenal's cell is `Bowling.GUI.BallCell` (`Id`, `_loadedIcon`: `LoadDLCIconuGUI` with a
+  `RawImage picture` and a `loading` object). Not checkable there: whether the server hears about such a ball (the
+  emulator's game is offline), and the ball in your hand (a new account's tutorial never puts one there).
+- **[emulator] Hammer's Shopify store** answered 429 to a quick second request for a product's `.json`; a retry after a
+  pause worked.
+- **[files, 1.907] Why a device-only ball flashed white, and the catalog route.** Every ball renderer loads its skin with
+  `LoadDLCContentTexture.loadTextureForItem` -> `mdl_Shop_Item.getDLC(TEXTURE 3, sub 0)`, which only returns a
+  `dlc_link` id that has an `ItemsVisualData` record (`IsItemDataExist(int)` / `GetItemDataByID(int)`, a linear search of
+  `_itemDatas`) with that type and sub type; then `DLCMemoryCash.getDLCForItemId(id)` returns `loadedTextures[id]`
+  (static `Dictionary<int, Texture2D>` at `0x18`) when `loadedVersions[id]` (`Dictionary<int, int>` at `0x28`) is there,
+  else it loads the record's `dlc_url` (`DLCClientManager.loadItemCashed`). An entry with an empty `dlc_link` gets a white
+  ball each time a renderer reloads it (back on the rack, picked up, the release screen). So 1.8.2 adds records under ids
+  991000 + 8 x n (the sheet, TEXTURE 3) and +1..+7 (the picture, ICON 2 with sub types 0..6), puts our Texture2Ds in
+  `loadedTextures` / `loadedVersions` (version 1, as in the record), and lists those ids in the entry's own `dlc_link`.
+  The ids are picked far above the game's own. Not yet seen working on a device or the emulator
+  (the trial's debug info shows `skin cache sets`).
+- **[web] Storm's 360-degree viewer**: the page's `<meta itemprop="sku">` (Ion Max Pearl: `BBMVIM`) names 30 frames,
+  `stormproducts.nyc3.cdn.digitaloceanspaces.com/product_pages/Balls/Sequencing/<SKU>/<SKU>_00000.png` .. `_00029.png`,
+  900 x 900 RGBA, with a shadow under the ball (so the disc is measured by its width and its top).
+- **[web, December 2026: all 30 frames of Ion Max Pearl and !Q Tour Sapphire, `tools/dev/balls/ballkit fit`]** How
+  Storm's turntable is shot: the ball turns **12 degrees a frame** (30 frames = one turn; what faced you slides left;
+  every pair of frames fits 12.0 +- 0.2), the camera is **close, about 5 ball radii from the centre** (perspective: the
+  middle of the ball moves faster than its rim, less than half of it shows; an orthographic model fits it as about 14.4
+  degrees a frame instead, which is why the 1.8.2 test builds' logos came out in ghosted copies), roughly level with the
+  ball (fits between -4 and +5 degrees), the outline about 0.98 to 1.0 of the alpha disc. The studio's lights stay put
+  while the ball turns: a softbox's white reflection along the left and top rim and the white floor's grey reflection
+  over the lower third show in every frame at the same place (blended onto the ball, they made the grey circles on its
+  top and bottom). Each pixel's median over the 30 frames is the light and reflection there (the ball turns under it).
+- **[emulator, b4af378] The rebuilt turntable import on the phone's own code** (Android, the trial's importBall and
+  ballPreview): Pitch Black refused ("already in the game"), Ion Max Pearl and !Q Tour Sapphire built from their 30
+  frames with the cameras the computer fitted (5.2 radii / -3.8 degrees / outline 0.999, frames apart 7.0; 5.0 / -4.1
+  / 0.994, 2.8), the menu preview with each logo once and sharp and no grey circle, the ball in use on the rack; the
+  live store gave 284 names. Ion Max Pearl took about 23 s on the emulator's translated ARM code, pictures included.
+- **[files, 1.907] The 3D ball's material**: every renderer drawing the mesh `bowling_ball` uses `cmyk_2_cubemaped`,
+  shader **Legacy Shaders/Reflective/Diffuse** (`_Color` white, `_ReflectColor` (0.25, 0.25, 0.25), a `_Cube`), one
+  `ball8_tex_dif_M` (Mobile/Diffuse 2040) and one `cmyk_2` (Mobile/Diffuse). In Reflective/Diffuse the cubemap's
+  reflection is multiplied by the main texture's alpha. The game's ball sheets are 512 x 512 PVRTC RGB (format 32, no
+  alpha: read as 1), so every store ball reflects fully; a custom ball's sheet alpha sets its shine (1.8.2:
+  `BPBallShine` from the finish).
+- **[web, December 2026: the game's 284 store balls looked up on Storm / Roto Grip / 900 Global, CI run 48599017205]**
+  29 found, 16 with specs and rating bars. The import against the game's own Hook / Length on those 16: Hook r 0.92,
+  mean error 0.41; Length r 0.74, mean error 1.00 (the game's a bit longer, +0.41 on average). Storm's flare bar alone
+  follows Hook (r 0.91) but adds nothing to the fit; no bar helps Length (`docs/BALL_IMPORT.md`). Pitch Black (the
+  only urethane among them with specs): game 4 / 8, import 4 / 6. Storm's spec table's RG is for one weight, named
+  under it: !Q Tour 78/U "Weight: 12" (RG 2.65, diff 0.035), Pitch Black "Weight: 16" (2.56 / 0.023); no other
+  weight's RG is on the page. Rubicon UC3's cover is "Tour-ethane Pearl" (read as reactive before 1.8.2's fix).
+- **[web, December 2026: Storm's product search, CI]** Every weight's RG is in Storm's store, not the page: the page's
+  weight carousel POSTs `https://www.stormbowling.com/api/product_search` (`{"warehouseCodes":["STORM"],"itemCodes":
+  ["BBMVLL"],"page":0,"size":20}`; page 1 is empty) and gets the ball with `variations.products[]`, one per weight.
+  !Q Tour 78/U: 12 lb 2.65 / 0.035, 13 lb 2.59 / 0.045, 14 lb 2.54 / 0.034, 15 lb 2.49 / 0.029, 16 lb 2.49 / 0.035
+  (the page's carousel shows the same). Same site and request for Roto Grip and 900 Global: Gremlin 15 lb 2.50 / 0.058
+  PSA 0.010, Portal 2.59 / 0.050 PSA 0.019, Ion Max Pearl 2.47 / 0.055 PSA 0.014. Older balls whose page has no spec
+  table (Idol Helios, Rubicon UC3, Hyped Pearl...) got no weights from it either (why not looked into).
 
 ## 12. Not verified yet
 

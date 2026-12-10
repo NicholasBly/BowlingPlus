@@ -1,38 +1,27 @@
 #!/usr/bin/env python3
-"""Checks that need no compiler: the code both platforms share is byte-identical, every setting is read, saved and
+"""Checks that need no compiler: the code both platforms share (src/shared) is included by both, every setting is read, saved and
 reachable the same way on iOS and Android, the version is the same everywhere, the workflows parse and point at
 files that exist, and every Python tool compiles.
 Usage (from the repo root):  python3 tools/tests/static_checks.py"""
 import glob, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import ROOT, read, region, Checks
+from common import ROOT, IOS, ANDROID, read, region, Checks
 
 c = Checks()
 ios, android = read('src/Game.mm'), read('android/native/Game.cpp')
 
-# ---- shared native code: these sections are the same text on both platforms (per-platform bits go through macros
-# above them). A new shared section goes in this list.
-SHARED = [
-    ('// ---- 1.7.5: ball stats off, loft, game modes, ramps & obstacles ----', '// ---- platform bits for the 1.7.7 block below'),
-    ('// ---- 1.7.7: realistic oil, don\'t re-oil, oil rings ----', 'static void OilTick() {'),
-    ('// ---- 1.7.9: custom trajectory line, replay below the notch ----', '// ---- 1.7.9 block (end)'),
-    ('// ---- Arsenal order (1.7.5)', '// Arsenal search'),
-    ('// ---- pins keep their turn (Practice) ----', '// ---- your own pin image'),
-    ("// ---- engine methods for the two parts below", "// ---- the sweeper's banner stays in front of the bar"),
-    ('// ---- realistic pin physics (Practice) ----', "// ---- the game's own settings, for the game modes"),
-    ('// ---- 1) mirror fix ----', '// ---- 3) invisible oil'),
-]
-for a, b in SHARED:
-    try:
-        x, y = region(ios, a, b), region(android, a, b)
-    except ValueError:
-        c.ok(False, f'shared block "{a[8:50]}...": markers not found on both platforms'); continue
-    if x != y:
-        xl, yl = x.split('\n'), y.split('\n')
-        line = next((i for i in range(min(len(xl), len(yl))) if xl[i] != yl[i]), min(len(xl), len(yl)))
-        c.ok(False, f'shared block "{a[8:50]}..." differs from its line {line + 1}:\n         iOS:     {xl[line] if line < len(xl) else "(end)"}\n         Android: {yl[line] if line < len(yl) else "(end)"}')
-    else:
-        c.ok(True, f'shared block "{a[8:50]}..." identical ({x.count(chr(10))} lines)')
+# ---- shared code: src/shared/*.inc, each included once by both Game files (what used to be byte-identical blocks)
+ios_raw, and_raw = open(IOS).read(), open(ANDROID).read()
+for p in sorted(glob.glob(os.path.join(ROOT, 'src', 'shared', '*.inc'))):
+    rel = 'shared/' + os.path.basename(p)
+    line = '#include "%s"' % rel
+    n_i, n_a = ios_raw.count(line), and_raw.count(line)
+    c.ok(n_i == 1 and n_a == 1, f'shared code {rel} included once by each platform' + ('' if n_i == n_a == 1 else f' (iOS {n_i}, Android {n_a})'))
+    txt = open(p).read()
+    objc = re.search(r'@"|\bNSString\b|\[\w+ \w+:|@try|@autoreleasepool', re.sub(r'//[^\n]*', '', txt))
+    c.ok(not objc, f'shared code {rel} is plain C++ (no Objective-C)' + (f': {objc.group(0)!r}' if objc else ''))
+ios_inc = re.findall(r'#include "(shared/[\w.]+)"', ios_raw)
+c.ok(ios_inc == re.findall(r'#include "(shared/[\w.]+)"', and_raw), 'both platforms include the shared code in the same order')
 
 # ---- settings
 eng_ios, eng_and = read('src/Engine.mm'), read('android/native/Engine.cpp')
@@ -46,12 +35,13 @@ for arr in re.findall(r'String\[\] keys = \{([^}]*)\}', read('android/java/com/b
     java_keys |= set(re.findall(r'"(\w+)"', arr))
 LEGACY_IOS = {'privacy'}                     # read once to carry an old setting over, never saved
 ANDROID_ONLY = {'logHosts', 'fbWebLogin'}    # Android-only features
+IOS_ONLY = {'ringerOff'}                     # iPhone-only (the ringer switch)
 c.ok(ios_save <= ios_load, 'iOS: every saved setting is read back' + ('' if ios_save <= ios_load else f' (not read: {sorted(ios_save - ios_load)})'))
 c.ok(ios_load - LEGACY_IOS <= ios_save, 'iOS: every setting read is saved' + ('' if ios_load - LEGACY_IOS <= ios_save else f' (not saved: {sorted(ios_load - LEGACY_IOS - ios_save)})'))
 c.ok(and_save <= and_set, 'Android: every saved setting is read back' + ('' if and_save <= and_set else f' (not read: {sorted(and_save - and_set)})'))
 c.ok(and_set <= and_save, 'Android: every setting the menu can set is saved' + ('' if and_set <= and_save else f' (not saved: {sorted(and_set - and_save)})'))
 c.ok(java_keys <= and_set, f'Android: every setting the Java side uses ({len(java_keys)}) reaches the native side' + ('' if java_keys <= and_set else f' (unknown to native: {sorted(java_keys - and_set)})'))
-c.ok(ios_save == and_save - ANDROID_ONLY, f'the same {len(ios_save)} settings on both platforms' + ('' if ios_save == and_save - ANDROID_ONLY else f' (iOS only: {sorted(ios_save - and_save)}, Android only: {sorted(and_save - ANDROID_ONLY - ios_save)})'))
+c.ok(ios_save - IOS_ONLY == and_save - ANDROID_ONLY, f'the same {len(ios_save - IOS_ONLY)} settings on both platforms' + ('' if ios_save - IOS_ONLY == and_save - ANDROID_ONLY else f' (iOS only: {sorted(ios_save - IOS_ONLY - and_save)}, Android only: {sorted(and_save - ANDROID_ONLY - ios_save)})'))
 fields = lambda s: re.findall(r'^\s+(?:bool|float|int|uint16_t|uint32_t|int32_t)\s+([\w, ]+);', region(s, 'typedef struct {', '} BFConfig;'), re.M)
 fi, fa = fields(read('src/BFShared.h')), fields(read('android/native/BFShared.h'))
 fa = [f for f in fa if f not in ('logHosts', 'fbWebLogin')]   # (the Android-only settings)
@@ -61,7 +51,7 @@ c.ok(fi == fa, f'BFConfig has the same {len(fi)} fields, in the same order, on b
 v = re.search(r'^Version:\s*(\S+)', read('control'), re.M).group(1)
 found = {
     'control': v,
-    'src/BFShared.h': re.search(r'#define BF_VERSION @"([^"]+)"', read('src/BFShared.h')).group(1),
+    'src/BFShared.h': re.search(r'#define BF_VERSION_C "([^"]+)"', read('src/BFShared.h')).group(1),
     'android/native/BFShared.h': re.search(r'#define BF_VERSION "([^"]+)"', read('android/native/BFShared.h')).group(1),
     'BF.java': re.search(r'VERSION = "([^"]+)"', read('android/java/com/bowlingplus/BF.java')).group(1),
     'CHANGELOG.md (newest)': re.search(r'^## \[([^\]]+)\]', read('CHANGELOG.md'), re.M).group(1),
@@ -83,7 +73,7 @@ for wf in sorted(glob.glob(os.path.join(ROOT, '.github/workflows/*.yml'))):
             c.ok(isinstance(doc, dict) and 'jobs' in doc, f'{name} parses')
         except Exception as e:
             c.ok(False, f'{name} does not parse: {e}')
-    refs = set(re.findall(r'(?<![\w/.-])((?:tools|android|src|layout|Port)/[\w./-]+\.(?:py|sh|json|plist|mm|cpp|h))', text))
+    refs = set(re.findall(r'(?<![\w/.-])((?:tools|android|src|layout|Port)/[\w./-]+\.(?:py|sh|json|plist|mm|cpp|html|h))(?![\w])', text))
     missing = sorted(r for r in refs if not os.path.exists(os.path.join(ROOT, r)))
     c.ok(not missing, f'{name}: the {len(refs)} repo files it names exist' + (f' (missing: {missing})' if missing else ''))
 if not yaml: print('  (PyYAML not installed: workflow parsing skipped)')

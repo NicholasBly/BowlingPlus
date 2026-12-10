@@ -6,7 +6,7 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = BowlingPlus
 
-BowlingPlus_FILES = Tweak.xm $(wildcard src/*.mm)
+BowlingPlus_FILES = Tweak.xm $(wildcard src/*.mm) src/Platform.cpp
 BowlingPlus_CFLAGS = -fobjc-arc -Isrc -Wno-unused-function -Wno-unused-variable -Wno-deprecated-declarations
 BowlingPlus_CCFLAGS = -std=c++17
 BowlingPlus_FRAMEWORKS = UIKit Foundation QuartzCore CoreMotion CoreGraphics Network AVFoundation PhotosUI CoreImage UniformTypeIdentifiers PDFKit

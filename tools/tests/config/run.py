@@ -9,7 +9,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 exe = os.path.join(here, 'configcheck')
 cmd = ['g++', '-std=c++17', '-O0', '-g', '-Wall', '-Wno-unused-function', '-Wno-unused-variable', '-Wno-unused-result',
        '-I' + os.path.join(ROOT, 'tools/dev/stubs'), '-I' + os.path.join(ROOT, 'android/native'), '-I' + os.path.join(ROOT, 'src'),
-       os.path.join(ROOT, 'android/native/Engine.cpp'), os.path.join(ROOT, 'android/native/Platform.cpp'),
+       os.path.join(ROOT, 'android/native/Engine.cpp'), os.path.join(ROOT, 'src/Platform.cpp'),
        os.path.join(here, 'checks.cpp'), '-o', exe, '-lpthread']
 if subprocess.run(cmd).returncode:
     sys.exit('compile failed')

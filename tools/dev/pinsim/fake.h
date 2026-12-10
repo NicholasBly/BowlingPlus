@@ -20,8 +20,7 @@ static bool sSettled = true;
 static int sFrame = 0;
 static int sMode = MODE_FUN;
 static double gClock = 1000.0;
-#define PIN_TURN_CLOCK gClock
-#define PIN_TURN_LOG "pin turns: %s"
+static double BFNow() { return gClock; }   // the shared code's clock (src/Platform.h), faked
 static void BFLog(const char *fmt, const char *s) { printf("  [log] "); printf(fmt, s); printf("\n"); }
 
 // ---- the fake scene ----

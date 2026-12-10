@@ -1,0 +1,124 @@
+# Emulator trial (Android): builds the patched game like build-android.yml, starts it in an Android emulator and
+# prints what it shows into the job log (tools/emu/run.sh; tools/emu/shots.py turns the log back into pictures).
+# Needs the GAME_APK_URL secret (or the apk_url box). Not part of the release builds.
+name: Emulator trial (Android)
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "How long to watch the game (minutes)"
+        required: false
+        default: "16"
+      apk_url:
+        description: "Direct link to the game's .apks / .xapk / .apk (overrides the GAME_APK_URL secret)"
+        required: false
+        type: string
+      game_cache:
+        description: "Name of the kept game download (change it to download the game again)"
+        required: false
+        default: "v1"
+      sounds_only:
+        description: "Only measure the game's own recorded sounds (tools/dev/audio_report.py; no emulator)"
+        required: false
+        type: boolean
+        default: false
+  push:
+    paths:
+      - "tools/emu/**"
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        # The game is arm64 only; each x86_64 image runs it through its own ARM translator. 14's runs it (with the
+        # game's SEVL / WFE hints made NOPs, tools/emu/nop_hints.py); 11's lacks an instruction the game uses
+        # (0x5ee1b901, not a hint), 13's image has none (the install fails).
+        api: [34]
+    name: emulator (Android API ${{ matrix.api }})
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: >-
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+            ndk;27.2.12479018
+
+      # The game is downloaded once and kept (its host answered 429, too many requests, after a day of trials).
+      - name: Keep the game download
+        id: gamecache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/game/game_input
+          key: emulator-game-${{ github.event.inputs.game_cache || 'v1' }}
+
+      - name: Get the game
+        if: steps.gamecache.outputs.cache-hit != 'true'
+        env:
+          GAME_APK_URL: ${{ secrets.GAME_APK_URL }}
+          INPUT_URL: ${{ github.event.inputs.apk_url }}
+        run: |
+          URL="${INPUT_URL:-$GAME_APK_URL}"
+          if [ -z "$URL" ]; then echo "::error::No game link (GAME_APK_URL secret or apk_url input)"; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/game"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/game/game_input" "$URL"
+          file "$RUNNER_TEMP/game/game_input"
+
+      - name: The game's own sounds, measured
+        # Numbers only, printed between the GAME AUDIO lines (`gh run view --log`): what BowlingPlus's pin sounds
+        # (taken out of 1.8.2, kept on the branch research-pin-sounds) were tuned against. The sounds themselves are
+        # decoded to a temporary folder and deleted.
+        if: ${{ github.event.inputs.sounds_only == 'true' }}
+        run: |
+          python3 -m pip install --quiet UnityPy numpy
+          echo "===== GAME AUDIO BEGIN"
+          python3 tools/dev/audio_report.py "$RUNNER_TEMP/game/game_input" || echo "(the report failed)"
+          echo "===== GAME AUDIO END"
+
+      - name: Build the patched game
+        if: ${{ github.event.inputs.sounds_only != 'true' }}
+        run: |
+          chmod +x android/build.sh
+          android/build.sh "$RUNNER_TEMP/game/game_input"
+          # the emulator's copy only: the ARM translator stops on the game's SEVL / WFE hints (tools/emu/nop_hints.py)
+          python3 tools/emu/nop_hints.py android/out/BowlingPlus.apk android/out/BowlingPlus-emu.apk \
+            --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign"
+          which convert || (sudo apt-get update -q && sudo apt-get install -y -q imagemagick)
+
+      - name: Enable KVM
+        if: ${{ github.event.inputs.sounds_only != 'true' }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm || echo "no /dev/kvm"
+
+      - name: Run it in the emulator
+        if: ${{ github.event.inputs.sounds_only != 'true' }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          ram-size: 6144M
+          disk-size: 8G
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: true
+          script: bash tools/emu/run.sh android/out/BowlingPlus-emu.apk ${{ github.event.inputs.minutes || '16' }}

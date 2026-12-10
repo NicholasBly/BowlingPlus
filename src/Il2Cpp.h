@@ -1,5 +1,6 @@
 #pragma once
 #import <Foundation/Foundation.h>
+#include "Platform.h"   // Str (std::string), Fmt, BFNow, Json: the plain C++ the game code shares with Android
 #include <stdint.h>
 #include <stddef.h>
 
@@ -44,7 +45,8 @@ namespace IL {
     void *Unbox(Il2CppObject *boxed);
 
     Il2CppString *NewString(const char *utf8);
-    NSString     *Str(void *il2cppString);
+    NSString     *NSStr(void *il2cppString);    // for the iOS menu
+    Str           Text(void *il2cppString);     // UTF-8 ("" for null), as on Android
     Il2CppArray  *NewArray(Il2CppClass *elementClass, size_t length);
     Il2CppObject *NewObject(Il2CppClass *k);
 

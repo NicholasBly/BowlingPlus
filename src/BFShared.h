@@ -4,7 +4,9 @@
 #include <stdbool.h>
 
 #define BF_ALL_PINS ((uint16_t)0x3FF)
-#define BF_VERSION @"1.8.0"
+#define BF_VERSION_C "2.0.0"          // the version (also in control, android BFShared.h, BF.java, CHANGELOG.md, README.md)
+#define BF_VERSION @BF_VERSION_C
+#define BF_PLATFORM_VERSION "ios"
 #define BF_MAX_SPEED 5.0f
 #define BF_MAX_SPIN 17.0f          // 17 x the game's 600 rpm cap ~ 10,000 rpm
 #define BF_MIN_SPIN (100.0f / 600.0f)   // typed RPM can slow the spin down to 100 rpm (src/SpinInput.h)
@@ -13,13 +15,11 @@
 // Settings (saved in NSUserDefaults)
 typedef struct {
     bool     textureFix;   // Match Up BP / Pearl skin fix (looks only, works everywhere)
-    bool     pinFix;       // continuous collision for pins + ball (Practice only)
     float    speedMult;    // ball speed multiplier 1...5 (Practice only)
     bool     spareMode;    // pick pins at the start of each frame (Practice only)
     uint16_t lastPinMask;  // bit i set = pin (i+1) standing
     bool     spareAuto;    // rack lastPinMask every frame without asking
     bool     fps120;       // 120 FPS mode (needs CADisableMinimumFrameDurationOnPhone in Info.plist)
-    bool     pinSpec;      // experimental: pins (never the ball) use speculative collisions
     bool     privacyOK;    // you accepted the My.Games privacy page once: it's pressed for you, out of sight, from now on
     bool     unstick;      // time limits for loading waits / spinners that can hang forever
     bool     gameIPv4;     // resolve the game's servers to IPv4 only (their IPv6 doesn't answer)
@@ -48,7 +48,6 @@ typedef struct {
     bool     rampsMode;    // game mode: ramps & obstacles (Practice)
     int      rampsBest;    // ...the best game played in it
     bool     roRamps, roStools, roGates;   // ...which obstacles it uses (all on by default, set in BFLoadConfig)
-    bool     backupBall;   // Practice: the ball's spin mirrored at release (hooks the other way)
     bool     loftSwipe;    // ...the LOFT slider hides at the right edge until swiped in
     bool     oilReal;      // Practice: realistic oil (src/OilWear.h): the ball wears the lane by its cover, speed and revs
     int      oilWearX;     // ...wear speed: 0 Real (x1), 1 Faster (x2), 2 Fastest (x4)
@@ -64,6 +63,11 @@ typedef struct {
     bool     trajFade;     // ...fades toward the pins
     float    trajLength;   // ...how much of the line shows, 0.25-1 (1, set in BFLoadConfig)
     bool     replayNotch;  // the replay's scoreboard and Select shot below a notch / Dynamic Island (on, set in BFLoadConfig)
+    bool     keepBoard;    // 1.8.1: the next shot starts on the board you started this one from (Practice; src/ShotKeep.h)
+    bool     camStill;     // 1.8.1: the camera stays where it was when the ball left your hand (looks only, everywhere)
+    bool     autoAdvance;  // 1.8.1: skip the pinsetter after each shot (the game's own tap to skip; not in the tutorial)
+    bool     ringerOff;    // iPhone: the game's sound plays with the ringer (silent) switch off (on, set in BFLoadConfig; Android: unused)
+    bool     realCore;     // 1.8.2: every ball with known specs rolls with its real RG, differential and asymmetry (Practice; src/BallCores.h)
 } BFConfig;
 
 // Live game status for the menu
@@ -92,6 +96,10 @@ void BFExitSafeMode(void);
 
 void BFLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1, 2);
 void BFStart(void);
+void BFSavedDataEarly(void);     // SavedDataWatch.mm: at process start / once started
+void BFSavedDataCheck(void);
+void BFRingerStart(void);        // RingerSound.mm: game sound with the ringer off
+void BFRingerApply(void);
 void BFHandleShake(NSString *source);
 void BFLoadConfig(void);
 void BFSaveConfig(void);
@@ -102,9 +110,7 @@ id BFReadJsonFile(NSString *name);                // ...and back (nil if it isn'
 // Game.mm
 void BFEngineTick(void);
 void BFRequestSkipTutorial(void);   // runs the game's own TutorialManager.SkipTutorial() next frame
-NSString *BFDebugInfo(void);        // text for the "Copy debug info" button
 NSString *BFWriteBackup(void);      // Backup.mm: zip the app sandbox, returns the file path (or nil)
-NSString *BFFpsLine(void);          // status line under the 120 FPS switch
 
 // Log.mm (diagnostics log; "Copy log" in the menu)
 void BFLogEvent(NSString *source, NSString *msg);
@@ -114,27 +120,20 @@ void BFNetMonitorStart(void);
 void BFNetTest(void);
 
 // Game.mm - oil (practice)
-@class UIColor;
+@class UIColor, UIImage;
 bool BFOilReady(void);
-NSArray<NSDictionary *> *BFOilBuiltins(void);                                   // [{index, name, feet, ml}]
-NSDictionary *BFOilCompute(int templateIndex, NSArray *fwd, NSArray *rev, int drop, BOOL exact, int feet, BOOL precise);  // exact: use each step's own end distance
 void BFOilShowColorPicker(void);                  // OilUI.mm
-NSString *BFPinImagePath(void);                   // Game.mm: Documents/BowlingPlus/pin_image.png
-NSString *BFPinImageStatus(void);                 // Game.mm: what the pins show right now
 void BFPinImagePick(BOOL fromFiles, void (^done)(NSString *message));   // OilUI.mm
+void BFPictureImagePick(void (^done)(NSString *message), void (^onImage)(UIImage *));   // OilUI.mm: a photo for the caller (custom balls)
 void BFPinImageShareGuide(void);                  // OilUI.mm
 void BFPinShowLibrary(void);                       // OilUI.mm: the pin library (presets, your pictures, 3D preview)
 NSString *BFPinActiveName(void);                   // OilUI.mm: the pin picture on the pins (nil: the game's own)
 NSString *BFPinUseLast(void);
-NSString *BFBgImagePath(void);                     // Game.mm: Documents/BowlingPlus/bg_image.png (fitted to the wall, 2820:850)
 NSData *BFGamePinPNG(void);                        // Game.mm: the game's current pin picture as PNG (main thread), nil if it can't                      // OilUI.mm: puts the last chosen picture back on (the menu switch)
 void BFBgShowSheet(void);                          // OilUI.mm: the alley background sheet
 NSString *BFBgStatus(void);
-NSString *BFPinPhysStatus(void);                   // Game.mm: first-ball counts with realistic pin physics on and off                        // OilUI.mm: a line for the menu
 void BFOilApplyHue(void);                         // Game.mm: push gBF.oilHue to the lane now      // runs the game's Kegel engine
 NSArray<UIColor *> *BFOilColors(int n, float *maxHeight);                       // the game's oil color gradient
-void BFOilSetCustom(NSDictionary *pattern);
-NSDictionary *BFOilBuiltinSpec(int index);        // Game.mm: a game pattern's Kegel file as steps ({fwd, rev, drop, feet, ul, name}) or nil
 NSArray<NSDictionary *> *BFOilCollection(void);   // OilCollection.mm: built-in BowlingPlus patterns
 bool BFPracticeLobbyOpen(void);
 bool BFLoftHudVisible(void);                         // Game.mm: holding the ball in Practice with the loft slider on
@@ -142,7 +141,8 @@ int BFGameModeNow(void);                             // Game.mm: 0 normal, 1 inv
 void BFGameModeSelect(int mode);                     // Game.mm: sets it, saves, and restarts the game at frame 1 (next frames)
 int BFRampsLastScore(void);                          // Game.mm: the last finished ramps game (-1: none yet)
 void BFShowChoices(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSInteger current, void (^picked)(NSInteger index));   // OilUI.mm: our own choice panel
-NSString *BFOilStatusLine(void);
+void BFAskNumbers(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *> *values, void (^done)(NSArray<NSString *> *values));   // OilUI.mm: numbers to type
+void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSString *filter, void (^picked)(NSInteger index));   // OilUI.mm: a long list with a box that narrows it
 
 // OilUI.mm - custom oil pattern library
 void BFOilUIStart(void);
@@ -153,8 +153,12 @@ void BFOilWearText(char *out, size_t n);          // Game: realistic oil / don't
 void BFOilBallCoverSet(int cover);                // Game: the ball in your hand: -1 its spec sheet, 0 reactive, 1 urethane, 2 plastic
 void BFReoilNow(void);                            // Game: fresh oil on the lane (next safe moment)
 void BFWipeBall(void);                            // Game: wipe the oil off the ball in your hand
+int  BFLeftHand(void);                            // Game: the game's own left-hand setting (1 left, 0 right, -1 not read yet)
+void BFRequestLeftHand(int left);                 // Game: set it (on the game's thread, saved, as the game's own switch does)
 float BFOilBallLevel(void);                       // Game: how oily the ball in your hand is, 0..1 (any thread)
 void BFTrajText(char *out, size_t n);             // Game: the 1.7.9 line for Copy debug info (trajectory line, replay notch)
+void BFShotKeepText(char *out, size_t n);         // Game: the 1.8.1 line for Copy debug info (keep board, camera stays put)
+void BFShotKeepTap(void);                         // Game: a tap on the screen (any thread; before BFPinTapAt), for tap to skip
 uint16_t BFStandingMask(void);                    // Game: the pins standing now (game thread)
 
 // Dns.mm
@@ -164,7 +168,6 @@ int BFDnsHookSlots(void);
 // Privacy.mm
 void BFPrivacyStart(void);
 int BFPrivacyAcceptCount(void);
-NSString *BFPrivacyDebug(void);
 bool BFPrivacyPageVisible(void);
 
 // pin layouts + the spare picker
@@ -176,10 +179,6 @@ bool BFMenuPickerOneShot(void);
 bool BFMenuVisible(void);
 void BFPinTapInstall(void);                         // Menu.mm: listen for taps on the game's window
 void BFApplySpareSelection(uint16_t mask);
-void BFSetArsenalQuery(NSString *query);
-NSString *BFStatusLine(void);
-NSString *BFBallLine(void);
-NSString *BFArsenalLine(void);
 
 // Menu.mm
 void BFMenuToggle(void);
@@ -195,9 +194,65 @@ void BFShakeStart(void);
 // MenuButton.mm
 void BFMenuButtonStart(void);
 void BFMenuButtonRefresh(void);   // call after gBF.menuButton changes, and whenever the menu opens/closes
-
-// BPTexture.mm
-NSData *BFMakeMatchUpBPTexturePNG(int size);
 #ifdef __cplusplus
 }
+#endif
+
+#ifdef __cplusplus
+// BFLog with C text and std::string arguments, as on Android (the game code both platforms share is written this
+// way): BFLog("lane %d, ball %s", lane, name). A C++ overload beside the Objective-C BFLog(@"...").
+#include "Platform.h"
+template <typename... A> inline void BFLog(const char *fmt, const A &...a) { Str s = Fmt(fmt, a...); BFLog(@"%s", s.c_str()); }
+
+// Objective-C <-> the C++ types the shared game code uses (Bridge.mm)
+inline NSString *NS(const Str &s) { return [NSString stringWithUTF8String:s.c_str()] ?: @""; }
+inline Str StrOf(NSString *s) { return s.UTF8String ?: ""; }
+id NSOfJson(const Json &j);        // objects -> NSDictionary, arrays -> NSArray, float grids -> NSData, null -> nil
+Json JsonOfNS(id obj);             // and back (NSNumber booleans stay booleans)
+inline void BFLogEvent(const Str &source, const Str &msg) { BFLogEvent(NS(source), NS(msg)); }
+
+// The game side: src/shared (and Game.mm for the platform parts). The same C++ declarations as android/native/BFShared.h.
+Str BFDebugInfo(void);             // text for the "Copy debug info" button
+Str BFFpsLine(void);               // status line under the 120 FPS switch
+Str BFStatusLine(void);
+Str BFBallLine(void);
+Str BFArsenalLine(void);
+// 1.8.2 custom balls (src/shared/CustomBalls.inc), the menu's side (any thread): the address to fetch for a product
+// link, the fetched page read (JSON: ok, error, image, summary), the photo turned into the ball (RGBA, rows top to
+// bottom; JSON: ok, error, id, summary), the library ([{id, name, line, ...}]) and removing a ball.
+Str BFBallFetchUrl(const Str &link);
+Str BFBallParse(const Str &url, const Str &body);
+Str BFBallWeights(const Str &reply);   // the store's product search reply (BFBallParse's weightsUrl / weightsBody)
+Str BFBallBuild(const uint8_t *rgba, int w, int h);
+Str BFBallListJson(void);
+void BFBallRemove(int id);
+Str BFBallPresetsJson(void);                                   // ready-made balls: [{name, url}]
+Str BFBallSetRg(int id, float rg, float diff);                // your RG / differential for a library ball: {ok, error, line}
+Str BFBallBrandsJson(void);                                    // "Find a ball": [{brand, count, turntables}]
+Str BFBallFindJson(const Str &brand, const Str &query);        // a brand's balls / a search: [{brand, name, url, turntable, checked}]
+bool BFBallAddFrame(int index, int count, const uint8_t *rgba, int w, int h);   // a turntable frame of the page read last
+Str BFBallUsePicture(int id, const uint8_t *rgba, int w, int h);            // your own picture for a library ball
+void BFBallUseSitePicture(int id);                            // back to the website's picture
+void BFBallSelect(int id);                                    // the ball in use (0: none)
+Str BFBallStatus(void);                                       // a line about the ball in use (rack full...)
+bool BFBallPreview(float angle, uint8_t *out, int w, int h);  // one frame of the menu's spinning ball in use
+void BFSetArsenalQuery(const Str &query);         // "" = no search
+Str BFPinImagePath(void);                         // Documents/BowlingPlus/pin_image.png
+Str BFPinImageStatus(void);                       // what the pins show right now
+Str BFBgImagePath(void);                          // Documents/BowlingPlus/bg_image.png (fitted to the wall, 2820:850)
+Str BFPinPhysStatus(void);                        // first-ball counts with realistic pin physics on and off
+Str BFOilStatusLine(void);
+Json BFOilBuiltins(void);                         // [{index, name, feet, ml}]
+Json BFOilCompute(int templateIndex, const Json *fwd, const Json *rev, int drop, bool exact, int feet, bool precise);   // fwd and rev null: the game's own pattern; exact: each step's own end distance
+void BFOilSetCustom(const Json *pattern);         // the pattern library's active pattern (null: off)
+Json BFOilBuiltinSpec(int index);                 // a game pattern's Kegel file as steps ({fwd, rev, drop, feet, ul, name}) or null
+// What the shared code asks of iOS: Game.mm (and Engine.mm, Privacy.mm)
+Str BFDataDir(void);                              // Engine.mm: BFFilesDir() as a C++ string
+Str BFAppAssetList(void);                         // Game.mm: every asset bundle's .manifest lines
+Str BFDeviceLine(void);                           // Game.mm: "iOS 17.2 | iPhone14,2"
+int BFScreenMaxHz(void);                          // Game.mm: the screen's top refresh rate
+bool BFOverlayVisible(void);                      // Game.mm: false (Android caps the game to 30 FPS behind its panels)
+Str BFPrivacyDebug(void);                         // Privacy.mm: a line for Copy debug info
+Str BFRingerLine(void);                           // RingerSound.mm: Copy debug info
+Str BFSavedDataLine(void);                        // SavedDataWatch.mm: was the game's saved data emptied (Copy debug info)
 #endif
