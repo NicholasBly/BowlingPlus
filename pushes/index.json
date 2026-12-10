@@ -1,5 +1,26 @@
 [
 {
+"id": "202612101612-96d7d00",
+"branch": "test",
+"date": "2026-12-10T16:12:01Z",
+"before": "b9689b152df9395e57af0622171743eb75f24a84",
+"after": "96d7d0094a4bc8044e9ddb4727f1c7831dc9422d",
+"commits": [
+{
+"sha": "96d7d0094a4bc8044e9ddb4727f1c7831dc9422d",
+"subject": "Custom balls: Hammer's rating lines (FINISH (9)) aren't the spec; emulator trial imports a page without RG and sets it"
+}
+],
+"badges": {},
+"summary": {
+"files": 3,
+"added": 9,
+"removed": 2,
+"features": 0,
+"other": 3
+}
+},
+{
 "id": "202612101608-b9689b1",
 "branch": "test",
 "date": "2026-12-10T16:08:51Z",
