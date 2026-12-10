@@ -118,7 +118,7 @@ def one(outdir, link):
     for name in ('sheet.png', 'views.png', 'camera.png', 'icon.png'):
         p = os.path.join(d, name)
         if os.path.exists(p):
-            Image.open(p).save(p, optimize=True)
+            Image.open(p).save(p)
     if os.path.exists(os.path.join(d, 'views.png')):
         v = Image.open(os.path.join(d, 'views.png')).convert('RGB')
         sheet = Image.new('RGB', (v.width + v.height, v.height), (40, 40, 40))
@@ -143,7 +143,7 @@ def show(path, name, biggest, kind):
     im = im.convert('RGBA' if kind == 'png' else 'RGB')
     im.thumbnail((biggest, biggest))
     out = io.BytesIO()
-    im.save(out, 'PNG' if kind == 'png' else 'JPEG', **({'optimize': True} if kind == 'png' else {'quality': 85}))
+    im.save(out, 'PNG' if kind == 'png' else 'JPEG', **({} if kind == 'png' else {'quality': 85}))
     print('===== IMAGE %d %s %dx%d %s -> %dx%d %s' % (_shown[0], name, w, h, mode, im.width, im.height, kind))
     b = base64.b64encode(out.getvalue()).decode()
     for i in range(0, len(b), 120):

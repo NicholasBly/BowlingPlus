@@ -583,13 +583,27 @@ inline BPImage BPBallSheetFromTurntable(const BPBallTurntable &T, const float fr
     for (int c = 0; c < W * H; c++)
         if (Aw[c] > 1e-3f) for (int q = 0; q < 3; q++) A[(size_t)c * 3 + q] /= Aw[c];
         else Aw[c] = 0;
-    // rows the camera never saw well enough (round the top and bottom): the colour of the rows just below them,
-    // all the way round (a ring's average), blended in over a few degrees
+    // rows the camera never saw well enough (round the top and bottom, which it only sees edge-on): the ball's own
+    // pattern carried on. The rows just inside the edge are mirrored out into the cap (so it meets the part the
+    // camera saw without a seam), and smoothed round the ring toward the very pole, where every longitude meets: by
+    // a size on the ball that grows mostly near the pole (up to 8 degrees of arc), so the pole itself is the ring's
+    // average and the pattern doesn't pinch into a star there.
     std::vector<float> rowW(H, 0);
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) rowW[y] += Aw[y * W + x] > 0 ? 1.f : 0.f;
     int top = 0, bot = H - 1;
     while (top < H / 2 && rowW[top] < W * 0.98f) top++;
     while (bot > H / 2 && rowW[bot] < W * 0.98f) bot--;
+    for (int y = top; y <= bot; y++) {   // the few cells a good row is missing: the one before it in the row
+        int x0 = 0;
+        while (x0 < W && Aw[y * W + x0] <= 0) x0++;
+        if (x0 == W) continue;
+        for (int k = 1; k <= W; k++) {
+            int x = (x0 + k) % W, px = (x0 + k - 1) % W;
+            if (Aw[y * W + x] > 0) continue;
+            for (int q = 0; q < 3; q++) A[((size_t)y * W + x) * 3 + q] = A[((size_t)y * W + px) * 3 + q];
+            Aw[y * W + x] = 1e-3f;
+        }
+    }
     auto ringMean = [&](int y0, int y1, float out[3]) {
         double acc[3] = { 0, 0, 0 }; int k = 0;
         for (int y = std::max(0, y0); y <= std::min(H - 1, y1); y++)
@@ -597,19 +611,31 @@ inline BPImage BPBallSheetFromTurntable(const BPBallTurntable &T, const float fr
         for (int q = 0; q < 3; q++) out[q] = k ? (float)(acc[q] / k) : 128;
     };
     float topC[3], botC[3];
-    const int blend = H / 36;   // 5 degrees
-    ringMean(top, top + blend, topC);
-    ringMean(bot - blend, bot, botC);
-    for (int y = 0; y < H; y++)
-        for (int x = 0; x < W; x++) {
-            float *a = &A[((size_t)y * W + x) * 3];
-            const float *cap = y < H / 2 ? topC : botC;
-            int edge = y < H / 2 ? top : bot;
-            int dist = y < H / 2 ? edge - y : y - edge;          // rows beyond the last good one (<= 0: inside)
-            if (Aw[y * W + x] <= 0 || dist > 0) { for (int q = 0; q < 3; q++) a[q] = cap[q]; continue; }
-            int in = -dist;                                       // rows inside the good part
-            if (in < blend) { float t = 0.5f * (1 - (float)in / blend); for (int q = 0; q < 3; q++) a[q] = a[q] * (1 - t) + cap[q] * t; }
+    ringMean(top, top + H / 36, topC);
+    ringMean(bot - H / 36, bot, botC);
+    std::vector<double> pre((size_t)(3 * W + 1) * 3);
+    std::vector<float> row((size_t)W * 3);
+    for (int cap = 0; cap < 2 && top <= bot; cap++) {
+        int edge = cap == 0 ? top : bot, n = cap == 0 ? top : H - 1 - bot;
+        for (int k = 1; k <= n; k++) {
+            int y = cap == 0 ? edge - k : edge + k;
+            int ys = std::min(bot, std::max(top, cap == 0 ? edge + k - 1 : edge - k + 1));   // its mirror inside the edge
+            float lat = (0.5f - (y + 0.5f) / H) * 3.1415927f;
+            float fr = (float)k / n, arc = 8.f * fr * fr * fr;                                // degrees of arc on the ball
+            float lonDeg = cosf(lat) > 1e-4f ? arc / cosf(lat) : 360.f;
+            int r = std::min(W / 2, (int)(lonDeg / (360.f / W) + 0.5f));
+            for (int x = 0; x < W; x++) for (int q = 0; q < 3; q++) row[x * 3 + q] = A[((size_t)ys * W + x) * 3 + q];
+            for (int pass = 0; pass < 2 && r > 0; pass++) {   // a box blur round the ring (it wraps), twice
+                for (int q = 0; q < 3; q++) pre[q] = 0;
+                for (int x = 0; x < 3 * W; x++) for (int q = 0; q < 3; q++) pre[(x + 1) * 3 + q] = pre[x * 3 + q] + row[(x % W) * 3 + q];
+                for (int x = 0; x < W; x++) {
+                    int a = x + W - r, b = x + W + r;   // the window in the row three times over (r <= W / 2)
+                    for (int q = 0; q < 3; q++) row[x * 3 + q] = (float)((pre[(b + 1) * 3 + q] - pre[a * 3 + q]) / (b - a + 1));
+                }
+            }
+            for (int x = 0; x < W; x++) for (int q = 0; q < 3; q++) A[((size_t)y * W + x) * 3 + q] = row[x * 3 + q];
         }
+    }
     std::fill(Aw.begin(), Aw.end(), 1.f);
     uint8_t fill[3];
     for (int q = 0; q < 3; q++) fill[q] = (uint8_t)std::min(255.f, std::max(0.f, (topC[q] + botC[q]) * 0.5f));

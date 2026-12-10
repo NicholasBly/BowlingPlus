@@ -8,9 +8,11 @@
 //  - Hammer and the other Brunswick brands (Shopify): the product address + ".json"; its body_html has "LABEL value"
 //    lines and an "NN lb - RG (x) DIFF (y) ASY (z)" line per weight.
 #pragma once
+#include "BallCatalog.h"
 #include "BallCovers.h"
 #include "Platform.h"
 #include <math.h>
+#include <algorithm>
 
 struct BPBallSpec {
     Str url, brand, name, sku, coverstock, coverType, finish, core, durometer, flare, lane, reaction, color;
@@ -317,7 +319,7 @@ inline float BPBallShine(const BPBallSpec &s) {
 
 // A ball's name reduced for matching: lower case, letters and digits only, "!Q" as "iq", a Roman numeral word as a
 // number (Phaze II = Phaze 2), the brand and "bowling ball" left out, the store's Cyrillic "С" as c.
-inline Str BPBallKey(const Str &name) {
+inline Str BPBallMatchKey(const Str &name) {
     Str s;
     for (size_t i = 0; i < name.size(); i++) {   // Cyrillic С / с (the store has "Lane Сracker", "Nuclear Сell")
         unsigned char c = name[i];
@@ -359,7 +361,7 @@ inline Str BPBallInGame(const BPBallSpec &s, const std::vector<Str> &store) {
     bool maker = b == "storm" || b == "rotogrip" || b == "900global" ||
                  StrHas(u, "stormbowling.com") || StrHas(u, "rotogrip.com") || StrHas(u, "900global.com");
     if (!maker || s.name.empty()) return Str();
-    std::vector<Str> keys = { BPBallKey(s.name) };
+    std::vector<Str> keys = { BPBallMatchKey(s.name) };
     // the series and the first letters of the words after it (split at spaces, / and -)
     std::vector<Str> words;
     Str w;
@@ -371,14 +373,66 @@ inline Str BPBallInGame(const BPBallSpec &s, const std::vector<Str> &store) {
         Str series, initials;
         for (size_t i = 0; i < k; i++) series += words[i] + " ";
         for (size_t i = k; i < words.size(); i++) initials += words[i][0];
-        if (initials.size() >= 2) keys.push_back(BPBallKey(series + initials));
+        if (initials.size() >= 2) keys.push_back(BPBallMatchKey(series + initials));
     }
     for (const Str &n : store) {
-        Str nk = BPBallKey(n);
+        Str nk = BPBallMatchKey(n);
         if (nk.empty()) continue;
         for (const Str &k : keys) if (k == nk) return n;
     }
     return Str();
+}
+
+// ---- finding a ball without a browser: the built-in list (src/BallCatalog.h, from tools/dev/balls/ball_list.csv)
+
+struct BPFoundBall { Str brand, name, url; bool turntable = false, checked = false, exact = false; };   // exact: the search is its name
+struct BPCatalogBrand { Str name; int count = 0, turntables = 0; };
+
+// A listed ball's page link.
+inline Str BPCatalogUrl(const BPCatalogBall &b) { return Str(kBPCatPrefixes[b.prefix]) + b.tail; }
+
+// The brands in the list (Storm first, as the list has them), with how many balls and how many with a 360 view.
+inline std::vector<BPCatalogBrand> BPCatalogBrands() {
+    std::vector<BPCatalogBrand> out(kBPCatBrandCount);
+    for (int i = 0; i < kBPCatBrandCount; i++) out[i].name = kBPCatBrands[i];
+    for (int i = 0; i < kBPCatalogCount; i++) { out[kBPCatalog[i].brand].count++; out[kBPCatalog[i].brand].turntables += kBPCatalog[i].flags & 1; }
+    return out;
+}
+
+// The balls of a brand ("" = every brand) whose name matches the search ("" = all), best first: the name itself, then
+// names starting with it, then names holding it (the brand may be part of the search: "storm concept"); checked
+// (ready-made) and 360-view balls before others. "!Q" or "iq", "Phaze II" or "2", case and spaces don't matter.
+inline std::vector<BPFoundBall> BPCatalogFind(const Str &brand, const Str &query, size_t max = 2000) {
+    Str q = BPBallMatchKey(query);
+    struct Hit { int score, order; };
+    std::vector<Hit> hits;
+    for (int i = 0; i < kBPCatalogCount; i++) {
+        const BPCatalogBall &b = kBPCatalog[i];
+        if (!brand.empty() && brand != kBPCatBrands[b.brand]) continue;
+        int score = 0;
+        if (!q.empty()) {
+            Str nk = BPBallMatchKey(b.name), bk;
+            for (const char *c = kBPCatBrands[b.brand]; *c; c++) if (isalnum((unsigned char)*c)) bk += (char)tolower((unsigned char)*c);
+            if (nk == q || bk + nk == q) score = 0;
+            else if (nk.compare(0, q.size(), q) == 0) score = 1;
+            else if (nk.find(q) != Str::npos) score = 2;
+            else if ((bk + nk).find(q) != Str::npos) score = 3;
+            else continue;
+        }
+        score = score * 4 + ((b.flags & 2) ? 0 : 2) + ((b.flags & 1) ? 0 : 1);
+        hits.push_back({ score, i });
+    }
+    std::stable_sort(hits.begin(), hits.end(), [](const Hit &a, const Hit &b) { return a.score < b.score; });
+    std::vector<BPFoundBall> out;
+    for (const Hit &h : hits) {
+        if (out.size() >= max) break;
+        const BPCatalogBall &b = kBPCatalog[h.order];
+        BPFoundBall f;
+        f.brand = kBPCatBrands[b.brand]; f.name = b.name; f.url = BPCatalogUrl(b);
+        f.turntable = b.flags & 1; f.checked = (b.flags & 2) != 0; f.exact = !q.empty() && h.score < 4;
+        out.push_back(f);
+    }
+    return out;
 }
 
 // ---- saved form (balls.json): the spec sheet; the game numbers are mapped again on load

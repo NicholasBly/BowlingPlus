@@ -229,6 +229,75 @@ void BFShowChoices(NSString *title, NSString *subtitle, NSArray<NSString *> *tit
     OChoose(title, subtitle, items);
 }
 
+// A list's text reduced for the filter box: lower case, letters and digits only, "!q" as "iq" (Storm's !Q balls).
+static NSString *OFilterKey(NSString *t) {
+    NSString *l = [[t lowercaseString] stringByReplacingOccurrencesOfString:@"!q" withString:@"iq"];
+    NSMutableString *o = [NSMutableString string];
+    for (NSUInteger i = 0; i < l.length; i++) {
+        unichar c = [l characterAtIndex:i];
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) [o appendFormat:@"%C", c];
+    }
+    return o;
+}
+
+// For the menu (Menu.mm): a long list to pick from on our own panel (the top of the screen, so the keyboard
+// doesn't cover it), with a box that narrows it as you type.
+void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSString *filter, void (^picked)(NSInteger index)) {
+    UIView *overlay, *card;
+    UIStackView *stack = OSheet(&overlay, &card, YES);
+    if (!overlay) return;
+    [stack addArrangedSubview:OLabel(title, 19, UIFontWeightHeavy, UIColor.whiteColor)];
+    if (subtitle.length) [stack addArrangedSubview:OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.55))];
+    __weak UIView *weakOverlay = overlay;
+    UITextField *f = [UITextField new];
+    f.text = filter ?: @"";
+    f.placeholder = @"Type to narrow the list";
+    f.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Type to narrow the list" attributes:@{ NSForegroundColorAttributeName: ODim(0.4) }];
+    f.font = OFont(16, UIFontWeightRegular);
+    f.textColor = UIColor.whiteColor;
+    f.backgroundColor = ODim(0.08);
+    f.layer.cornerRadius = 12;
+    f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 12, 10)];
+    f.leftViewMode = UITextFieldViewModeAlways;
+    f.clearButtonMode = UITextFieldViewModeWhileEditing;
+    f.returnKeyType = UIReturnKeyDone;
+    f.autocorrectionType = UITextAutocorrectionTypeNo;
+    f.keyboardAppearance = UIKeyboardAppearanceDark;
+    [f.heightAnchor constraintEqualToConstant:44].active = YES;
+    [stack addArrangedSubview:f];
+    UILabel *none = OLabel(@"No ball by that name in the list. You can still paste its page's link in the menu.", 12, UIFontWeightRegular, ODim(0.55));
+    none.hidden = YES;
+    [stack addArrangedSubview:none];
+    NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+    NSMutableArray<NSString *> *keys = [NSMutableArray array];
+    for (NSInteger i = 0; i < (NSInteger)titles.count; i++) {
+        UIButton *b = OButton(titles[i], NO, nil, nil);
+        b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        [b addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); if (picked) picked(i); }] forControlEvents:UIControlEventTouchUpInside];
+        [stack addArrangedSubview:b];
+        [buttons addObject:b];
+        [keys addObject:OFilterKey(titles[i])];
+    }
+    __weak UITextField *wf = f;
+    void (^narrow)(void) = ^{
+        NSString *k = OFilterKey(wf.text ?: @"");
+        NSInteger shown = 0;
+        for (NSUInteger i = 0; i < buttons.count; i++) {
+            BOOL on = !k.length || [keys[i] containsString:k];
+            buttons[i].hidden = !on;
+            shown += on;
+        }
+        none.hidden = shown > 0;
+    };
+    [f addAction:[UIAction actionWithHandler:^(UIAction *a) { narrow(); }] forControlEvents:UIControlEventEditingChanged];
+    [f addAction:[UIAction actionWithHandler:^(UIAction *a) { [wf resignFirstResponder]; }] forControlEvents:UIControlEventEditingDidEndOnExit];
+    narrow();
+    UIButton *cancel = OButton(@"Cancel", NO, nil, nil);
+    [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:cancel];
+    OPresent(overlay, card, YES);
+}
+
 // Show a system screen (share sheet, photo picker) from a small window of our own, so it doesn't
 // depend on the game's own view controllers.
 static UIWindow *sPresenterWindow;

@@ -178,6 +178,8 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h);
 Str BFBallListJson(void);
 void BFBallRemove(int id);
 Str BFBallPresetsJson(void);                                   // ready-made balls: [{name, url}]
+Str BFBallBrandsJson(void);                                    // "Find a ball": [{brand, count, turntables}]
+Str BFBallFindJson(const Str &brand, const Str &query);        // a brand's balls / a search: [{brand, name, url, turntable, checked}]
 bool BFBallAddFrame(int index, int count, const uint8_t *rgba, int w, int h);   // a turntable frame of the page read last
 Str BFBallUsePicture(int id, const uint8_t *rgba, int w, int h);            // your own picture for a library ball
 void BFBallUseSitePicture(int id);                            // back to the website's picture

@@ -9,6 +9,14 @@ below, looked at, and found good. Today the menu shows them as one-tap buttons (
 tap a ready-made ball, the phone fetches the maker's own page and pictures and builds the texture itself, with the
 same code the pipeline runs. A ready-made entry is "this link, checked, comes out right".
 
+## Find a ball (in the menu)
+
+The menu's Find a ball lists every ball in `tools/dev/balls/ball_list.csv` that the game doesn't have, by maker,
+with a box that narrows the list; a ball's name typed in the import box is searched the same way. The list is built
+into the app as `src/BallCatalog.h` (names and links only) by `python3 tools/dev/balls/make_catalog.py`: run it
+after changing `ball_list.csv` (the tests check it's current). Rows marked `ready-made` show a ✓, Storm-family balls
+with 360 frames show 360°, rows marked `won't work` and balls the game has are left out.
+
 ## What the import does
 
 1. **Reads the page** (`src/BallImport.h`): Storm, Roto Grip and 900 Global (their own site layout) and every Shopify
@@ -78,8 +86,8 @@ Build `ballkit` locally with `g++ -std=c++17 -O2 -Isrc src/Platform.cpp tools/de
      the top or bottom, no smeared copies of the logo;
    - for 360 balls, in camera.jpg the logos and pattern line up with Storm's frames, and `frames_apart` is low;
    - a photo-only ball: the logo found once (not outlined twice), a one-colour ball not called a pattern.
-4. If it's good: add `{ "Brand Name", "link" }` to `kCbPresets` (and the ready-made list in the menus if they list it),
-   set its row in `ball_list.csv` to `ready-made`, add a CHANGELOG line ("Not tested on a device" until someone has
+4. If it's good: set its row in `ball_list.csv` to `ready-made` and run `make_catalog.py` (it then shows a ✓ in
+   Find a ball); for a one-tap button too, add `{ "Brand Name", "link" }` to `kCbPresets`. Add a CHANGELOG line ("Not tested on a device" until someone has
    seen it on a phone). If it isn't: set the row to `won't work` with why (the pipeline's numbers and what looked
    wrong), so the next person doesn't redo it.
 5. Run `python3 tools/codemap/gen.py` and `sh tools/tests/run_all.sh` before committing.

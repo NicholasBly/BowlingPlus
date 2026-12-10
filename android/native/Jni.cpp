@@ -409,6 +409,8 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "ballSite") { BFBallUseSitePicture(atoi(arg.c_str())); return nullptr; }
     if (cmd == "ballStatus") return NewJStr(env, BFBallStatus());
     if (cmd == "ballPresets") return NewJStr(env, BFBallPresetsJson());
+    if (cmd == "ballBrands") return NewJStr(env, BFBallBrandsJson());
+    if (cmd == "ballFind") { size_t nl = arg.find('\n'); return NewJStr(env, BFBallFindJson(nl == Str::npos ? arg : arg.substr(0, nl), nl == Str::npos ? Str() : arg.substr(nl + 1))); }
     // ---- everything else touches the game: Unity's thread
     if (!sStarted) return nullptr;
     bool known = true;

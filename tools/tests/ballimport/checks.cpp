@@ -158,6 +158,33 @@ int main() {
     ok(inGame("Hammer", "Phaze II").empty(), "another maker's ball with a store name isn't refused (the game's balls are Storm's and Roto Grip's)");
     ok(inGame("Storm", "Son!Q") == "Son!Q" && inGame("Storm", "Super SoniQ") == "Super Son!Q", "Son!Q");
 
+    // ---- finding a ball in the app (the built-in list from tools/dev/balls/ball_list.csv): brand, then name, or a search
+    std::vector<BPFoundBall> storm = BPCatalogFind("Storm", "");
+    bool concept = false, pitch = false;
+    for (const BPFoundBall &b : storm) {
+        if (b.name == "Concept") concept = b.url == "https://www.stormbowling.com/storm-concept-bowling-ball" && b.turntable;
+        if (b.name == "Pitch Black") pitch = true;
+    }
+    ok(storm.size() > 15 && concept, "Storm's balls are listed, Concept with its link and its 360 view");
+    ok(!pitch, "...but not a ball the game has (Pitch Black)");
+    std::vector<BPFoundBall> f = BPCatalogFind("", "concept");
+    ok(!f.empty() && f[0].brand == "Storm" && f[0].name == "Concept" && f[0].exact, "a search for 'concept' finds Storm Concept first (its exact name)");
+    f = BPCatalogFind("", "zero mercy");
+    ok(f.size() >= 4 && !f[0].exact, "'zero mercy' finds the Zero Mercys, none of them exactly");
+    f = BPCatalogFind("", "Storm Concept");
+    ok(!f.empty() && f[0].name == "Concept", "...the brand in the search is fine");
+    f = BPCatalogFind("", "iq tour sapphire");
+    ok(!f.empty() && f[0].name == "!Q Tour Sapphire", "'iq' finds !Q");
+    f = BPCatalogFind("", "hammer zero mercy tour");
+    ok(!f.empty() && f[0].brand == "Hammer" && f[0].name == "Zero Mercy Tour" && f[0].checked, "Hammer Zero Mercy Tour, marked checked (ready-made)");
+    f = BPCatalogFind("Hammer", "black widow");
+    bool allHammer = !f.empty();
+    for (const BPFoundBall &b : f) allHammer = allHammer && b.brand == "Hammer" && StrHas(StrLower(b.name), "black widow");
+    ok(allHammer, "a search within one brand stays in it");
+    ok(BPCatalogFind("", "no such ball xyzzy").empty(), "nothing for a name that isn't there");
+    std::vector<BPCatalogBrand> brands = BPCatalogBrands();
+    ok(brands.size() >= 5 && brands[0].name == "Storm" && brands[0].count == (int)storm.size() && brands[0].turntables > 10, "the brands, Storm first, with counts");
+
     printf("ball import: %d/%d passed\n", checks - fails, checks);
     return fails ? 1 : 0;
 }

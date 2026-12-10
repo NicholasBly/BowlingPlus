@@ -652,7 +652,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
 
     // ---- Custom balls (1.8.2): a maker's product page into a device-only ball (src/shared/CustomBalls.inc)
     UITextField *bf = [UITextField new];
-    bf.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"A ball's web page, e.g. hammerbowling.com/products/..." attributes:@{ NSForegroundColorAttributeName: Dim(0.35) }];
+    bf.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"A ball's name (e.g. Storm Concept) or its web page" attributes:@{ NSForegroundColorAttributeName: Dim(0.35) }];
     bf.textColor = UIColor.whiteColor;
     bf.backgroundColor = [UIColor colorWithWhite:0 alpha:0.3];
     bf.layer.cornerRadius = 20;
@@ -663,7 +663,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     bf.leftViewMode = UITextFieldViewModeAlways;
     bf.clearButtonMode = UITextFieldViewModeWhileEditing;
     bf.returnKeyType = UIReturnKeyGo;
-    bf.keyboardType = UIKeyboardTypeURL;
+    bf.keyboardType = UIKeyboardTypeDefault;   // a name or a link
     bf.autocorrectionType = UITextAutocorrectionTypeNo;
     bf.autocapitalizationType = UITextAutocapitalizationTypeNone;
     bf.keyboardAppearance = UIKeyboardAppearanceDark;
@@ -675,8 +675,10 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIButton *imp = [self button:@"Import" filled:YES small:NO action:@selector(importBallTapped)];
     [imp setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [imp setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    self.ballStatus = [self label:@"Paste the link to a ball's page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server." size:12 weight:UIFontWeightRegular color:Dim(0.55)];
+    self.ballStatus = [self label:@"Find a ball by its maker, type its name, or paste the link to its page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server." size:12 weight:UIFontWeightRegular color:Dim(0.55)];
     self.ballStatus.numberOfLines = 0;
+    UIButton *findBall = [self button:@"\U0001F50E  Find a ball\u2026" filled:NO small:YES action:@selector(findBallTapped)];
+    UIStackView *findRow = [self hstack:@[findBall, [UIView new]] spacing:6];
     NSMutableArray *presetViews = [NSMutableArray arrayWithObject:[self label:@"Ready-made:" size:12 weight:UIFontWeightRegular color:Dim(0.55)]];
     self.ballPresets = [NSJSONSerialization JSONObjectWithData:[NS(BFBallPresetsJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
     if (![self.ballPresets isKindOfClass:[NSArray class]]) self.ballPresets = @[];
@@ -704,7 +706,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     self.ballListStack = [[UIStackView alloc] init];
     self.ballListStack.axis = UILayoutConstraintAxisVertical;
     self.ballListStack.spacing = 8;
-    UIStackView *ballCell = [[UIStackView alloc] initWithArrangedSubviews:@[[self hstack:@[bf, imp] spacing:8], presetRow, self.ballStatus, self.ballRackLabel,
+    UIStackView *ballCell = [[UIStackView alloc] initWithArrangedSubviews:@[[self hstack:@[bf, imp] spacing:8], findRow, presetRow, self.ballStatus, self.ballRackLabel,
                                                                              ballSpinView, self.ballDetails, self.ballPicStack, self.ballListStack]];
     ballCell.axis = UILayoutConstraintAxisVertical;
     ballCell.spacing = 8;
@@ -1438,6 +1440,38 @@ static std::vector<uint8_t> BallRGBA(UIImage *im, size_t max, int &ow, int &oh) 
     return px;
 }
 
+// "Find a ball": the maker, then the ball (the built-in list, BFBallBrandsJson / BFBallFindJson), then the import.
+static NSArray *BallJson(const Str &s) {
+    id a = [NSJSONSerialization JSONObjectWithData:[NS(s) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    return [a isKindOfClass:[NSArray class]] ? a : @[];
+}
+- (void)findBallTapped {
+    [self.ballField resignFirstResponder];
+    NSArray *brands = BallJson(BFBallBrandsJson());
+    NSMutableArray *titles = [NSMutableArray array];
+    for (NSDictionary *b in brands) {
+        int n = [b[@"count"] intValue], t = [b[@"turntables"] intValue];
+        [titles addObject:t ? [NSString stringWithFormat:@"%@  (%d, %d with a 360\u00B0 view)", b[@"brand"], n, t] : [NSString stringWithFormat:@"%@  (%d)", b[@"brand"], n]];
+    }
+    __weak BFMenu *weak = self;
+    BFShowChoices(@"Find a ball", @"Pick the maker, then the ball. Balls the game already has aren't listed. A 360\u00B0 view makes the whole ball; the others come from one photo.", titles, -1, ^(NSInteger i) {
+        if (i >= 0 && i < (NSInteger)brands.count) [weak showBalls:BallJson(BFBallFindJson(StrOf(brands[i][@"brand"]), Str())) title:brands[i][@"brand"] withBrand:NO];
+    });
+}
+- (void)showBalls:(NSArray *)balls title:(NSString *)title withBrand:(BOOL)withBrand {
+    NSMutableArray *titles = [NSMutableArray array];
+    for (NSDictionary *b in balls)
+        [titles addObject:[NSString stringWithFormat:@"%@%@%@%@", withBrand ? [b[@"brand"] stringByAppendingString:@" "] : @"", b[@"name"],
+                           [b[@"turntable"] boolValue] ? @"  \u00B7 360\u00B0" : @"", [b[@"checked"] boolValue] ? @"  \u2713" : @""]];
+    __weak BFMenu *weak = self;
+    BFShowFilterList(title, @"360\u00B0: the whole ball from its maker's 360\u00B0 view. \u2713: checked, comes out right.", titles, @"", ^(NSInteger i) {
+        BFMenu *m = weak;
+        if (!m || i < 0 || i >= (NSInteger)balls.count) return;
+        m.ballField.text = balls[i][@"url"];
+        [m importBallTapped];
+    });
+}
+
 - (void)ballPresetTapped:(UIButton *)b {
     if (b.tag < 0 || (NSUInteger)b.tag >= self.ballPresets.count) return;
     self.ballField.text = self.ballPresets[b.tag][@"url"];
@@ -1449,7 +1483,14 @@ static std::vector<uint8_t> BallRGBA(UIImage *im, size_t max, int &ow, int &oh) 
 - (void)importBallTapped {
     [self.ballField resignFirstResponder];
     NSString *link = [self.ballField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (!link.length) { self.ballStatus.text = @"Paste a ball's page first."; return; }
+    if (!link.length) { self.ballStatus.text = @"Type a ball's name or paste its page first, or tap Find a ball."; return; }
+    if (![link containsString:@"/"] && ![link containsString:@".com"] && ![link.lowercaseString hasPrefix:@"http"]) {   // a name: the built-in list
+        NSArray *hits = BallJson(BFBallFindJson(Str(), StrOf(link)));
+        BOOL one = hits.count == 1 || (hits.count > 1 && [hits[0][@"exact"] boolValue] && ![hits[1][@"exact"] boolValue]);
+        if (!hits.count) { self.ballStatus.text = [NSString stringWithFormat:@"No ball called \u201C%@\u201D in the list. Tap Find a ball to browse by maker, or paste the link to its page.", link]; return; }
+        if (!one) { [self showBalls:hits title:[NSString stringWithFormat:@"Balls matching \u201C%@\u201D", link] withBrand:YES]; return; }
+        self.ballField.text = link = hits[0][@"url"];
+    }
     self.ballStatus.text = @"Reading the page\u2026";
     __weak BFMenu *weak = self;
     void (^say)(NSString *, BOOL) = ^(NSString *msg, BOOL last) {

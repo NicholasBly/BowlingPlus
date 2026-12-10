@@ -202,13 +202,17 @@ public final class Menu {
                 cell(c, rowView(c, "Hide ball stats", "Hides the ball's stats: the style name and the axis tilt, axis rotation and RPM arcs on the ball in your hand, and the stat arcs on the balls in the ball rack. The STATS button under the LOFT slider turns this on and off too. Looks only.", toggle(c, "hideBallStats", null))) })));
 
         // ---- Custom balls (1.8.2): one slot in your arsenal; the library holds the balls you've imported
-        ballField = UiKit.field(c, "A ball's web page, e.g. hammerbowling.com/products/...");
-        ballField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        ballField = UiKit.field(c, "A ball's name (e.g. Storm Concept) or its web page");
+        ballField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         Button importBtn = UiKit.button(c, "Import", true, true);
         importBtn.setOnClickListener(v -> importBall(ballField.getText().toString().trim()));
         LinearLayout importRow = UiKit.row(c, true);
         importRow.addView(ballField, UiKit.lpWeight(1));
         importRow.addView(importBtn, mlH(c, 8));
+        Button findBall = UiKit.button(c, "\uD83D\uDD0E  Find a ball\u2026", false, true);
+        findBall.setOnClickListener(v -> findBall(a));
+        LinearLayout findRow = UiKit.row(c, true);
+        findRow.addView(findBall);
         LinearLayout presetRow = UiKit.row(c, true);
         presetRow.addView(UiKit.label(c, "Ready-made:", 12, UiKit.dim(0.55f), false));
         try {
@@ -220,7 +224,7 @@ public final class Menu {
                 presetRow.addView(pb, mlH(c, 6));
             }
         } catch (Throwable ignored) {}
-        ballStatus = UiKit.label(c, "Paste the link to a ball's page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server.", 12, UiKit.dim(0.55f), false);
+        ballStatus = UiKit.label(c, "Find a ball by its maker, type its name, or paste the link to its page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server.", 12, UiKit.dim(0.55f), false);
         ballRackLabel = UiKit.label(c, "", 12, UiKit.ACCENT, true);
         ballSpin = new BallSpin(c);
         ballSpinHolder = new android.widget.FrameLayout(c);
@@ -230,6 +234,7 @@ public final class Menu {
         ballList = UiKit.row(c, false);
         LinearLayout ballCell = UiKit.row(c, false);
         ballCell.addView(importRow);
+        ballCell.addView(findRow, mt(c, 6));
         ballCell.addView(presetRow, mt(c, 6));
         ballCell.addView(ballStatus, mt(c, 8));
         ballCell.addView(ballRackLabel, mt(c, 6));
@@ -956,12 +961,103 @@ public final class Menu {
         BP.UI.postDelayed(() -> b.setText(reset), 2500);
     }
 
+    // ---- "Find a ball": the maker, then the ball (the built-in list, BFBallBrandsJson / BFBallFindJson), then the import
+    static void findBall(final Activity a) {
+        try {
+            final org.json.JSONArray brands = new org.json.JSONArray(N.call("ballBrands", ""));
+            String[] titles = new String[brands.length()];
+            for (int i = 0; i < brands.length(); i++) {
+                JSONObject b = brands.getJSONObject(i);
+                int n = b.optInt("count"), t = b.optInt("turntables");
+                titles[i] = b.optString("brand") + "  (" + n + (t > 0 ? ", " + t + " with a 360\u00B0 view" : "") + ")";
+            }
+            new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Find a ball")
+                    .setItems(titles, (dlg, which) -> {
+                        try {
+                            String brand = brands.getJSONObject(which).optString("brand");
+                            showBalls(a, new org.json.JSONArray(N.call("ballFind", brand + "\n")), brand, false);
+                        } catch (Throwable ignored) {}
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        } catch (Throwable ignored) {}
+    }
+
+    // A list of balls with a box that narrows it as you type; picking one imports it.
+    static void showBalls(final Activity a, final org.json.JSONArray balls, String title, boolean withBrand) {
+        final List<String> all = new ArrayList<>(), keys = new ArrayList<>();
+        for (int i = 0; i < balls.length(); i++) {
+            JSONObject b = balls.optJSONObject(i);
+            String t = (withBrand ? b.optString("brand") + " " : "") + b.optString("name") + (b.optBoolean("turntable") ? "  \u00B7 360\u00B0" : "") + (b.optBoolean("checked") ? "  \u2713" : "");
+            all.add(t);
+            keys.add(filterKey(t));
+        }
+        final List<Integer> shown = new ArrayList<>();
+        final android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(a, android.R.layout.simple_list_item_1, new ArrayList<String>());
+        final EditText filter = UiKit.field(a, "Type to narrow the list");
+        filter.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        final TextView none = UiKit.label(a, "No ball by that name in the list. You can still paste its page's link in the menu.", 12, UiKit.dim(0.6f), false);
+        final Runnable narrow = () -> {
+            String k = filterKey(filter.getText().toString());
+            shown.clear();
+            adapter.clear();
+            for (int i = 0; i < all.size(); i++) if (k.isEmpty() || keys.get(i).contains(k)) { shown.add(i); adapter.add(all.get(i)); }
+            adapter.notifyDataSetChanged();
+            none.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
+        };
+        android.widget.ListView list = new android.widget.ListView(a);
+        list.setAdapter(adapter);
+        LinearLayout col = UiKit.row(a, false);
+        int pad = UiKit.dp(a, 16);
+        col.setPadding(pad, pad / 2, pad, 0);
+        col.addView(UiKit.label(a, "360\u00B0: the whole ball from its maker's 360\u00B0 view. \u2713: checked, comes out right.", 12, UiKit.dim(0.6f), false));
+        col.addView(filter, mt(a, 8));
+        col.addView(none, mt(a, 6));
+        col.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(a, 360)));
+        final AlertDialog dlg = new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(title).setView(col).setNegativeButton("Cancel", null).create();
+        list.setOnItemClickListener((parent, v, pos, id) -> {
+            if (pos < 0 || pos >= shown.size()) return;
+            String url = balls.optJSONObject(shown.get(pos)).optString("url");
+            dlg.dismiss();
+            ballField.setText(url);
+            importBall(url);
+        });
+        filter.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int st, int c, int af) {}
+            public void onTextChanged(CharSequence s, int st, int b, int c) {}
+            public void afterTextChanged(android.text.Editable e) { narrow.run(); }
+        });
+        narrow.run();
+        dlg.show();
+    }
+
+    // A list entry reduced for the filter box: lower case, letters and digits only, "!q" as "iq" (Storm's !Q balls).
+    static String filterKey(String t) {
+        String l = t.toLowerCase(java.util.Locale.ROOT).replace("!q", "iq");
+        StringBuilder o = new StringBuilder();
+        for (int i = 0; i < l.length(); i++) { char ch = l.charAt(i); if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) o.append(ch); }
+        return o.toString();
+    }
+
     // ---- custom balls: the import runs on its own thread (the page, then its photo), the native side does the rest
-    static void importBall(final String link) {
-        if (link.isEmpty()) { setText(ballStatus, "Paste a ball's page first."); return; }
+    static void importBall(String link) {
+        if (link.isEmpty()) { setText(ballStatus, "Type a ball's name or paste its page first, or tap Find a ball."); return; }
+        if (!link.contains("/") && !link.contains(".com") && !link.toLowerCase(java.util.Locale.ROOT).startsWith("http")) {   // a name: the built-in list
+            try {
+                org.json.JSONArray hits = new org.json.JSONArray(N.call("ballFind", "\n" + link));
+                boolean one = hits.length() == 1 || (hits.length() > 1 && hits.getJSONObject(0).optBoolean("exact") && !hits.getJSONObject(1).optBoolean("exact"));
+                if (hits.length() == 0) { setText(ballStatus, "No ball called \u201C" + link + "\u201D in the list. Tap Find a ball to browse by maker, or paste the link to its page."); return; }
+                if (!one) { if (BP.activity != null) showBalls(BP.activity, hits, "Balls matching \u201C" + link + "\u201D", true); return; }
+                link = hits.getJSONObject(0).optString("url");
+                ballField.setText(link);
+            } catch (Throwable t) { setText(ballStatus, "Couldn't search the list: " + t.getMessage()); return; }
+        }
+        final String theLink = link;
         setText(ballStatus, "Reading the page\u2026");
         new Thread(() -> {
-            final String fm = importBallNow(link, found -> BP.UI.post(() -> setText(ballStatus, "Found " + found + ", getting its picture\u2026")));
+            final String fm = importBallNow(theLink, found -> BP.UI.post(() -> setText(ballStatus, "Found " + found + ", getting its picture\u2026")));
             BP.UI.post(() -> { setText(ballStatus, fm); refreshBallList(); });
         }).start();
     }

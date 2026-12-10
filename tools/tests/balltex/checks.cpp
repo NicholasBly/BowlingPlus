@@ -212,6 +212,55 @@ int main() {
         ok(caps > 50 && capBad < caps / 20, "...and the top and bottom are the ball's colour (no grey circle)");
     }
 
+    // ---- the top and bottom (never seen squarely) carry on the ball's own pattern instead of one flat colour: a
+    // ball striped from pole to pole (dark and light blue, 12 stripes round), shot like Storm's turntable
+    {
+        const float D = 5.f, el = 0.f, sc = 0.985f;
+        auto striped = [](float lon, float, float out[3]) {
+            bool dark = sinf(lon * 6 * 0.0174533f) > 0;
+            out[0] = dark ? 20 : 90; out[1] = dark ? 40 : 160; out[2] = dark ? 110 : 220;
+        };
+        BPBallTurntable S;
+        const int N = 300;
+        const float Rs = 110;
+        for (int k = 0; k < 30; k++) {
+            BPImage fr;
+            fr.make(N, N);
+            float th = 6.2831853f * k / 30, c = cosf(th), s = sinf(th);
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++) {
+                    float u = (x + 0.5f - N / 2) / Rs, v = (N / 2 - y - 0.5f) / Rs, rr = u * u + v * v;
+                    uint8_t *p = fr.at(x, y);
+                    if (rr >= 1) { if (rr < 1.f / (sc * sc)) { p[0] = p[1] = p[2] = 200; p[3] = 255; } continue; }
+                    float kk = 1.f / sqrtf(D * D - 1), dx = u * kk, dy = v * kk, dz = -1;
+                    float a = dx * dx + dy * dy + dz * dz, b = 2 * D * dz, cc = D * D - 1, t = (-b - sqrtf(b * b - 4 * a * cc)) / (2 * a);
+                    float X = dx * t, Y = dy * t, Z = D + dz * t;
+                    float f0 = c * Z - s * X, r0 = c * X + s * Z, A[3];
+                    striped(atan2f(r0, f0) * 57.29578f, 0, A);
+                    float sh = 0.6f + 0.5f * std::max(0.f, -0.45f * X + 0.55f * Y + 0.70f * Z);
+                    for (int q = 0; q < 3; q++) p[q] = (uint8_t)std::min(255.f, A[q] * sh);
+                    p[3] = 255;
+                }
+            BPTurntableAdd(S, fr, k, 30);
+        }
+        S.cam.dist = D; S.cam.elev = el; S.cam.scale = sc;
+        BPImage sh = BPBallSheetFromTurntable(S, front, up, false);
+        int right = 0, all = 0, edgeDiff = 0, edgeN = 0;
+        for (int y = 0; y < 512; y++)
+            for (int x = 256; x < 512; x++) {
+                float dd[3];
+                if (!BPBallDirAt((x + 0.5f) / 512, 1.f - (y + 0.5f) / 512, dd)) continue;
+                float f0 = -dd[2], r0 = -dd[0], lat = asinf(std::max(-1.f, std::min(1.f, dd[1]))) * 57.29578f, lon = atan2f(r0, f0) * 57.29578f, A[3];
+                striped(lon, lat, A);
+                if (fabsf(fmodf(lon + 720, 30.f) - 15) > 12 || fabsf(fmodf(lon + 720, 30.f)) < 3) continue;   // away from stripe edges
+                const uint8_t *p = sh.at(x, y);
+                if (fabsf(lat) > 76 && fabsf(lat) < 82) { all++; right += (p[2] > 165) == (A[2] > 165); }
+            }
+        printf("  (striped ball: %d of %d texels in the top and bottom caps (76..82 degrees) have the right stripe)\n", right, all);
+        ok(all > 100 && right > all * 0.85, "the top and bottom carry on the ball's pattern (stripes reach into the caps)");
+        (void)edgeDiff; (void)edgeN;
+    }
+
     printf("ball texture: %d/%d passed\n", checks - fails, checks);
     return fails ? 1 : 0;
 }
