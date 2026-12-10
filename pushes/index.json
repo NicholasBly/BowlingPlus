@@ -1,5 +1,26 @@
 [
 {
+"id": "202612101601-d69b341",
+"branch": "test",
+"date": "2026-12-10T16:01:46Z",
+"before": "b93462c2e37204d486f33eafdf5d97aecaf903e1",
+"after": "d69b3410b590c51545dd2ac6d4f7302dcf591197",
+"commits": [
+{
+"sha": "d69b3410b590c51545dd2ac6d4f7302dcf591197",
+"subject": "Ball pipeline: print a Shopify description line by line (to fix a parse)"
+}
+],
+"badges": {},
+"summary": {
+"files": 4,
+"added": 15,
+"removed": 9,
+"features": 0,
+"other": 5
+}
+},
+{
 "id": "202612101559-b93462c",
 "branch": "test",
 "date": "2026-12-10T15:59:45Z",
