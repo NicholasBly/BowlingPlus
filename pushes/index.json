@@ -1,5 +1,26 @@
 [
 {
+"id": "202612101652-4c9f73c",
+"branch": "test",
+"date": "2026-12-10T16:52:08Z",
+"before": "3c095fbb6832f804a99b9e177915cb1c433ea692",
+"after": "4c9f73c8e76b93eb408354e2ebd7af880c24d8dc",
+"commits": [
+{
+"sha": "4c9f73c8e76b93eb408354e2ebd7af880c24d8dc",
+"subject": "Ball pipeline: Storm's ITEM_CLICKABLE_FILTERS (the bars' data)"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 3,
+"removed": 3,
+"features": 0,
+"other": 2
+}
+},
+{
 "id": "202612101650-3c095fb",
 "branch": "test",
 "date": "2026-12-10T16:50:10Z",
