@@ -989,14 +989,24 @@ static void CbProbeTick() {
         Il2CppObject *c = Invoke(getPixel, tex, a, &ok);
         if (ok && c) line += Fmt(", sheet alpha %.2f in the game", ((float *)Unbox(c))[3]);
     }
+    // every renderer under the object (the ball, its finger-hole inserts, the stat arcs...): the one wearing our sheet
+    static const MethodInfo *inKids = nullptr;
+    if (!inKids && N.GameObject) inKids = FindMethod(N.GameObject, "GetComponentsInChildren", 2, nullptr, nullptr);
     auto shows = [&](void *go, const char *what) {
-        void *r = go ? GetCompInChildren(go, N.tRenderer) : nullptr;
-        bool ok = false;
-        void *mat = r && N.R_getSharedMat ? (void *)Invoke(N.R_getSharedMat, r, nullptr, &ok) : nullptr;
-        if (!mat) { line += Fmt(" | %s: -", what); return; }
-        void *mt = N.M_getMainTex ? (void *)Invoke(N.M_getMainTex, mat, nullptr, &ok) : nullptr;
-        void *sh = getShader ? (void *)Invoke(getShader, mat, nullptr, &ok) : nullptr;
-        line += Fmt(" | %s: %s, shader %s", what, mt == tex ? "ours" : "another ball's", sh ? NameOf(sh).c_str() : "?");
+        bool ok = false, incl = true;
+        void *a[] = { N.tRenderer, &incl };
+        Il2CppArray *rs = Alive(go) && inKids ? (Il2CppArray *)Invoke(inKids, go, a, &ok) : nullptr;
+        Str others;
+        for (size_t i = 0; rs && i < Len(rs) && i < 16; i++) {
+            void *r = ((void **)Data(rs))[i];
+            void *mat = r && N.R_getSharedMat ? (void *)Invoke(N.R_getSharedMat, r, nullptr, &ok) : nullptr;
+            if (!mat) continue;
+            void *mt = N.M_getMainTex ? (void *)Invoke(N.M_getMainTex, mat, nullptr, &ok) : nullptr;
+            void *sh = getShader ? (void *)Invoke(getShader, mat, nullptr, &ok) : nullptr;
+            if (mt == tex) { line += Fmt(" | %s: ours (%s), shader %s", what, NameOf(r).c_str(), sh ? NameOf(sh).c_str() : "?"); return; }
+            if (others.size() < 120) others += Fmt("%s%s", others.empty() ? "" : ", ", sh ? NameOf(sh).c_str() : "?");
+        }
+        line += Fmt(" | %s: not ours (%d parts: %s)", what, rs ? (int)Len(rs) : 0, others.c_str());
     };
     void *see = RgBallGo();
     void *cur = ReadStaticObj(N.inv_currentBall, N.InvHelper, "_currentBall");
