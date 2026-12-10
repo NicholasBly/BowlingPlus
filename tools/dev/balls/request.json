@@ -1,23 +1,19 @@
 {
- "why": "Storm's weight carousel: the request behind variantItemCode",
+ "why": "Storm's weight carousel: the page's own weight options (virtualItemno, the weight dropdown)",
  "links": [
   "https://www.stormbowling.com/storm-iq-tour-78u-bowling-ball"
  ],
  "log_frames": 0,
  "catalog": false,
  "probe": [
-  "https://storage.googleapis.com/cb-customisations-dev/clients/stormbowling/compare-items/compare-items.mjs?10",
-  "https://storage.googleapis.com/cb-customisations-dev/packages/store-v4-helpers/bundle.v0.26.mjs",
   "https://www.stormbowling.com/storm-iq-tour-78u-bowling-ball"
  ],
  "probe_patterns": [
-  "function ur\\(",
-  "variantItemCode",
-  "radiusOfGyration:",
-  "fieldId",
-  "graphql|/api/|/rest/|/v\\d/",
-  "fetch\\(",
-  "item_?code|itemCode|data-item|variant"
+  "virtualItemno",
+  "<select[^>]*>",
+  "<option[^>]*>\\s*1[0-6]\\b",
+  "data-(?:item|sku|variant)[a-z_-]*=",
+  "swatch[^>]*title=\"1[0-6]"
  ],
- "probe_hits": 5
+ "probe_hits": 4
 }
