@@ -1,5 +1,26 @@
 [
 {
+"id": "202612101715-e07a509",
+"branch": "test",
+"date": "2026-12-10T17:15:53Z",
+"before": "d69d1ba91fc0bf7b6f85d8b41eab2c4684bb4514",
+"after": "e07a509c7b24a8be948ed5e1366c5b9512a59619",
+"commits": [
+{
+"sha": "e07a509c7b24a8be948ed5e1366c5b9512a59619",
+"subject": "Ball pipeline: every RG on a Storm page (which weight)"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 13,
+"removed": 8,
+"features": 0,
+"other": 2
+}
+},
+{
 "id": "202612101656-d69d1ba",
 "branch": "test",
 "date": "2026-12-10T16:56:25Z",
