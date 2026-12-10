@@ -26,5 +26,5 @@ for url in req.get('probe', []):
         print('===== PROBE BODY %s' % re.sub(rb'\s+', b' ', body[:3000]).decode('utf-8', 'replace'))
     for p in pats:
         for m in list(p.finditer(body))[:int(req.get('probe_hits', 6))]:
-            ctx = re.sub(rb'\s+', b' ', body[max(0, m.start() - 400):m.start() + 600]).decode('utf-8', 'replace')
+            ctx = re.sub(rb'\s+', b' ', body[max(0, m.start() - 400):m.start() + int(req.get('probe_after', 600))]).decode('utf-8', 'replace')
             print('===== PROBE HIT %s [%s] at %d: %s' % (url.rsplit('/', 1)[-1][:40], p.pattern.decode(), m.start(), ctx))
