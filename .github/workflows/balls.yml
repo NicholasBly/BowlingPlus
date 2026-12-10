@@ -57,6 +57,13 @@ jobs:
           for f in out/*/fit.txt; do [ -f "$f" ] && { echo "== $f"; cat "$f"; }; done
           du -sh out
 
+      - name: Bars research (the game's balls against their pages)
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          if python3 -c "import json,sys; sys.exit(0 if json.load(open('tools/dev/balls/request.json')).get('bars') else 1)"; then
+            echo "===== BARS BEGIN"; python3 tools/dev/balls/bars_research.py; echo "===== BARS END"
+          fi
+
       - name: Catalog (every ball on the makers' sites)
         if: ${{ github.event_name == 'push' && hashFiles('tools/dev/balls/request.json') != '' }}
         run: |

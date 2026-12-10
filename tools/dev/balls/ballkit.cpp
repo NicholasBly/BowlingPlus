@@ -301,6 +301,7 @@ int main(int argc, char **argv) {
         j.set("ok", Json::Bool_(ok));
         j.set("error", s.error);
         j.set("hook", g.hook); j.set("length", g.length); j.set("power", g.power); j.set("polishing", g.polishing);
+        j.set("hookRaw", g.hookRaw); j.set("lengthRaw", g.lengthRaw);
         j.set("cover", BPCoverName(g.cover));
         printf("%s\n", j.Dump().c_str());
         return ok ? 0 : 1;
