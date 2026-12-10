@@ -84,14 +84,11 @@ def one(outdir, link):
         return res
     with open(os.path.join(d, 'spec.json'), 'w') as f:
         json.dump(spec, f, indent=1)
-    if os.environ.get('BALLS_SHOW_HTML') and page[:1] != b'{':   # the raw page round its rating bars' data (to read them)
+    if os.environ.get('BALLS_SHOW_HTML') and page[:1] != b'{':   # every RG on the page, with what's round it (which weight?)
         import re as _re
-        hits = list(_re.finditer(rb'ITEM_CLICKABLE_FILTERS|[\'"]segment-\d+', page))
-        print('===== HTML %s: %d bytes, matches at %s' % (os.path.basename(d), len(page), [(h.start(), h.group().decode()) for h in hits][:40]))
-        for m in [h for h in hits if h.group() != b'ITEM_CLICKABLE_FILTERS'][:1] + [h for h in hits if h.group() == b'ITEM_CLICKABLE_FILTERS'][2:3]:
-            print('===== HTML %s at %d' % (os.path.basename(d), m.start()))
-            print(page[max(0, m.start() - 100):m.start() + 3000].decode('utf-8', 'replace'))
-            print('===== HTML END')
+        for m in list(_re.finditer(rb'(?i)radius of gyration|\bRG\b|differential|15 ?lb|"weight"', page))[:30]:
+            ctx = _re.sub(rb'<[^>]+>', b' ', page[max(0, m.start() - 150):m.start() + 250])
+            print('===== RG %s at %d: %s' % (os.path.basename(d), m.start(), _re.sub(rb'\s+', b' ', ctx).decode('utf-8', 'replace')))
     if os.environ.get('BALLS_SHOW_LINES') and page[:1] == b'{':   # the parser's view of a Shopify description (to fix a parse)
         rc2, lines, _ = kit('lines', os.path.join(d, 'page.txt'))
         print('===== LINES %s' % os.path.basename(d))
