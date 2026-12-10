@@ -383,6 +383,19 @@ inline Str BPBallInGame(const BPBallSpec &s, const std::vector<Str> &store) {
     return Str();
 }
 
+// A new library ball's id (1..999): never one handed out before while ids are left (the game and BowlingPlus remember
+// a ball by its id: its name, the oil on it, its spot on the approach), so the saved next number and above the
+// highest in use; after 999 the lowest free one. used: the ids in the library; next: the saved next number (0: none).
+// 0 if every id is taken.
+inline int BPNextBallId(const std::vector<int> &used, int next) {
+    int hi = 0;
+    for (int u : used) hi = std::max(hi, u);
+    auto taken = [&](int id) { for (int u : used) if (u == id) return true; return false; };
+    for (int id = std::max(std::max(next, hi + 1), 1); id <= 999; id++) if (!taken(id)) return id;
+    for (int id = 1; id <= 999; id++) if (!taken(id)) return id;
+    return 0;
+}
+
 // ---- finding a ball without a browser: the built-in list (src/BallCatalog.h, from tools/dev/balls/ball_list.csv)
 
 struct BPFoundBall { Str brand, name, url; bool turntable = false, checked = false, exact = false; };   // exact: the search is its name

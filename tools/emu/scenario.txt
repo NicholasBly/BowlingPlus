@@ -83,6 +83,11 @@ bp ballPreview
 bp ballBrands
 bp importBall Storm Concept
 bp ballPreview
+# a removed ball's id isn't handed out again (5, Concept, removed: Storm Bionic gets 6; the game and the oil model
+# remember a ball by its id): ballList's ids
+bp ballRemove 5
+bp importBall Storm Bionic
+bp ballList
 bp ballPresets
 bp set realCore=1
 sleep 8

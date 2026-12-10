@@ -1484,7 +1484,9 @@ static NSArray *BallJson(const Str &s) {
     [self.ballField resignFirstResponder];
     NSString *link = [self.ballField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!link.length) { self.ballStatus.text = @"Type a ball's name or paste its page first, or tap Find a ball."; return; }
-    if (![link containsString:@"/"] && ![link containsString:@".com"] && ![link.lowercaseString hasPrefix:@"http"]) {   // a name: the built-in list
+    NSString *low = link.lowercaseString;
+    BOOL isLink = [low hasPrefix:@"http"] || [low containsString:@"www."] || [low containsString:@".com"] || ([low containsString:@"."] && [low containsString:@"/"]);
+    if (!isLink) {   // a name (even with a slash, Identity B/C/P): the built-in list
         NSArray *hits = BallJson(BFBallFindJson(Str(), StrOf(link)));
         BOOL one = hits.count == 1 || (hits.count > 1 && [hits[0][@"exact"] boolValue] && ![hits[1][@"exact"] boolValue]);
         if (!hits.count) { self.ballStatus.text = [NSString stringWithFormat:@"No ball called \u201C%@\u201D in the list. Tap Find a ball to browse by maker, or paste the link to its page.", link]; return; }

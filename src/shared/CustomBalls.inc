@@ -34,6 +34,7 @@ struct CbEntry { int id = 0; BPBallSpec spec; BPBallGame game; bool custom = fal
 static std::mutex sCbMx;                      // the library, shared with the menu's thread
 static std::vector<CbEntry> sCbList;
 static int sCbActive = 0;                     // the ball in use (0 = none)
+static int sCbNextId = 0;                     // the next library id (never one handed out before: BPNextBallId)
 static bool sCbListRead = false;
 static std::atomic<int> sCbVersion{ 1 };     // bumped by every change to the library
 static std::atomic<int> sCbLookVersion{ 1 }; // bumped when a sheet changes (the game reloads its texture)
@@ -70,6 +71,7 @@ static void CbReadLocked() {                  // balls.json -> sCbList (once)
     bool ok = false;
     Json j = Json::Parse(Str(raw.begin(), raw.end()), &ok);
     sCbActive = j["active"].i();
+    sCbNextId = j["next"].i();
     bool activeFound = false;
     for (const Json &b : j["balls"].items()) {
         CbEntry e;
@@ -91,6 +93,7 @@ static void CbReadLocked() {                  // balls.json -> sCbList (once)
 static bool CbWriteLocked() {
     Json j = Json::Obj(), arr = Json::Arr();
     j.set("active", sCbActive);
+    j.set("next", sCbNextId);
     for (const CbEntry &e : sCbList) {
         Json b = Json::Obj();
         b.set("id", e.id);
@@ -313,8 +316,11 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h) {
     for (const CbEntry &e : sCbList) if (e.spec.url == s.url) id = e.id;   // the same page again: replaced
     if (!id) {
         if ((int)sCbList.size() >= CB_MAX) { j.set("ok", Json::Bool_(false)); j.set("error", Fmt("the library holds %d balls; remove one first", (int)CB_MAX)); return j.Dump(); }
-        for (const CbEntry &e : sCbList) id = std::max(id, e.id);
-        id++;
+        std::vector<int> used;
+        for (const CbEntry &e : sCbList) used.push_back(e.id);
+        id = BPNextBallId(used, sCbNextId);   // a removed ball's id isn't handed out again (its name and oil stay with it)
+        if (!id) { j.set("ok", Json::Bool_(false)); j.set("error", "no ids left in the library; remove a ball first"); return j.Dump(); }
+        sCbNextId = id + 1;
     }
     if (!CbSaveSheetLocked(id, sheet, "sheet") || !CbSaveSheetLocked(id, sheet, "site") ||
         (!ip.empty() && !WriteFile(CbFile(id, "icon.png"), ip.data(), ip.size()))) {
@@ -547,6 +553,22 @@ static void CbLeaveCurrent(void *holder) {
     if (set && N.inv_currentBall) set(N.inv_currentBall, other);
 }
 
+// Every ball of ours in the game's inventory (ids 900001..900999), from its own list.
+static std::vector<void *> CbOurItems(void *holder) {
+    std::vector<void *> out;
+    void *inv = CbInventory(holder);
+    int io = inv ? CbOff(inv, "_items") : -1;
+    void *dict = io >= 0 ? At<void *>(inv, io) : nullptr;
+    int eo = dict ? CbOff(dict, "_entries") : -1, co = dict ? CbOff(dict, "_count") : -1;
+    Il2CppArray *ents = eo >= 0 ? At<Il2CppArray *>(dict, eo) : nullptr;
+    for (int i = 0; ents && co >= 0 && N.item_itemId >= 0 && i < At<int>(dict, co) && (size_t)i < Len(ents); i++) {
+        const unsigned char *e = (const unsigned char *)Data(ents) + 24 * i;   // Entry<int, mdl_Item>
+        void *v = *(const int *)e >= 0 ? *(void *const *)(e + 16) : nullptr;
+        if (v && CbIsOursId(At<int>(v, N.item_itemId))) out.push_back(v);
+    }
+    return out;
+}
+
 // Takes our ball out (leaving Practice, another ball chosen) or any left over from an earlier run.
 static void CbRemoveAll(bool leftovers) {
     void *holder = CbHolder(), *inv = CbInventory(holder);
@@ -556,10 +578,9 @@ static void CbRemoveAll(bool leftovers) {
     if (!rem) return;
     CbLeaveCurrent(holder);
     int n = 0;
-    for (int id = 1; id <= 64; id++) {
-        if (!leftovers && id != sCbLive.id) continue;
-        void *it = CbItemByShop(holder, CB_SHOP_BASE + id);
-        if (!it) continue;
+    std::vector<void *> items = leftovers ? CbOurItems(holder) : std::vector<void *>();
+    if (!leftovers && sCbLive.id) if (void *it = CbItemByShop(holder, CB_SHOP_BASE + sCbLive.id)) items.push_back(it);
+    for (void *it : items) {   // (a list first: removing changes the inventory's own)
         void *a[] = { it };
         if (InvokeBool(rem, inv, a, false)) n++;
     }
@@ -733,6 +754,7 @@ static bool CbAdd(CbLive &l, void *tmpl) {
     if (!shop || sz <= 16) { sCbLastError = "couldn't make a store entry"; return false; }
     memcpy((char *)shop + 16, (char *)tmpl + 16, sz - 16);   // every field after the object header
     CbSetI(shop, "itm_id", CB_SHOP_BASE + l.id);
+    sNames.erase(CB_SHOP_BASE + l.id);   // (Skins.inc's names by id: an older library might have had another ball at this id)
     int no = CbOff(shop, "itm_name");
     if (no >= 0) At<void *>(shop, no) = NewString(l.spec.name.c_str());
     CbSetI(shop, "ifs", 0);   // not for sale

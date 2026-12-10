@@ -621,7 +621,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SetCDM(void *rb, int mode)` | - |
 | `static void *BallBody()` | - |
 
-#### `src/shared/CustomBalls.inc` (54)
+#### `src/shared/CustomBalls.inc` (55)
 
 | Function | What it does |
 |---|---|
@@ -660,6 +660,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void CbInventoryChanged(void *holder, bool save)` | the rack and arsenal refresh; the local copy saved |
 | `static bool CbIsOursId(int sid)` | - |
 | `static void CbLeaveCurrent(void *holder)` | The ball in your hand isn't ours any more: the game's current ball becomes another owned ball. |
+| `static std::vector<void *> CbOurItems(void *holder)` | Every ball of ours in the game's inventory (ids 900001..900999), from its own list. |
 | `static void CbRemoveAll(bool leftovers)` | Takes our ball out (leaving Practice, another ball chosen) or any left over from an earlier run. |
 | `static void *CbTemplate()` | A store ball to copy |
 | `static void CbApplyNumbers(CbLive &l, void *shop)` | our store entry's numbers (Real core decides the RG) |
@@ -1214,7 +1215,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline const char *BPCoverName(int cover)` | - |
 | `inline const char *BPCoverHow(int how)` | - |
 
-#### `src/BallImport.h` (23)
+#### `src/BallImport.h` (24)
 
 | Function | What it does |
 |---|---|
@@ -1236,6 +1237,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline float BPBallShine(const BPBallSpec &s)` | How shiny the ball is, 0..1, from its box finish: the game's 3D ball draws with Legacy Reflective/Diffuse (material cmyk_2_cubemaped, _Re... |
 | `inline Str BPBallMatchKey(const Str &name)` | A ball's name reduced for matching: lower case, letters and digits only, "!Q" as "iq", a Roman numeral word as a number (Phaze II = Phaze... |
 | `inline Str BPBallInGame(const BPBallSpec &s, const std::vector<Str> &store)` | The store's name of the ball the page is about when the game has it (else ""). |
+| `inline int BPNextBallId(const std::vector<int> &used, int next)` | A new library ball's id (1..999): never one handed out before while ids are left (the game and BowlingPlus remember a ball by its id: its... |
 | `inline Str BPCatalogUrl(const BPCatalogBall &b)` | A listed ball's page link. |
 | `inline std::vector<BPCatalogBrand> BPCatalogBrands()` | The brands in the list (Storm first, as the list has them), with how many balls and how many with a 360 view. |
 | `inline std::vector<BPFoundBall> BPCatalogFind(const Str &brand, const Str &query, size_t max = 2000)` | The balls of a brand ("" = every brand) whose name matches the search ("" = all), best first: the name itself, then names starting with i... |
@@ -2309,7 +2311,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int u16(byte[] b, int o) { return (b[o] & 0xff) \| (b[o + 1] & 0xff) << 8; }` | - |
 | `static long u32(byte[] b, int o) { return (b[o] & 0xffL) \| (b[o + 1] & 0xffL) << 8 \| (b[o + 2] & 0xffL) <...` | - |
 
-#### `android/java/com/bowlingplus/Menu.java` (72)
+#### `android/java/com/bowlingplus/Menu.java` (73)
 
 | Function | What it does |
 |---|---|
@@ -2364,6 +2366,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void copy(Button b, String reset, String text)` | - |
 | `static void findBall(final Activity a)` | ---- "Find a ball": the maker, then the ball (the built-in list, BFBallBrandsJson / BFBallFindJson), then the import |
 | `static void showBalls(final Activity a, final org.json.JSONArray balls, String title, boolean withBrand)` | A list of balls with a box that narrows it as you type; picking one imports it. |
+| `static boolean isBallLink(String t)` | A web address rather than a ball's name: http, www., .com, or a dot and a slash (a name can have a slash |
 | `static String filterKey(String t)` | A list entry reduced for the filter box: lower case, letters and digits only, "!q" as "iq" (Storm's !Q balls). |
 | `static void importBall(String link)` | ---- custom balls: the import runs on its own thread (the page, then its photo), the native side does the rest |
 | `static String importBallNow(String link, Found found)` | The whole import, blocking (the menu's thread, or the emulator trial's "importBall"): what to tell the player. |

@@ -1033,6 +1033,12 @@ public final class Menu {
         dlg.show();
     }
 
+    // A web address rather than a ball's name: http, www., .com, or a dot and a slash (a name can have a slash: Identity B/C/P).
+    static boolean isBallLink(String t) {
+        String l = t.toLowerCase(java.util.Locale.ROOT);
+        return l.startsWith("http") || l.contains("www.") || l.contains(".com") || (l.contains(".") && l.contains("/"));
+    }
+
     // A list entry reduced for the filter box: lower case, letters and digits only, "!q" as "iq" (Storm's !Q balls).
     static String filterKey(String t) {
         String l = t.toLowerCase(java.util.Locale.ROOT).replace("!q", "iq");
@@ -1044,7 +1050,7 @@ public final class Menu {
     // ---- custom balls: the import runs on its own thread (the page, then its photo), the native side does the rest
     static void importBall(String link) {
         if (link.isEmpty()) { setText(ballStatus, "Type a ball's name or paste its page first, or tap Find a ball."); return; }
-        if (!link.contains("/") && !link.contains(".com") && !link.toLowerCase(java.util.Locale.ROOT).startsWith("http")) {   // a name: the built-in list
+        if (!isBallLink(link)) {   // a name (even with a slash, Identity B/C/P): the built-in list
             try {
                 org.json.JSONArray hits = new org.json.JSONArray(N.call("ballFind", "\n" + link));
                 boolean one = hits.length() == 1 || (hits.length() > 1 && hits.getJSONObject(0).optBoolean("exact") && !hits.getJSONObject(1).optBoolean("exact"));
@@ -1066,7 +1072,7 @@ public final class Menu {
 
     // The whole import, blocking (the menu's thread, or the emulator trial's "importBall"): what to tell the player.
     static String importBallNow(String link, Found found) {
-        if (!link.contains("/") && !link.contains(".com") && !link.toLowerCase(java.util.Locale.ROOT).startsWith("http")) {   // a name (the emulator trial): the built-in list
+        if (!isBallLink(link)) {   // a name (the emulator trial): the built-in list
             try {
                 org.json.JSONArray hits = new org.json.JSONArray(N.call("ballFind", "\n" + link));
                 if (hits.length() == 0) return "No ball called \u201C" + link + "\u201D in the list.";

@@ -158,14 +158,25 @@ int main() {
     ok(inGame("Hammer", "Phaze II").empty(), "another maker's ball with a store name isn't refused (the game's balls are Storm's and Roto Grip's)");
     ok(inGame("Storm", "Son!Q") == "Son!Q" && inGame("Storm", "Super SoniQ") == "Super Son!Q", "Son!Q");
 
+    // ---- library ids are never handed out twice (the game and BowlingPlus remember things by a ball's id: its name,
+    // its oil, its spot on the approach), even after a ball is removed
+    ok(BPNextBallId({}, 0) == 1, "the first ball is 1");
+    ok(BPNextBallId({ 1, 2, 3 }, 4) == 4, "then the next number");
+    ok(BPNextBallId({ 1, 2 }, 4) == 4, "a removed ball's number (3) isn't used again");
+    ok(BPNextBallId({ 1, 2 }, 0) == 3, "(an old library with no saved next number: after the highest)");
+    ok(BPNextBallId({ 1, 2, 998 }, 999) == 999 && BPNextBallId({ 1, 2, 999 }, 1000) == 3, "after 999 it starts again at the lowest free");
+    std::vector<int> full;
+    for (int i = 1; i <= 999; i++) full.push_back(i);
+    ok(BPNextBallId(full, 1000) == 0, "none left: 0");
+
     // ---- finding a ball in the app (the built-in list from tools/dev/balls/ball_list.csv): brand, then name, or a search
     std::vector<BPFoundBall> storm = BPCatalogFind("Storm", "");
-    bool concept = false, pitch = false;
+    bool conceptOk = false, pitch = false;
     for (const BPFoundBall &b : storm) {
-        if (b.name == "Concept") concept = b.url == "https://www.stormbowling.com/storm-concept-bowling-ball" && b.turntable;
+        if (b.name == "Concept") conceptOk = b.url == "https://www.stormbowling.com/storm-concept-bowling-ball" && b.turntable;
         if (b.name == "Pitch Black") pitch = true;
     }
-    ok(storm.size() > 15 && concept, "Storm's balls are listed, Concept with its link and its 360 view");
+    ok(storm.size() > 15 && conceptOk, "Storm's balls are listed, Concept with its link and its 360 view");
     ok(!pitch, "...but not a ball the game has (Pitch Black)");
     std::vector<BPFoundBall> f = BPCatalogFind("", "concept");
     ok(!f.empty() && f[0].brand == "Storm" && f[0].name == "Concept" && f[0].exact, "a search for 'concept' finds Storm Concept first (its exact name)");

@@ -174,8 +174,17 @@ static OwBall *OwCurrentBall() {
         ow::BallOilClear(it->second.oil);
     }
     OwBall &b = it->second;
+    bool custom = sCbLive.id && id == CB_SHOP_BASE + sCbLive.id;   // the custom ball in use: its name from its spec sheet
+    if (b.known && custom && b.name != sCbLive.spec.name) {
+        // a custom ball under an id another custom ball had (a library from before ids stopped being reused): not
+        // that ball's name, type or oil
+        OwLog("ball oil: %s is a different custom ball from %s (same id): starts clean", sCbLive.spec.name.c_str(), b.name.c_str());
+        b = OwBall();
+        ow::BallOilClear(b.oil);
+        sNames.erase(id);
+    }
     if (!b.known) {
-        b.name = ItemName(item);
+        b.name = custom ? sCbLive.spec.name : ItemName(item);
         if (!b.name.empty()) {                              // the store data may not be ready yet: try again later
             OwYoursLoad();
             auto y = sOwYours.find(b.name);
