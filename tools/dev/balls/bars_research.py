@@ -66,7 +66,8 @@ def main():
     req = json.load(open(os.path.join(HERE, 'request.json')))
     w = csv.writer(sys.stdout)
     w.writerow(['name', 'game_hook', 'game_length', 'game_power', 'game_polishing', 'link', 'cover', 'coverstock', 'finish', 'rg', 'diff', 'asym',
-                'imp_hook', 'imp_length', 'imp_hook_raw', 'imp_length_raw'] + [b.lower().replace(' ', '_') for b in BARS])
+                'imp_hook', 'imp_length', 'imp_hook_raw', 'imp_length_raw'] + [b.lower().replace(' ', '_') for b in BARS] +
+               ['page_lb', 'w_lb', 'w_rg', 'w_diff', 'w_asym', 'w_hook', 'w_length', 'w_hook_raw', 'w_length_raw'])
     for name, gh, gl, gp, gpol in req.get('bars', []):
         for pre in ('storm', 'roto-grip', '900-global'):
             url = 'https://www.stormbowling.com/%s-%s-bowling-ball' % (pre, slug(name))
@@ -79,9 +80,20 @@ def main():
                 p = json.loads(r.stdout)
             except ValueError:
                 p = {}
+            q = {}
+            if p.get('weightsUrl'):   # the store's every-weight numbers, as the phone uses them (the 15 lb ball)
+                try:
+                    rq = urllib.request.Request(p['weightsUrl'], data=p['weightsBody'].encode(), headers={
+                        'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'})
+                    open('/tmp/bars_weights.json', 'wb').write(urllib.request.urlopen(rq, timeout=30).read())
+                    r2 = subprocess.run([KIT, 'parse', url, '/tmp/bars_page.txt', '/tmp/bars_weights.json'], capture_output=True, text=True)
+                    q = json.loads(r2.stdout)
+                except Exception:
+                    q = {}
             b = bars(page)
             w.writerow([name, gh, gl, gp, gpol, url, p.get('cover'), p.get('coverstock'), p.get('finish'), p.get('rg'), p.get('diff'), p.get('asym'),
-                        p.get('hook'), p.get('length'), p.get('hookRaw'), p.get('lengthRaw')] + ['%.2f' % b[x] if x in b else '' for x in BARS])
+                        p.get('hook'), p.get('length'), p.get('hookRaw'), p.get('lengthRaw')] + ['%.2f' % b[x] if x in b else '' for x in BARS] +
+                       [p.get('specLb'), q.get('specLb'), q.get('rg'), q.get('diff'), q.get('asym'), q.get('hook'), q.get('length'), q.get('hookRaw'), q.get('lengthRaw')])
             sys.stdout.flush()
             break
         time.sleep(0.5)
