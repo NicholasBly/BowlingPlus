@@ -1,5 +1,26 @@
 [
 {
+"id": "202612101759-ed41078",
+"branch": "test",
+"date": "2026-12-10T17:59:53Z",
+"before": "3dd22a0cdb437ba3294c3ac615c794605e27f716",
+"after": "ed41078bb18fb9e8f8f4d0ab804756b1f701cb1d",
+"commits": [
+{
+"sha": "ed41078bb18fb9e8f8f4d0ab804756b1f701cb1d",
+"subject": "Ball pipeline: a probe step (fetch an address, print the text round each match)"
+}
+],
+"badges": {},
+"summary": {
+"files": 3,
+"added": 41,
+"removed": 2,
+"features": 0,
+"other": 3
+}
+},
+{
 "id": "202612101757-3dd22a0",
 "branch": "test",
 "date": "2026-12-10T17:57:54Z",
