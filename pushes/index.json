@@ -1,5 +1,32 @@
 [
 {
+"id": "202612100453-32db42f",
+"branch": "test",
+"date": "2026-12-10T04:53:37Z",
+"before": "065fead8d44e251c46613033ea2c36e1547d86e6",
+"after": "32db42fb3225b202d7ae97cf4f398728d36e3215",
+"commits": [
+{
+"sha": "844b2053a1678ee5436982d7763e463c77fc5596",
+"subject": "Storm 360 balls: back to 1956c20's texture code (the cap fill didn't fix the grey circle or the blur)"
+},
+{
+"sha": "32db42fb3225b202d7ae97cf4f398728d36e3215",
+"subject": "Ball texture pipeline (balls.yml) and research for ball shine; Signulous gets a dot-free build name"
+}
+],
+"badges": {
+"run-connection-test": 3
+},
+"summary": {
+"files": 12,
+"added": 591,
+"removed": 131,
+"features": 1,
+"other": 13
+}
+},
+{
 "id": "202612090316-065fead",
 "branch": "test",
 "date": "2026-12-09T03:16:01Z",
