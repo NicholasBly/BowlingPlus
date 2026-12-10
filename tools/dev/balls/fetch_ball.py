@@ -86,9 +86,9 @@ def one(outdir, link):
         json.dump(spec, f, indent=1)
     if os.environ.get('BALLS_SHOW_HTML') and page[:1] != b'{':   # the raw page round its rating bars' data (to read them)
         import re as _re
-        for m in list(_re.finditer(rb'segment-\d+', page))[:1] + list(_re.finditer(rb'createSlidersFromFilters\(', page))[1:3]:
+        for m in list(_re.finditer(rb'ITEM_CLICKABLE_FILTERS', page))[:2]:
             print('===== HTML %s at %d' % (os.path.basename(d), m.start()))
-            print(page[max(0, m.start() - 1500):m.start() + 1500].decode('utf-8', 'replace'))
+            print(page[max(0, m.start() - 100):m.start() + 3000].decode('utf-8', 'replace'))
             print('===== HTML END')
     if os.environ.get('BALLS_SHOW_LINES') and page[:1] == b'{':   # the parser's view of a Shopify description (to fix a parse)
         rc2, lines, _ = kit('lines', os.path.join(d, 'page.txt'))
