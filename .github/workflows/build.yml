@@ -28,6 +28,9 @@ on:
       - ".github/workflows/emulator.yml"
       - "tools/diffview/**"            # the diff viewer (diffview.yml) has its own workflow
       - "tools/dev/research/**"        # research requests (research.yml)
+      - "tools/dev/balls/**"           # the ball tools and the texture pipeline (balls.yml)
+      - ".github/workflows/balls.yml"
+      - ".github/workflows/research.yml"
       - ".github/workflows/diffview.yml"
   release:
     types: [published]     # publishing a GitHub release builds it and attaches its files
@@ -114,11 +117,13 @@ jobs:
           fi
           curl -fL --retry 3 -o "$RUNNER_TEMP/game.ipa" "$URL"
           VER="$(sed -n 's/^Version: //p' control)"
-          # a test build's name carries its date and time (Eastern), e.g. BowlingPlus-1_8_2_12.08.26_1007.ipa, so each
-          # build is told apart; a release keeps the plain BowlingPlus-<version>.ipa the release step attaches
+          # a test build's name carries its date and time (Eastern), e.g. BowlingPlus-1_8_2_12_08_26_1007.ipa, so each
+          # build is told apart; a release keeps the plain BowlingPlus-<version>.ipa the release step attaches.
+          # Only letters, digits, - and _ before .ipa: Signulous renamed 12.08.26 to 12_08_26 and that build never
+          # showed in its app (December 2026), so the name is already what Signulous keeps.
           NAME="BowlingPlus-$VER.ipa"
           if [ "$EVENT" != "release" ] && [ -z "$TAG_INPUT" ]; then
-            NAME="BowlingPlus-${VER//./_}_$(TZ=America/New_York date '+%m.%d.%y_%H%M').ipa"
+            NAME="BowlingPlus-${VER//./_}_$(TZ=America/New_York date '+%m_%d_%y_%H%M').ipa"
           fi
           echo "IPA name: $NAME"
           python3 tools/inject_ipa.py "$RUNNER_TEMP/game.ipa" out/BowlingPlus.dylib "out/$NAME"

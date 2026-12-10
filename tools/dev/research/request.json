@@ -1,18 +1,7 @@
 {
- "why": "Custom balls: the game's DLC texture cache (to hand it our sheet and icon, so no white flash), the rack's slot limit, and a Storm turntable (Ion Max Pearl) for the full-ball texture",
- "pages": [
-  "https://www.stormbowling.com/storm-ion-max-pearl-bowling-ball"
- ],
- "game": false,
- "code_classes": [
-  "DLCMemoryCash",
-  "Models.mdl_Shop_Item$$getDLC",
-  "ItemsVisualData$$GetItemDataByID",
-  "LoadDLCIconuGUI$$LoadIconForItem",
-  "LoadDLCIconuGUI$$PrepareImage",
-  "LoadDLCContentTexture$$loadTextureForItem",
-  "InventaryData$$InitBallsOnReturner",
-  "Bowling.GUI.ArsenalBallManager$$SetupLockedSlots"
- ],
- "dump_classes": "^(DLCMemoryCash|ItemsVisualData|mdl_DLS_Item|DLCClientManager|mdl_Shop_Item_RackSpot|ArsenalBallManager|BallOnReturnerInfo|ReleaseManager|InventoryHelper)$"
+ "why": "Custom balls: the ball material's shader and its numbers (how shiny a ball is, whether the texture's alpha sets the shine), so a custom ball's shine can follow its finish",
+ "pages": [],
+ "game": true,
+ "code_classes": [],
+ "dump_classes": ""
 }

@@ -1220,7 +1220,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline Json BPBallSpecJson(const BPBallSpec &s)` | - |
 | `inline BPBallSpec BPBallSpecFrom(const Json &j)` | - |
 
-#### `src/BallTexture.h` (15)
+#### `src/BallTexture.h` (16)
 
 | Function | What it does |
 |---|---|
@@ -1238,6 +1238,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline BPImage BPBallSheetFromTurntable(const BPBallTurntable &T, const float front[3], const float up[3], ...` | - |
 | `inline BPImage BPBallSheetFromWrap(const BPImage &img, const float front[3], const float up[3])` | A flat design wrapped round the ball (your own picture that isn't a ball photo): longitude across, latitude down. |
 | `inline void BPBallUVAt(const float d[3], float &u, float &v)` | Where a direction (OBJ frame, unit) is on one ball half of the sheet (u in 0.5..1, v up) |
+| `inline void BPBallRenderView(const uint8_t *sheet, int size, const float fwd[3], const float up[3], float R...` | The sheet (RGBA, size x size) on a sphere of radius R pixels in the middle of out (RGBA, w x h, see-through around it), seen with the bal... |
 | `inline void BPBallPreviewRender(const uint8_t *sheet, int size, float angle, uint8_t *out, int w, int h)` | One frame of the menu's spinning ball: the sheet (RGBA, size x size) on a lit sphere turned by angle (radians) round its up axis, the pho... |
 
 #### `src/Bridge.mm` (2)

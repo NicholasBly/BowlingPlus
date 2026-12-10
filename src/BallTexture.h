@@ -400,15 +400,14 @@ inline void BPBallUVAt(const float d[3], float &u, float &v) {
     }
 }
 
-// One frame of the menu's spinning ball: the sheet (RGBA, size x size) on a lit sphere turned by angle (radians) round
-// its up axis, the photo's front facing you at 0. out: RGBA (w x h), see-through around the ball.
-inline void BPBallPreviewRender(const uint8_t *sheet, int size, float angle, uint8_t *out, int w, int h) {
-    static const float front[3] = { 0, 0, -1 }, up[3] = { 0, 1, 0 };
-    const float rt[3] = { up[1] * front[2] - up[2] * front[1], up[2] * front[0] - up[0] * front[2], up[0] * front[1] - up[1] * front[0] };
-    float c = cosf(angle), s = sinf(angle);
-    float fa[3], ra[3];
-    for (int q = 0; q < 3; q++) { fa[q] = c * front[q] + s * rt[q]; ra[q] = c * rt[q] - s * front[q]; }
-    float R = std::min(w, h) * 0.46f, cx = w * 0.5f, cy = h * 0.5f;
+// The sheet (RGBA, size x size) on a sphere of radius R pixels in the middle of out (RGBA, w x h, see-through around
+// it), seen with the ball's direction fwd (OBJ frame, unit) facing you and up at the top of the picture (at right
+// angles to fwd); what's on the picture's right is up x fwd, as in the sheet builders. lit: the menu's light (a lamp
+// at the upper left and a highlight); else the sheet's colours as they are (to set against a photo).
+inline void BPBallRenderView(const uint8_t *sheet, int size, const float fwd[3], const float up[3], float R, bool lit,
+                             uint8_t *out, int w, int h) {
+    const float ra[3] = { up[1] * fwd[2] - up[2] * fwd[1], up[2] * fwd[0] - up[0] * fwd[2], up[0] * fwd[1] - up[1] * fwd[0] };
+    float cx = w * 0.5f, cy = h * 0.5f;
     const float L[3] = { -0.45f, 0.55f, 0.70f };   // light from the upper left, in front
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
@@ -417,17 +416,28 @@ inline void BPBallPreviewRender(const uint8_t *sheet, int size, float angle, uin
             if (rr >= 1.f) { p[0] = p[1] = p[2] = p[3] = 0; continue; }
             float nz = sqrtf(1.f - rr);
             float d[3];
-            for (int q = 0; q < 3; q++) d[q] = nx * ra[q] + ny * up[q] + nz * fa[q];
+            for (int q = 0; q < 3; q++) d[q] = nx * ra[q] + ny * up[q] + nz * fwd[q];
             float u, v;
             BPBallUVAt(d, u, v);
             float tx = u * size - 0.5f, ty = (1.f - v) * size - 0.5f;
             int ix = std::min(std::max((int)tx, 0), size - 1), iy = std::min(std::max((int)ty, 0), size - 1);
             const uint8_t *t = sheet + ((size_t)iy * size + ix) * 4;
             float lam = std::max(0.f, nx * L[0] + ny * L[1] + nz * L[2]);
-            float spec = powf(std::max(0.f, nx * L[0] + ny * L[1] + nz * L[2]), 40.f) * 0.35f;
-            float shade = 0.38f + 0.70f * lam;
+            float spec = lit ? powf(lam, 40.f) * 0.35f : 0.f;
+            float shade = lit ? 0.38f + 0.70f * lam : 1.f;
             for (int q = 0; q < 3; q++) p[q] = (uint8_t)std::min(255.f, t[q] * shade + 255.f * spec);
             float edge = std::min(1.f, (1.f - sqrtf(rr)) * R);   // a soft edge, one pixel wide
             p[3] = (uint8_t)(255.f * edge);
         }
+}
+
+// One frame of the menu's spinning ball: the sheet (RGBA, size x size) on a lit sphere turned by angle (radians) round
+// its up axis, the photo's front facing you at 0. out: RGBA (w x h), see-through around the ball.
+inline void BPBallPreviewRender(const uint8_t *sheet, int size, float angle, uint8_t *out, int w, int h) {
+    static const float front[3] = { 0, 0, -1 }, up[3] = { 0, 1, 0 };
+    const float rt[3] = { up[1] * front[2] - up[2] * front[1], up[2] * front[0] - up[0] * front[2], up[0] * front[1] - up[1] * front[0] };
+    float c = cosf(angle), s = sinf(angle);
+    float fa[3];
+    for (int q = 0; q < 3; q++) fa[q] = c * front[q] + s * rt[q];
+    BPBallRenderView(sheet, size, fa, up, std::min(w, h) * 0.46f, true, out, w, h);
 }

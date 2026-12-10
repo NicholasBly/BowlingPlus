@@ -151,6 +151,61 @@ def main():
             print(line)
     print('  sizes:', ', '.join(f'{w}x{h} {f}: {n}' for (w, h, f), n in sorted(sizes.items(), key=lambda kv: -kv[1])))
 
+    print('\n== ball materials: the shader and its numbers (how shiny a ball is; whether the sheet\'s alpha counts)')
+    shader_names = {}
+    def shader_name(pptr):
+        pid = pptr.get('m_PathID') if isinstance(pptr, dict) else None
+        if not pid:
+            return '?'
+        if pid in shader_names:
+            return shader_names[pid]
+        nm = '?'
+        for o in by_type.get('Shader', []):
+            if o.path_id == pid:
+                try:
+                    d = o.read()
+                    pf = getattr(d, 'm_ParsedForm', None)
+                    nm = getattr(pf, 'm_Name', None) or getattr(d, 'm_Name', None) or '?'
+                except Exception as e:
+                    nm = f'? ({e})'
+                break
+        else:
+            nm = f'(in another file, path {pid})'
+        shader_names[pid] = nm
+        return nm
+    shown = 0
+    for obj in by_type.get('Material', []):
+        try:
+            tt = obj.read_typetree()
+        except Exception:
+            continue
+        name = tt.get('m_Name', '')
+        if not re.search(r'(?i)ball|sphere|shar|bowl|arsenal|returner', name):
+            continue
+        sp = tt.get('m_SavedProperties', {})
+        def pairs(key):
+            v = sp.get(key, [])
+            return [(p[0], p[1]) if isinstance(p, (list, tuple)) else (p.get('first'), p.get('second')) for p in v]
+        floats = ', '.join(f'{k}={v:.3g}' for k, v in pairs('m_Floats') if isinstance(v, (int, float)))
+        colors = ', '.join(f"{k}=({v.get('r', 0):.2f},{v.get('g', 0):.2f},{v.get('b', 0):.2f},{v.get('a', 0):.2f})" for k, v in pairs('m_Colors') if isinstance(v, dict))
+        texs = ', '.join(k for k, v in pairs('m_TexEnvs') if isinstance(v, dict) and (v.get('m_Texture') or {}).get('m_PathID'))
+        kw = tt.get('m_ShaderKeywords') or ' '.join(tt.get('m_ValidKeywords') or [])
+        print(f'  {name}: shader {shader_name(tt.get("m_Shader"))} | floats {floats} | colours {colors} | textures {texs} | keywords {kw}')
+        shown += 1
+        if shown > 60:
+            break
+    print('  shaders in the game named like a lit or reflective look:')
+    for o in by_type.get('Shader', []):
+        try:
+            d = o.read()
+            pf = getattr(d, 'm_ParsedForm', None)
+            nm = getattr(pf, 'm_Name', None) or getattr(d, 'm_Name', '')
+            props = [p.m_Name for p in getattr(getattr(pf, 'm_PropInfo', None), 'm_Props', [])] if pf else []
+        except Exception:
+            continue
+        if re.search(r'(?i)ball|spec|reflect|gloss|shin|cube|matcap|standard|mobile', nm or ''):
+            print(f'    {nm}: properties {", ".join(props)[:400]}')
+
     print('\n== LoadDLCContentTexture components (the half-sheet offset)')
     scripts = {}
     for obj in by_type.get('MonoScript', []):

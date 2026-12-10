@@ -150,6 +150,8 @@ def main():
         print(f"::error::Signulous sent an unexpected reply: {clean(text)[:200]}")
         return 1
 
+    # the whole reply (UDID masked), so a build that says success but never shows in the app can be looked into
+    print(f"Signulous replied: {clean(json.dumps(j))[:600]}")
     if isinstance(j, dict) and j.get("status") == "success" and j.get("message"):
         print(f"Signulous signed it: {clean(str(j['message']))}")
         print("Open the Signulous app on your device to install it.")
