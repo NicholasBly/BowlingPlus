@@ -1,5 +1,26 @@
 [
 {
+"id": "202612101801-572fd76",
+"branch": "test",
+"date": "2026-12-10T18:01:42Z",
+"before": "ed41078bb18fb9e8f8f4d0ab804756b1f701cb1d",
+"after": "572fd760ebff6c06ea9abefea01d72c0c01ba30e",
+"commits": [
+{
+"sha": "572fd760ebff6c06ea9abefea01d72c0c01ba30e",
+"subject": "Ball pipeline: probe step name without a colon"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 2,
+"removed": 2,
+"features": 0,
+"other": 2
+}
+},
+{
 "id": "202612101759-ed41078",
 "branch": "test",
 "date": "2026-12-10T17:59:53Z",
