@@ -1,5 +1,26 @@
 [
 {
+"id": "202612101654-1c24621",
+"branch": "test",
+"date": "2026-12-10T16:54:05Z",
+"before": "4c9f73c8e76b93eb408354e2ebd7af880c24d8dc",
+"after": "1c24621af55a864e96c0f8b8c9b17378237c02bd",
+"commits": [
+{
+"sha": "1c24621af55a864e96c0f8b8c9b17378237c02bd",
+"subject": "Ball pipeline: every place Storm's page names the bars' data"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 4,
+"removed": 2,
+"features": 0,
+"other": 2
+}
+},
+{
 "id": "202612101652-4c9f73c",
 "branch": "test",
 "date": "2026-12-10T16:52:08Z",
