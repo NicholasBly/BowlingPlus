@@ -1,5 +1,26 @@
 [
 {
+"id": "202612101828-4200da7",
+"branch": "test",
+"date": "2026-12-10T18:28:48Z",
+"before": "267528fb43a47286f422c6ef1d661e6b1da01c16",
+"after": "4200da7f62ef69d6ce4313bbb35823793cd02c8c",
+"commits": [
+{
+"sha": "4200da7f62ef69d6ce4313bbb35823793cd02c8c",
+"subject": "Docs: Storm's product search (every weight's RG), changelog"
+}
+],
+"badges": {},
+"summary": {
+"files": 3,
+"added": 19,
+"removed": 4,
+"features": 0,
+"other": 3
+}
+},
+{
 "id": "202612101819-267528f",
 "branch": "test",
 "date": "2026-12-10T18:19:08Z",
