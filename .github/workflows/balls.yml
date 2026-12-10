@@ -64,6 +64,10 @@ jobs:
             echo "===== BARS BEGIN"; python3 tools/dev/balls/bars_research.py; echo "===== BARS END"
           fi
 
+      - name: Probe (research: addresses in request.json "probe")
+        if: ${{ github.event_name == 'push' }}
+        run: python3 tools/dev/balls/probe.py
+
       - name: Catalog (every ball on the makers' sites)
         if: ${{ github.event_name == 'push' && hashFiles('tools/dev/balls/request.json') != '' }}
         run: |
