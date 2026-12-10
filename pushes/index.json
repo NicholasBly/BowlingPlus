@@ -1,5 +1,28 @@
 [
 {
+"id": "202612101724-3440bc0",
+"branch": "test",
+"date": "2026-12-10T17:24:16Z",
+"before": "e07a509c7b24a8be948ed5e1366c5b9512a59619",
+"after": "3440bc0f20e07949654ec6026a944a2da1cab8c5",
+"commits": [
+{
+"sha": "3440bc0f20e07949654ec6026a944a2da1cab8c5",
+"subject": "Ball import: ask for the 15 lb RG when Storm lists a 12 lb ball's; Tour-ethane is urethane"
+}
+],
+"badges": {
+"copy-debug-info": 3
+},
+"summary": {
+"files": 9,
+"added": 74,
+"removed": 19,
+"features": 1,
+"other": 19
+}
+},
+{
 "id": "202612101715-e07a509",
 "branch": "test",
 "date": "2026-12-10T17:15:53Z",
