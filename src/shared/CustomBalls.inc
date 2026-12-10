@@ -955,11 +955,96 @@ static void CbCoreTick(bool practice) {
 
 static void CbProbeTick();   // (below: what the game draws the ball in use with)
 
+// The game rebuilds its store (ItemHolder.SetShopItems: a new list from its server, as when it reconnects coming back
+// from the background) and can rebuild its inventory: ours is in neither then, and the physics finds no store entry
+// for the ball in your hand (RunPsycsTest.setBallPhysParams -> BallDescription.getCenterMass throws every step: the
+// ball stops at the line). Our entry, and our ball if it went too, are put back. True when anything was.
+static int sCbStorePutBacks = 0, sCbItemPutBacks = 0;
+static double sCbRepairHold = 0;               // (emulator trial: no putting back until then, to see the bug)
+static bool CbKeepInGame() {
+    if (BFNow() < sCbRepairHold) return false;
+    void *holder = CbHolder(), *inv = CbInventory(holder), *list = ShopItemsList(), *shop = sCbLive.shop.get();
+    if (!holder || !inv || !list || !shop || !sCbLive.id) return false;
+    int sid = CB_SHOP_BASE + sCbLive.id;
+    bool fixed = false, ok = false;
+    if (!FindShopItem(sid)) {
+        static const MethodInfo *ladd = nullptr;
+        if (!ladd) ladd = FindMethod(ClassOf(list), "Add", 1, nullptr, nullptr);
+        void *a[] = { shop };
+        if (ladd) Invoke(ladd, list, a, &ok);
+        if (ok && FindShopItem(sid)) {
+            sCbStorePutBacks++; fixed = true;
+            BFLog("custom ball %d (%s): the game rebuilt its store (back from the background?): its entry put back", sCbLive.id, sCbLive.spec.name.c_str());
+        }
+    }
+    if (!CbItemByShop(holder, sid)) {
+        static const MethodInfo *clone = nullptr, *addItem = nullptr;
+        if (!clone) clone = FindMethod(ClassOf(inv), "CloneShopBall", 2, nullptr, nullptr);
+        if (!addItem) addItem = FindMethod(ClassOf(inv), "AddItem", 1, nullptr, nullptr);
+        int pid = 0;
+        void *a2[] = { shop, &pid };
+        void *item = clone ? (void *)Invoke(clone, inv, a2, &ok) : nullptr;
+        if (item && addItem) {
+            CbKeepRelease(sCbLive);   // (its release settings, from the old one)
+            if (sCbLive.rel.set) {
+                CbSetI(item, "spinType", sCbLive.rel.spin); CbSetF(item, "axisTilt", sCbLive.rel.tilt);
+                CbSetF(item, "axisRotation", sCbLive.rel.rot); CbSetF(item, "RPM", sCbLive.rel.rpm);
+            }
+            void *a3[] = { item };
+            Invoke(addItem, inv, a3, &ok);
+            if (ok) {
+                sCbLive.item.set(item);
+                sCbItemPutBacks++; fixed = true;
+                CbInventoryChanged(holder, false);
+                BFLog("custom ball %d (%s): the game rebuilt its inventory: the ball put back", sCbLive.id, sCbLive.spec.name.c_str());
+            }
+        }
+    }
+    return fixed;
+}
+
+// Emulator trial: the game's own store rebuild (SetShopItems with its list less ours), as when it reconnects, on the
+// game's thread; no putting back for holdSeconds (to see what it did). BFBallTestStoreRebuild asks for it.
+static std::atomic<int> sCbTestRebuild{ -1 };
+static void CbTestRebuildTick() {
+    int hold = sCbTestRebuild.exchange(-1);
+    if (hold < 0) return;
+    void *holder = CbHolder(), *list = ShopItemsList();
+    static const MethodInfo *setItems = nullptr;
+    if (!setItems && holder) setItems = FindMethod(ClassOf(holder), "SetShopItems", 1, nullptr, nullptr);
+    ListView lv;
+    if (!holder || !list || !setItems || !ReadList(list, lv)) { BFLog("store rebuild test: the game's store isn't ready"); return; }
+    Il2CppClass *lk = ClassOf(list);
+    void *fresh = NewObject(lk);
+    const MethodInfo *ctor = FindMethod(lk, ".ctor", 0, nullptr, nullptr), *add = FindMethod(lk, "Add", 1, nullptr, nullptr);
+    bool ok = false;
+    if (fresh && ctor) Invoke(ctor, fresh, nullptr, &ok);
+    if (!ok || !add) { BFLog("store rebuild test: couldn't make a list"); return; }
+    int kept = 0;
+    for (int i = 0; i < lv.size; i++) {
+        void *it = lv.items[i];
+        int io = it ? CbOff(it, "itm_id") : -1;
+        if (!it || (io >= 0 && CbIsOursId(At<int>(it, io)))) continue;
+        void *a[] = { it };
+        Invoke(add, fresh, a);
+        kept++;
+    }
+    void *a[] = { fresh };
+    Invoke(setItems, holder, a, &ok);
+    sCbRepairHold = BFNow() + hold;
+    BFLog("store rebuild test: SetShopItems with %d entries (ours left out) %s; putting back held %d s", kept, ok ? "done" : "failed", hold);
+}
+Str BFBallTestStoreRebuild(int holdSeconds) {
+    sCbTestRebuild = holdSeconds < 0 ? 0 : holdSeconds;
+    return "asked";
+}
+
 // Every frame: the ball in use into the game in Practice, out of it otherwise; its look; Real core.
 static void CustomBallsTick() {
     if (!sSettled) return;
     if (!sCbCleaned) { void *h = CbHolder(); if (!h) return; sCbCleaned = true; CbRemoveAll(true); }   // a crash in Practice can leave ours in the local copy
     bool practice = InPracticeOil();
+    CbTestRebuildTick();
     CbCoreTick(practice);
     int ver = sCbVersion.load(), look = sCbLookVersion.load();
     if (ver != sCbLiveVersion) {                   // the library changed: take ours out, read which is in use
@@ -1017,6 +1102,10 @@ static void CustomBallsTick() {
         sCbLastReal = gBF.realCore;
     }
     if (!sCbPresent) return;
+    if (sFrame % 15 == 0 && CbKeepInGame()) {   // the game rebuilt its store / inventory: ours back in both
+        sNeedRackRefresh = true;
+        if (sCbCoreItem) CbCoreRestore();          // (Real core: the rebuilt store's entries get theirs again)
+    }
     void *shop = sCbLive.shop.get(), *item = sCbLive.item.get();
     if (shop && gBF.realCore != sCbLastReal) { sCbLastReal = gBF.realCore; CbApplyNumbers(sCbLive, shop); }   // follows Real core
     if (look != sCbLiveLook) {                     // your own picture or the website's again: the game reloads it
@@ -1097,10 +1186,10 @@ static void CbProbeTick() {
 // Copy debug info's line.
 static Str CustomBallsLine() {
     return Fmt("1.8.2 custom balls: in use %d (%s) %s, rack %s | added %d, taken out %d, left over %d, rack full %d, fails %d%s%s | "
-               "in-game balls refused %d, store names %d, shine fixes %d | look: %s | "
+               "put back after the game rebuilt its store %d, its inventory %d | in-game balls refused %d, store names %d, shine fixes %d | look: %s | "
                "skin cache sets %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
                sCbLive.id, sCbLive.id ? sCbLive.spec.name.c_str() : "-", sCbPresent ? "in the arsenal" : "not in the arsenal",
                !sCbLive.rackChecked ? "not checked" : sCbLive.onRack ? "on it" : "full", sCbAdds, sCbRemovals, sCbLeftovers, sCbRackFulls,
-               sCbFails, sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbRefused, (int)sCbStoreLive.size(), sCbShineFixes, sCbProbe.empty() ? "-" : sCbProbe.c_str(), sCbCacheSets, gBF.realCore ? "on" : "off",
+               sCbFails, sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbStorePutBacks, sCbItemPutBacks, sCbRefused, (int)sCbStoreLive.size(), sCbShineFixes, sCbProbe.empty() ? "-" : sCbProbe.c_str(), sCbCacheSets, gBF.realCore ? "on" : "off",
                sCbCoreLine.c_str(), (int)sCbCoreOrig.size(), sCbCoreWrites, sCbTensorSets);
 }

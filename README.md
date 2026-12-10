@@ -136,6 +136,7 @@ Then sign/install `BowlingPlus.ipa`.
 
 Short version below. Full list in [CHANGELOG.md](CHANGELOG.md).
 
+- **2.0.1:** Fixed: a custom ball froze at the line after the game came back from the background.
 - **2.0.0:** Custom balls (find a real ball by maker and name, or paste its page: its numbers worked out the way the game's developers did, its look from the maker's photos or 360° view; Practice), Real core, sound with the ringer off (iPhone). The release of the 1.8.2 test builds.
 - **1.8.1:** Keep my board (the next shot starts on the board you started from), Camera stays at the line (no following the ball down the lane), Skip the pinsetter, and replay sound after a pause.
 - **1.8.0:** The release of 1.7.6-1.7.9 (below): realistic oil, oil rings and Don't re-oil, typed RPM, the custom trajectory line, the replay scoreboard below the notch, the Quick bar and menu tabs, settings that no longer reset.

@@ -166,3 +166,24 @@ sleep 10
 bp debug
 bp ballStatus
 
+# 2.0.1: the game rebuilds its store from its server (ItemHolder.SetShopItems, as when it reconnects coming back from
+# the background) and leaves the custom ball's entry out. First with BowlingPlus's putting back held for 30 s: the
+# throw stops at the line (the game's log: getCenterMass throws every physics step); then put back, and it rolls.
+bp ballTestStoreRebuild 30
+sleep 4
+swipe 120 430 120 150 350 throw-store-rebuilt
+sleep 3
+shot store-rebuilt-3s 640
+waitlog getCenterMass 15
+waitlog rebuilt 45
+sleep 4
+shot store-put-back 640
+sleep 12
+shot store-put-back-16s 640
+swipe 120 430 120 150 350 throw-after-put-back
+sleep 3
+shot after-put-back-3s 640
+sleep 4
+shot after-put-back-7s 640
+bp debug
+

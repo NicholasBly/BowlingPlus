@@ -6,7 +6,7 @@
 #include "Platform.h"
 
 #define BF_ALL_PINS ((uint16_t)0x3FF)
-#define BF_VERSION "2.0.0"
+#define BF_VERSION "2.0.1"
 #define BF_VERSION_C BF_VERSION      // (the shared code's name for it; iOS has an NSString BF_VERSION)
 #define BF_PLATFORM_VERSION "android-1"
 #define BF_MAX_SPEED 5.0f
@@ -174,7 +174,8 @@ Str BFArsenalLine(void);
 // bottom; JSON: ok, error, id, summary), the library ([{id, name, line, ...}]) and removing a ball.
 Str BFBallFetchUrl(const Str &link);
 Str BFBallParse(const Str &url, const Str &body);
-Str BFBallWeights(const Str &reply);   // the store's product search reply (BFBallParse's weightsUrl / weightsBody)
+Str BFBallWeights(const Str &reply);
+Str BFBallTestStoreRebuild(int holdSeconds);   // emulator trial: the game's store rebuilt without ours (as on a reconnect)   // the store's product search reply (BFBallParse's weightsUrl / weightsBody)
 Str BFBallBuild(const uint8_t *rgba, int w, int h);
 Str BFBallListJson(void);
 void BFBallRemove(int id);
