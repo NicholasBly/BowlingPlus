@@ -82,9 +82,17 @@ the same picture (turned round) or from a turntable when there is one.
   ball's RGmin / RGmax, `VERIFIED_NOTES.md` 11c), marked `rgAssumed`; the menu asks for the real numbers
   (`BFBallSetRg`, RG 2.3 to 2.9, differential 0 to 0.08). A page with no ball specs at all is still refused.
 - Storm's spec table gives one weight's RG and differential, and says which ("Weight: 12" on !Q Tour 78/U, RG 2.65;
-  "Weight: 16" on Pitch Black). The weight is kept (`specLb`); under 14 lb the menu asks for the 15 lb numbers
-  (`BPBallAskRg`), since a light ball's RG is higher and the fit reads a higher RG as more length and hook (+0.1 RG is
-  about +0.6 hook and +0.9 length). Storm's "Tour-ethane" (Rubicon UC3) is urethane.
+  "Weight: 16" on Pitch Black): the page is one weight's item (`priceItemno`, BBMVLL12) of the ball's
+  (`virtualItemno`, BBMVLL). Its weight carousel (`compare-items.mjs`) POSTs the store's product search,
+  `<site>/api/product_search` with `{"warehouseCodes":["STORM"],"itemCodes":["BBMVLL"],"page":0,"size":20}`, and reads
+  each weight under `pages.content[0].product.variations.products[]` (`combinations` Weight; `customFieldValues`
+  BCA8 RG, BCA9 differential, BCA10 PSA). The import does the same after reading the page (`BFBallParse`'s
+  `weightsUrl` / `weightsBody`, then `BFBallWeights`, `BPStormWeightsApply`): the 15 lb ball (else 16, 14, ...), its
+  PSA as the intermediate differential. No answer: the page's numbers, the weight kept (`specLb`), and under 14 lb the
+  menu asks for the 15 lb ones (`BPBallAskRg`; +0.1 RG is about +0.6 hook and +0.9 length in the fit). Most of the
+  game's balls' pages show the 16 lb ball (15 of 16 in the bars research), the fit's data; with the 15 lb numbers
+  instead the fit matches the game as well (Hook mean error 0.41 -> 0.47, Length 1.00 -> 1.00: one ball's half point).
+  Storm's "Tour-ethane" (Rubicon UC3) is urethane.
 - Storm's rating bars (`ITEM_CLICKABLE_FILTERS` in the page: Flare Potential, Ball Shape, Hook Length, Oil Volume,
   Pattern Length, Lane Condition, lit segments 1 to 11) are not used. Checked against the game's own numbers for the
   16 store balls with both bars and specs (`tools/dev/balls/bars_research.py`, December 2026): the flare bar follows

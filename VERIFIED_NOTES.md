@@ -975,6 +975,13 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   only urethane among them with specs): game 4 / 8, import 4 / 6. Storm's spec table's RG is for one weight, named
   under it: !Q Tour 78/U "Weight: 12" (RG 2.65, diff 0.035), Pitch Black "Weight: 16" (2.56 / 0.023); no other
   weight's RG is on the page. Rubicon UC3's cover is "Tour-ethane Pearl" (read as reactive before 1.8.2's fix).
+- **[web, December 2026: Storm's product search, CI]** Every weight's RG is in Storm's store, not the page: the page's
+  weight carousel POSTs `https://www.stormbowling.com/api/product_search` (`{"warehouseCodes":["STORM"],"itemCodes":
+  ["BBMVLL"],"page":0,"size":20}`; page 1 is empty) and gets the ball with `variations.products[]`, one per weight.
+  !Q Tour 78/U: 12 lb 2.65 / 0.035, 13 lb 2.59 / 0.045, 14 lb 2.54 / 0.034, 15 lb 2.49 / 0.029, 16 lb 2.49 / 0.035
+  (the page's carousel shows the same). Same site and request for Roto Grip and 900 Global: Gremlin 15 lb 2.50 / 0.058
+  PSA 0.010, Portal 2.59 / 0.050 PSA 0.019, Ion Max Pearl 2.47 / 0.055 PSA 0.014. Older balls whose page has no spec
+  table (Idol Helios, Rubicon UC3, Hyped Pearl...) got no weights from it either (why not looked into).
 
 ## 12. Not verified yet
 
