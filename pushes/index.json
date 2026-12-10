@@ -1,5 +1,29 @@
 [
 {
+"id": "202612101814-6420e48",
+"branch": "test",
+"date": "2026-12-10T18:14:55Z",
+"before": "96d00d7b61543206601486e7d9cbe1965190187d",
+"after": "6420e482d0c11f2137203accbf578058c9166fc3",
+"commits": [
+{
+"sha": "6420e482d0c11f2137203accbf578058c9166fc3",
+"subject": "Ball import: Storm-family balls use the 15 lb RG / differential from the store's product search"
+}
+],
+"badges": {
+"copy-debug-info": 1,
+"run-connection-test": 2
+},
+"summary": {
+"files": 12,
+"added": 193,
+"removed": 53,
+"features": 2,
+"other": 14
+}
+},
+{
 "id": "202612101810-96d00d7",
 "branch": "test",
 "date": "2026-12-10T18:10:51Z",
