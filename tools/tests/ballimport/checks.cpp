@@ -2,6 +2,7 @@
 // Shopify .json) and the fit in tools/dev/balls/fit_balls.py (Zero Mercy Solid 9.5 / 6, Tour 6.5 / 5.5).
 #include "BallCores.h"
 #include "BallImport.h"
+#include "BallStoreNames.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -121,6 +122,41 @@ int main() {
     c = BPBallCoreFor("Ion Max");
     ok(c && near(c->asym, 0.014), "Ion Max: asymmetric");
     ok(!BPBallCoreFor("Smilie") && !BPBallCoreFor(nullptr), "a game-only ball has none");
+
+    // ---- shine from the finish (the game's ball shader reflects by the texture's alpha: a sanded ball dull)
+    auto shine = [](const char *finish, const char *coverType) { BPBallSpec b; b.finish = finish; b.coverType = coverType; return BPBallShine(b); };
+    ok(near(shine("Reacta Gloss", "Pearl Reactive"), 1.f), "a polished ball shines like the game's own balls");
+    ok(near(shine("Factory Compound", "Solid Reactive"), 1.f) && near(shine("Power Edge", "Pearl"), 1.f), "compound and Power Edge are polishes");
+    ok(shine("1000 Grit", "Urethane") < 0.3f, "a 1000 grit urethane (Pitch Black) is dull");
+    ok(shine("500, 1500 Siaair Micro Pad", "Solid Reactive") < 0.35f, "Zero Mercy Solid's sanded box finish is dull");
+    float s2 = shine("2000 Grit", "Solid"), s4 = shine("4000 Abralon", "Solid");
+    ok(s2 < s4 && s4 < 0.7f && s2 > 0.15f, "finer sanding shines a little more (2000 < 4000 Abralon), still short of a polish");
+    ok(shine("", "Pearl Reactive") > 0.7f && shine("", "Solid Reactive") < 0.6f, "no finish given: a pearl shinier than a solid");
+    ok(shine("Sheen", "Hybrid") > s4 && shine("Sheen", "Hybrid") < 1.f, "a sheen between sanded and polished");
+
+    // ---- balls the game already has can't be imported (the player might not have them unlocked)
+    std::vector<Str> store = BPStoreBallNames();
+    ok(store.size() > 250, "the game's store names are built in");
+    auto inGame = [&](const char *brand, const char *name, const char *url = "") {
+        BPBallSpec b; b.brand = brand; b.name = name; b.url = url; return BPBallInGame(b, store);
+    };
+    ok(inGame("Storm", "Pitch Black") == "Pitch Black", "Storm Pitch Black is in the game");
+    ok(inGame("Storm", "PITCH BLACK") == "Pitch Black", "...whatever the case");
+    ok(inGame("Storm", "!Q Tour Emerald") == "!Q Tour Emerald" && inGame("Storm", "IQ Tour Emerald") == "!Q Tour Emerald", "!Q written as IQ");
+    ok(inGame("Storm", "!Q Tour Sapphire").empty(), "!Q Tour Sapphire isn't (a different colour of the same line)");
+    ok(inGame("Storm", "Phaze II") == "Phaze II" && inGame("Storm", "Phaze 2") == "Phaze II", "Phaze II, or Phaze 2");
+    ok(inGame("Storm", "Phaze V").empty(), "...but not Phaze V");
+    ok(inGame("Storm", "Ion Max") == "Ion Max" && inGame("Storm", "Ion Max Pearl").empty(), "Ion Max is, Ion Max Pearl isn't");
+    ok(inGame("Storm", "Phaze AI") == "Phaze A.I.", "Phaze A.I. without the dots");
+    ok(inGame("Roto Grip", "Hustle Black/Red/Yellow") == "Hustle B/R/Y", "a colour version named by its colours' first letters");
+    ok(inGame("Roto Grip", "Hustle Ink") == "Hustle INK", "Hustle INK");
+    ok(inGame("Storm", "Tropical Surge Pink/Purple") == "Tropical Surge PP", "Tropical Surge PP");
+    ok(inGame("Storm", "Tropical Surge Teal/Pink").empty(), "...a colour the game doesn't have isn't");
+    ok(inGame("Storm", "Storm Pitch Black Bowling Ball") == "Pitch Black", "the brand and 'bowling ball' in the name don't matter");
+    ok(inGame("", "Pitch Black", "https://www.stormbowling.com/storm-pitch-black-bowling-ball") == "Pitch Black", "brand from the address");
+    ok(inGame("Hammer", "Zero Mercy Solid").empty(), "Hammer's Zero Mercy isn't in the game");
+    ok(inGame("Hammer", "Phaze II").empty(), "another maker's ball with a store name isn't refused (the game's balls are Storm's and Roto Grip's)");
+    ok(inGame("Storm", "Son!Q") == "Son!Q" && inGame("Storm", "Super SoniQ") == "Super Son!Q", "Son!Q");
 
     printf("ball import: %d/%d passed\n", checks - fails, checks);
     return fails ? 1 : 0;

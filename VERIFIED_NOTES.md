@@ -947,9 +947,22 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   (the trial's debug info shows `skin cache sets`).
 - **[web] Storm's 360-degree viewer**: the page's `<meta itemprop="sku">` (Ion Max Pearl: `BBMVIM`) names 30 frames,
   `stormproducts.nyc3.cdn.digitaloceanspaces.com/product_pages/Balls/Sequencing/<SKU>/<SKU>_00000.png` .. `_00029.png`,
-  900 x 900 RGBA, the ball turning 12 degrees a frame about the vertical axis with a shadow under it (so the disc is
-  measured by its width and its top). Four real frames rebuilt into a sheet put the logo and pattern where the photos
-  have them.
+  900 x 900 RGBA, with a shadow under the ball (so the disc is measured by its width and its top).
+- **[web, December 2026: all 30 frames of Ion Max Pearl and !Q Tour Sapphire, `tools/dev/balls/ballkit fit`]** How
+  Storm's turntable is shot: the ball turns **12 degrees a frame** (30 frames = one turn; what faced you slides left;
+  every pair of frames fits 12.0 +- 0.2), the camera is **close, about 5 ball radii from the centre** (perspective: the
+  middle of the ball moves faster than its rim, less than half of it shows; an orthographic model fits it as about 14.4
+  degrees a frame instead, which is why the 1.8.2 test builds' logos came out in ghosted copies), roughly level with the
+  ball (fits between -4 and +5 degrees), the outline about 0.98 to 1.0 of the alpha disc. The studio's lights stay put
+  while the ball turns: a softbox's white reflection along the left and top rim and the white floor's grey reflection
+  over the lower third show in every frame at the same place (blended onto the ball, they made the grey circles on its
+  top and bottom). Each pixel's median over the 30 frames is the light and reflection there (the ball turns under it).
+- **[files, 1.907] The 3D ball's material**: every renderer drawing the mesh `bowling_ball` uses `cmyk_2_cubemaped`,
+  shader **Legacy Shaders/Reflective/Diffuse** (`_Color` white, `_ReflectColor` (0.25, 0.25, 0.25), a `_Cube`), one
+  `ball8_tex_dif_M` (Mobile/Diffuse 2040) and one `cmyk_2` (Mobile/Diffuse). In Reflective/Diffuse the cubemap's
+  reflection is multiplied by the main texture's alpha. The game's ball sheets are 512 x 512 PVRTC RGB (format 32, no
+  alpha: read as 1), so every store ball reflects fully; a custom ball's sheet alpha sets its shine (1.8.2:
+  `BPBallShine` from the finish).
 
 ## 12. Not verified yet
 

@@ -13,6 +13,7 @@ if subprocess.run(cmd).returncode:
     sys.exit('compile failed')
 rc = subprocess.run([exe]).returncode
 rc = subprocess.run([sys.executable, os.path.join(ROOT, 'tools/dev/balls/make_cores.py'), '--check']).returncode or rc
+rc = subprocess.run([sys.executable, os.path.join(ROOT, 'tools/dev/balls/make_store_names.py'), '--check']).returncode or rc
 try: os.remove(exe)
 except OSError: pass
 sys.exit(rc)

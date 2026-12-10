@@ -20,6 +20,7 @@
 //    the Rigidbody's inertia tensor (the game never sets one). Store entries are put back when you leave or turn it off.
 #include "BallCores.h"
 #include "BallImport.h"
+#include "BallStoreNames.h"
 #include "BallTexture.h"
 #include <atomic>
 #include <map>
@@ -43,6 +44,20 @@ static int sCbFramesWanted = 0;
 static Str sCbStatus;                         // the menu's line about the ball in use (rack full...)
 static std::vector<uint8_t> sCbPrev;          // the menu preview's sheet (RGBA 512) and whose it is
 static int sCbPrevId = -1, sCbPrevLook = 0;
+static std::vector<Str> sCbStoreLive;         // the game's store ball names (read on its thread), with the built-in list
+static int sCbRefused = 0;                    // imports and picks refused: the game has that ball
+
+// The store's name for the ball when the game already has it (else ""): such a ball isn't imported or used, since
+// the player might not have it unlocked. The built-in list (BallStoreNames.h) and the game's own store as it loaded.
+static Str CbInGameLocked(const BPBallSpec &s) {
+    static const std::vector<Str> builtIn = BPStoreBallNames();
+    Str m = BPBallInGame(s, builtIn);
+    return m.empty() ? BPBallInGame(s, sCbStoreLive) : m;
+}
+// What the menu says when a ball is refused for being in the game.
+static Str CbInGameText(const BPBallSpec &s, const Str &match) {
+    return s.name + " is already in the game (the store's " + match + "), so it can't be a custom ball: custom balls are for balls the game doesn't have.";
+}
 
 static Str CbDir() { return BFDataDir() + "/balls"; }
 static Str CbFile(int id, const char *what) { return Fmt("%s/%d_%s", CbDir(), id, what); }
@@ -69,6 +84,8 @@ static void CbReadLocked() {                  // balls.json -> sCbList (once)
     }
     if (!j.has("active") && !sCbList.empty()) sCbActive = sCbList.back().id;   // 1.8.2 test builds: no choice saved yet
     else if (!activeFound) sCbActive = 0;
+    for (const CbEntry &e : sCbList)            // imported before the game's balls were refused
+        if (e.id == sCbActive && !CbInGameLocked(e.spec).empty()) sCbActive = 0;
 }
 
 static bool CbWriteLocked() {
@@ -129,6 +146,7 @@ static Json CbSummary(const BPBallSpec &s, const BPBallGame &g) {   // what the 
     add("Reaction", s.reaction);
     d += Fmt("In the game: Hook %g (%.2f), Length %g (%.2f), Power %d, %s grit column, %s for realistic oil\n",
              g.hook, g.hookRaw, g.length, g.lengthRaw, g.power, CbGrit(g.polishing), BPCoverName(g.cover));
+    d += Fmt("Shine in the game: %d%% of a polished ball's reflection (from the finish)\n", (int)(BPBallShine(s) * 100 + 0.5f));
     d += Fmt("Real core: RG %.3f / %.3f / %.3f (low / high / intermediate axis)", g.rgMin, g.rgMax, g.rgInt);
     j.set("details", d);
     return j;
@@ -156,6 +174,11 @@ Str BFBallFetchUrl(const Str &link) { return BPBallFetchUrl(link); }
 Str BFBallParse(const Str &url, const Str &body) {
     BPBallSpec s;
     bool ok = BPParseBallPage(body, url, s);
+    if (ok) {
+        std::lock_guard<std::mutex> g(sCbMx);
+        Str m = CbInGameLocked(s);
+        if (!m.empty()) { ok = false; s.error = CbInGameText(s, m); sCbRefused++; BFLog("custom ball import refused: %s is the store's %s", s.name.c_str(), m.c_str()); }
+    }
     Json j = ok ? CbSummary(s, BPBallMap(s)) : Json::Obj();
     j.set("ok", Json::Bool_(ok));
     j.set("error", s.error);
@@ -223,7 +246,9 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h) {
         j.set("error", "couldn't find the ball in its picture");
         return j.Dump();
     }
+    float apart = turn ? BPTurntableFit(frames) : -1;   // this turntable's camera, from its frames
     BPImage sheet = turn ? BPBallSheetFromTurntable(frames, kCbFront, kCbUp, false) : BPBallSheet(look, kCbFront, kCbUp, false);
+    BPSheetSetShine(sheet, BPBallShine(s));   // a sanded ball doesn't mirror the lanes like a polished one
     BPImage icon = havePhoto ? BPBallIcon(photo) : BPImage();
     std::vector<uint8_t> ip = icon.w ? BPPngRGBA(icon.px.data(), icon.w, icon.h) : std::vector<uint8_t>();
     std::lock_guard<std::mutex> g(sCbMx);
@@ -262,8 +287,10 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h) {
     j.set("id", id);
     j.set("solid", Json::Bool_(!turn && look.solid));
     j.set("turntable", Json::Bool_(turn));
+    j.set("shine", BPBallShine(s));
     BFLog("custom ball %d: %s (%s), %s; look: %s", id, e.spec.name.c_str(), e.spec.brand.c_str(), CbSummary(e.spec, e.game)["line"].str().c_str(),
-          turn ? Fmt("turntable, %d frames", (int)frames.frames.size()).c_str() : look.solid ? "one colour" : "pattern");
+          turn ? Fmt("turntable, %d frames, camera %.1f radii away, %.1f deg up, outline %.3f, frames apart %.1f", (int)frames.frames.size(),
+                     frames.cam.dist, frames.cam.elev * 57.29578f, frames.cam.scale, apart).c_str() : look.solid ? "one colour" : "pattern");
     return j.Dump();
 }
 
@@ -284,6 +311,7 @@ Str BFBallUsePicture(int id, const uint8_t *rgba, int w, int h) {
     CbReadLocked();
     CbEntry *e = CbFindLocked(id);
     if (!e) { j.set("ok", Json::Bool_(false)); j.set("error", "that ball isn't in the library"); return j.Dump(); }
+    BPSheetSetShine(sheet, BPBallShine(e->spec));   // the ball's own finish
     if (!CbSaveSheetLocked(id, sheet, "sheet")) { j.set("ok", Json::Bool_(false)); j.set("error", "couldn't save it"); return j.Dump(); }
     if (photo) {
         BPImage icon = BPBallIcon(im);
@@ -323,6 +351,8 @@ Str BFBallListJson() {
         j.set("active", Json::Bool_(e.id == sCbActive));
         j.set("custom", Json::Bool_(e.custom));
         j.set("turntable", Json::Bool_(e.turntable));
+        Str m = CbInGameLocked(e.spec);
+        if (!m.empty()) j.set("inGame", m);
         arr.push(j);
     }
     return arr.Dump();
@@ -331,7 +361,10 @@ Str BFBallListJson() {
 void BFBallSelect(int id) {
     std::lock_guard<std::mutex> g(sCbMx);
     CbReadLocked();
-    sCbActive = (id && CbFindLocked(id)) ? id : 0;
+    CbEntry *e = id ? CbFindLocked(id) : nullptr;
+    Str m = e ? CbInGameLocked(e->spec) : Str();
+    if (!m.empty()) { sCbStatus = CbInGameText(e->spec, m); sCbRefused++; return; }
+    sCbActive = e ? id : 0;
     CbWriteLocked();
     sCbVersion++;
 }
@@ -804,17 +837,37 @@ static void CustomBallsTick() {
     if (ver != sCbLiveVersion) {                   // the library changed: take ours out, read which is in use
         if (sCbPresent) { CbRemoveAll(false); sCbPresent = false; }
         CbLive l;
+        Str refused;
         {
             std::lock_guard<std::mutex> g(sCbMx);
             CbReadLocked();
-            if (CbEntry *e = CbFindLocked(sCbActive)) { l.id = e->id; l.spec = e->spec; l.game = e->game; l.rel = e->rel; }
+            if (CbEntry *e = CbFindLocked(sCbActive)) {
+                Str m = CbInGameLocked(e->spec);
+                if (m.empty()) { l.id = e->id; l.spec = e->spec; l.game = e->game; l.rel = e->rel; }
+                else refused = CbInGameText(e->spec, m);
+            }
         }
         sCbLive.shop.set(nullptr); sCbLive.item.set(nullptr); sCbLive.tex.set(nullptr); sCbLive.icon.set(nullptr);
         sCbLive.id = l.id; sCbLive.spec = l.spec; sCbLive.game = l.game; sCbLive.rel = l.rel;
         sCbLive.rackChecked = sCbLive.onRack = sCbLive.cached = false;
         sCbLiveVersion = ver;
         sCbLiveLook = look;
-        CbSetStatus(l.id ? Str("It joins your arsenal in Practice.") : Str());
+        CbSetStatus(l.id ? Str("It joins your arsenal in Practice.") : refused);
+    }
+    if (sCbStoreLive.empty() ? sFrame % 120 == 0 : sFrame % 3600 == 0) {   // the game's store names (new balls from its server)
+        void *list = ShopItemsList();
+        ListView lv;
+        std::vector<Str> names;
+        if (list && N.shop_name >= 0 && ReadList(list, lv))
+            for (int i = 0; i < lv.size; i++) {
+                void *it = lv.items[i];
+                if (!it || Str(ClassName(ClassOf(it)) ? ClassName(ClassOf(it)) : "") != "mdl_Shop_Item_Ball") continue;
+                int io = CbOff(it, "itm_id");
+                if (io < 0 || CbIsOursId(At<int>(it, io))) continue;
+                Str n = Text(At<void *>(it, N.shop_name));
+                if (!n.empty()) names.push_back(n);
+            }
+        if (!names.empty()) { std::lock_guard<std::mutex> g(sCbMx); sCbStoreLive.swap(names); }
     }
     if (!practice || !sCbLive.id) {
         if (sCbPresent) { CbRemoveAll(false); sCbPresent = false; }
@@ -859,9 +912,10 @@ static void CustomBallsTick() {
 // Copy debug info's line.
 static Str CustomBallsLine() {
     return Fmt("1.8.2 custom balls: in use %d (%s) %s, rack %s | added %d, taken out %d, left over %d, rack full %d, fails %d%s%s | "
+               "in-game balls refused %d, store names %d | "
                "skin cache sets %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
                sCbLive.id, sCbLive.id ? sCbLive.spec.name.c_str() : "-", sCbPresent ? "in the arsenal" : "not in the arsenal",
                !sCbLive.rackChecked ? "not checked" : sCbLive.onRack ? "on it" : "full", sCbAdds, sCbRemovals, sCbLeftovers, sCbRackFulls,
-               sCbFails, sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbCacheSets, gBF.realCore ? "on" : "off",
+               sCbFails, sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbRefused, (int)sCbStoreLive.size(), sCbCacheSets, gBF.realCore ? "on" : "off",
                sCbCoreLine.c_str(), (int)sCbCoreOrig.size(), sCbCoreWrites, sCbTensorSets);
 }

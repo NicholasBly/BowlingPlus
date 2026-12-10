@@ -66,13 +66,19 @@ bp debug
 # ball import (the balls' spec sheets against what the game made of them).
 bp storeBalls
 # 1.8.2 custom balls: the two Zero Mercys imported as the menu's Import button does it (the page and its photo from
-# Hammer's store), then two Storm balls (Ion Max Pearl has Storm's 360-degree view: its 30 frames make the sheet), Real
-# core on; in Practice the ball in use (the last import) joins the arsenal as a device-only ball (debug info's custom
-# balls line: skin cache sets, rack on it / full).
+# Hammer's store); Storm Pitch Black is refused (the game has it); two Storm 360-degree balls (Ion Max Pearl, then
+# !Q Tour Sapphire: their 30 frames make the sheet, the camera fitted from them: the game's log line "custom ball N:
+# ... look: turntable, 30 frames, camera ..."), Real core on; in Practice the ball in use (the last import) joins the
+# arsenal as a device-only ball (debug info's custom balls line: skin cache sets, rack on it / full, in-game balls
+# refused). ballPreview: the menu's spinning ball from 4 sides as a picture in the log (the logos once and sharp, no
+# grey circle on the top or bottom).
 bp importBall https://hammerbowling.com/products/zero-mercy-solid
 bp importBall https://hammerbowling.com/products/zero-mercy-tour
 bp importBall https://www.stormbowling.com/storm-pitch-black-bowling-ball
 bp importBall https://www.stormbowling.com/storm-ion-max-pearl-bowling-ball
+bp ballPreview
+bp importBall https://www.stormbowling.com/storm-iq-tour-sapphire-bowling-ball
+bp ballPreview
 bp ballPresets
 bp set realCore=1
 sleep 8

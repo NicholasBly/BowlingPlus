@@ -5,15 +5,20 @@
 //
 //   ballkit fetchurl LINK            the address the phone fetches for a product link (a Shopify product: its .json)
 //   ballkit parse URL PAGEFILE       the page read the way the phone reads it (JSON: specs, game numbers, photo, frames)
-//   ballkit build DIR [opts]         DIR/photo.rgba and DIR/frame_NN.rgba (any present) into what the phone would make:
+//   ballkit ingame BRAND NAME [URL]  the game's store name for that ball if the game has it (the phone refuses it), else
+//                                    nothing (exit 1)
+//   ballkit build DIR                DIR/photo.rgba and DIR/frame_NN.rgba (any present) into what the phone would make:
 //                                    sheet.png (the game's 512 sheet), icon.png, views.png (the ball from 8 sides, the
-//                                    top and the bottom), check.png (each 5th frame next to the sheet seen the same
-//                                    way); prints JSON (how it was made, the frames' mismatch against the sheet)
-//   ballkit fit DIR                  how the turntable's camera sits: each frame warped onto the next through the
-//                                    sphere for a range of camera heights and turns a frame; the best fits first
+//                                    top and the bottom), camera.png (each 5th frame next to the sheet seen through
+//                                    the turntable's fitted camera: the marks should sit in the same places); prints
+//                                    JSON (how it was made, the camera, how far apart the frames still are with it)
+//   ballkit fit DIR                  research: the turntable's turn a frame, camera distance and height fitted by
+//                                    warping each frame onto the next through the sphere (how 12 degrees, 5 radii
+//                                    and the perspective were found)
 //
 // Build: g++ -std=c++17 -O2 -Isrc src/Platform.cpp tools/dev/balls/ballkit.cpp -o ballkit
 #include "BallImport.h"
+#include "BallStoreNames.h"
 #include "BallTexture.h"
 #include "TinyPng.h"
 #include <stdio.h>
@@ -107,10 +112,15 @@ static int Build(const std::string &dir) {
     BPBallTurntable T;
     for (auto &f : raw) BPTurntableAdd(T, f.second, f.first, count);
     bool turn = count > 0 && (int)T.frames.size() >= count * 9 / 10;   // as BFBallBuild
+    float fitErr = turn ? BPTurntableFit(T) : -1;
     BPBallLook look;
     bool lookOk = havePhoto && BPBallLookFrom(photo, look);
     if (!turn && !lookOk) { printf("{\"ok\": false, \"error\": \"no turntable and the ball wasn't found in the photo\"}\n"); return 1; }
     BPImage sheet = turn ? BPBallSheetFromTurntable(T, kFront, kUp, false) : BPBallSheet(look, kFront, kUp, false);
+    {   // the shine from the finish, as BFBallBuild does (spec.json from fetch_ball.py: the page as read)
+        std::string sj = ReadText((dir + "/spec.json").c_str());
+        if (!sj.empty()) { bool okj = false; BPSheetSetShine(sheet, BPBallShine(BPBallSpecFrom(Json::Parse(sj, &okj)))); }
+    }
     WritePng(dir + "/sheet.png", sheet);
     if (havePhoto) WritePng(dir + "/icon.png", BPBallIcon(photo));
 
@@ -128,45 +138,39 @@ static int Build(const std::string &dir) {
     Paste(views, View(sheet, bot, kFront, vs, true), 4 * vs, vs);        // from below
     WritePng(dir + "/views.png", views);
 
-    // check: each 5th frame (light evened, as the sheet was made from) next to the sheet seen from that frame's side,
-    // and how far apart they are (mean of |difference| on the middle of the ball, 0..255)
-    double errSum = 0;
-    int errN = 0;
-    Str perFrame;
+    // camera.png: each 5th frame as photographed next to the sheet seen through the turntable's own camera (close,
+    // a little above) at that frame's turn: the marks should sit in the same places
     if (turn) {
-        int cs = T.n;
-        int shown = 0;
+        int cs = T.n, shown = 0;
         for (int i = 0; i < (int)T.frames.size(); i += 5) shown++;
-        BPImage check = Canvas(cs * 2, cs * shown);
+        BPImage cam = Canvas(cs * 2, cs * shown);
         int row = 0;
-        for (int i = 0; i < (int)T.frames.size(); i++) {
-            float a = T.angles[i], c = cosf(a), s = sinf(a), fwd[3];
-            for (int q = 0; q < 3; q++) fwd[q] = c * kFront[q] + s * rt[q];
-            BPImage v = View(sheet, fwd, kUp, cs, false);
-            const BPImage &f = T.frames[i];
-            double e = 0;
-            int m = 0;
+        for (int i = 0; i < (int)T.frames.size(); i += 5) {
+            BPImage v;
+            v.make(cs, cs);
             for (int y = 0; y < cs; y++)
                 for (int x = 0; x < cs; x++) {
-                    float dx = (x + 0.5f) / cs * 2 - 1, dy = (y + 0.5f) / cs * 2 - 1;
-                    if (dx * dx + dy * dy > 0.6f) continue;   // the middle of the ball (the rim squeezes everything)
-                    for (int k = 0; k < 3; k++) e += abs((int)f.at(x, y)[k] - (int)v.at(x, y)[k]);
-                    m += 3;
+                    float u = ((x + 0.5f) / cs * 2 - 1) / T.cam.scale, vv = (1 - (y + 0.5f) / cs * 2) / T.cam.scale, lonw, lat, cv;
+                    uint8_t *p = v.at(x, y);
+                    if (!BPTurntablePlace(T.cam, u, vv, lonw, lat, cv)) continue;
+                    float lon = lonw + T.angles[i], cl = cosf(lat);
+                    float f0 = cl * cosf(lon), r0 = cl * sinf(lon), u0 = sinf(lat), d[3], su, sv, t[4];
+                    for (int q = 0; q < 3; q++) d[q] = f0 * kFront[q] + r0 * rt[q] + u0 * kUp[q];
+                    BPBallUVAt(d, su, sv);
+                    BPSampleRaw(sheet.px.data(), sheet.w, su * sheet.w, (1 - sv) * sheet.w, t);
+                    for (int q = 0; q < 3; q++) p[q] = (uint8_t)t[q];
+                    p[3] = 255;
                 }
-            e /= std::max(m, 1);
-            errSum += e; errN++;
-            perFrame += Fmt("%s%.1f", perFrame.empty() ? "" : ", ", e);
-            if (i % 5 == 0) {
-                Paste(check, f, 0, row * cs);
-                Paste(check, v, cs, row * cs);
-                row++;
-            }
+            Paste(cam, T.frames[i], 0, row * cs);
+            Paste(cam, v, cs, row * cs);
+            row++;
         }
-        WritePng(dir + "/check.png", check);
+        WritePng(dir + "/camera.png", cam);
     }
-    printf("{\"ok\": true, \"made_from\": \"%s\", \"frames\": %d, \"frames_used\": %d, \"solid\": %s, \"mismatch\": %.2f, \"mismatch_per_frame\": [%s]}\n",
+
+    printf("{\"ok\": true, \"made_from\": \"%s\", \"frames\": %d, \"frames_used\": %d, \"solid\": %s, \"camera\": {\"dist\": %.2f, \"height_deg\": %.1f, \"scale\": %.3f, \"frames_apart\": %.2f}}\n",
            turn ? "turntable" : lookOk && look.solid ? "photo (one colour)" : "photo (pattern)", count, (int)T.frames.size(),
-           !turn && look.solid ? "true" : "false", errN ? errSum / errN : -1.0, perFrame.c_str());
+           !turn && look.solid ? "true" : "false", T.cam.dist, T.cam.elev * 57.29578f, T.cam.scale, fitErr);
     return 0;
 }
 
@@ -181,20 +185,40 @@ static void Rot(const float A[3], float ang, const float p[3], float o[3]) {
     for (int k = 0; k < 3; k++) o[k] = p[k] * c + cr[k] * s + A[k] * d * (1 - c);
 }
 
-static double PairError(const BPImage &fi, const BPImage &fj, float elev, float ang, float scale) {
+// A point of the picture (u, v: -1..1 across the ball's outline, v up) onto the unit sphere, the camera dist ball radii
+// from its centre (0: far away), and back. False off the ball.
+static bool ToSphere(float u, float v, float dist, float P[3]) {
+    if (dist <= 0) { float rr = u * u + v * v; if (rr >= 1) return false; P[0] = u; P[1] = v; P[2] = sqrtf(1 - rr); return true; }
+    float k = 1.f / sqrtf(dist * dist - 1), dx = u * k, dy = v * k, dz = -1;   // the ray from (0, 0, dist)
+    float a = dx * dx + dy * dy + dz * dz, b = 2 * dist * dz, c = dist * dist - 1, disc = b * b - 4 * a * c;
+    if (disc < 0) return false;
+    float t = (-b - sqrtf(disc)) / (2 * a);
+    P[0] = dx * t; P[1] = dy * t; P[2] = dist + dz * t;
+    return true;
+}
+static bool ToPicture(const float P[3], float dist, float &u, float &v) {
+    if (dist <= 0) { u = P[0]; v = P[1]; return P[2] > 0; }
+    if (P[2] <= 1.f / dist) return false;
+    float k = sqrtf(dist * dist - 1) / (dist - P[2]);
+    u = P[0] * k; v = P[1] * k;
+    return true;
+}
+
+static double PairError(const BPImage &fi, const BPImage &fj, float elev, float ang, float scale, float dist = 0) {
     int n = fi.w;
     float A[3] = { 0, cosf(elev), -sinf(elev) };
     double e = 0;
     int m = 0;
     for (int y = 2; y < n; y += 3)
         for (int x = 2; x < n; x += 3) {
-            float px = ((x + 0.5f) / n * 2 - 1) / scale, py = (1 - (y + 0.5f) / n * 2) / scale, rr = px * px + py * py;
-            if (rr > 0.8f) continue;
-            float P[3] = { px, py, sqrtf(1 - rr) }, Q[3];
+            float px = ((x + 0.5f) / n * 2 - 1) / scale, py = (1 - (y + 0.5f) / n * 2) / scale;
+            if (px * px + py * py > 0.8f) continue;
+            float P[3], Q[3], qu, qv;
+            if (!ToSphere(px, py, dist, P)) continue;
             Rot(A, ang, P, Q);
-            if (Q[2] < 0.45f) continue;
+            if (!ToPicture(Q, dist, qu, qv) || qu * qu + qv * qv > 0.8f) continue;
             float s[4];
-            BPSample(fj, (Q[0] * scale + 1) * 0.5f * n, (1 - Q[1] * scale) * 0.5f * n, s);
+            BPSample(fj, (qu * scale + 1) * 0.5f * n, (1 - qv * scale) * 0.5f * n, s);
             const uint8_t *a = fi.at(x, y);
             for (int k = 0; k < 3; k++) e += fabsf(a[k] - s[k]);
             m += 3;
@@ -215,10 +239,36 @@ static int Fit(const std::string &dir) {
     std::vector<R> res;
     const int gap = 2;
     float nominal = 360.f / m;
-    for (float scale = 0.94f; scale <= 1.0601f; scale += 0.02f)
-        for (float ed = -20; ed <= 20.01f; ed += 2.5f)
-            for (float sd = -nominal * 1.2f; sd <= nominal * 1.2f + 0.01f; sd += nominal * 0.05f) {
-                if (fabsf(sd) < nominal * 0.5f) continue;
+    // the turn first (height 0, scale 1) over a wide range both ways, then height and scale round the best turns
+    std::vector<R> coarse;
+    for (float sd = -nominal * 2.5f; sd <= nominal * 2.5f + 0.01f; sd += nominal * 0.025f) {
+        if (fabsf(sd) < nominal * 0.3f) continue;
+        double e = 0;
+        int k = 0;
+        for (int i = 0; i + gap < m; i += 3) { e += PairError(fr[i], fr[i + gap], 0, gap * sd * 0.0174533f, 1); k++; }
+        coarse.push_back({ e / k, 0, sd, 1 });
+    }
+    std::sort(coarse.begin(), coarse.end(), [](const R &a, const R &b) { return a.err < b.err; });
+    printf("turn alone (height 0): best %+.2f deg (err %.2f), next %+.2f (%.2f), %+.2f (%.2f)\n", coarse[0].step, coarse[0].err,
+           coarse[1].step, coarse[1].err, coarse[2].step, coarse[2].err);
+    // the camera's distance (ball radii): a close camera makes the middle of the ball move faster than a far one
+    printf("camera distance (height 2.5, scale 1): ");
+    for (float dist : { 0.f, 20.f, 10.f, 7.f, 5.f, 4.f, 3.f, 2.5f }) {
+        float bs = 0;
+        double be = 1e9;
+        for (float sd = -nominal * 1.6f; sd <= -nominal * 0.6f; sd += nominal * 0.01f) {
+            double e = 0;
+            int k = 0;
+            for (int i = 0; i + gap < m; i += 3) { e += PairError(fr[i], fr[i + gap], 2.5f * 0.0174533f, gap * sd * 0.0174533f, 1, dist); k++; }
+            if (e / k < be) { be = e / k; bs = sd; }
+        }
+        printf("%s%g: turn %+.2f err %.2f", dist == 0 ? "" : " | ", dist, bs, be);
+    }
+    printf("\n");
+    float best = coarse[0].step;
+    for (float scale = 0.96f; scale <= 1.0401f; scale += 0.02f)
+        for (float ed = -10; ed <= 20.01f; ed += 2.5f)
+            for (float sd = best - nominal * 0.1f; sd <= best + nominal * 0.1f + 0.001f; sd += nominal * 0.01f) {
                 double e = 0;
                 int k = 0;
                 for (int i = 0; i + gap < m; i += 3) { e += PairError(fr[i], fr[i + gap], ed * 0.0174533f, gap * sd * 0.0174533f, scale); k++; }
@@ -254,8 +304,15 @@ int main(int argc, char **argv) {
         printf("%s\n", j.Dump().c_str());
         return ok ? 0 : 1;
     }
+    if (cmd == "ingame" && (argc == 4 || argc == 5)) {
+        BPBallSpec b;
+        b.brand = argv[2]; b.name = argv[3]; if (argc == 5) b.url = argv[4];
+        Str m = BPBallInGame(b, BPStoreBallNames());
+        if (!m.empty()) printf("%s\n", m.c_str());
+        return m.empty() ? 1 : 0;
+    }
     if (cmd == "build" && argc == 3) return Build(argv[2]);
     if (cmd == "fit" && argc == 3) return Fit(argv[2]);
-    fprintf(stderr, "usage: ballkit fetchurl LINK | parse URL PAGEFILE | build DIR | fit DIR\n");
+    fprintf(stderr, "usage: ballkit fetchurl LINK | parse URL PAGEFILE | ingame BRAND NAME [URL] | build DIR | fit DIR\n");
     return 2;
 }

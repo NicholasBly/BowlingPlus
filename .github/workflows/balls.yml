@@ -1,7 +1,8 @@
 # The ball texture pipeline (docs/BALL_LIBRARY.md): for each product link, does what the phone's custom ball import
 # does (the page read, the maker's photo and Storm's 360-degree frames fetched, the game's texture sheet built by the
 # same C++ the phone runs) and keeps every step, plus pictures of the result from every side and a check of the sheet
-# against each frame. Started by pushing tools/dev/balls/request.json ({"links": [...], "log_frames": 0}) or by hand (links box; a
+# against each frame. Started by pushing tools/dev/balls/request.json ({"links": [...], "log_frames": 0, "catalog": false};
+# catalog: every ball on the makers' sites, tools/dev/balls/catalog.py, into the log) or by hand (links box; a
 # workflow started by hand has to be on the default branch first). The results are the "ball-textures" artifact
 # (`gh run download <id> -n ball-textures`), kept one day: they are the makers' pictures, for checking only, and
 # nothing of them ships with BowlingPlus (the phone fetches the maker's own pictures itself). Each ball's contact sheet
@@ -53,6 +54,14 @@ jobs:
           echo "===== BALLS END"
           for f in out/*/fit.txt; do [ -f "$f" ] && { echo "== $f"; cat "$f"; }; done
           du -sh out
+
+      - name: Catalog (every ball on the makers' sites)
+        if: ${{ github.event_name == 'push' && hashFiles('tools/dev/balls/request.json') != '' }}
+        run: |
+          if python3 -c "import json,sys; sys.exit(0 if json.load(open('tools/dev/balls/request.json')).get('catalog') else 1)"; then
+            python3 tools/dev/balls/catalog.py --frames > out/ball_list.csv
+            echo "===== CATALOG BEGIN"; cat out/ball_list.csv; echo "===== CATALOG END"
+          fi
 
       - uses: actions/upload-artifact@v6
         with:

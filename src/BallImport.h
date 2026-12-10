@@ -296,6 +296,91 @@ inline BPBallGame BPBallMap(const BPBallSpec &s) {
     return g;
 }
 
+// How shiny the ball is, 0..1, from its box finish: the game's 3D ball draws with Legacy Reflective/Diffuse (material
+// cmyk_2_cubemaped, _ReflectColor 0.25), whose reflection is multiplied by the texture's alpha. The game's own sheets
+// have no alpha (PVRTC RGB), so every store ball reflects fully: a polished custom ball gets 1 (the same), a sanded
+// one less (a matte cover hardly mirrors anything), finer sanding a little more. VERIFIED_NOTES.md 11c.
+inline float BPBallShine(const BPBallSpec &s) {
+    if (s.finish.empty()) {   // no finish on the page: by the cover
+        Str c = StrLower(s.coverType + " " + s.coverstock);
+        return StrHas(c, "pearl") ? 0.85f : StrHas(c, "hybrid") ? 0.6f : StrHas(c, "urethane") ? 0.3f : 0.45f;
+    }
+    float grit;
+    bool polished, sheen;
+    BPFinishTerms(s.finish, grit, polished, sheen);
+    if (polished) return 1.f;
+    if (sheen) return 0.75f;
+    return grit >= 4000 ? 0.55f : grit >= 3000 ? 0.45f : grit >= 2000 ? 0.35f : grit >= 1000 ? 0.25f : 0.18f;
+}
+
+// ---- balls the game already has (refused: the player might not have them unlocked)
+
+// A ball's name reduced for matching: lower case, letters and digits only, "!Q" as "iq", a Roman numeral word as a
+// number (Phaze II = Phaze 2), the brand and "bowling ball" left out, the store's Cyrillic "С" as c.
+inline Str BPBallKey(const Str &name) {
+    Str s;
+    for (size_t i = 0; i < name.size(); i++) {   // Cyrillic С / с (the store has "Lane Сracker", "Nuclear Сell")
+        unsigned char c = name[i];
+        if ((c == 0xD0 && i + 1 < name.size() && (unsigned char)name[i + 1] == 0xA1) ||
+            (c == 0xD1 && i + 1 < name.size() && (unsigned char)name[i + 1] == 0x81)) { s += 'c'; i++; continue; }
+        s += (char)tolower(c);
+    }
+    std::vector<Str> words;
+    Str w;
+    for (size_t i = 0; i <= s.size(); i++) {
+        char c = i < s.size() ? s[i] : ' ';
+        if (c == '!' && i + 1 < s.size() && s[i + 1] == 'q') { w += 'i'; continue; }
+        if (isalnum((unsigned char)c) || c == '.' || c == '-' || c == '\'') { if (isalnum((unsigned char)c)) w += c; continue; }
+        if (!w.empty()) words.push_back(w);
+        w.clear();
+    }
+    static const char *const roman[] = { "ii", "iii", "iv", "v", "vi" }, *const arabic[] = { "2", "3", "4", "5", "6" };
+    Str key;
+    for (size_t i = 0; i < words.size(); i++) {
+        Str x = words[i];
+        if (i == 0 && x == "storm") continue;
+        if (i + 1 < words.size() && x == "roto" && words[i + 1] == "grip") { i++; continue; }
+        if (i + 1 < words.size() && x == "900" && words[i + 1] == "global") { i++; continue; }
+        if (i + 1 < words.size() && x == "bowling" && words[i + 1] == "ball") { i++; continue; }
+        for (int r = 0; r < 5; r++) if (i > 0 && x == roman[r]) x = arabic[r];
+        key += x;
+    }
+    return key;
+}
+
+// The store's name of the ball the page is about when the game has it (else ""). The game's real balls are Storm's
+// and Roto Grip's (and 900 Global's, the same company), so only those makers' balls are compared. A colour version
+// can be named in the store by its colours' first letters (Roto Grip "Hustle Black/Red/Yellow" = "Hustle B/R/Y",
+// Storm "Tropical Surge Pink/Purple" = "Tropical Surge PP").
+inline Str BPBallInGame(const BPBallSpec &s, const std::vector<Str> &store) {
+    Str b, u = s.url;
+    for (char c : s.brand) if (isalnum((unsigned char)c)) b += (char)tolower((unsigned char)c);
+    for (char &c : u) c = (char)tolower((unsigned char)c);
+    bool maker = b == "storm" || b == "rotogrip" || b == "900global" ||
+                 StrHas(u, "stormbowling.com") || StrHas(u, "rotogrip.com") || StrHas(u, "900global.com");
+    if (!maker || s.name.empty()) return Str();
+    std::vector<Str> keys = { BPBallKey(s.name) };
+    // the series and the first letters of the words after it (split at spaces, / and -)
+    std::vector<Str> words;
+    Str w;
+    for (size_t i = 0; i <= s.name.size(); i++) {
+        char c = i < s.name.size() ? s.name[i] : ' ';
+        if (c == ' ' || c == '/' || c == '-') { if (!w.empty()) words.push_back(w); w.clear(); } else w += c;
+    }
+    for (size_t k = 1; k + 1 < words.size(); k++) {
+        Str series, initials;
+        for (size_t i = 0; i < k; i++) series += words[i] + " ";
+        for (size_t i = k; i < words.size(); i++) initials += words[i][0];
+        if (initials.size() >= 2) keys.push_back(BPBallKey(series + initials));
+    }
+    for (const Str &n : store) {
+        Str nk = BPBallKey(n);
+        if (nk.empty()) continue;
+        for (const Str &k : keys) if (k == nk) return n;
+    }
+    return Str();
+}
+
 // ---- saved form (balls.json): the spec sheet; the game numbers are mapped again on load
 
 inline Json BPBallSpecJson(const BPBallSpec &s) {

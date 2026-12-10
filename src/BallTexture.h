@@ -92,8 +92,8 @@ struct BPBallLook {
     float spread = 0;          // the hue's spread (one colour under 0.16)
 };
 
-// The photo's ball as an n x n picture (inside = on the ball), its studio light evened out.
-inline bool BPBallDiscEven(const BPImage &photo, int n, BPImage &w, std::vector<uint8_t> &inside) {
+// The photo's ball as an n x n picture (inside = on the ball), its studio light evened out (even = false: as it is).
+inline bool BPBallDiscEven(const BPImage &photo, int n, BPImage &w, std::vector<uint8_t> &inside, bool even = true) {
     float cx, cy, r;
     if (!BPFindBallDisc(photo, cx, cy, r)) return false;
     w.make(n, n);
@@ -110,6 +110,7 @@ inline bool BPBallDiscEven(const BPImage &photo, int n, BPImage &w, std::vector<
             p[3] = 255;
             inside[y * n + x] = 1;
         }
+    if (!even) return true;
     // the light: the luminance blurred over a sixth of the ball, divided out (towards the ball's mean)
     std::vector<float> lum((size_t)n * n, 0), wt((size_t)n * n, 0);
     double sum = 0; int cnt = 0;
@@ -324,51 +325,302 @@ template <typename F> inline BPImage BPBallSheetBy(F fn, const uint8_t fill[3], 
     return sheet;
 }
 
-// A turntable (Storm's 30 frames: frame k is the ball turned by k x 360/n degrees, the camera going round to the
-// ball's right, so what faced you slides left): each frame's ball, light evened. Every point of the ball comes from
-// the frames that see it most squarely (blended), so the logo is where it really is and shows once.
+// A turntable (Storm's 30 frames: frame k is the ball turned by k x 360/n degrees about its up axis, what faced you
+// sliding left). Measured on Storm's frames (Ion Max Pearl, !Q Tour Sapphire; tools/dev/balls/ballkit fit, docs/
+// BALL_LIBRARY.md): the camera is close (5 ball radii from the centre, so the middle of the ball moves faster than its
+// rim and less than half of it shows), a little above it (4 degrees), and the ball's outline is 0.985 of the disc
+// BPFindBallDisc finds (the soft edge). The studio's light and reflections stay where they are while the ball turns,
+// so each place in the picture has its own brightness and reflection: the sheet is solved for the ball's colours
+// and those together (BPBallSheetFromTurntable).
+struct BPTurntableCam { float dist = 5.f, elev = 0.0698f, scale = 0.985f; };
+
 struct BPBallTurntable {
     int n = 0;
-    std::vector<BPImage> frames;   // all n x n
+    std::vector<BPImage> frames;   // all n x n, as photographed (the light isn't evened: the sheet solves for it)
     std::vector<float> angles;     // each frame's turn, radians
+    BPTurntableCam cam;
 };
 
 // Frame `index` of `count` (frame 0 faces you).
 inline bool BPTurntableAdd(BPBallTurntable &T, const BPImage &frame, int index, int count, int n = 320) {
     BPImage w;
     std::vector<uint8_t> inside;
-    if (count <= 0 || !BPBallDiscEven(frame, n, w, inside)) return false;
+    if (count <= 0 || !BPBallDiscEven(frame, n, w, inside, false)) return false;
     T.n = n;
     T.frames.push_back(w);
     T.angles.push_back(6.2831853f * index / count);
     return true;
 }
 
+// Where a place in a frame (u, v: -1..1 across the ball's outline, v up) is on the ball, before the ball's turn:
+// lonw (radians: what faces the camera is 0, its right +pi/2; the ball's own longitude in frame k is lonw + angle k),
+// lat (radians, up +), and how squarely the camera sees it (cosv). False off the ball.
+inline bool BPTurntablePlace(const BPTurntableCam &cam, float u, float v, float &lonw, float &lat, float &cosv) {
+    float D = cam.dist, k = 1.f / sqrtf(D * D - 1), dx = u * k, dy = v * k, dz = -1;   // the ray from the camera (0, 0, D)
+    float a = dx * dx + dy * dy + dz * dz, b = 2 * D * dz, c = D * D - 1, disc = b * b - 4 * a * c;
+    if (disc < 0) return false;
+    float t = (-b - sqrtf(disc)) / (2 * a);
+    float xc = dx * t, yc = dy * t, zc = D + dz * t;   // on the ball, in the camera's terms (z toward it)
+    float len = sqrtf(xc * xc + yc * yc + (D - zc) * (D - zc));
+    cosv = (D * zc - 1) / std::max(len, 1e-6f);   // the normal (the point itself) . toward the camera
+    float ce = cosf(cam.elev), se = sinf(cam.elev);
+    float X = xc, Y = yc * ce + zc * se, Z = -yc * se + zc * ce;   // the camera's height undone: the ball's up is Y
+    lonw = atan2f(X, Z);
+    lat = asinf(std::max(-1.f, std::min(1.f, Y)));
+    return true;
+}
+
+// Where a point (the camera's height undone: up = Y, unit) shows in a frame (u, v as in BPTurntablePlace), and how
+// squarely the camera sees it. False if it's on the far side.
+inline bool BPTurntableSpot(const BPTurntableCam &cam, float X, float Y, float Z, float &u, float &v, float &cosv) {
+    float ce = cosf(cam.elev), se = sinf(cam.elev), D = cam.dist;
+    float xc = X, yc = Y * ce - Z * se, zc = Y * se + Z * ce;
+    if (zc <= 1.f / D) return false;
+    float k = sqrtf(D * D - 1) / (D - zc);
+    u = xc * k; v = yc * k;
+    float len = sqrtf(xc * xc + yc * yc + (D - zc) * (D - zc));
+    cosv = (D * zc - 1) / std::max(len, 1e-6f);
+    return true;
+}
+
+// The camera of this turntable (Storm's rigs differ a little from ball to ball): the distance, height and outline
+// size that make the frames agree with each other best when one is turned onto another through the ball. The light
+// and reflections, which stay put, are taken out first (each pixel's median over the frames). Sets T.cam; returns
+// how far apart the frames still are with it (mean difference, 0..255).
+inline float BPTurntableFit(BPBallTurntable &T) {
+    int m = (int)T.frames.size();
+    if (m < 6 || T.n < 32) return -1;
+    const int n = 128;  // the frames at a small size
+    std::vector<float> g((size_t)m * n * n * 3);
+    for (int i = 0; i < m; i++)
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++) {
+                float smp[4];
+                BPSample(T.frames[i], (x + 0.5f) / n * T.n, (y + 0.5f) / n * T.n, smp);
+                for (int q = 0; q < 3; q++) g[(((size_t)i * n + y) * n + x) * 3 + q] = smp[q];
+            }
+    std::vector<float> tmp(m);
+    for (int p = 0; p < n * n * 3; p++) {   // each pixel's median over the frames, taken out
+        for (int i = 0; i < m; i++) tmp[i] = g[(size_t)i * n * n * 3 + p];
+        std::nth_element(tmp.begin(), tmp.begin() + m / 2, tmp.end());
+        float md = tmp[m / 2];
+        for (int i = 0; i < m; i++) g[(size_t)i * n * n * 3 + p] -= md;
+    }
+    // frame i's index from its angle (frames may be missing)
+    auto err = [&](const BPTurntableCam &cam) {
+        // the places once for this camera (every other pixel): where on the ball, as sines and cosines
+        struct Pl { int x, y; float sl, cl, slo, clo; };
+        std::vector<Pl> pl;
+        for (int y = 1; y < n; y += 2)
+            for (int x = 1; x < n; x += 2) {
+                float u = ((x + 0.5f) / n * 2 - 1) / cam.scale, v = (1 - (y + 0.5f) / n * 2) / cam.scale, lonw, lat, cv;
+                if (u * u + v * v > 0.85f || !BPTurntablePlace(cam, u, v, lonw, lat, cv) || cv < 0.4f) continue;
+                pl.push_back({ x, y, sinf(lat), cosf(lat), sinf(lonw), cosf(lonw) });
+            }
+        double e = 0;
+        long k = 0;
+        for (int i = 0; i < m; i++)
+            for (int j = i + 1; j < m && j <= i + 2; j++) {
+                float dth = T.angles[i] - T.angles[j], cd = cosf(dth), sd = sinf(dth);
+                for (const Pl &p : pl) {
+                    float sl = p.slo * cd + p.clo * sd, cl2 = p.clo * cd - p.slo * sd, u2, v2, cv2;   // the longitude turned by dth
+                    if (!BPTurntableSpot(cam, p.cl * sl, p.sl, p.cl * cl2, u2, v2, cv2) || cv2 < 0.4f) continue;
+                    float fx = (u2 * cam.scale + 1) * 0.5f * n - 0.5f, fy = (1 - v2 * cam.scale) * 0.5f * n - 0.5f;
+                    int x0 = (int)floorf(fx), y0 = (int)floorf(fy);
+                    if (x0 < 0 || y0 < 0 || x0 + 1 >= n || y0 + 1 >= n) continue;
+                    float ax = fx - x0, ay = fy - y0;
+                    const float *a = &g[(((size_t)i * n + p.y) * n + p.x) * 3];
+                    const float *b00 = &g[(((size_t)j * n + y0) * n + x0) * 3], *b01 = b00 + 3, *b10 = b00 + (size_t)n * 3, *b11 = b10 + 3;
+                    for (int q = 0; q < 3; q++) {
+                        float b = (b00[q] * (1 - ax) + b01[q] * ax) * (1 - ay) + (b10[q] * (1 - ax) + b11[q] * ax) * ay;
+                        e += fabsf(a[q] - b);
+                    }
+                    k += 3;
+                }
+            }
+        return k ? (float)(e / k) : 1e9f;
+    };
+    BPTurntableCam best = T.cam;
+    float be = err(best);
+    for (float dist : { 4.f, 4.5f, 5.f, 5.5f, 6.f, 7.f })
+        for (float eld : { 0.f, 2.5f, 5.f, 7.5f })
+            for (float sc : { 0.96f, 0.975f, 0.99f, 1.005f }) {
+                BPTurntableCam c;
+                c.dist = dist; c.elev = eld * 0.0174533f; c.scale = sc;
+                float e = err(c);
+                if (e < be) { be = e; best = c; }
+            }
+    // then finer round the best: each of the three a half step either way, the steps halved twice
+    float sd = 0.25f, se = 1.25f * 0.0174533f, ss = 0.0075f;
+    for (int round = 0; round < 3; round++, sd *= 0.5f, se *= 0.5f, ss *= 0.5f)
+        for (int k = -1; k <= 1; k++)
+            for (int l = -1; l <= 1; l++)
+                for (int q = -1; q <= 1; q++) {
+                    if (!k && !l && !q) continue;
+                    BPTurntableCam c = best;
+                    c.dist = std::max(2.f, best.dist + k * sd); c.elev = best.elev + l * se; c.scale = best.scale + q * ss;
+                    float e = err(c);
+                    if (e < be) { be = e; best = c; }
+                }
+    T.cam = best;
+    return be;
+}
+
+// The sheet from the frames. Each place p in the picture shows the ball's colour at the point there (which moves
+// round as the ball turns) under the light there, plus the reflection there (the softbox on the rim, the floor under
+// the ball); light and reflection belong to the place, not the ball. Over the 30 frames a place sees 30 points of
+// the ball, so its median is the ball's typical colour under that light and reflection, and how much it varies is
+// the light's strength there: each frame's colour at the place, less that median and divided by that strength, plus
+// the typical colour where the camera sees the ball best (the middle of the picture) is the ball's own colour at the
+// point. (A ball whose rings differ in colour, top against bottom, comes out more even than it is: one assumption.)
+// The colours are kept on a longitude x latitude grid, each from the frames that see the point most squarely; the
+// top and bottom, which the camera only sees edge-on, take the colour of the ball just below them.
 inline BPImage BPBallSheetFromTurntable(const BPBallTurntable &T, const float front[3], const float up[3], bool mirror) {
     float rt[3] = { up[1] * front[2] - up[2] * front[1], up[2] * front[0] - up[0] * front[2], up[0] * front[1] - up[1] * front[0] };
     if (mirror) for (float &c : rt) c = -c;
     int m = (int)T.frames.size();
-    if (m < 1) return BPImage();
-    const uint8_t grey[3] = { 128, 128, 128 };
+    if (m < 1 || T.n < 16) return BPImage();
+    const BPTurntableCam &cam = T.cam;
+    // the places: every pixel of the frames where the camera sees the ball squarely enough
+    const int G = T.n;
+    const float minCos = 0.3f;
+    struct Place { float fx, fy, lonw, lat, w; bool mid; };
+    std::vector<Place> P;
+    std::vector<int> placeAt((size_t)G * G, -1);
+    for (int gy = 0; gy < G; gy++)
+        for (int gx = 0; gx < G; gx++) {
+            float u = ((gx + 0.5f) / G * 2 - 1) / cam.scale, v = (1 - (gy + 0.5f) / G * 2) / cam.scale;
+            float lonw, lat, cv;
+            if (!BPTurntablePlace(cam, u, v, lonw, lat, cv) || cv < minCos) continue;
+            placeAt[gy * G + gx] = (int)P.size();
+            P.push_back({ (gx + 0.5f) / G * T.n, (gy + 0.5f) / G * T.n, lonw, lat, cv * cv, u * u + v * v < 0.3f });
+        }
+    int np = (int)P.size();
+    if (!np) return BPImage();
+    std::vector<uint8_t> F((size_t)m * np * 3);   // each frame at each place
+    for (int i = 0; i < m; i++)
+        for (int j = 0; j < np; j++) {
+            float smp[4];
+            BPSample(T.frames[i], P[j].fx, P[j].fy, smp);
+            for (int q = 0; q < 3; q++) F[((size_t)i * np + j) * 3 + q] = (uint8_t)(smp[q] + 0.5f);
+        }
+    // each place's median colour over the frames and how much its brightness varies (median distance from its median)
+    std::vector<float> med((size_t)np * 3), spread(np);
+    std::vector<int> tmp(m);
+    for (int j = 0; j < np; j++) {
+        for (int q = 0; q < 3; q++) {
+            for (int i = 0; i < m; i++) tmp[i] = F[((size_t)i * np + j) * 3 + q];
+            std::nth_element(tmp.begin(), tmp.begin() + m / 2, tmp.end());
+            med[j * 3 + q] = (float)tmp[m / 2];
+        }
+        float lm = 0.299f * med[j * 3] + 0.587f * med[j * 3 + 1] + 0.114f * med[j * 3 + 2];
+        for (int i = 0; i < m; i++) {
+            const uint8_t *f = &F[((size_t)i * np + j) * 3];
+            tmp[i] = (int)(fabsf(0.299f * f[0] + 0.587f * f[1] + 0.114f * f[2] - lm) * 16);
+        }
+        std::nth_element(tmp.begin(), tmp.begin() + m / 2, tmp.end());
+        spread[j] = tmp[m / 2] / 16.f;
+    }
+    // the typical colour and spread in the middle of the picture
+    float ref[3], refSpread;
+    {
+        std::vector<float> c[3], sp;
+        for (int j = 0; j < np; j++) if (P[j].mid) { for (int q = 0; q < 3; q++) c[q].push_back(med[j * 3 + q]); sp.push_back(spread[j]); }
+        if (sp.empty()) for (int j = 0; j < np; j++) { for (int q = 0; q < 3; q++) c[q].push_back(med[j * 3 + q]); sp.push_back(spread[j]); }
+        for (int q = 0; q < 3; q++) { std::nth_element(c[q].begin(), c[q].begin() + c[q].size() / 2, c[q].end()); ref[q] = c[q][c[q].size() / 2]; }
+        std::nth_element(sp.begin(), sp.begin() + sp.size() / 2, sp.end());
+        refSpread = sp[sp.size() / 2];
+    }
+    // the light's strength at each place: its spread against the middle's, smoothed across the picture (a one-colour
+    // ball hardly varies anywhere: then 1)
+    std::vector<float> gain(np, 1.f);
+    if (refSpread >= 2.f) {
+        std::vector<float> sv((size_t)G * G, 0), sw((size_t)G * G, 0);
+        for (int g = 0; g < G * G; g++) if (placeAt[g] >= 0) { sv[g] = spread[placeAt[g]] / refSpread; sw[g] = 1; }
+        BPBoxBlur(sv, sw, G, G, std::max(1, G / 24));
+        for (int g = 0; g < G * G; g++) if (placeAt[g] >= 0) gain[placeAt[g]] = std::min(2.5f, std::max(0.4f, sw[g] > 0 ? sv[g] / sw[g] : 1.f));
+    }
+    // the ball's colours: W x H cells of longitude (from the front, toward its right) and latitude (top row = up),
+    // half a degree each (finer than the game's sheet, 0.7 degrees a pixel)
+    const int W = 720, H = 360;
+    std::vector<float> A((size_t)W * H * 3, 0), Aw((size_t)W * H, 0);
+    auto cell = [&](float lon, float lat, float &cx, float &cy) {
+        cx = lon / 6.2831853f * W; cx -= floorf(cx / W) * W;
+        cy = (0.5f - lat / 3.1415927f) * H - 0.5f;
+    };
+    auto sampleA = [&](float lon, float lat, float out[3]) {
+        float cx, cy;
+        cell(lon, lat, cx, cy);
+        int x0 = (int)floorf(cx), y0 = (int)floorf(cy);
+        float fx = cx - x0, fy = cy - y0, acc[3] = { 0, 0, 0 }, ws = 0;
+        for (int dy = 0; dy < 2; dy++)
+            for (int dx = 0; dx < 2; dx++) {
+                int xx = ((x0 + dx) % W + W) % W, yy = std::min(std::max(y0 + dy, 0), H - 1);
+                float w = (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy);
+                if (Aw[yy * W + xx] <= 0) continue;
+                for (int q = 0; q < 3; q++) acc[q] += A[((size_t)yy * W + xx) * 3 + q] * w;
+                ws += w;
+            }
+        for (int q = 0; q < 3; q++) out[q] = ws > 0 ? acc[q] / ws : -1;
+    };
+    for (int i = 0; i < m; i++)
+        for (int j = 0; j < np; j++) {
+            float cx, cy;
+            cell(P[j].lonw + T.angles[i], P[j].lat, cx, cy);
+            int x0 = (int)floorf(cx), y0 = (int)floorf(cy);
+            float fx = cx - x0, fy = cy - y0, own[3];
+            const uint8_t *f = &F[((size_t)i * np + j) * 3];
+            for (int q = 0; q < 3; q++) own[q] = (f[q] - med[j * 3 + q]) / gain[j] + ref[q];
+            for (int dy = 0; dy < 2; dy++)
+                for (int dx = 0; dx < 2; dx++) {
+                    int xx = ((x0 + dx) % W + W) % W, yy = y0 + dy;
+                    if (yy < 0 || yy >= H) continue;
+                    float w = P[j].w * (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy);
+                    for (int q = 0; q < 3; q++) A[((size_t)yy * W + xx) * 3 + q] += w * own[q];
+                    Aw[yy * W + xx] += w;
+                }
+        }
+    for (int c = 0; c < W * H; c++)
+        if (Aw[c] > 1e-3f) for (int q = 0; q < 3; q++) A[(size_t)c * 3 + q] /= Aw[c];
+        else Aw[c] = 0;
+    // rows the camera never saw well enough (round the top and bottom): the colour of the rows just below them,
+    // all the way round (a ring's average), blended in over a few degrees
+    std::vector<float> rowW(H, 0);
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) rowW[y] += Aw[y * W + x] > 0 ? 1.f : 0.f;
+    int top = 0, bot = H - 1;
+    while (top < H / 2 && rowW[top] < W * 0.98f) top++;
+    while (bot > H / 2 && rowW[bot] < W * 0.98f) bot--;
+    auto ringMean = [&](int y0, int y1, float out[3]) {
+        double acc[3] = { 0, 0, 0 }; int k = 0;
+        for (int y = std::max(0, y0); y <= std::min(H - 1, y1); y++)
+            for (int x = 0; x < W; x++) if (Aw[y * W + x] > 0) { for (int q = 0; q < 3; q++) acc[q] += A[((size_t)y * W + x) * 3 + q]; k++; }
+        for (int q = 0; q < 3; q++) out[q] = k ? (float)(acc[q] / k) : 128;
+    };
+    float topC[3], botC[3];
+    const int blend = H / 36;   // 5 degrees
+    ringMean(top, top + blend, topC);
+    ringMean(bot - blend, bot, botC);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            float *a = &A[((size_t)y * W + x) * 3];
+            const float *cap = y < H / 2 ? topC : botC;
+            int edge = y < H / 2 ? top : bot;
+            int dist = y < H / 2 ? edge - y : y - edge;          // rows beyond the last good one (<= 0: inside)
+            if (Aw[y * W + x] <= 0 || dist > 0) { for (int q = 0; q < 3; q++) a[q] = cap[q]; continue; }
+            int in = -dist;                                       // rows inside the good part
+            if (in < blend) { float t = 0.5f * (1 - (float)in / blend); for (int q = 0; q < 3; q++) a[q] = a[q] * (1 - t) + cap[q] * t; }
+        }
+    std::fill(Aw.begin(), Aw.end(), 1.f);
+    uint8_t fill[3];
+    for (int q = 0; q < 3; q++) fill[q] = (uint8_t)std::min(255.f, std::max(0.f, (topC[q] + botC[q]) * 0.5f));
     return BPBallSheetBy([&](const float d[3], uint8_t *out) {
         float f0 = d[0] * front[0] + d[1] * front[1] + d[2] * front[2];
         float r0 = d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2];
-        float uu = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
-        float acc[3] = { 0, 0, 0 }, wsum = 0;
-        float half = T.n * 0.5f, k = 0.9f;
-        for (int i = 0; i < m; i++) {
-            float th = T.angles[i], c = cosf(th), s = sinf(th);
-            float f = c * f0 + s * r0;          // how squarely frame i sees this point
-            if (f < 0.25f) continue;
-            float x = c * r0 - s * f0;          // its place across that frame
-            float w = f * f * f * f;
-            float smp[4];
-            BPSample(T.frames[i], half + x * k * half, half - uu * k * half, smp);
-            for (int q = 0; q < 3; q++) acc[q] += smp[q] * w;
-            wsum += w;
-        }
-        for (int q = 0; q < 3; q++) out[q] = wsum > 0 ? (uint8_t)std::min(255.f, acc[q] / wsum + 0.5f) : grey[q];
-    }, grey);
+        float u0 = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
+        float c3[3];
+        sampleA(atan2f(r0, f0), asinf(std::max(-1.f, std::min(1.f, u0))), c3);
+        for (int q = 0; q < 3; q++) out[q] = (uint8_t)std::min(255.f, std::max(0.f, c3[q] + 0.5f));
+    }, fill);
 }
 
 // A flat design wrapped round the ball (your own picture that isn't a ball photo): longitude across, latitude down.
@@ -400,6 +652,24 @@ inline void BPBallUVAt(const float d[3], float &u, float &v) {
     }
 }
 
+// How shiny the ball is (0..1, BPBallShine) into the sheet's alpha: the game's ball shader multiplies its
+// reflection by it (Legacy Reflective/Diffuse), and the menu's preview its highlight.
+inline void BPSheetSetShine(BPImage &sheet, float shine) {
+    uint8_t a = (uint8_t)std::min(255.f, std::max(0.f, shine * 255.f + 0.5f));
+    for (size_t i = 3; i < sheet.px.size(); i += 4) sheet.px[i] = a;
+}
+
+// Bilinear RGBA sample of a square RGBA picture (size x size; x, y in pixels, clamped).
+inline void BPSampleRaw(const uint8_t *img, int size, float x, float y, float out[4]) {
+    x = std::min(std::max(x - 0.5f, 0.f), size - 1.001f);
+    y = std::min(std::max(y - 0.5f, 0.f), size - 1.001f);
+    int ix = (int)x, iy = (int)y, jx = std::min(ix + 1, size - 1), jy = std::min(iy + 1, size - 1);
+    float fx = x - ix, fy = y - iy;
+    const uint8_t *a = img + ((size_t)iy * size + ix) * 4, *b = img + ((size_t)iy * size + jx) * 4;
+    const uint8_t *c = img + ((size_t)jy * size + ix) * 4, *d = img + ((size_t)jy * size + jx) * 4;
+    for (int k = 0; k < 4; k++) out[k] = (a[k] * (1 - fx) + b[k] * fx) * (1 - fy) + (c[k] * (1 - fx) + d[k] * fx) * fy;
+}
+
 // The sheet (RGBA, size x size) on a sphere of radius R pixels in the middle of out (RGBA, w x h, see-through around
 // it), seen with the ball's direction fwd (OBJ frame, unit) facing you and up at the top of the picture (at right
 // angles to fwd); what's on the picture's right is up x fwd, as in the sheet builders. lit: the menu's light (a lamp
@@ -417,13 +687,11 @@ inline void BPBallRenderView(const uint8_t *sheet, int size, const float fwd[3],
             float nz = sqrtf(1.f - rr);
             float d[3];
             for (int q = 0; q < 3; q++) d[q] = nx * ra[q] + ny * up[q] + nz * fwd[q];
-            float u, v;
+            float u, v, t[4];
             BPBallUVAt(d, u, v);
-            float tx = u * size - 0.5f, ty = (1.f - v) * size - 0.5f;
-            int ix = std::min(std::max((int)tx, 0), size - 1), iy = std::min(std::max((int)ty, 0), size - 1);
-            const uint8_t *t = sheet + ((size_t)iy * size + ix) * 4;
+            BPSampleRaw(sheet, size, u * size, (1.f - v) * size, t);   // blended, as the game's texture is
             float lam = std::max(0.f, nx * L[0] + ny * L[1] + nz * L[2]);
-            float spec = lit ? powf(lam, 40.f) * 0.35f : 0.f;
+            float spec = lit ? powf(lam, 40.f) * 0.35f * (0.25f + 0.75f * t[3] / 255.f) : 0.f;   // a duller finish, a softer highlight
             float shade = lit ? 0.38f + 0.70f * lam : 1.f;
             for (int q = 0; q < 3; q++) p[q] = (uint8_t)std::min(255.f, t[q] * shade + 255.f * spec);
             float edge = std::min(1.f, (1.f - sqrtf(rr)) * R);   // a soft edge, one pixel wide

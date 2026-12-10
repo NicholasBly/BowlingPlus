@@ -42,6 +42,30 @@ final class TestBridge {
                     });
                     return;
                 }
+                if (cmd.equals("ballPreview")) {         // the menu's spinning ball in use from 4 sides (0, 90, 180, 270 degrees) as one PNG, base64
+                    Menu.IO.execute(() -> {
+                        String out;
+                        try {
+                            final int sz = 160;
+                            android.graphics.Bitmap strip = android.graphics.Bitmap.createBitmap(sz * 4, sz, android.graphics.Bitmap.Config.ARGB_8888);
+                            int[] px = new int[sz * sz];
+                            boolean any = false;
+                            for (int k = 0; k < 4; k++) {
+                                if (!N.ballPreview(k * 1.5707963f, sz, sz, px)) continue;
+                                strip.setPixels(px, 0, sz, k * sz, 0, sz, sz);
+                                any = true;
+                            }
+                            if (!any) out = "no ball in use";
+                            else {
+                                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                                strip.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bo);
+                                out = "PNG " + android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP);
+                            }
+                        } catch (Throwable t) { out = "failed: " + t; }
+                        print("ballPreview " + (id == null ? "-" : id), out);
+                    });
+                    return;
+                }
                 if (cmd.equals("importBall")) {          // the custom ball import, as the menu's Import button does it
                     new Thread(() -> print("importBall " + (id == null ? "-" : id), Menu.importBallNow(arg == null ? "" : arg, null))).start();
                     return;

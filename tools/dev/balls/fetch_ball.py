@@ -10,11 +10,11 @@ For each link, OUTDIR/<name>/ gets:
   photo.png        the maker's photo; frame_NN.png Storm's 360-degree frames when the ball has them
   sheet.png        the game's 512 texture sheet the phone would make (ballkit build)
   views.png        that sheet on the ball from 8 sides, the top and the bottom
-  check.png        each 5th turntable frame next to the sheet seen from the same side (they should match)
+  camera.png       each 5th turntable frame next to the sheet seen through the turntable's camera (they should match)
   contact.jpg      photo + views in one picture, for a quick look
-  build.json       how it was made and how far the sheet is from the frames ("mismatch", lower is better)
+  build.json       how it was made, the turntable's fitted camera and how far apart its frames still are (lower is better)
   fit.txt          the turntable's camera fitted from the frames (ballkit fit)
-and OUTDIR/summary.json lists every ball. With --log, the job log also gets contact.jpg and check.png as small
+and OUTDIR/summary.json lists every ball. With --log, the job log also gets contact.jpg and camera.png as small
 pictures (between "===== IMAGE ..." lines: python3 tools/dev/balls/fit_balls.py images LOG DIR cuts them out), and with
 --log-frames N each turntable frame at N pixels (PNG with its cut-out) for working on the turntable code elsewhere. Runs in .github/workflows/balls.yml (the makers' sites can't be reached
 from every machine). Nothing here ships with BowlingPlus: the phone fetches the maker's own pictures itself."""
@@ -115,7 +115,7 @@ def one(outdir, link):
             f.write(out + ('\n' + err if err else '') + '\n')
         res['fit'] = out.splitlines()[1:4]
     # a quick look: the photo and the views, smaller PNGs for the rest
-    for name in ('sheet.png', 'views.png', 'check.png', 'icon.png'):
+    for name in ('sheet.png', 'views.png', 'camera.png', 'icon.png'):
         p = os.path.join(d, name)
         if os.path.exists(p):
             Image.open(p).save(p, optimize=True)
@@ -176,7 +176,7 @@ def main(argv):
         if log and r.get('dir'):
             d = os.path.join(outdir, r['dir'])
             show(os.path.join(d, 'contact.jpg'), r['dir'] + '__contact', 1280, 'jpg')
-            show(os.path.join(d, 'check.png'), r['dir'] + '__check', 640, 'jpg')
+            show(os.path.join(d, 'camera.png'), r['dir'] + '__camera', 640, 'jpg')
             for i in range(r.get('frames', 0) if frames_px else 0):
                 show(os.path.join(d, 'frame_%02d.png' % i), r['dir'] + '__frame_%02d' % i, frames_px, 'png')
     with open(os.path.join(outdir, 'summary.json'), 'w') as f:

@@ -1,0 +1,286 @@
+# The game's store balls (game 1.907, the emulator trial's storeBalls): id and name, as the store has them.
+# Refresh from a new storeBalls log with: python3 tools/dev/balls/make_store_names.py --from LOG
+1	Noname
+2	Coolio
+3	Ice Storm
+4	Oops
+5	Happy
+6	Smilie
+7	Winkie
+8	Mix
+9	Hard Worker
+10	Orange
+11	Honey Swirl
+12	Tennis
+13	Baseball
+14	Tropical Storm TB
+15	Tropical Storm BC
+16	Pitch Blue
+17	Giraffa
+18	Giraffa Pink
+19	Blazing Pink
+20	Blazing Blue
+21	Xmas Swirl
+22	Watermelon
+23	Choco Swirl
+24	Sweet Swirl
+25	Berry Swirl
+26	Pitch Black
+27	Match Pearl
+28	Fight
+29	Candy Swirl
+30	Spiral Blue
+31	Spiral Violet
+32	Spiral Emerald
+33	Spiral Orange
+34	Red Flames
+35	Gold Flames
+36	Emerald Flames
+37	Match
+38	Aurora Flames
+39	Rocket Ship
+40	Dark Flames
+41	Blue Flames
+42	Gold Winds
+43	Pink Winds
+44	Violet Winds
+45	Stripy Aurora
+46	Stripy Dusk
+47	Street Fight
+48	Stripy Tawny
+49	Hy-Road
+50	Stripy Dawn
+51	Stripy Blue
+52	Torrent
+53	IQ Tour Edition
+54	Stripy Emerald
+55	Phaze
+56	Hy-Road Pearl
+57	Fire Blizzard
+58	Emerald Blizzard
+59	Ice Blizzard
+60	Dark Blizzard
+61	Violet Blizzard
+62	Cosmos Spires
+63	Glowing Spires
+64	Lock
+65	Red Haze
+66	Orange Haze
+67	Violet Haze
+68	Blue Haze
+69	Lava
+70	Lava Orange
+71	Code Black
+72	Lava Turquois
+73	Alpha Crux
+74	Lava Violet
+75	Phaze II
+76	Lava Dark
+77	Snap Lock
+78	Timeless
+79	Lava Ice
+80	Lava Emerald
+81	Sure Lock
+82	Belmo Team
+83	Chichen Itza
+84	Big Boss
+85	Belmo Ball
+86	Star Ball
+87	Snowy Blue
+88	Cozy Belmo
+89	Code Red
+90	Drive
+91	Hy-Road Nano
+92	Intense
+93	Marvel Pearl
+94	Match Up Hybrid
+95	Match Up Pearl
+96	Match Up Solid
+97	Mix Royal Cherry
+98	Mix Blackout
+99	Son!Q
+100	Tropical Storm BO
+101	Tropical Storm BL
+102	TestBall2
+103	Sunday best
+104	Lane Сracker
+105	Knockerdown
+106	Intense Fire
+107	Match Up BP
+108	Code X
+109	Mighty Eagle
+110	Starry Night
+111	Midnight Blue
+112	Big Ben
+113	Great Wall
+114	Stonehenge
+115	Statue of Liberty
+116	Tower of Pisa
+117	Chechen Itza
+118	Taj Mahal
+119	Eiffel Tower
+120	Sphinx
+121	Red Square
+122	PhysiX
+123	Hy-Road X
+124	Wicked Game
+125	Flaming Bright
+126	Witchy Night
+127	Fall Harvest
+128	Turkey Yum
+129	Warm Belmo
+130	Glitter Black
+131	Glowy Black
+132	Crux Prime
+133	Fever Pitch
+134	Blue Flames
+135	Eleven Majors
+136	Super Son!Q
+137	Tropical Surge TB
+138	White Star
+139	Blue Sky
+140	Match Up BRB
+141	Tropical Surge PP
+142	Tropical Surge VC
+143	Tropical Surge CC
+144	Tropical Surge BC
+145	Tropical Surge BCooper
+146	!Q Tour Emerald
+147	AstroPhysiX
+148	PRO motion
+149	Optimus
+150	Optimus Solid
+151	Byte
+152	Zero Gravity
+153	Fired Eyes
+154	MVP
+155	No Rules Exist
+156	All-Road
+157	Gravity Evolve
+158	HALO
+159	Hustle AU
+160	Turkey Trot
+161	Harvest Time
+162	Halo Vision
+163	Halo Pearl
+164	Hustle INK
+165	Hustle 3TP
+166	Hustle HSB
+167	IDOL
+168	IDOL PRO
+169	IDOL Pearl
+170	Crazy Santa
+171	Phaze III
+172	UFO
+173	Cupid Heart
+174	UNREAL
+175	Pitch Purple
+176	Wild Streak
+177	MVP Pearl
+178	Omega Crux
+179	Axiom
+180	Unstoppable
+181	Unequalled
+182	Clashing Wave
+183	Clashing Fire
+184	Clashing Storm
+185	Clashing Light
+186	Starry Sky
+187	Blue Lagoon
+188	Aurora
+189	Deep Waters
+190	Sunlight
+191	Wood Bark
+192	Green Grass
+193	Blue Ice
+194	Bee's Sting
+195	Signature Ball
+196	Bloody Moon
+197	Blue Stellar
+198	Luna
+199	Green Planet
+200	Electrify Hybrid
+201	Electrify Pearl
+202	Nuclear Сell
+203	Salt Crystal
+204	Wind Blast
+205	Water Drop
+206	Sand Grain
+207	Spooky Face
+208	Big Fish
+209	MVP Attitude
+210	Hustle RAP
+211	Hustle PBR
+212	Parallax
+213	!Q Tour Nano Pearl
+214	Trend
+215	Axiom Pearl
+216	Fast Pitch
+217	Rubicon
+218	Tropical Surge PB
+219	Tropical Surge YB
+220	Mix RSG
+221	Mix SCV
+222	Belmo League
+250	DNA
+251	DUO
+252	Summit
+253	GEM
+254	Hustle RIP
+255	Hustle Wine
+256	Idol Helios
+257	!Q Tour Ruby
+258	Electrify B-S-Y
+259	TNT
+260	Hustle Camo
+261	Electrify G-O
+262	Fate
+263	Hyped Solid
+264	Hustle MM
+265	Idol Cosmos
+266	Night Road
+267	Absolute
+268	Revenant
+269	Exotic GEM
+270	Crux Pearl
+271	Dark Code
+272	Electrify Solid
+273	Hy-Road Max
+274	Ice Storm BW
+275	Incite
+276	Infinite PhysiX
+277	Nova
+278	Parallax Effect
+279	Proton PhysiX
+280	Phaze IV
+281	Spectre
+282	Super Nova
+283	Trend 2
+284	Tropical Surge PG
+285	Hustle USA
+286	Rubicon UC2
+287	Rubicon UC3
+288	Hyped Hybrid
+289	Hyped Pearl
+290	RST X-2
+291	RST X-3
+292	Mix BS
+293	Mix Off
+294	Mix PS
+295	Equinox
+296	Phaze A.I.
+297	Identity
+298	PhysiX Blackout
+299	Level
+300	Road Warrior
+301	Ion Max
+302	DNA Coil
+303	Ion Pro
+304	Absolute Power
+305	Lightning Blackout
+306	Summit Peak
+307	X-Cell
+308	Attention Star
+310	Optimum Idol
+311	Hustle B/R/Y
+312	Hustle X-Ray

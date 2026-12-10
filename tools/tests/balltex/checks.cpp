@@ -27,6 +27,8 @@ static BPImage Photo(bool two) {
 }
 
 static bool Yellow(const uint8_t *p) { return p[0] > 180 && p[1] > 150 && p[2] < 110; }
+// yellow or half yellow (a thin stroke drawn small and blended with the ball round it, as the game's texture is)
+static bool Yellowish(const uint8_t *p) { return p[0] > 150 && p[1] > 100 && p[2] < 90; }
 
 int main() {
     BPImage ph = Photo(false);
@@ -81,12 +83,28 @@ int main() {
     const uint8_t *mid = &pv[(60 * 120 + 60) * 4], *corner = &pv[0];
     ok(mid[3] == 255 && corner[3] == 0, "preview: the ball in the middle, see-through corners");
     int yel = 0;
-    for (int y = 40; y < 80; y++) for (int x = 40; x < 80; x++) yel += Yellow(&pv[(y * 120 + x) * 4]);
+    for (int y = 40; y < 80; y++) for (int x = 40; x < 80; x++) yel += Yellowish(&pv[(y * 120 + x) * 4]);
     ok(yel > 10, "preview at 0: the logo faces you");
     BPBallPreviewRender(s.px.data(), 512, 3.1415927f, pv.data(), 120, 120);
     yel = 0;
-    for (int y = 40; y < 80; y++) for (int x = 40; x < 80; x++) yel += Yellow(&pv[(y * 120 + x) * 4]);
+    for (int y = 40; y < 80; y++) for (int x = 40; x < 80; x++) yel += Yellowish(&pv[(y * 120 + x) * 4]);
     ok(yel == 0, "...and turned half round, it's on the back");
+
+    // shine: the sheet's alpha (the game's reflection strength) and the preview's highlight follow it
+    {
+        BPImage dull = s, shiny = s;
+        BPSheetSetShine(dull, 0.2f);
+        BPSheetSetShine(shiny, 1.f);
+        bool even = true;
+        for (size_t i = 3; i < dull.px.size(); i += 4) even &= dull.px[i] == 51 && shiny.px[i] == 255;
+        ok(even, "shine: every texel's alpha (0.2 -> 51, 1 -> 255)");
+        std::vector<uint8_t> a(120 * 120 * 4), b(120 * 120 * 4);
+        BPBallPreviewRender(dull.px.data(), 512, 1.f, a.data(), 120, 120);
+        BPBallPreviewRender(shiny.px.data(), 512, 1.f, b.data(), 120, 120);
+        int brighter = 0;
+        for (int y = 20; y < 60; y++) for (int x = 20; x < 60; x++) brighter += b[(y * 120 + x) * 4] > a[(y * 120 + x) * 4] + 10;   // the highlight (upper left)
+        ok(brighter > 20, "...a polished ball's highlight brighter than a sanded one's in the preview");
+    }
 
     // a turntable: frames of a ball red on its front half, blue behind (as seen turning): the sheet follows
     BPBallTurntable T;
@@ -118,6 +136,81 @@ int main() {
             good += (f > 0) == (p[0] > p[2]);
         }
     ok(all > 100 && good > all * 0.95, "turntable: the front red and the back blue where they really are");
+
+    // ---- Storm's real turntable (measured from Ion Max Pearl's and !Q Tour Sapphire's 30 frames with
+    // tools/dev/balls/ballkit fit): 12 degrees a frame (what faced you slides left), the camera 5 ball radii away and
+    // a little above (4 degrees), the outline 0.985 of the found disc; the studio's light and reflections stay put
+    // while the ball turns. A teal ball with a yellow cross on its front and a stripe on its right side.
+    {
+        const float D = 5.f, el = 4.f * 0.0174533f, sc = 0.985f;
+        auto albedo = [](float lon, float lat, float out[3]) {   // degrees; lon 0 = the front, +90 = its right
+            bool cross = (fabsf(lat - 10) < 3 && fabsf(lon) < 22) || (fabsf(lon) < 3 && fabsf(lat - 10) < 22);
+            bool stripe = fabsf(lon - 90) < 3 && fabsf(lat) < 35;
+            out[0] = cross || stripe ? 235 : 30; out[1] = cross || stripe ? 205 : 95; out[2] = cross || stripe ? 30 : 135;
+        };
+        BPBallTurntable S;
+        const int N = 300;
+        const float Rs = 110;   // the outline's radius in the picture
+        for (int k = 0; k < 30; k++) {
+            BPImage fr;
+            fr.make(N, N);
+            float th = 6.2831853f * k / 30, c = cosf(th), s = sinf(th);
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++) {
+                    float u = (x + 0.5f - N / 2) / Rs, v = (N / 2 - y - 0.5f) / Rs;
+                    float rr = u * u + v * v;
+                    uint8_t *p = fr.at(x, y);
+                    if (rr >= 1) { if (rr < 1.f / (sc * sc)) { p[0] = p[1] = p[2] = 200; p[3] = 255; } continue; }   // the soft edge
+                    // the ray from the camera (0, 0, D) through (u, v) onto the ball (unit sphere), camera's terms
+                    float kk = 1.f / sqrtf(D * D - 1), dx = u * kk, dy = v * kk, dz = -1;
+                    float a = dx * dx + dy * dy + dz * dz, b = 2 * D * dz, cc = D * D - 1, t = (-b - sqrtf(b * b - 4 * a * cc)) / (2 * a);
+                    float xc = dx * t, yc = dy * t, zc = D + dz * t;
+                    float X = xc, Y = yc * cosf(el) + zc * sinf(el), Z = -yc * sinf(el) + zc * cosf(el);   // undo the camera's height
+                    float f0 = c * Z - s * X, r0 = c * X + s * Z;   // the ball's own terms (front, right, up = Y)
+                    float A[3];
+                    albedo(atan2f(r0, f0) * 57.29578f, asinf(std::max(-1.f, std::min(1.f, Y))) * 57.29578f, A);
+                    float lam = std::max(0.f, -0.45f * xc + 0.55f * yc + 0.70f * zc);
+                    float sh = 0.55f + 0.6f * lam;
+                    float refl = 170 * expf(-((u + 0.72f) * (u + 0.72f) + (v - 0.45f) * (v - 0.45f)) / 0.015f) + (v < -0.55f ? 80 * std::min(1.f, (-0.55f - v) * 4) : 0);
+                    for (int q = 0; q < 3; q++) p[q] = (uint8_t)std::min(255.f, A[q] * sh + refl);
+                    p[3] = 255;
+                }
+            ok(BPTurntableAdd(S, fr, k, 30), k == 0 ? "Storm-like turntable frame read" : "");
+        }
+        S.cam = BPTurntableCam();
+        S.cam.dist = 7; S.cam.elev = 0; S.cam.scale = 1.005f;   // start away from the truth: the fit finds it
+        float apart = BPTurntableFit(S);
+        printf("  (fitted camera: %.1f radii, %.1f deg up, outline %.3f; frames apart %.1f)\n", S.cam.dist, S.cam.elev * 57.29578f, S.cam.scale, apart);
+        ok(fabsf(S.cam.dist - D) <= 0.75f && fabsf(S.cam.elev - el) <= 0.06f && fabsf(S.cam.scale - sc) <= 0.02f,
+           "the turntable's camera fitted from its frames (distance, height, outline)");
+        BPImage sh = BPBallSheetFromTurntable(S, front, up, false);
+        double err = 0;
+        int n = 0, ghosts = 0, capBad = 0, caps = 0, glare = 0, stripeSeen = 0;
+        for (int y = 0; y < 512; y += 2)
+            for (int x = 256; x < 512; x += 2) {
+                float dd[3];
+                if (!BPBallDirAt((x + 0.5f) / 512, 1.f - (y + 0.5f) / 512, dd)) continue;
+                float f0 = -dd[2], r0 = -dd[0], u0 = dd[1];   // front (0,0,-1), right up x front = (-1,0,0), up (0,1,0)
+                float lon = atan2f(r0, f0) * 57.29578f, lat = asinf(std::max(-1.f, std::min(1.f, u0))) * 57.29578f, A[3];
+                albedo(lon, lat, A);
+                const uint8_t *p = sh.at(x, y);
+                bool yellow = p[0] > 150 && p[1] > 130 && p[2] < 110;
+                if (fabsf(lat) < 55) { for (int q = 0; q < 3; q++) err += fabsf(p[q] - A[q]); n += 3; }
+                // a copy of the stripe or cross where there's none (more than 5 degrees from either)
+                bool nearMark = (fabsf(lat - 10) < 8 && fabsf(lon) < 27) || (fabsf(lon) < 8 && fabsf(lat - 10) < 27) || (fabsf(lon - 90) < 8 && fabsf(lat) < 40);
+                if (yellow && !nearMark) ghosts++;
+                if (yellow && fabsf(lon - 90) < 3 && fabsf(lat) < 30) stripeSeen++;
+                if (!nearMark && 0.299f * p[0] + 0.587f * p[1] + 0.114f * p[2] > 0.299f * 30 + 0.587f * 95 + 0.114f * 135 + 45) glare++;
+                if (fabsf(lat) > 78) { caps++; if (abs(p[0] - 30) + abs(p[1] - 95) + abs(p[2] - 135) > 60) capBad++; }
+            }
+        err /= std::max(n, 1);
+        printf("  (Storm-like turntable: mean error %.1f, ghost texels %d, stripe texels %d, glare texels %d, cap texels off %d of %d)\n",
+               err, ghosts, stripeSeen, glare, capBad, caps);
+        ok(err < 14, "Storm-like turntable: the sheet is the ball's own colours (mean error under 14 of 255)");
+        ok(stripeSeen > 40 && ghosts < 20, "...the marks where they are, once (no copies beside them)");
+        ok(glare < 40, "...the studio's reflections aren't painted on the ball");
+        ok(caps > 50 && capBad < caps / 20, "...and the top and bottom are the ball's colour (no grey circle)");
+    }
 
     printf("ball texture: %d/%d passed\n", checks - fails, checks);
     return fails ? 1 : 0;

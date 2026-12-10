@@ -1,8 +1,10 @@
 {
- "why": "Storm 360 balls blur and show a grey circle on top: all 30 frames into the log (the artifact can't be reached from the agent's machine) to fit the turntable's camera",
+ "why": "The list of balls to map (catalog of every maker's balls, which the game has, which have Storm's 360 frames), and the new turntable code on three Storm 360 balls and a photo-only ball",
  "links": [
   "https://www.stormbowling.com/storm-ion-max-pearl-bowling-ball",
-  "https://www.stormbowling.com/storm-iq-tour-sapphire-bowling-ball"
+  "https://www.stormbowling.com/storm-iq-tour-sapphire-bowling-ball",
+  "https://hammerbowling.com/products/zero-mercy-solid"
  ],
- "log_frames": 360
+ "log_frames": 0,
+ "catalog": true
 }

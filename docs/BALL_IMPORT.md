@@ -72,6 +72,9 @@ the same picture (turned round) or from a turntable when there is one.
 
 ## Tools
 
+The texture pipeline and how to add a ready-made ball: `docs/BALL_LIBRARY.md` (`tools/dev/balls/ballkit.cpp`,
+`fetch_ball.py`, `catalog.py`, `.github/workflows/balls.yml`).
+
 - `tools/dev/balls/ball_specs.py` (in the Research workflow, `specs` in the request): finds each in-game ball's
   review and maker's page by name and prints only their spec lines. `fit_balls.py specs LOG` reads them back.
 - `tools/dev/balls/image_peek.py` (`images` in the request): small copies of pictures in the log;
