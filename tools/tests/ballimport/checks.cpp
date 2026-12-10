@@ -87,7 +87,7 @@ int main() {
     ok(near(t.rg, 2.469) && near(t.diff, 0.034) && near(t.asym, 0.013), "Tour: 15 lb line");
 
     BPBallSpec bad;
-    ok(!BPParseBallPage("<html><body>Nothing here</body></html>", "https://example.com/x", bad), "a page without RG / diff is refused");
+    ok(!BPParseBallPage("<html><body>Nothing here</body></html>", "https://example.com/x", bad), "a page that isn't a ball's is refused");
     ok(!bad.error.empty(), "...with a reason");
 
     // ---- where the page and its .json are
@@ -133,6 +133,7 @@ int main() {
     ok(s2 < s4 && s4 < 0.7f && s2 > 0.15f, "finer sanding shines a little more (2000 < 4000 Abralon), still short of a polish");
     ok(shine("", "Pearl Reactive") > 0.7f && shine("", "Solid Reactive") < 0.6f, "no finish given: a pearl shinier than a solid");
     ok(shine("Sheen", "Hybrid") > s4 && shine("Sheen", "Hybrid") < 1.f, "a sheen between sanded and polished");
+    { BPBallSpec b; b.name = "Black Pearl Urethane"; ok(BPBallShine(b) < 0.35f, "no finish or cover on the page, 'Urethane' in the name: dull like a urethane"); }
 
     // ---- balls the game already has can't be imported (the player might not have them unlocked)
     std::vector<Str> store = BPStoreBallNames();
@@ -157,6 +158,71 @@ int main() {
     ok(inGame("Hammer", "Zero Mercy Solid").empty(), "Hammer's Zero Mercy isn't in the game");
     ok(inGame("Hammer", "Phaze II").empty(), "another maker's ball with a store name isn't refused (the game's balls are Storm's and Roto Grip's)");
     ok(inGame("Storm", "Son!Q") == "Son!Q" && inGame("Storm", "Super SoniQ") == "Super Son!Q", "Son!Q");
+
+    // ---- urethane, plastic, and pages without RG / differential (Hammer's urethanes, Columbia 300, Ebonite)
+    auto shopify = [](const char *title, const char *vendor, const Str &html) {
+        Json p = Json::Obj(), j = Json::Obj();
+        p.set("title", title); p.set("vendor", vendor); p.set("body_html", html); p.set("images", Json::Arr());
+        j.set("product", p);
+        return j.Dump();
+    };
+    {   // Hammer: the label and its value split by a no-break space (UTF-8 C2 A0)
+        Str nb = "\xC2\xA0";
+        Str html = "<p>BALL SPECS</p><p>COVERSTOCK" + nb + "Urethane Pearl 78D</p><p>COVER TYPE" + nb + "Pearl Urethane</p><p>FINISH" + nb +
+                   "500 Siaair" + nb + "Micro Pad</p><p>RG / DIFF</p><p>15 lb - RG (2.650) DIFF (0.015)</p>";
+        BPBallSpec b;
+        ok(BPParseBallPage(shopify("Black Pearl Urethane", "Hammer", html), "https://hammerbowling.com/products/black-pearl-urethane", b) &&
+           b.coverstock == "Urethane Pearl 78D" && b.coverType == "Pearl Urethane" && b.finish == "500 Siaair Micro Pad", "Hammer: labels split by a no-break space are read");
+        ok(BPBallMap(b).cover == BP_URETHANE, "...Black Pearl Urethane is urethane");
+        ok(!b.rgAssumed && near(b.rg, 2.65f), "...with its own RG");
+    }
+    {   // Columbia 300: each label on its own line, its value on the next; no RG on the page
+        BPBallSpec b;
+        ok(BPParseBallPage(shopify("Gold Dot Urethane", "Columbia300", "<p>Specifications</p><p>Color</p><p>Silver</p><p>Coverstock</p><p>Urethane</p><p>Factory Finish</p><p>Polished</p><p>Core</p><p>3-Piece</p>"),
+                           "https://columbia300.com/products/gold-dot-urethane", b), "a page with no RG / differential still imports");
+        ok(b.coverstock == "Urethane" && b.finish == "Polished" && b.core == "3-Piece", "...labels with the value on the next line (Factory Finish too)");
+        ok(b.rgAssumed && near(b.rg, 2.53f) && near(b.diff, 0.04f), "...with the game's own RG 2.53 / 0.040, marked as assumed");
+        BPBallGame g = BPBallMap(b);
+        ok(g.cover == BP_URETHANE && g.hook >= 3 && g.hook <= 6, "...a urethane, with a urethane's hook");
+    }
+    {   // Ebonite Maxim: polyester: the game's spare-ball numbers (Ice Storm: Hook 1, Length 10)
+        BPBallSpec b;
+        BPParseBallPage(shopify("Maxim - Bumble Bee", "Ebonite", "<p>Core</p><p>Pancake</p><p>Coverstock</p><p>Polyester</p><p>Reaction</p><p>Straight</p>"),
+                        "https://ebonite.com/products/maxim-bumble-bee", b);
+        BPBallGame g = BPBallMap(b);
+        ok(g.cover == BP_PLASTIC && g.hook == 1 && g.length == 10, "a polyester ball: plastic, Hook 1, Length 10 (the game's Ice Storm)");
+    }
+    {   // a plastic ball with RG on its page still goes straight (Storm Clear Storm: Clear Polyester, RG 2.6 / 0.01)
+        BPBallSpec b;
+        b.name = "Clear Storm Teal"; b.brand = "Storm"; b.coverstock = "Clear Polyester"; b.finish = "3500 Grit Polished"; b.rg = 2.60f; b.diff = 0.01f;
+        BPBallGame g = BPBallMap(b);
+        ok(g.cover == BP_PLASTIC && g.hook == 1 && g.length == 10, "Clear Storm: plastic, Hook 1, Length 10");
+    }
+    {   // the type from the name when the page says nothing about the cover
+        BPBallSpec b;
+        b.name = "Purple Pearl Urethane"; b.brand = "Hammer"; b.rg = 2.6f; b.diff = 0.02f;
+        ok(BPBallMap(b).cover == BP_URETHANE, "no cover on the page: 'Urethane' in the name");
+        b.coverType = "Pearl";
+        ok(BPBallMap(b).cover == BP_URETHANE, "...a cover of just 'Pearl' with 'Urethane' in the name: urethane");
+        b.coverType = "";
+        b.name = "Polyester Beast"; b.brand = "Columbia300";
+        ok(BPBallMap(b).cover == BP_PLASTIC, "...'Polyester' in the name");
+        b.name = "Phaze V"; b.brand = "Storm"; b.coverstock = "NeoHybrid Reactive";
+        ok(BPBallMap(b).cover == BP_REACTIVE, "...a reactive cover stays reactive");
+        b.name = "Blue Ice"; b.coverstock = "Reactive Pearl";
+        ok(BPBallMap(b).cover == BP_REACTIVE, "...a page that says reactive beats a name like 'Ice'");
+    }
+    {   // RG / differential you type in (BPBallSetRg): no longer assumed, the game's numbers follow
+        BPBallSpec b;
+        b.name = "Gold Dot Urethane"; b.coverstock = "Urethane"; b.rg = 2.53f; b.diff = 0.04f; b.rgAssumed = true;
+        float before = BPBallMap(b).hookRaw;
+        ok(BPBallSetRg(b, 2.70f, 0.015f) && !b.rgAssumed && near(b.rg, 2.70f) && BPBallMap(b).hookRaw < before, "your own RG / differential: used, the hook follows");
+        ok(!BPBallSetRg(b, 3.5f, 0.015f) && !BPBallSetRg(b, 2.5f, 0.2f), "...numbers no ball has are refused (RG 2.3..2.9, differential 0..0.08)");
+        BPBallSpec r = BPBallSpecFrom(BPBallSpecJson(b));
+        b.rgAssumed = true;
+        BPBallSpec r2 = BPBallSpecFrom(BPBallSpecJson(b));
+        ok(!r.rgAssumed && r2.rgAssumed, "...'assumed' is saved with the ball");
+    }
 
     // ---- library ids are never handed out twice (the game and BowlingPlus remember things by a ball's id: its name,
     // its oil, its spot on the approach), even after a ball is removed

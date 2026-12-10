@@ -70,6 +70,18 @@ radius about 0.2467, poles on the mesh's x axis; mesh `bowling_ball`, 580 vertic
 shows one side with the studio light baked in, so one picture can fill the front half; the back has to come from
 the same picture (turned round) or from a turntable when there is one.
 
+## Urethane, plastic, and pages without RG / differential
+
+- The type (reactive / urethane / plastic, `BPBallCoverOf`): the page's cover first (urethane, polyester or plastic,
+  then reactive / resin / hybrid), then the ball's name ("Urethane" or "Polyester" in it), then a vague "Pearl" or
+  "Solid" cover means reactive, then the name table in `src/BallCovers.h`.
+- Plastic balls get the game's spare-ball numbers, Hook 1 and Length 10 (its Ice Storm and Ice Storm BW), whatever
+  their RG: the fit is from reactive and urethane balls, and a polyester ball goes straight. Urethane uses the fit's
+  urethane term (the game's urethanes: Pitch Black 4 / 8, Pitch Purple 6.5 / 6, the Mix spare urethanes 1.5 / 9.5).
+- A page without RG / differential (Columbia 300, Ebonite) imports with the game's own 2.530 / 0.040 (every store
+  ball's RGmin / RGmax, `VERIFIED_NOTES.md` 11c), marked `rgAssumed`; the menu asks for the real numbers
+  (`BFBallSetRg`, RG 2.3 to 2.9, differential 0 to 0.08). A page with no ball specs at all is still refused.
+
 ## Tools
 
 The texture pipeline and how to add a ready-made ball: `docs/BALL_LIBRARY.md` (`tools/dev/balls/ballkit.cpp`,

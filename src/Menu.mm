@@ -158,6 +158,7 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UITextField *searchField, *ballField;
 @property (nonatomic, strong) UILabel *ballStatus;
 @property (nonatomic, strong) UIStackView *ballListStack, *ballPicStack;
+@property (nonatomic, strong) NSDictionary *ballRgFor;   // the ball in use, for the RG / diff button
 @property (nonatomic, strong) UILabel *ballRackLabel, *ballDetails;
 @property (nonatomic, strong) UIView *ballSpin;
 @property (nonatomic, strong) NSArray *ballPresets;
@@ -1536,6 +1537,8 @@ static NSArray *BallJson(const Str &s) {
         }
         say([NSString stringWithFormat:@"Added %@%@: %@. It's the ball in use: it joins your arsenal in Practice.", b[@"name"],
              [b[@"turntable"] boolValue] ? @" (from its 360\u00B0 view)" : @"", b[@"line"]], YES);
+        if ([b[@"rgAssumed"] boolValue])   // the page had no RG / differential: ask for them (the game's usual filled in)
+            dispatch_async(dispatch_get_main_queue(), ^{ [weak askRgFor:[b[@"id"] intValue] name:b[@"name"] rg:[b[@"rg"] floatValue] diff:[b[@"diff"] floatValue] fromImport:YES]; });
     });
 }
 
@@ -1578,10 +1581,33 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
     self.ballPicStack.tag = [active[@"id"] integerValue];
     UIButton *own = [self button:@"Use my own picture" filled:NO small:YES action:@selector(ownPictureTapped)];
     [self.ballPicStack addArrangedSubview:own];
+    self.ballRgFor = active;
+    [self.ballPicStack addArrangedSubview:[self button:@"RG / diff\u2026" filled:[active[@"rgAssumed"] boolValue] small:YES action:@selector(rgTapped)]];
     if ([active[@"custom"] boolValue]) [self.ballPicStack addArrangedSubview:[self button:@"Website's picture" filled:NO small:YES action:@selector(sitePictureTapped)]];
     UILabel *hint = [self label:@"A ball photo, or any picture to wrap round it." size:11 weight:UIFontWeightRegular color:Dim(0.5)];
     hint.numberOfLines = 0;
     [self.ballPicStack addArrangedSubview:hint];
+}
+
+// RG and differential for a ball (the page had none, or you have the box's numbers): BFBallSetRg.
+- (void)rgTapped {
+    NSDictionary *a = self.ballRgFor;
+    if (a) [self askRgFor:[a[@"id"] intValue] name:a[@"name"] rg:[a[@"rg"] floatValue] diff:[a[@"diff"] floatValue] fromImport:NO];
+}
+- (void)askRgFor:(int)ballId name:(NSString *)name rg:(float)rg diff:(float)diff fromImport:(BOOL)fromImport {
+    __weak BFMenu *weak = self;
+    NSString *sub = fromImport ? [NSString stringWithFormat:@"%@'s page doesn't list them, so it has the game's usual 2.530 / 0.040 for now. Type the 15 lb numbers from its box or a review, or Cancel to keep those.", name]
+                               : @"The 15 lb numbers from its box or a review. Hook and Length follow them.";
+    BFAskNumbers([NSString stringWithFormat:@"RG and differential: %@", name], sub, @[@"RG (2.300 to 2.900)", @"Differential (0.000 to 0.080)"],
+                 @[[NSString stringWithFormat:@"%.3f", rg], [NSString stringWithFormat:@"%.3f", diff]], ^(NSArray<NSString *> *v) {
+        NSDictionary *r = [NSJSONSerialization JSONObjectWithData:[NS(BFBallSetRg(ballId, v[0].floatValue, v[1].floatValue)) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        BFMenu *m = weak;
+        if (!m) return;
+        m.ballStatus.text = [r isKindOfClass:[NSDictionary class]] && [r[@"ok"] boolValue]
+            ? [NSString stringWithFormat:@"%@: %@.", name, r[@"line"]]
+            : [NSString stringWithFormat:@"Couldn't use those numbers: %@.", [r isKindOfClass:[NSDictionary class]] ? r[@"error"] : @"?"];
+        [m refreshBallList];
+    });
 }
 
 - (void)useBallTapped:(UIButton *)b { BFBallSelect((int)b.tag); [self refreshBallList]; }

@@ -128,7 +128,7 @@ static Json CbSummary(const BPBallSpec &s, const BPBallGame &g) {   // what the 
     j.set("name", s.name); j.set("brand", s.brand); j.set("url", s.url);
     j.set("coverstock", s.coverstock); j.set("coverType", s.coverType); j.set("finish", s.finish); j.set("core", s.core);
     j.set("durometer", s.durometer); j.set("flare", s.flare); j.set("lane", s.lane); j.set("reaction", s.reaction);
-    j.set("rg", s.rg); j.set("diff", s.diff); j.set("asym", s.asym);
+    j.set("rg", s.rg); j.set("diff", s.diff); j.set("asym", s.asym); j.set("rgAssumed", Json::Bool_(s.rgAssumed));
     j.set("hook", g.hook); j.set("length", g.length); j.set("power", g.power);
     j.set("grit", CbGrit(g.polishing));
     j.set("cover", BPCoverName(g.cover));
@@ -141,7 +141,8 @@ static Json CbSummary(const BPBallSpec &s, const BPBallGame &g) {   // what the 
     add("Cover type", s.coverType);
     add("Finish", s.finish);
     add("Core", s.core);
-    add("RG / differential", Fmt("%.3f / %.3f (15 lb)", s.rg, s.diff));
+    add("RG / differential", s.rgAssumed ? Fmt("%.3f / %.3f: the game's usual (the page has none; tap RG / diff to set them from the box)", s.rg, s.diff)
+                                         : Fmt("%.3f / %.3f (15 lb)", s.rg, s.diff));
     add("Intermediate differential", s.asym > 0 ? Fmt("%.3f", s.asym) : Str());
     add("Durometer", s.durometer);
     add("Flare potential", s.flare);
@@ -167,6 +168,25 @@ Str BFBallPresetsJson() {
     Json a = Json::Arr();
     for (auto &p : kCbPresets) { Json j = Json::Obj(); j.set("name", p.name); j.set("url", p.url); a.push(j); }
     return a.Dump();
+}
+
+// RG and differential you type in for a library ball (the page had none, or you have better numbers): its game
+// numbers follow, and the game gets them the next time it's in your arsenal. JSON {ok, error, line}.
+Str BFBallSetRg(int id, float rg, float diff) {
+    Json j = Json::Obj();
+    std::lock_guard<std::mutex> g(sCbMx);
+    CbReadLocked();
+    CbEntry *e = CbFindLocked(id);
+    if (!e) { j.set("ok", Json::Bool_(false)); j.set("error", "that ball isn't in the library"); return j.Dump(); }
+    if (!BPBallSetRg(e->spec, rg, diff)) {
+        j.set("ok", Json::Bool_(false)); j.set("error", "RG goes from 2.300 to 2.900 and differential from 0.000 to 0.080"); return j.Dump();
+    }
+    e->game = BPBallMap(e->spec);
+    CbWriteLocked();
+    sCbVersion++;   // the game takes the ball out and puts it back with its new numbers
+    Json sm = CbSummary(e->spec, e->game);
+    j.set("ok", Json::Bool_(true)); j.set("line", sm["line"].str());
+    return j.Dump();
 }
 
 // "Find a ball" in the menu (no browser needed): the brands in the built-in list (src/BallCatalog.h), as

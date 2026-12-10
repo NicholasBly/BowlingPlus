@@ -410,6 +410,7 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "ballStatus") return NewJStr(env, BFBallStatus());
     if (cmd == "ballPresets") return NewJStr(env, BFBallPresetsJson());
     if (cmd == "ballBrands") return NewJStr(env, BFBallBrandsJson());
+    if (cmd == "ballSetRg") { int id = 0; float rg = 0, df = 0; sscanf(arg.c_str(), "%d %f %f", &id, &rg, &df); return NewJStr(env, BFBallSetRg(id, rg, df)); }
     if (cmd == "ballFind") { size_t nl = arg.find('\n'); return NewJStr(env, BFBallFindJson(nl == Str::npos ? arg : arg.substr(0, nl), nl == Str::npos ? Str() : arg.substr(nl + 1))); }
     // ---- everything else touches the game: Unity's thread
     if (!sStarted) return nullptr;

@@ -298,6 +298,48 @@ void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *
     OPresent(overlay, card, YES);
 }
 
+// For the menu (Menu.mm): a few numbers to type (decimal keypad), on our own panel at the top of the screen (the
+// keyboard below it); Save hands back what's in the boxes, Cancel nothing.
+void BFAskNumbers(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *> *values, void (^done)(NSArray<NSString *> *values)) {
+    UIView *overlay, *card;
+    UIStackView *stack = OSheet(&overlay, &card, YES);
+    if (!overlay) return;
+    [stack addArrangedSubview:OLabel(title, 19, UIFontWeightHeavy, UIColor.whiteColor)];
+    if (subtitle.length) [stack addArrangedSubview:OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.55))];
+    __weak UIView *weakOverlay = overlay;
+    NSMutableArray<UITextField *> *fields = [NSMutableArray array];
+    for (NSUInteger i = 0; i < labels.count; i++) {
+        UILabel *l = OLabel(labels[i], 13, UIFontWeightSemibold, ODim(0.8));
+        UITextField *f = [UITextField new];
+        f.text = i < values.count ? values[i] : @"";
+        f.font = OFont(17, UIFontWeightRegular);
+        f.textColor = UIColor.whiteColor;
+        f.backgroundColor = ODim(0.08);
+        f.layer.cornerRadius = 12;
+        f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 12, 10)];
+        f.leftViewMode = UITextFieldViewModeAlways;
+        f.keyboardType = UIKeyboardTypeDecimalPad;
+        f.keyboardAppearance = UIKeyboardAppearanceDark;
+        [f.heightAnchor constraintEqualToConstant:44].active = YES;
+        [stack addArrangedSubview:l];
+        [stack addArrangedSubview:f];
+        [fields addObject:f];
+    }
+    UIButton *save = OButton(@"Save", YES, nil, nil);
+    [save addAction:[UIAction actionWithHandler:^(UIAction *a) {
+        NSMutableArray<NSString *> *out = [NSMutableArray array];
+        for (UITextField *f in fields) [out addObject:[f.text stringByReplacingOccurrencesOfString:@"," withString:@"."] ?: @""];
+        ODismiss(weakOverlay);
+        if (done) done(out);
+    }] forControlEvents:UIControlEventTouchUpInside];
+    UIButton *cancel = OButton(@"Cancel", NO, nil, nil);
+    [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:save];
+    [stack addArrangedSubview:cancel];
+    OPresent(overlay, card, YES);
+    if (fields.count) [fields[0] becomeFirstResponder];
+}
+
 // Show a system screen (share sheet, photo picker) from a small window of our own, so it doesn't
 // depend on the game's own view controllers.
 static UIWindow *sPresenterWindow;

@@ -178,6 +178,7 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h);
 Str BFBallListJson(void);
 void BFBallRemove(int id);
 Str BFBallPresetsJson(void);                                   // ready-made balls: [{name, url}]
+Str BFBallSetRg(int id, float rg, float diff);                // your RG / differential for a library ball: {ok, error, line}
 Str BFBallBrandsJson(void);                                    // "Find a ball": [{brand, count, turntables}]
 Str BFBallFindJson(const Str &brand, const Str &query);        // a brand's balls / a search: [{brand, name, url, turntable, checked}]
 bool BFBallAddFrame(int index, int count, const uint8_t *rgba, int w, int h);   // a turntable frame of the page read last

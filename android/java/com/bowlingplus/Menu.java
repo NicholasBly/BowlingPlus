@@ -1033,6 +1033,38 @@ public final class Menu {
         dlg.show();
     }
 
+    static volatile JSONObject lastBuild;   // the last import's result (for its RG question)
+
+    // RG and differential for a library ball (the page had none, or the box's numbers): ballSetRg.
+    static void askRg(final Activity a, final int id, final String name, double rg, double diff, boolean fromImport) {
+        LinearLayout col = UiKit.row(a, false);
+        int pad = UiKit.dp(a, 20);
+        col.setPadding(pad, pad / 2, pad, 0);
+        col.addView(UiKit.label(a, fromImport ? name + "'s page doesn't list them, so it has the game's usual 2.530 / 0.040 for now. Type the 15 lb numbers from its box or a review, or Cancel to keep those."
+                                              : "The 15 lb numbers from its box or a review. Hook and Length follow them.", 12, UiKit.dim(0.6f), false));
+        final EditText rgF = UiKit.field(a, "RG (2.300 to 2.900)"), dfF = UiKit.field(a, "Differential (0.000 to 0.080)");
+        for (EditText f : new EditText[] { rgF, dfF }) f.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        rgF.setText(String.format(java.util.Locale.ROOT, "%.3f", rg));
+        dfF.setText(String.format(java.util.Locale.ROOT, "%.3f", diff));
+        col.addView(UiKit.label(a, "RG (2.300 to 2.900)", 13, UiKit.dim(0.8f), false), mt(a, 10));
+        col.addView(rgF, mt(a, 4));
+        col.addView(UiKit.label(a, "Differential (0.000 to 0.080)", 13, UiKit.dim(0.8f), false), mt(a, 10));
+        col.addView(dfF, mt(a, 4));
+        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("RG and differential: " + name)
+                .setView(col)
+                .setPositiveButton("Save", (d, w) -> {
+                    String r = N.call("ballSetRg", id + " " + rgF.getText().toString().replace(',', '.') + " " + dfF.getText().toString().replace(',', '.'));
+                    try {
+                        JSONObject j = new JSONObject(r);
+                        setText(ballStatus, j.optBoolean("ok") ? name + ": " + j.optString("line") + "." : "Couldn't use those numbers: " + j.optString("error") + ".");
+                    } catch (Throwable t) { setText(ballStatus, "Couldn't use those numbers."); }
+                    refreshBallList();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     // A web address rather than a ball's name: http, www., .com, or a dot and a slash (a name can have a slash: Identity B/C/P).
     static boolean isBallLink(String t) {
         String l = t.toLowerCase(java.util.Locale.ROOT);
@@ -1063,8 +1095,15 @@ public final class Menu {
         final String theLink = link;
         setText(ballStatus, "Reading the page\u2026");
         new Thread(() -> {
+            lastBuild = null;
             final String fm = importBallNow(theLink, found -> BP.UI.post(() -> setText(ballStatus, "Found " + found + ", getting its picture\u2026")));
-            BP.UI.post(() -> { setText(ballStatus, fm); refreshBallList(); });
+            final JSONObject built = lastBuild;
+            BP.UI.post(() -> {
+                setText(ballStatus, fm);
+                refreshBallList();
+                if (built != null && built.optBoolean("rgAssumed") && BP.activity != null)   // the page had no RG / differential: ask
+                    askRg(BP.activity, built.optInt("id"), built.optString("name"), built.optDouble("rg"), built.optDouble("diff"), true);
+            });
         }).start();
     }
 
@@ -1106,6 +1145,7 @@ public final class Menu {
             byte[] rgba = rgbaOf(bm, 1600, wh);   // plenty for a 512 sheet
             JSONObject r = new JSONObject(N.ballBuild(rgba, wh[0], wh[1]));
             if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "it couldn't be made"));
+            lastBuild = r;
             return "Added " + r.optString("name") + (r.optBoolean("turntable") ? " (from its 360\u00B0 view)" : "") + ": " + r.optString("line") + ". It's the ball in use: it joins your arsenal in Practice.";
         } catch (Throwable e) {
             return "Couldn't import that ball: " + (e.getMessage() == null ? e.toString() : e.getMessage());
@@ -1216,6 +1256,10 @@ public final class Menu {
                     });
                 }));
                 ballPicRow.addView(own);
+                final JSONObject act0 = active;
+                Button rgB = UiKit.button(c, "RG / diff\u2026", active.optBoolean("rgAssumed"), true);
+                rgB.setOnClickListener(v -> askRg(act, id, act0.optString("name"), act0.optDouble("rg"), act0.optDouble("diff"), false));
+                ballPicRow.addView(rgB, mlH(c, 6));
                 if (active.optBoolean("custom")) {
                     Button site = UiKit.button(c, "Website's picture", false, true);
                     site.setOnClickListener(v -> { N.call("ballSite", String.valueOf(id)); setText(ballStatus, "Back to the website's picture."); refreshBallList(); });

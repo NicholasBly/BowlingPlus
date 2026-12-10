@@ -141,6 +141,7 @@ int BFGameModeNow(void);                             // Game.mm: 0 normal, 1 inv
 void BFGameModeSelect(int mode);                     // Game.mm: sets it, saves, and restarts the game at frame 1 (next frames)
 int BFRampsLastScore(void);                          // Game.mm: the last finished ramps game (-1: none yet)
 void BFShowChoices(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSInteger current, void (^picked)(NSInteger index));   // OilUI.mm: our own choice panel
+void BFAskNumbers(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *> *values, void (^done)(NSArray<NSString *> *values));   // OilUI.mm: numbers to type
 void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSString *filter, void (^picked)(NSInteger index));   // OilUI.mm: a long list with a box that narrows it
 
 // OilUI.mm - custom oil pattern library
@@ -225,6 +226,7 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h);
 Str BFBallListJson(void);
 void BFBallRemove(int id);
 Str BFBallPresetsJson(void);                                   // ready-made balls: [{name, url}]
+Str BFBallSetRg(int id, float rg, float diff);                // your RG / differential for a library ball: {ok, error, line}
 Str BFBallBrandsJson(void);                                    // "Find a ball": [{brand, count, turntables}]
 Str BFBallFindJson(const Str &brand, const Str &query);        // a brand's balls / a search: [{brand, name, url, turntable, checked}]
 bool BFBallAddFrame(int index, int count, const uint8_t *rgba, int w, int h);   // a turntable frame of the page read last

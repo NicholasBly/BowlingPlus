@@ -19,6 +19,7 @@ struct BPBallSpec {
     Str image;      // the front photo
     Str spinBase;   // Storm's turntable frames: spinBase + "00000.png" .. "00029.png" (may not exist)
     float rg = 0, diff = 0, asym = 0;   // the 15 lb line when the page has several
+    bool rgAssumed = false;             // the page had no RG / differential: the game's own 2.53 / 0.040 until you set them
     bool asymmetric = false;
     int weights = 0;                    // lines in a per-weight table
     Str error;                          // why a page was refused
@@ -79,8 +80,10 @@ inline std::vector<Str> BPHtmlLines(const Str &h) {
         i = e;
     }
     std::vector<Str> out;
-    for (const Str &l : StrSplit(BPHtmlUnescape(t), "\n")) {
-        Str c;
+    for (const Str &l0 : StrSplit(BPHtmlUnescape(t), "\n")) {
+        Str l, c;
+        for (size_t i = 0; i < l0.size(); i++)   // a no-break space (UTF-8 C2 A0: Hammer's "COVERSTOCK Urethane...") is a space
+            if ((unsigned char)l0[i] == 0xC2 && i + 1 < l0.size() && (unsigned char)l0[i + 1] == 0xA0) { l += ' '; i++; } else l += l0[i];
         for (char ch : l) {
             if (ch == '\t' || ch == '\r') ch = ' ';
             if (ch == ' ' && (c.empty() || c.back() == ' ')) continue;
@@ -157,17 +160,25 @@ inline bool BPParseShopify(const Str &body, BPBallSpec &s) {
     struct L { const char *label; Str BPBallSpec::*field; };
     static const L labels[] = {   // longer labels first ("COVER TYPE" before "COVER")
         { "COVER TYPE", &BPBallSpec::coverType }, { "COVERSTOCK", &BPBallSpec::coverstock }, { "LANE CONDITION", &BPBallSpec::lane },
-        { "REACTION", &BPBallSpec::reaction }, { "FINISH", &BPBallSpec::finish }, { "CORE", &BPBallSpec::core }, { "COLOR", &BPBallSpec::color },
+        { "FACTORY FINISH", &BPBallSpec::finish }, { "REACTION", &BPBallSpec::reaction }, { "FINISH", &BPBallSpec::finish },
+        { "CORE", &BPBallSpec::core }, { "COLOR", &BPBallSpec::color },
     };
-    for (const Str &l : BPHtmlLines(p["body_html"].str())) {
+    // "COVERSTOCK Urethane" (Hammer, Brunswick) or "Coverstock" with "Urethane" on the next line (Columbia 300, Ebonite)
+    std::vector<Str> lines = BPHtmlLines(p["body_html"].str());
+    for (size_t li = 0; li < lines.size(); li++) {
+        const Str &l = lines[li];
         BPReadWeightLine(l, s, have15);
+        Str up = l;
+        for (char &c : up) c = (char)toupper((unsigned char)c);
         for (const L &x : labels) {
             size_t n = strlen(x.label);
-            if (l.size() > n + 1 && l.compare(0, n, x.label) == 0 && (l[n] == ' ' || l[n] == ':')) {
-                if (!(s.*(x.field)).empty()) break;
-                s.*(x.field) = StrTrim(l.substr(n), " :\t");
-                break;
-            }
+            if (up.compare(0, n, x.label) != 0) continue;
+            Str v;
+            if (l.size() > n + 1 && (l[n] == ' ' || l[n] == ':')) v = StrTrim(l.substr(n), " :\t");
+            else if (l.size() == n || (l.size() == n + 1 && l[n] == ':')) v = li + 1 < lines.size() ? lines[li + 1] : Str();
+            else continue;
+            if ((s.*(x.field)).empty() && !v.empty() && v.size() < 80) s.*(x.field) = v;
+            break;
         }
     }
     for (const Json &im : p["images"].items()) {   // the first picture that isn't a core or a badge
@@ -243,7 +254,13 @@ inline bool BPParseBallPage(const Str &body, const Str &url, BPBallSpec &s) {
     bool json = first != Str::npos && body[first] == '{';
     if (json ? !BPParseShopify(body, s) : !BPParseCommercebuild(body, s)) return false;
     if (s.asymmetric && s.asym <= 0) s.asym = 0.018f;   // the median of the game's asymmetric balls
-    if (s.rg < 2.0f || s.diff <= 0) { s.error = "no RG and differential found on the page"; return false; }
+    if (s.rg < 2.0f || s.diff <= 0) {   // not on the page (Columbia 300, Ebonite): the game's own, until you set them
+        if (s.name.empty() || (s.coverstock.empty() && s.coverType.empty() && s.core.empty() && s.finish.empty())) {
+            s.error = "that page doesn't list a ball's specs";
+            return false;
+        }
+        s.rg = 2.53f; s.diff = 0.04f; s.asym = 0; s.rgAssumed = true;
+    }
     if (s.name.empty()) s.name = "Imported ball";
     return true;
 }
@@ -278,24 +295,51 @@ inline void BPFinishTerms(const Str &finish, float &grit, bool &polished, bool &
     if (grit <= 0) grit = 1500;   // a polish with no number (Reacta Gloss): what the fit's data mostly had
 }
 
+// Reactive, urethane or plastic: what the page's cover says (urethane, polyester or plastic, or reactive / resin /
+// hybrid), else the ball's name (BallCovers.h: "Purple Pearl Urethane", "Polyester Beast", Storm's urethane lines).
+inline int BPBallCoverOf(const BPBallSpec &s) {
+    Str cover = " " + StrLower(s.coverType + " " + s.coverstock) + " ";
+    for (char &c : cover) if (!isalnum((unsigned char)c)) c = ' ';
+    Str name = " " + StrLower(s.name) + " ";
+    for (char &c : name) if (!isalnum((unsigned char)c)) c = ' ';
+    if (StrHas(cover, "urethane")) return BP_URETHANE;
+    if (StrHas(cover, "polyester") || StrHas(cover, "plastic") || StrHas(cover, " poly ")) return BP_PLASTIC;
+    if (StrHas(cover, "reactive") || StrHas(cover, "resin") || StrHas(cover, "hybrid")) return BP_REACTIVE;
+    if (StrHas(name, "urethane")) return BP_URETHANE;                         // a cover of just "Pearl": the name decides
+    if (StrHas(name, "polyester") || StrHas(name, "plastic")) return BP_PLASTIC;
+    if (StrHas(cover, "solid") || StrHas(cover, "pearl")) return BP_REACTIVE;
+    int how;
+    return BPBallCover(s.name.c_str(), &how);
+}
+
 inline BPBallGame BPBallMap(const BPBallSpec &s) {
     BPBallGame g;
     Str cover = StrLower(s.coverType + " " + s.coverstock);
-    bool ure = StrHas(cover, "urethane");
-    bool plastic = !ure && (StrHas(cover, "polyester") || StrHas(cover, "plastic") || StrHas(cover, "poly "));
+    int kind = BPBallCoverOf(s);
+    bool ure = kind == BP_URETHANE, plastic = kind == BP_PLASTIC;
     bool pearl = !ure && StrHas(cover, "pearl");
     float grit; bool polished, sheen;
     BPFinishTerms(s.finish, grit, polished, sheen);
     g.hookRaw = -12.44f - 1.321f * ure + 6.145f * s.rg + 83.51f * s.diff + 88.25f * s.asym;
     g.lengthRaw = -17.49f + 0.7671f * pearl + 0.8053f * polished + 0.812f * sheen + 0.2357f * log2f(grit / 1000.f) + 9.266f * s.rg;
+    if (plastic) { g.hookRaw = 1; g.lengthRaw = 10; }   // a spare ball goes straight: the game's Ice Storm, Hook 1, Length 10
     g.hook = BPHalfStep(g.hookRaw);
     g.length = BPHalfStep(g.lengthRaw);
     g.polishing = BPGritColumn(grit, polished);
-    g.cover = ure ? BP_URETHANE : plastic ? BP_PLASTIC : BP_REACTIVE;
+    g.cover = kind;
     g.rgMin = s.rg;
     g.rgMax = s.rg + s.diff;
     g.rgInt = g.rgMax - s.asym;
     return g;
+}
+
+// RG and differential you type in (from the box or a review) for a ball: false for numbers no ball has (RG 2.3..2.9,
+// differential 0..0.08). The ball is then no longer on the game's assumed 2.53 / 0.040.
+inline bool BPBallSetRg(BPBallSpec &s, float rg, float diff) {
+    if (!(rg >= 2.3f && rg <= 2.9f) || !(diff >= 0.f && diff <= 0.08f)) return false;
+    s.rg = rg; s.diff = diff; s.rgAssumed = false;
+    if (s.asym > diff) s.asym = 0;
+    return true;
 }
 
 // How shiny the ball is, 0..1, from its box finish: the game's 3D ball draws with Legacy Reflective/Diffuse (material
@@ -303,9 +347,10 @@ inline BPBallGame BPBallMap(const BPBallSpec &s) {
 // have no alpha (PVRTC RGB), so every store ball reflects fully: a polished custom ball gets 1 (the same), a sanded
 // one less (a matte cover hardly mirrors anything), finer sanding a little more. VERIFIED_NOTES.md 11c.
 inline float BPBallShine(const BPBallSpec &s) {
-    if (s.finish.empty()) {   // no finish on the page: by the cover
+    if (s.finish.empty()) {   // no finish on the page: by the cover (or the name: Black Pearl Urethane)
         Str c = StrLower(s.coverType + " " + s.coverstock);
-        return StrHas(c, "pearl") ? 0.85f : StrHas(c, "hybrid") ? 0.6f : StrHas(c, "urethane") ? 0.3f : 0.45f;
+        int kind = BPBallCoverOf(s);
+        return kind == BP_URETHANE ? 0.3f : kind == BP_PLASTIC ? 0.9f : StrHas(c, "pearl") ? 0.85f : StrHas(c, "hybrid") ? 0.6f : 0.45f;
     }
     float grit;
     bool polished, sheen;
@@ -457,6 +502,7 @@ inline Json BPBallSpecJson(const BPBallSpec &s) {
     j.set("durometer", s.durometer); j.set("flare", s.flare); j.set("lane", s.lane); j.set("reaction", s.reaction);
     j.set("color", s.color); j.set("image", s.image); j.set("spinBase", s.spinBase);
     j.set("rg", s.rg); j.set("diff", s.diff); j.set("asym", s.asym); j.set("asymmetric", Json::Bool_(s.asymmetric));
+    if (s.rgAssumed) j.set("rgAssumed", Json::Bool_(true));
     return j;
 }
 
@@ -467,5 +513,6 @@ inline BPBallSpec BPBallSpecFrom(const Json &j) {
     s.durometer = j["durometer"].str(); s.flare = j["flare"].str(); s.lane = j["lane"].str(); s.reaction = j["reaction"].str();
     s.color = j["color"].str(); s.image = j["image"].str(); s.spinBase = j["spinBase"].str();
     s.rg = j["rg"].f(); s.diff = j["diff"].f(); s.asym = j["asym"].f(); s.asymmetric = j["asymmetric"].truthy();
+    s.rgAssumed = j["rgAssumed"].truthy();
     return s;
 }
