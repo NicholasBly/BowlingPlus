@@ -1,19 +1,26 @@
 {
- "why": "Storm's weight carousel: the page's own weight options (virtualItemno, the weight dropdown)",
+ "why": "Storm's weight carousel: /api/product_search for the 78/U (approved by the owner)",
  "links": [
   "https://www.stormbowling.com/storm-iq-tour-78u-bowling-ball"
  ],
  "log_frames": 0,
  "catalog": false,
  "probe": [
-  "https://www.stormbowling.com/storm-iq-tour-78u-bowling-ball"
+  {
+   "url": "https://www.stormbowling.com/api/product_search",
+   "post": {
+    "warehouseCodes": [
+     "STORM"
+    ],
+    "itemCodes": [
+     "BBMVLL"
+    ],
+    "page": 1,
+    "size": 20
+   }
+  }
  ],
- "probe_patterns": [
-  "virtualItemno",
-  "<select[^>]*>",
-  "<option[^>]*>\\s*1[0-6]\\b",
-  "data-(?:item|sku|variant)[a-z_-]*=",
-  "swatch[^>]*title=\"1[0-6]"
- ],
- "probe_hits": 4
+ "probe_patterns": [],
+ "probe_hits": 4,
+ "probe_reply": 40000
 }

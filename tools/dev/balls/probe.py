@@ -7,12 +7,21 @@ import json, re, sys, urllib.request
 req = json.load(open('tools/dev/balls/request.json'))
 pats = [re.compile(p.encode(), re.I) for p in req.get('probe_patterns', [])]
 for url in req.get('probe', []):
+    post = None
+    if isinstance(url, dict):   # {"url": ..., "post": {...}}: a JSON POST (Storm's /api/product_search), its reply printed
+        post, url = json.dumps(url['post']).encode(), url['url']
     try:
-        r = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0', 'Accept': '*/*'}), timeout=30)
+        hdr = {'User-Agent': 'Mozilla/5.0', 'Accept': '*/*'}
+        if post: hdr.update({'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'})
+        r = urllib.request.urlopen(urllib.request.Request(url, data=post, headers=hdr), timeout=30)
         body = r.read()
         print('===== PROBE %s: %d bytes, %s' % (url, len(body), r.headers.get('Content-Type')))
     except Exception as e:
-        print('===== PROBE %s: failed: %s' % (url, e)); continue
+        extra = e.read()[:2000].decode('utf-8', 'replace') if hasattr(e, 'read') else ''
+        print('===== PROBE %s: failed: %s %s' % (url, e, extra)); continue
+    if post:
+        print('===== PROBE REPLY %s' % body[:int(req.get('probe_reply', 20000))].decode('utf-8', 'replace'))
+        continue
     if not pats:
         print('===== PROBE BODY %s' % re.sub(rb'\s+', b' ', body[:3000]).decode('utf-8', 'replace'))
     for p in pats:
