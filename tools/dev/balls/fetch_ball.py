@@ -14,9 +14,11 @@ For each link, OUTDIR/<name>/ gets:
   contact.jpg      photo + views in one picture, for a quick look
   build.json       how it was made and how far the sheet is from the frames ("mismatch", lower is better)
   fit.txt          the turntable's camera fitted from the frames (ballkit fit)
-and OUTDIR/summary.json lists every ball. Runs in .github/workflows/balls.yml (the makers' sites can't be reached
+and OUTDIR/summary.json lists every ball. With --log, the job log also gets contact.jpg and check.png as small
+pictures (between "===== IMAGE ..." lines: python3 tools/dev/balls/fit_balls.py images LOG DIR cuts them out), and with
+--log-frames N each turntable frame at N pixels (PNG with its cut-out) for working on the turntable code elsewhere. Runs in .github/workflows/balls.yml (the makers' sites can't be reached
 from every machine). Nothing here ships with BowlingPlus: the phone fetches the maker's own pictures itself."""
-import io, json, os, re, struct, subprocess, sys, time, urllib.error, urllib.request
+import base64, io, json, os, re, struct, subprocess, sys, time, urllib.error, urllib.request
 
 from PIL import Image
 
@@ -129,9 +131,38 @@ def one(outdir, link):
     return res
 
 
+_shown = [0]
+
+
+def show(path, name, biggest, kind):
+    """A picture into the log, in tools/dev/balls/image_peek.py's form (fit_balls.py images cuts it out)."""
+    if not os.path.exists(path):
+        return
+    im = Image.open(path)
+    w, h, mode = im.width, im.height, im.mode
+    im = im.convert('RGBA' if kind == 'png' else 'RGB')
+    im.thumbnail((biggest, biggest))
+    out = io.BytesIO()
+    im.save(out, 'PNG' if kind == 'png' else 'JPEG', **({'optimize': True} if kind == 'png' else {'quality': 85}))
+    print('===== IMAGE %d %s %dx%d %s -> %dx%d %s' % (_shown[0], name, w, h, mode, im.width, im.height, kind))
+    b = base64.b64encode(out.getvalue()).decode()
+    for i in range(0, len(b), 120):
+        print(b[i:i + 120])
+    print('===== IMAGE END')
+    _shown[0] += 1
+
+
 def main(argv):
     if len(argv) < 2:
         sys.exit(__doc__)
+    log, frames_px = False, 0
+    while argv and argv[0].startswith('--'):
+        if argv[0] == '--log':
+            log, argv = True, argv[1:]
+        elif argv[0] == '--log-frames':
+            log, frames_px, argv = True, int(argv[1]), argv[2:]
+        else:
+            sys.exit('unknown option ' + argv[0])
     outdir, links = argv[0], argv[1:]
     os.makedirs(outdir, exist_ok=True)
     allres = []
@@ -142,6 +173,12 @@ def main(argv):
             r = {'link': link, 'error': '%s: %s' % (type(e).__name__, e)}
         allres.append(r)
         print(json.dumps(r))
+        if log and r.get('dir'):
+            d = os.path.join(outdir, r['dir'])
+            show(os.path.join(d, 'contact.jpg'), r['dir'] + '__contact', 1280, 'jpg')
+            show(os.path.join(d, 'check.png'), r['dir'] + '__check', 640, 'jpg')
+            for i in range(r.get('frames', 0) if frames_px else 0):
+                show(os.path.join(d, 'frame_%02d.png' % i), r['dir'] + '__frame_%02d' % i, frames_px, 'png')
     with open(os.path.join(outdir, 'summary.json'), 'w') as f:
         json.dump(allres, f, indent=1)
 

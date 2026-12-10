@@ -194,6 +194,46 @@ def main():
         shown += 1
         if shown > 60:
             break
+    # the 3D ball's own material: every MeshFilter with the mesh bowling_ball, its GameObject's renderer's materials
+    print('  renderers drawing the mesh bowling_ball (the 3D ball) and their materials:')
+    meshes = {o.path_id: o for o in by_type.get('Mesh', [])}
+    gos = {o.path_id: o for o in by_type.get('GameObject', [])}
+    rend_by_go = {}
+    for o in by_type.get('MeshRenderer', []):
+        try:
+            t = o.read_typetree()
+            rend_by_go.setdefault(t['m_GameObject']['m_PathID'], []).append(t)
+        except Exception:
+            pass
+    mats = {o.path_id: o for o in by_type.get('Material', [])}
+    seen_r = 0
+    for o in by_type.get('MeshFilter', []):
+        try:
+            t = o.read_typetree()
+            mo = meshes.get(t['m_Mesh']['m_PathID'])
+            if not mo or mo.read().m_Name != 'bowling_ball':
+                continue
+            gid = t['m_GameObject']['m_PathID']
+            gname = gos[gid].read().m_Name if gid in gos else '?'
+            for r in rend_by_go.get(gid, []):
+                for mp in r.get('m_Materials', []):
+                    mobj = mats.get(mp.get('m_PathID'))
+                    if not mobj:
+                        print(f'    {gname}: material in another file (path {mp.get("m_PathID")}, file {mp.get("m_FileID")})')
+                        continue
+                    mt = mobj.read_typetree()
+                    sp = mt.get('m_SavedProperties', {})
+                    def pairs(key):
+                        v = sp.get(key, [])
+                        return [(p[0], p[1]) if isinstance(p, (list, tuple)) else (p.get('first'), p.get('second')) for p in v]
+                    cols = ', '.join(f"{k}=({v.get('r', 0):.2f},{v.get('g', 0):.2f},{v.get('b', 0):.2f},{v.get('a', 0):.2f})" for k, v in pairs('m_Colors') if isinstance(v, dict))
+                    texs = ', '.join(k for k, v in pairs('m_TexEnvs') if isinstance(v, dict) and (v.get('m_Texture') or {}).get('m_PathID'))
+                    print(f'    {gname}: material {mt.get("m_Name")} shader {shader_name(mt.get("m_Shader"))} | colours {cols} | textures {texs}')
+            seen_r += 1
+            if seen_r > 30:
+                break
+        except Exception as e:
+            print(f'    (a MeshFilter: {e})')
     print('  shaders in the game named like a lit or reflective look:')
     for o in by_type.get('Shader', []):
         try:

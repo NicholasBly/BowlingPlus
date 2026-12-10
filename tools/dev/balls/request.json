@@ -1,8 +1,8 @@
 {
- "why": "Storm 360 balls blur and show a grey circle on top: all 30 frames, the sheet, and the turntable's camera fitted",
+ "why": "Storm 360 balls blur and show a grey circle on top: all 30 frames into the log (the artifact can't be reached from the agent's machine) to fit the turntable's camera",
  "links": [
   "https://www.stormbowling.com/storm-ion-max-pearl-bowling-ball",
-  "https://www.stormbowling.com/storm-iq-tour-sapphire-bowling-ball",
-  "https://hammerbowling.com/products/zero-mercy-solid"
- ]
+  "https://www.stormbowling.com/storm-iq-tour-sapphire-bowling-ball"
+ ],
+ "log_frames": 360
 }
