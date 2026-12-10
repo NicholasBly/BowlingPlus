@@ -1,5 +1,30 @@
 [
 {
+"id": "202612100702-3527d5f",
+"branch": "test",
+"date": "2026-12-10T07:02:46Z",
+"before": "247b51c40aeec2798bb4d7da105464f53fbf4e6f",
+"after": "3527d5fcd49398f1a8296889e297b68f6cf70f20",
+"commits": [
+{
+"sha": "3527d5fcd49398f1a8296889e297b68f6cf70f20",
+"subject": "Custom balls: library ids never reused (the oil menu showed the previous custom ball); names with a slash are names"
+}
+],
+"badges": {
+"realistic-oil": 2,
+"oil-rings-on-the-ball": 2,
+"run-connection-test": 5
+},
+"summary": {
+"files": 9,
+"added": 90,
+"removed": 16,
+"features": 3,
+"other": 15
+}
+},
+{
 "id": "202612100636-247b51c",
 "branch": "test",
 "date": "2026-12-10T06:36:14Z",
