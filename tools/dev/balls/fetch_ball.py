@@ -87,9 +87,9 @@ def one(outdir, link):
     if os.environ.get('BALLS_SHOW_HTML') and page[:1] != b'{':   # where the per-weight RG carousel's numbers come from
         import re as _re
         name = os.path.basename(d)
-        for pat in (rb'2\.49\b', rb'0\.029\b', rb'(?i)lbs', rb'(?i)core_?sequenc|coreseq', rb'(?i)rg_?\d|"rg"|rg:', rb'(?i)carousel|swiper|slick'):
-            for m in list(_re.finditer(pat, page))[:4]:
-                ctx = page[max(0, m.start() - 200):m.start() + 200]
+        for pat in (rb'div-variant-product', rb'(?i)variants?["\']?\s*[:=]', rb'(?i)fetch\(|\$\.(?:ajax|get|post)\(', rb'(?i)/ajax/[a-z_]+', rb'(?i)radius'):
+            for m in list(_re.finditer(pat, page))[:8]:
+                ctx = page[max(0, m.start() - 300):m.start() + 500]
                 print('===== HIT %s %s at %d: %s' % (name, pat.decode(), m.start(), _re.sub(rb'\s+', b' ', ctx).decode('utf-8', 'replace')))
         for m in _re.finditer(rb'<script[^>]*src="([^"]+)"', page):
             print('===== SCRIPT %s %s' % (name, m.group(1).decode('utf-8', 'replace')))
