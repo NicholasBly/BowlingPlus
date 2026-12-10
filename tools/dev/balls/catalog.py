@@ -5,8 +5,9 @@ ingame, the same check), and for Storm, Roto Grip and 900 Global whether the bal
 
   python3 tools/dev/balls/catalog.py [--frames] > ball_list.csv      (needs tools/dev/balls/ballkit)
 
-Sites: the Shopify stores (Hammer and the other Brunswick brands, and any other maker on Shopify) list their products
-at /products.json; Storm, Roto Grip and 900 Global (commercebuild) list theirs in /sitemap.xml. --frames opens each
+Sites: the Shopify stores (Hammer, Ebonite, Track, Columbia 300: Brunswick's brands on Shopify) list their products at
+/products.json; Storm's site lists Storm's, Roto Grip's and 900 Global's balls on its paged catalog
+(/products/equipment/bowling-balls/). Brunswick, DV8, Radical and Motiv answered no product list (December 2026). --frames opens each
 Storm-family page for its SKU and asks whether frame 0 of its turntable is there (slower). Runs in
 .github/workflows/balls.yml ("catalog": true in tools/dev/balls/request.json); the sites can't be reached from every
 machine. Only the standard library."""
@@ -19,8 +20,6 @@ UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.1
 SHOPIFY = [('Hammer', 'https://hammerbowling.com'), ('Brunswick', 'https://brunswickbowling.com'),
            ('Ebonite', 'https://ebonite.com'), ('Track', 'https://trackbowling.com'), ('Radical', 'https://radicalbowling.com'),
            ('DV8', 'https://dv8bowling.com'), ('Columbia 300', 'https://columbia300.com'), ('Motiv', 'https://motivbowling.com')]
-COMMERCEBUILD = [('Storm', 'https://www.stormbowling.com'), ('Roto Grip', 'https://www.rotogrip.com'),
-                 ('900 Global', 'https://www.900global.com')]
 NOT_BALLS = re.compile(r'(?i)\b(bag|tote|roller|shoe|shirt|jersey|polo|hat|cap|towel|grip|tape|insert|cleaner|'
                        r'pad|sock|glove|wrist|support|backpack|cover|hoodie|jacket|apparel|accessor|kit|gift|card|'
                        r'thumb|slug|ball cup|seesaw|cup|shammy|polish|sticker|decal|mask|bottle)\b')
@@ -70,40 +69,42 @@ def shopify(brand, base):
     return out
 
 
-def commercebuild(brand, base, frames):
-    out = []
-    st, body = get(base + '/sitemap.xml')
-    urls = re.findall(r'<loc>\s*([^<]+?)\s*</loc>', body.decode('utf-8', 'replace')) if st == 200 else []
-    subs = [u for u in urls if u.endswith('.xml')]   # a sitemap index
-    for sm in subs[:20]:
-        st2, b2 = get(sm)
-        if st2 == 200:
-            urls += re.findall(r'<loc>\s*([^<]+?)\s*</loc>', b2.decode('utf-8', 'replace'))
-    if not urls:
-        print('  %s: no sitemap (%s)' % (base, st), file=sys.stderr)
-    seen = set()
-    for u in urls:
-        m = re.search(r'/([a-z0-9-]+)-bowling-ball/?$', u)
-        if not m or u in seen:
-            continue
-        seen.add(u)
-        slug = m.group(1)
-        slug = re.sub(r'^(storm|roto-grip|rotogrip|900-global|900global)-', '', slug)
-        name = ' '.join(w.upper() if len(w) <= 2 and w not in ('of', 'up') else w.capitalize() for w in slug.split('-'))
-        name = re.sub(r'(?i)\biq\b', '!Q', name)
-        tt = ''
-        if frames:
-            st3, page = get(u)
-            sku = re.search(rb'itemprop="sku" content="([^"]+)"', page or b'')
-            title = re.search(rb'<h1[^>]*itemprop="name"[^>]*>(.*?)</h1>', page or b'', re.S)
-            if title:
-                name = html.unescape(re.sub(rb'<[^>]+>', b'', title.group(1)).decode('utf-8', 'replace')).strip().title().replace('Iq ', '!Q ')
-            if sku:
-                s = sku.group(1).decode()
-                st4, _ = get('https://stormproducts.nyc3.cdn.digitaloceanspaces.com/product_pages/Balls/Sequencing/%s/%s_00000.png' % (s, s), head=True, tries=2)
-                tt = 'yes' if st4 == 200 else 'no'
-            time.sleep(0.5)
-        out.append((brand, name, u, tt))
+def commercebuild(frames):
+    """Storm's site lists Storm's, Roto Grip's and 900 Global's balls together (paged); the brand is the link's start."""
+    out, seen = [], set()
+    base = 'https://www.stormbowling.com'
+    for page in range(1, 40):
+        st, body = get('%s/products/equipment/bowling-balls/?per_page=96&sort_by=1&page=%d' % (base, page))
+        if st != 200:
+            print('  %s catalog page %d: %s' % (base, page, st), file=sys.stderr)
+            break
+        links = re.findall(r'href="(?:https://www\.stormbowling\.com)?/((?:storm|roto-grip|900-global)-[a-z0-9-]+-bowling-ball)/?"', body.decode('utf-8', 'replace'))
+        new = [l for l in dict.fromkeys(links) if l not in seen]
+        if not new:
+            break
+        for slug in new:
+            seen.add(slug)
+            brand = 'Storm' if slug.startswith('storm-') else 'Roto Grip' if slug.startswith('roto-grip-') else '900 Global'
+            rest = re.sub(r'^(storm|roto-grip|900-global)-', '', slug)[:-len('-bowling-ball')]
+            name = ' '.join(w.upper() if len(w) <= 2 and w not in ('of', 'up') else w.capitalize() for w in rest.split('-'))
+            name = re.sub(r'(?i)\bIQ\b', '!Q', name)
+            url = '%s/%s' % (base, slug)
+            tt = ''
+            if frames:
+                st3, pg = get(url)
+                sku = re.search(rb'itemprop="sku" content="([^"]+)"', pg or b'')
+                title = re.search(rb'<h1[^>]*itemprop="name"[^>]*>(.*?)</h1>', pg or b'', re.S)
+                if title:
+                    t = html.unescape(re.sub(rb'<[^>]+>', b'', title.group(1)).decode('utf-8', 'replace')).strip()
+                    if t:
+                        name = ' '.join(w if w.startswith('!') or any(ch.isdigit() for ch in w) else w.capitalize() for w in t.split())
+                if sku:
+                    s_ = sku.group(1).decode()
+                    st4, _ = get('https://stormproducts.nyc3.cdn.digitaloceanspaces.com/product_pages/Balls/Sequencing/%s/%s_00000.png' % (s_, s_), head=True, tries=2)
+                    tt = 'yes' if st4 == 200 else 'no'
+                time.sleep(0.4)
+            out.append((brand, name, url, tt))
+        time.sleep(1)
     return out
 
 
@@ -112,10 +113,9 @@ def main(argv):
     w = csv.writer(sys.stdout)
     w.writerow(['brand', 'name', 'link', 'in_game', 'turntable', 'status'])
     n = 0
-    for brand, base in COMMERCEBUILD:
-        for b, name, url, tt in commercebuild(brand, base, frames):
-            w.writerow([b, name, url, ingame(b, name, url), tt, 'to map'])
-            n += 1
+    for b, name, url, tt in commercebuild(frames):
+        w.writerow([b, name, url, ingame(b, name, url), tt, 'to map'])
+        n += 1
     for brand, base in SHOPIFY:
         for b, name, url in shopify(brand, base):
             w.writerow([b, name, url, ingame(b, name, url), '', 'to map'])
