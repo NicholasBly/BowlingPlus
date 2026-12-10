@@ -2,6 +2,10 @@
 
 Every change to BowlingFix, newest first.
 
+## [2.0.0] - 2026-12-10
+
+The release of the 1.8.2 test builds (below, as they were written: the code still calls these parts "1.8.2"). Release notes for players: custom balls (find a ball by maker and name or paste its page, the game's Hook and Length worked out from its specs, its look from the maker's photos and 360° view, shine by finish, a library), Real core, and sound with the ringer off.
+
 ## [1.8.2] - 2026-12-04
 
 ### Added

@@ -6,7 +6,7 @@
 #include "Platform.h"
 
 #define BF_ALL_PINS ((uint16_t)0x3FF)
-#define BF_VERSION "1.8.2"
+#define BF_VERSION "2.0.0"
 #define BF_VERSION_C BF_VERSION      // (the shared code's name for it; iOS has an NSString BF_VERSION)
 #define BF_PLATFORM_VERSION "android-1"
 #define BF_MAX_SPEED 5.0f

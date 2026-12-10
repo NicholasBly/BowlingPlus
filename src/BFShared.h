@@ -4,7 +4,7 @@
 #include <stdbool.h>
 
 #define BF_ALL_PINS ((uint16_t)0x3FF)
-#define BF_VERSION_C "1.8.2"          // the version (also in control, android BFShared.h, BF.java, CHANGELOG.md, README.md)
+#define BF_VERSION_C "2.0.0"          // the version (also in control, android BFShared.h, BF.java, CHANGELOG.md, README.md)
 #define BF_VERSION @BF_VERSION_C
 #define BF_PLATFORM_VERSION "ios"
 #define BF_MAX_SPEED 5.0f

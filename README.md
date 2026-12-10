@@ -38,6 +38,9 @@ Nothing shows up on screen until you **shake your phone**. Shake again (or tap o
 | BowlingPlus collection | Real Kegel patterns ready to play: Baton Rouge (2012 USBC Open), PBA Regional 37 (2026) | Practice |
 | Oil color | Pick the color the lane shows oil in, or keep the game's | Everywhere (looks only) |
 | Custom pins | A library of pin pictures: Brunswick Max Crown built in, plus as many of your own as you like (draw on the 2:1 wrap template: one sheet that wraps around the pin, so no seams). Each one turns in 3D before you choose it | Everywhere (looks only) |
+| Custom balls | Bring a real ball into the game: pick the maker and the ball from a built-in list of about 1,000 (Storm, Roto Grip, 900 Global, Hammer, Ebonite, Track, Columbia 300), type its name, or paste its page. BowlingPlus reads its specs (cover, finish, core, the 15 lb ball's RG and differential), works out the Hook and Length the game's developers would give it (urethane and plastic included), and makes its look from the maker's photos, with a shine that follows the finish. A library of your imports, one in your arsenal at a time; balls the game already sells can't be imported | Practice only |
+| Real core | Every ball whose real specs BowlingPlus knows (your custom balls and 107 of the game's Storm and Roto Grip balls) rolls with its real RG and differential, and an asymmetric core with its third axis (the game gives every ball the same core). Off by default | Practice only |
+| Sound with the ringer off | The game's sound plays while the iPhone is on silent, mixed with your music; the volume buttons control it. On by default | Everywhere (iPhone) |
 | Alley background | Your own picture behind the lanes instead of the room's (Orange Tenpin Bowl...): fill, fit, stretch or tile, with or without the alley name | Everywhere (looks only) |
 | Game mode button | A 🎲 Mode button on the practice pattern screen (under Custom oil): Normal, Invisible oil, 9-pin no-tap, or Ramps & obstacles. Picking one starts the game again at frame 1 | Practice only |
 | 9-pin no-tap | Game mode: 9 or more on a full rack is a strike; the game scores it itself | Practice only |
@@ -133,7 +136,7 @@ Then sign/install `BowlingPlus.ipa`.
 
 Short version below. Full list in [CHANGELOG.md](CHANGELOG.md).
 
-- **1.8.2:** Custom balls (import a real ball from its maker's page: its numbers worked out the way the game's developers did, its look from the photo; Practice), Real core, sound with the ringer off (iPhone).
+- **2.0.0:** Custom balls (find a real ball by maker and name, or paste its page: its numbers worked out the way the game's developers did, its look from the maker's photos or 360° view; Practice), Real core, sound with the ringer off (iPhone). The release of the 1.8.2 test builds.
 - **1.8.1:** Keep my board (the next shot starts on the board you started from), Camera stays at the line (no following the ball down the lane), Skip the pinsetter, and replay sound after a pause.
 - **1.8.0:** The release of 1.7.6-1.7.9 (below): realistic oil, oil rings and Don't re-oil, typed RPM, the custom trajectory line, the replay scoreboard below the notch, the Quick bar and menu tabs, settings that no longer reset.
 - **1.7.9:** A trajectory line drawn your way (color, opacity, width, length toward the pins, fade); in replays the scoreboard and Select shot come down from under the notch or Dynamic Island (iPhones without a notch are left alone; Android: the camera cut-out).
