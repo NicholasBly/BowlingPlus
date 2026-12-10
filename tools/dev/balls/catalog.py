@@ -7,7 +7,7 @@ ingame, the same check), and for Storm, Roto Grip and 900 Global whether the bal
 
 Sites: the Shopify stores (Hammer, Ebonite, Track, Columbia 300: Brunswick's brands on Shopify) list their products at
 /products.json; Storm's site lists Storm's, Roto Grip's and 900 Global's balls on its paged catalog
-(/products/equipment/bowling-balls/). Brunswick, DV8, Radical and Motiv answered no product list (December 2026). --frames opens each
+(/products/equipment/bowling-balls/24/1/<page>/: 66 balls in December 2026). Brunswick, DV8, Radical and Motiv answered no product list (December 2026). --frames opens each
 Storm-family page for its SKU and asks whether frame 0 of its turntable is there (slower). Runs in
 .github/workflows/balls.yml ("catalog": true in tools/dev/balls/request.json); the sites can't be reached from every
 machine. Only the standard library."""
@@ -74,7 +74,7 @@ def commercebuild(frames):
     out, seen = [], set()
     base = 'https://www.stormbowling.com'
     for page in range(1, 40):
-        st, body = get('%s/products/equipment/bowling-balls/?per_page=96&sort_by=1&page=%d' % (base, page))
+        st, body = get('%s/products/equipment/bowling-balls/24/1/%d/' % (base, page))   # (24 a page, sort 1, page n)
         if st != 200:
             print('  %s catalog page %d: %s' % (base, page, st), file=sys.stderr)
             break
