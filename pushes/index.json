@@ -1,5 +1,36 @@
 [
 {
+"id": "202612100608-7305ab3",
+"branch": "test",
+"date": "2026-12-10T06:08:15Z",
+"before": "b53c82ccb49888a48854bc0ee702542f357e94a4",
+"after": "7305ab36422d4cc530fa812ee350e7e4ef8f9deb",
+"commits": [
+{
+"sha": "7305ab36422d4cc530fa812ee350e7e4ef8f9deb",
+"subject": "Find a ball in the menu (brand -> ball, or type a name); 360 balls' top and bottom carry on the pattern; older imports get their shine"
+}
+],
+"badges": {
+"arsenal-order": 1,
+"real-core": 2,
+"realistic-oil": 1,
+"wear-speed": 1,
+"re-oil-the-lane": 1,
+"oil-rings-on-the-ball": 1,
+"ball-type": 1,
+"copy-debug-info": 1,
+"run-connection-test": 4
+},
+"summary": {
+"files": 18,
+"added": 1652,
+"removed": 44,
+"features": 9,
+"other": 42
+}
+},
+{
 "id": "202612100539-b53c82c",
 "branch": "test",
 "date": "2026-12-10T05:39:28Z",
