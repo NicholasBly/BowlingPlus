@@ -84,6 +84,15 @@ def one(outdir, link):
         return res
     with open(os.path.join(d, 'spec.json'), 'w') as f:
         json.dump(spec, f, indent=1)
+    if os.environ.get('BALLS_SHOW_HTML') and page[:1] != b'{':   # the raw page round its ratings bars (to read them)
+        low = page.lower()
+        for word in (b'flare potential', b'ball shape', b'hook length', b'oil volume'):
+            i = low.find(word)
+            if i >= 0:
+                print('===== HTML %s %s' % (os.path.basename(d), word.decode()))
+                print(page[max(0, i - 200):i + 1800].decode('utf-8', 'replace'))
+                print('===== HTML END')
+                break
     if os.environ.get('BALLS_SHOW_LINES') and page[:1] == b'{':   # the parser's view of a Shopify description (to fix a parse)
         rc2, lines, _ = kit('lines', os.path.join(d, 'page.txt'))
         print('===== LINES %s' % os.path.basename(d))

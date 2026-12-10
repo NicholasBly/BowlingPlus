@@ -40,6 +40,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BALLS_SHOW_LINES: ${{ hashFiles('tools/dev/balls/request.json') != '' && '1' || '' }}
+          BALLS_SHOW_HTML: ${{ hashFiles('tools/dev/balls/request.json') != '' && '1' || '' }}
           IN_LINKS: ${{ github.event.inputs.links }}
         run: |
           LOG="--log"
