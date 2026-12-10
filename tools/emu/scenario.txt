@@ -79,10 +79,19 @@ bp importBall https://www.stormbowling.com/storm-ion-max-pearl-bowling-ball
 bp ballPreview
 bp importBall https://www.stormbowling.com/storm-iq-tour-sapphire-bowling-ball
 bp ballPreview
+# "Find a ball": the built-in list's brands, and an import by name (Storm Concept: the list gives its link)
+bp ballBrands
+bp importBall Storm Concept
+bp ballPreview
 bp ballPresets
 bp set realCore=1
 sleep 8
 bp ballList
+# Zero Mercy Tour (sanded, 500/1000 grit: shine 0.25) in use: debug info's custom balls "look:" says the sheet's alpha
+# as the game loaded it and the shader the rack's ball draws with (the game's reflection is scaled by that alpha)
+bp ballSelect 2
+sleep 30
+bp debug
 
 # Found: offline (the game can't reach its server from here: debug info's offline=1) a new guest account has no ball
 # (keep board's `ball -1`), so the ball on the rack can't be picked and there's no throw yet.

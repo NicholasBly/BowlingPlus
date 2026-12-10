@@ -1066,6 +1066,15 @@ public final class Menu {
 
     // The whole import, blocking (the menu's thread, or the emulator trial's "importBall"): what to tell the player.
     static String importBallNow(String link, Found found) {
+        if (!link.contains("/") && !link.contains(".com") && !link.toLowerCase(java.util.Locale.ROOT).startsWith("http")) {   // a name (the emulator trial): the built-in list
+            try {
+                org.json.JSONArray hits = new org.json.JSONArray(N.call("ballFind", "\n" + link));
+                if (hits.length() == 0) return "No ball called \u201C" + link + "\u201D in the list.";
+                if (hits.length() > 1 && !(hits.getJSONObject(0).optBoolean("exact") && !hits.getJSONObject(1).optBoolean("exact")))
+                    return hits.length() + " balls match \u201C" + link + "\u201D, the first " + hits.getJSONObject(0).optString("brand") + " " + hits.getJSONObject(0).optString("name");
+                link = hits.getJSONObject(0).optString("url");
+            } catch (Throwable t) { return "Couldn't search the list: " + t.getMessage(); }
+        }
         try {
             String url = N.call("ballUrl", link);
             String body = new String(httpGet(url, 6 << 20), "UTF-8");
