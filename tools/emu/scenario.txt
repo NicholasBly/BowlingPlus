@@ -87,10 +87,14 @@ bp ballPreview
 # remember a ball by its id): ballList's ids
 bp ballRemove 5
 bp importBall Storm Bionic
+# a Storm page with a 12 lb ball's specs (!Q Tour 78/U, 2.65 / 0.035): the phone asks the store's product search for
+# every weight and uses the 15 lb ball's (2.49 / 0.029; the log's "15 lb RG ... from the store")
+bp importBall https://www.stormbowling.com/storm-iq-tour-78u-bowling-ball
+bp log
 # a page without RG / differential (Columbia 300 Gold Dot Urethane): imported on the game's 2.53 / 0.040 as a
-# urethane (id 7), then your own numbers (ballSetRg): its line follows
+# urethane (id 8), then your own numbers (ballSetRg): its line follows
 bp importBall Gold Dot Urethane
-bp ballSetRg 7 2.6 0.02
+bp ballSetRg 8 2.6 0.02
 bp ballList
 bp ballPresets
 bp set realCore=1
