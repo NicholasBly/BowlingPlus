@@ -1,5 +1,26 @@
 [
 {
+"id": "202612102010-f3cccdb",
+"branch": "test",
+"date": "2026-12-10T20:10:51Z",
+"before": "4200da7f62ef69d6ce4313bbb35823793cd02c8c",
+"after": "f3cccdbeec457523cfb3afa41124f5c72a07fdd8",
+"commits": [
+{
+"sha": "f3cccdbeec457523cfb3afa41124f5c72a07fdd8",
+"subject": "2.0.0: release of the 1.8.2 test builds"
+}
+],
+"badges": {},
+"summary": {
+"files": 7,
+"added": 20,
+"removed": 6,
+"features": 0,
+"other": 8
+}
+},
+{
 "id": "202612101828-4200da7",
 "branch": "test",
 "date": "2026-12-10T18:28:48Z",
