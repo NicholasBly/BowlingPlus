@@ -1,5 +1,26 @@
 [
 {
+"id": "202612101754-926ae36",
+"branch": "test",
+"date": "2026-12-10T17:54:21Z",
+"before": "3440bc0f20e07949654ec6026a944a2da1cab8c5",
+"after": "926ae36de74828a2f9d072c395e2736ff273e42d",
+"commits": [
+{
+"sha": "926ae36de74828a2f9d072c395e2736ff273e42d",
+"subject": "Ball pipeline: find Storm's per-weight RG carousel data"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 14,
+"removed": 7,
+"features": 0,
+"other": 2
+}
+},
+{
 "id": "202612101724-3440bc0",
 "branch": "test",
 "date": "2026-12-10T17:24:16Z",
