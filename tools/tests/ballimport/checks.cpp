@@ -262,6 +262,29 @@ int main() {
     std::vector<BPCatalogBrand> brands = BPCatalogBrands();
     ok(brands.size() >= 5 && brands[0].name == "Storm" && brands[0].count == (int)storm.size() && brands[0].turntables > 10, "the brands, Storm first, with counts");
 
+    {   // Storm's spec table gives one weight's RG; a 12 lb ball's is higher than a 15 lb ball's (!Q Tour 78/U: 2.65 at 12 lb)
+        Str page = Str(kStorm);
+        Str light = page; light.insert(light.find("<p><strong>Coverstock"), "<p><strong>Weight:</strong> 12</p>");
+        Str heavy = page; heavy.insert(heavy.find("<p><strong>Coverstock"), "<p><strong>Weight:</strong> 16</p>");
+        BPBallSpec a, b, c;
+        BPParseBallPage(light, "https://www.stormbowling.com/storm-iq-tour-78u-bowling-ball", a);
+        BPParseBallPage(heavy, "https://www.stormbowling.com/storm-pitch-black-bowling-ball", b);
+        BPParseBallPage(page, "https://www.stormbowling.com/storm-pitch-black-bowling-ball", c);
+        ok(a.specLb == 12 && BPBallAskRg(a), "a spec table for a 12 lb ball: noted, and the app asks for the 15 lb RG");
+        ok(b.specLb == 16 && !BPBallAskRg(b) && !BPBallAskRg(c), "...not for 16 lb, or when the page gives no weight");
+        BPBallSpec r;
+        r = BPBallSpecFrom(Json::Parse(BPBallSpecJson(a).Dump()));
+        ok(r.specLb == 12, "...the weight is saved with the ball");
+        ok(BPBallSetRg(a, 2.55f, 0.035f) && !BPBallAskRg(a), "...and once you set your own, it stops asking");
+        BPBallSpec n; n.rg = 2.53f; n.diff = 0.04f; n.rgAssumed = true;
+        ok(BPBallAskRg(n), "a page with no RG still asks");
+    }
+    {   // Storm's Rubicon UC3: "Tour-ethane" is its urethane
+        BPBallSpec b; b.name = "Rubicon UC3"; b.rg = 2.55f; b.diff = 0.02f;
+        b.coverstock = "Tour-ethane\xE2\x84\xA2 Pearl";
+        ok(BPBallMap(b).cover == BP_URETHANE, "Tour-ethane (Rubicon UC3) is a urethane");
+    }
+
     printf("ball import: %d/%d passed\n", checks - fails, checks);
     return fails ? 1 : 0;
 }

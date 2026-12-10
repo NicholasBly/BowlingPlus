@@ -81,6 +81,16 @@ the same picture (turned round) or from a turntable when there is one.
 - A page without RG / differential (Columbia 300, Ebonite) imports with the game's own 2.530 / 0.040 (every store
   ball's RGmin / RGmax, `VERIFIED_NOTES.md` 11c), marked `rgAssumed`; the menu asks for the real numbers
   (`BFBallSetRg`, RG 2.3 to 2.9, differential 0 to 0.08). A page with no ball specs at all is still refused.
+- Storm's spec table gives one weight's RG and differential, and says which ("Weight: 12" on !Q Tour 78/U, RG 2.65;
+  "Weight: 16" on Pitch Black). The weight is kept (`specLb`); under 14 lb the menu asks for the 15 lb numbers
+  (`BPBallAskRg`), since a light ball's RG is higher and the fit reads a higher RG as more length and hook (+0.1 RG is
+  about +0.6 hook and +0.9 length). Storm's "Tour-ethane" (Rubicon UC3) is urethane.
+- Storm's rating bars (`ITEM_CLICKABLE_FILTERS` in the page: Flare Potential, Ball Shape, Hook Length, Oil Volume,
+  Pattern Length, Lane Condition, lit segments 1 to 11) are not used. Checked against the game's own numbers for the
+  16 store balls with both bars and specs (`tools/dev/balls/bars_research.py`, December 2026): the flare bar follows
+  the game's Hook closely (r 0.91, Hook about 2.1 + 0.62 x flare segment), but no better than the fit from RG and
+  differential (r 0.92; leave-one-out error 0.47 either way, 0.56 from the flare bar alone); for Length no bar helps
+  (shape r 0.63, hook length 0.49, oil volume -0.24; the fit's leave-one-out error 1.03 grows with any of them).
 
 ## Tools
 

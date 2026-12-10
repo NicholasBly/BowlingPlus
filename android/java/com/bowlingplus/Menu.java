@@ -1036,12 +1036,11 @@ public final class Menu {
     static volatile JSONObject lastBuild;   // the last import's result (for its RG question)
 
     // RG and differential for a library ball (the page had none, or the box's numbers): ballSetRg.
-    static void askRg(final Activity a, final int id, final String name, double rg, double diff, boolean fromImport) {
+    static void askRg(final Activity a, final int id, final String name, double rg, double diff, String why) {
         LinearLayout col = UiKit.row(a, false);
         int pad = UiKit.dp(a, 20);
         col.setPadding(pad, pad / 2, pad, 0);
-        col.addView(UiKit.label(a, fromImport ? name + "'s page doesn't list them, so it has the game's usual 2.530 / 0.040 for now. Type the 15 lb numbers from its box or a review, or Cancel to keep those."
-                                              : "The 15 lb numbers from its box or a review. Hook and Length follow them.", 12, UiKit.dim(0.6f), false));
+        col.addView(UiKit.label(a, why != null && !why.isEmpty() ? why : "The 15 lb numbers from its box or a review. Hook and Length follow them.", 12, UiKit.dim(0.6f), false));
         final EditText rgF = UiKit.field(a, "RG (2.300 to 2.900)"), dfF = UiKit.field(a, "Differential (0.000 to 0.080)");
         for (EditText f : new EditText[] { rgF, dfF }) f.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         rgF.setText(String.format(java.util.Locale.ROOT, "%.3f", rg));
@@ -1101,8 +1100,8 @@ public final class Menu {
             BP.UI.post(() -> {
                 setText(ballStatus, fm);
                 refreshBallList();
-                if (built != null && built.optBoolean("rgAssumed") && BP.activity != null)   // the page had no RG / differential: ask
-                    askRg(BP.activity, built.optInt("id"), built.optString("name"), built.optDouble("rg"), built.optDouble("diff"), true);
+                if (built != null && built.optBoolean("rgAsk") && BP.activity != null)   // no RG / differential on the page, or a light ball's: ask
+                    askRg(BP.activity, built.optInt("id"), built.optString("name"), built.optDouble("rg"), built.optDouble("diff"), built.optString("rgWhy"));
             });
         }).start();
     }
@@ -1257,8 +1256,8 @@ public final class Menu {
                 }));
                 ballPicRow.addView(own);
                 final JSONObject act0 = active;
-                Button rgB = UiKit.button(c, "RG / diff\u2026", active.optBoolean("rgAssumed"), true);
-                rgB.setOnClickListener(v -> askRg(act, id, act0.optString("name"), act0.optDouble("rg"), act0.optDouble("diff"), false));
+                Button rgB = UiKit.button(c, "RG / diff\u2026", active.optBoolean("rgAsk"), true);
+                rgB.setOnClickListener(v -> askRg(act, id, act0.optString("name"), act0.optDouble("rg"), act0.optDouble("diff"), null));
                 ballPicRow.addView(rgB, mlH(c, 6));
                 if (active.optBoolean("custom")) {
                     Button site = UiKit.button(c, "Website's picture", false, true);

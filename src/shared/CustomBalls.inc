@@ -129,6 +129,10 @@ static Json CbSummary(const BPBallSpec &s, const BPBallGame &g) {   // what the 
     j.set("coverstock", s.coverstock); j.set("coverType", s.coverType); j.set("finish", s.finish); j.set("core", s.core);
     j.set("durometer", s.durometer); j.set("flare", s.flare); j.set("lane", s.lane); j.set("reaction", s.reaction);
     j.set("rg", s.rg); j.set("diff", s.diff); j.set("asym", s.asym); j.set("rgAssumed", Json::Bool_(s.rgAssumed));
+    j.set("rgAsk", Json::Bool_(BPBallAskRg(s)));   // ask for the 15 lb numbers: none on the page, or a light ball's
+    if (BPBallAskRg(s))   // why, for the panel that opens after the import
+        j.set("rgWhy", s.rgAssumed ? s.name + "'s page doesn't list them, so it has the game's usual 2.530 / 0.040 for now. Type the 15 lb numbers from its box or a review, or Cancel to keep those."
+                                   : s.name + Fmt("'s page gives them for a %d lb ball (%.3f / %.3f). A 15 lb ball's RG is usually lower, which means a bit less hook and length. Type the 15 lb numbers from its box or a review, or Cancel to keep these.", s.specLb, s.rg, s.diff));
     j.set("hook", g.hook); j.set("length", g.length); j.set("power", g.power);
     j.set("grit", CbGrit(g.polishing));
     j.set("cover", BPCoverName(g.cover));
@@ -142,6 +146,7 @@ static Json CbSummary(const BPBallSpec &s, const BPBallGame &g) {   // what the 
     add("Finish", s.finish);
     add("Core", s.core);
     add("RG / differential", s.rgAssumed ? Fmt("%.3f / %.3f: the game's usual (the page has none; tap RG / diff to set them from the box)", s.rg, s.diff)
+                                         : BPBallAskRg(s) ? Fmt("%.3f / %.3f, for a %d lb ball (a 15 lb ball's RG is usually lower; tap RG / diff to set its numbers)", s.rg, s.diff, s.specLb)
                                          : Fmt("%.3f / %.3f (15 lb)", s.rg, s.diff));
     add("Intermediate differential", s.asym > 0 ? Fmt("%.3f", s.asym) : Str());
     add("Durometer", s.durometer);

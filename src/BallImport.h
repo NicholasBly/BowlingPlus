@@ -20,6 +20,7 @@ struct BPBallSpec {
     Str spinBase;   // Storm's turntable frames: spinBase + "00000.png" .. "00029.png" (may not exist)
     float rg = 0, diff = 0, asym = 0;   // the 15 lb line when the page has several
     bool rgAssumed = false;             // the page had no RG / differential: the game's own 2.53 / 0.040 until you set them
+    int specLb = 0;                     // the weight the page's RG is for (Storm: "Weight: 12"); 0 when not said, or once you set your own
     bool asymmetric = false;
     int weights = 0;                    // lines in a per-weight table
     Str error;                          // why a page was refused
@@ -218,6 +219,7 @@ inline bool BPParseCommercebuild(const Str &h, BPBallSpec &s) {
         else if (k == "Durometer") s.durometer = v;
         else if (k == "Flare Potential") s.flare = v;
         else if (k == "Coverstock") s.coverstock = v;
+        else if (k == "Weight") s.specLb = atoi(v.c_str());   // which weight the RG / differential above are for
         else if (k == "Color") s.color = v;
         else if (k == "Symmetry") symmetry = v;
         else if (k == "Radius of Gyration" && !s.rg) s.rg = (float)atof(v.c_str());
@@ -305,7 +307,7 @@ inline int BPBallCoverOf(const BPBallSpec &s) {
     for (char &c : cover) if (!isalnum((unsigned char)c)) c = ' ';
     Str name = " " + StrLower(s.name) + " ";
     for (char &c : name) if (!isalnum((unsigned char)c)) c = ' ';
-    if (StrHas(cover, "urethane")) return BP_URETHANE;
+    if (StrHas(cover, "ethane")) return BP_URETHANE;   // "Urethane", and Storm's "Tour-ethane" (Rubicon UC3)
     if (StrHas(cover, "polyester") || StrHas(cover, "plastic") || StrHas(cover, " poly ")) return BP_PLASTIC;
     if (StrHas(cover, "reactive") || StrHas(cover, "resin") || StrHas(cover, "hybrid")) return BP_REACTIVE;
     if (StrHas(name, "urethane")) return BP_URETHANE;                         // a cover of just "Pearl": the name decides
@@ -340,9 +342,15 @@ inline BPBallGame BPBallMap(const BPBallSpec &s) {
 // differential 0..0.08). The ball is then no longer on the game's assumed 2.53 / 0.040.
 inline bool BPBallSetRg(BPBallSpec &s, float rg, float diff) {
     if (!(rg >= 2.3f && rg <= 2.9f) || !(diff >= 0.f && diff <= 0.08f)) return false;
-    s.rg = rg; s.diff = diff; s.rgAssumed = false;
+    s.rg = rg; s.diff = diff; s.rgAssumed = false; s.specLb = 0;
     if (s.asym > diff) s.asym = 0;
     return true;
+}
+
+// Whether to ask for the ball's 15 lb RG / differential: the page had none, or gave a light ball's (12 lb: a higher RG,
+// which reads as more length and hook than the 15 lb ball has).
+inline bool BPBallAskRg(const BPBallSpec &s) {
+    return s.rgAssumed || (s.specLb > 0 && s.specLb < 14);
 }
 
 // How shiny the ball is, 0..1, from its box finish: the game's 3D ball draws with Legacy Reflective/Diffuse (material
@@ -506,6 +514,7 @@ inline Json BPBallSpecJson(const BPBallSpec &s) {
     j.set("color", s.color); j.set("image", s.image); j.set("spinBase", s.spinBase);
     j.set("rg", s.rg); j.set("diff", s.diff); j.set("asym", s.asym); j.set("asymmetric", Json::Bool_(s.asymmetric));
     if (s.rgAssumed) j.set("rgAssumed", Json::Bool_(true));
+    if (s.specLb) j.set("specLb", s.specLb);
     return j;
 }
 
@@ -517,5 +526,6 @@ inline BPBallSpec BPBallSpecFrom(const Json &j) {
     s.color = j["color"].str(); s.image = j["image"].str(); s.spinBase = j["spinBase"].str();
     s.rg = j["rg"].f(); s.diff = j["diff"].f(); s.asym = j["asym"].f(); s.asymmetric = j["asymmetric"].truthy();
     s.rgAssumed = j["rgAssumed"].truthy();
+    s.specLb = (int)j["specLb"].f();
     return s;
 }

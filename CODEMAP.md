@@ -1217,7 +1217,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline const char *BPCoverName(int cover)` | - |
 | `inline const char *BPCoverHow(int how)` | - |
 
-#### `src/BallImport.h` (26)
+#### `src/BallImport.h` (27)
 
 | Function | What it does |
 |---|---|
@@ -1238,6 +1238,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline int BPBallCoverOf(const BPBallSpec &s)` | Reactive, urethane or plastic: what the page's cover says (urethane, polyester or plastic, or reactive / resin / hybrid), else the ball's... |
 | `inline BPBallGame BPBallMap(const BPBallSpec &s)` | - |
 | `inline bool BPBallSetRg(BPBallSpec &s, float rg, float diff)` | RG and differential you type in (from the box or a review) for a ball: false for numbers no ball has (RG 2.3..2.9, differential 0..0.08). |
+| `inline bool BPBallAskRg(const BPBallSpec &s)` | Whether to ask for the ball's 15 lb RG / differential: the page had none, or gave a light ball's (12 lb: a higher RG, which reads as more... |
 | `inline float BPBallShine(const BPBallSpec &s)` | How shiny the ball is, 0..1, from its box finish: the game's 3D ball draws with Legacy Reflective/Diffuse (material cmyk_2_cubemaped, _Re... |
 | `inline Str BPBallMatchKey(const Str &name)` | A ball's name reduced for matching: lower case, letters and digits only, "!Q" as "iq", a Roman numeral word as a number (Phaze II = Phaze... |
 | `inline Str BPBallInGame(const BPBallSpec &s, const std::vector<Str> &store)` | The store's name of the ball the page is about when the game has it (else ""). |
@@ -1533,7 +1534,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void ClearStack(UIStackView *s)` | - |
 | `- (void)refreshBallList` | The ball in use (its spinning preview, what was read from its page, its picture) and the library under it: each ball with Use and Remove. |
 | `- (void)rgTapped` | RG and differential for a ball (the page had none, or you have the box's numbers) |
-| `- (void)askRgFor:(int)ballId name:(NSString *)name rg:(float)rg diff:(float)diff fromImport:(BOOL)fromImport` | - |
+| `- (void)askRgFor:(int)ballId name:(NSString *)name rg:(float)rg diff:(float)diff why:(NSString *)why` | - |
 | `- (void)useBallTapped:(UIButton *)b` | - |
 | `- (void)removeBallTapped:(UIButton *)b` | - |
 | `- (void)sitePictureTapped` | - |
@@ -2373,7 +2374,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void copy(Button b, String reset, String text)` | - |
 | `static void findBall(final Activity a)` | ---- "Find a ball": the maker, then the ball (the built-in list, BFBallBrandsJson / BFBallFindJson), then the import |
 | `static void showBalls(final Activity a, final org.json.JSONArray balls, String title, boolean withBrand)` | A list of balls with a box that narrows it as you type; picking one imports it. |
-| `static void askRg(final Activity a, final int id, final String name, double rg, double diff, boolean fromIm...` | RG and differential for a library ball (the page had none, or the box's numbers): ballSetRg. |
+| `static void askRg(final Activity a, final int id, final String name, double rg, double diff, String why)` | RG and differential for a library ball (the page had none, or the box's numbers): ballSetRg. |
 | `static boolean isBallLink(String t)` | A web address rather than a ball's name: http, www., .com, or a dot and a slash (a name can have a slash |
 | `static String filterKey(String t)` | A list entry reduced for the filter box: lower case, letters and digits only, "!q" as "iq" (Storm's !Q balls). |
 | `static void importBall(String link)` | ---- custom balls: the import runs on its own thread (the page, then its photo), the native side does the rest |

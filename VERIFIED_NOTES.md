@@ -968,6 +968,13 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   reflection is multiplied by the main texture's alpha. The game's ball sheets are 512 x 512 PVRTC RGB (format 32, no
   alpha: read as 1), so every store ball reflects fully; a custom ball's sheet alpha sets its shine (1.8.2:
   `BPBallShine` from the finish).
+- **[web, December 2026: the game's 284 store balls looked up on Storm / Roto Grip / 900 Global, CI run 48599017205]**
+  29 found, 16 with specs and rating bars. The import against the game's own Hook / Length on those 16: Hook r 0.92,
+  mean error 0.41; Length r 0.74, mean error 1.00 (the game's a bit longer, +0.41 on average). Storm's flare bar alone
+  follows Hook (r 0.91) but adds nothing to the fit; no bar helps Length (`docs/BALL_IMPORT.md`). Pitch Black (the
+  only urethane among them with specs): game 4 / 8, import 4 / 6. Storm's spec table's RG is for one weight, named
+  under it: !Q Tour 78/U "Weight: 12" (RG 2.65, diff 0.035), Pitch Black "Weight: 16" (2.56 / 0.023); no other
+  weight's RG is on the page. Rubicon UC3's cover is "Tour-ethane Pearl" (read as reactive before 1.8.2's fix).
 
 ## 12. Not verified yet
 
