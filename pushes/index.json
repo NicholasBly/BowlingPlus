@@ -1,5 +1,29 @@
 [
 {
+"id": "202612102123-d2d8580",
+"branch": "test",
+"date": "2026-12-10T21:23:52Z",
+"before": "f3cccdbeec457523cfb3afa41124f5c72a07fdd8",
+"after": "d2d8580e472a93b551ef5a1bb13aa1ad8baffb55",
+"commits": [
+{
+"sha": "d2d8580e472a93b551ef5a1bb13aa1ad8baffb55",
+"subject": "2.0.1: a custom ball froze at the line after the game came back from the background"
+}
+],
+"badges": {
+"real-core": 2,
+"copy-debug-info": 1
+},
+"summary": {
+"files": 10,
+"added": 133,
+"removed": 10,
+"features": 2,
+"other": 14
+}
+},
+{
 "id": "202612102010-f3cccdb",
 "branch": "test",
 "date": "2026-12-10T20:10:51Z",
