@@ -300,7 +300,7 @@ the game, what it undoes.
   settings, `CbKeepRelease`), taken out when you leave Practice and at the next start if a crash left one; its sheet and
   picture are in the game's catalog (`CbCatalogEnsure`, ids 991000+) and texture cache (`CbCacheSet`, `DLCMemoryCash`) and its
   store entry's skin list names them, so every renderer loads ours (`CbLookEnsure`); `CbOnRack` checks it made the rack
-  (otherwise it's unequipped and the menu says the rack is full); `CbCoreTick` (Real core, `realCore`): the ball in play gets
+  (otherwise it's unequipped and the menu says the rack is full); `CbKeepInGame` (every 15 frames): when the game rebuilds its store (`ItemHolder.SetShopItems`, a new list from its server on a reconnect, e.g. back from the background) or inventory, our entry and ball are put back, or `RunPsycsTest.setBallPhysParams` finds no store entry for the ball in your hand and `BallDescription.getCenterMass` throws every physics step (the ball stops at the line); `CbTestRebuildTick` / `BFBallTestStoreRebuild` (emulator trial only) does the game's rebuild without ours; `CbCoreTick` (Real core, `realCore`): the ball in play gets
   its real RG / differential in the store entry (`src/BallCores.h`, generated from `tools/dev/balls/real_balls.csv`) and an
   asymmetric core its intermediate axis in the inertia tensor. `CbProbeTick` (every 5 s with our ball in the arsenal) puts
   what the game draws it with in Copy debug info's custom balls line: the sheet's alpha as the game loaded it against the
@@ -482,6 +482,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `BannerTopTick` | `src/shared/Banner.inc` | `TickAll` |
 | `CbCoreTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
 | `CbProbeTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
+| `CbTestRebuildTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
 | `CustomBallsTick` | `src/shared/CustomBalls.inc` | `TickAll` |
 | `BgTick` | `src/shared/EngineMethods.inc` | `TickAll` |
 | `NoTapTick` | `src/shared/GameModes.inc` | `TickAll` |
@@ -622,7 +623,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SetCDM(void *rb, int mode)` | - |
 | `static void *BallBody()` | - |
 
-#### `src/shared/CustomBalls.inc` (57)
+#### `src/shared/CustomBalls.inc` (60)
 
 | Function | What it does |
 |---|---|
@@ -680,6 +681,9 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int CbCoverFor(const Str &name)` | The realistic-oil cover of the ball in use by its name, or -1 (RealisticOil.inc asks this first). |
 | `static void CbCoreRestore()` | - |
 | `static void CbCoreTick(bool practice)` | - |
+| `static bool CbKeepInGame()` | - |
+| `static void CbTestRebuildTick()` | - |
+| `Str BFBallTestStoreRebuild(int holdSeconds)` | - |
 | `static void CustomBallsTick()` | Every frame: the ball in use into the game in Practice, out of it otherwise; its look; Real core. |
 | `static void CbProbeTick()` | - |
 | `static Str CustomBallsLine()` | Copy debug info's line. |
