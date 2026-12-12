@@ -1,5 +1,29 @@
 [
 {
+"id": "202612121852-a7a5b75",
+"branch": "test",
+"date": "2026-12-12T18:52:49Z",
+"before": "3f42a600431b8a1266db4a7b40db12713cd4ad65",
+"after": "a7a5b7522e5fcab99f858ca4c3a96af49ad21147",
+"commits": [
+{
+"sha": "a7a5b7522e5fcab99f858ca4c3a96af49ad21147",
+"subject": "Ball pipeline: Motiv's category pages"
+}
+],
+"badges": {
+"copy-debug-info": 1,
+"run-connection-test": 9
+},
+"summary": {
+"files": 13,
+"added": 939,
+"removed": 86,
+"features": 2,
+"other": 26
+}
+},
+{
 "id": "202612121835-3f42a60",
 "branch": "test",
 "date": "2026-12-12T18:35:05Z",
