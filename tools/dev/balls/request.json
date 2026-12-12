@@ -1,7 +1,7 @@
 {
- "why": "Motiv's category pages: product links and names (for Find a ball)",
+ "why": "Motiv's category pages: how the products are listed",
  "links": [
-  "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html"
+  "https://hammerbowling.com/products/zero-mercy-tour"
  ],
  "log_frames": 0,
  "catalog": false,
@@ -11,9 +11,11 @@
   "https://www.motivbowling.com/products/balls/retired-balls/"
  ],
  "probe_patterns": [
-  "href=\"[^\"]*products/balls/[a-z-]+/[a-z0-9-]+\\.html\"",
-  "pagination|page=2|load-more|Next"
+  "class=\"[^\"]*product[^\"]*\"",
+  "\\.html",
+  "ajax|api/|\\.json|fetch\\(",
+  "data-[a-z-]*url"
  ],
- "probe_hits": 60,
- "probe_after": 400
+ "probe_hits": 12,
+ "probe_after": 500
 }
