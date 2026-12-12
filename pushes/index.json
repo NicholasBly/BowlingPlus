@@ -1,5 +1,26 @@
 [
 {
+"id": "202612121831-131a0a8",
+"branch": "test",
+"date": "2026-12-12T18:31:38Z",
+"before": "d2d8580e472a93b551ef5a1bb13aa1ad8baffb55",
+"after": "131a0a8f531343813eb7490414ba76097b0a63b7",
+"commits": [
+{
+"sha": "131a0a8f531343813eb7490414ba76097b0a63b7",
+"subject": "Ball pipeline: probe prints a page as the parser reads it, and pictures"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 70,
+"removed": 4,
+"features": 0,
+"other": 2
+}
+},
+{
 "id": "202612102157-5d1f429",
 "branch": "main",
 "date": "2026-12-10T21:57:48-05:00",
