@@ -1,5 +1,28 @@
 [
 {
+"id": "202612121911-c6ce7ce",
+"branch": "test",
+"date": "2026-12-12T19:11:16Z",
+"before": "7167fb7ec05e7564228f6eaedfe6281f2ff49c12",
+"after": "c6ce7ce81d9c6c8b1f70cc16474174d038e3d88b",
+"commits": [
+{
+"sha": "c6ce7ce81d9c6c8b1f70cc16474174d038e3d88b",
+"subject": "Ready-made balls dropdown: Venom Shock keeps its marbling, bold logos shown once; emulator imports both"
+}
+],
+"badges": {
+"run-connection-test": 3
+},
+"summary": {
+"files": 12,
+"added": 222,
+"removed": 40,
+"features": 1,
+"other": 24
+}
+},
+{
 "id": "202612121903-7167fb7",
 "branch": "test",
 "date": "2026-12-12T19:03:15Z",
