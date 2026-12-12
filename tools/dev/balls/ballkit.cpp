@@ -145,6 +145,11 @@ static int Build(const std::string &dir) {
     float fitErr = turn ? BPTurntableFit(T) : -1;
     BPBallLook look;
     bool lookOk = havePhoto && BPBallLookFrom(photo, look);
+    {   // as BFBallBuild: a ready-made ball checked to keep its faint pattern
+        std::string sj = ReadText((dir + "/spec.json").c_str());
+        bool okj = false;
+        if (lookOk && look.solid && !sj.empty() && BPReadyMadePattern(Json::Parse(sj, &okj)["url"].str())) look.solid = false;
+    }
     if (!turn && !lookOk && !fromViews) { printf("{\"ok\": false, \"error\": \"no turntable and the ball wasn't found in the photo\"}\n"); return 1; }
     BPImage sheet = fromViews ? BPBallSheetFromViews(sides, kFront, kUp, false)
                   : turn ? BPBallSheetFromTurntable(T, kFront, kUp, false) : BPBallSheet(look, kFront, kUp, false);

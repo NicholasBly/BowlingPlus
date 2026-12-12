@@ -392,6 +392,7 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h) {
     bool turn = !fromViews && wanted > 0 && (int)frames.frames.size() >= wanted * 9 / 10;   // a frame or two missing is fine
     BPBallLook look;
     bool havePhoto = photo.w > 0 && BPBallLookFrom(photo, look);
+    if (havePhoto && look.solid && BPReadyMadePattern(s.url)) look.solid = false;   // checked: its faint pattern kept
     if (!turn && !havePhoto && !fromViews) {
         j.set("ok", Json::Bool_(false));
         j.set("error", "couldn't find the ball in its picture");

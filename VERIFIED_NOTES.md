@@ -982,6 +982,22 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   (the page's carousel shows the same). Same site and request for Roto Grip and 900 Global: Gremlin 15 lb 2.50 / 0.058
   PSA 0.010, Portal 2.59 / 0.050 PSA 0.019, Ion Max Pearl 2.47 / 0.055 PSA 0.014. Older balls whose page has no spec
   table (Idol Helios, Rubicon UC3, Hyped Pearl...) got no weights from it either (why not looked into).
+- **[web, December 2026: Motiv's site, CI]** motivbowling.com is its own platform (not Shopify; it answers 403 to a
+  bare "Mozilla/5.0" and 200 to the phone's browser signature). A ball's page: `<h1>` name, `data-product-variant-
+  item-number`, a spec table (`<th>Weight Block</th><td>Gear™ Symmetric</td>`, Cover Stock, Finish "4000 Grit LSS",
+  Flare Potential), the RG and Max Differential by weight in `product-specifications-by-weight` (`<h3 class="weight">`
+  then heading / value spans; Venom Shock 15 lb 2.48 / .034, 12 lb 2.65 / .016), the product photos as slides
+  (`data-url="./userfiles/filemanager/<id>"`: #1 the ball on a transparent background, 900 px; #2 the core, also the
+  weight slides' background). The ball index `/products/balls/` links categories (light-oil ... heavy-oil, exclusives,
+  retired-balls, spare); a category lists `<a href="./n_<id>">` cards (`<span class="title">`) that redirect to the
+  ball's page: 209 balls, 153 retired, 5 spare.
+- **[web, December 2026]** bowlingball.com answers scripts (and so the phone's import) with Cloudflare's "Just a
+  moment..." check (403); its product photos (`images1.bowlingball.com/images/Product/medium/<id>.jpg`, 300 px, a
+  faint watermark) and eBay's (`i.ebayimg.com/images/g/<id>/s-l1600.jpg`, 1200 x 1600) load. Storm Lucid (product
+  10588): RG 2.52, differential .050, mass bias .017, ERG Pearl Reactive, 4000-grit Abralon, M.A.D. asymmetric core
+  (bowlingball.com); the seller's box label of the 15 lb ball (part BBMTLU15L) shows the same three numbers.
+- **[web, December 2026]** Hammer's store (Shopify) answers 403 to GitHub's machines for every page and its product
+  list (the pipeline and the emulator trial); it served them earlier the same month and serves phones.
 
 ## 12. Not verified yet
 

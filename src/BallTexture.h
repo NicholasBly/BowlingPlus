@@ -166,6 +166,48 @@ inline bool BPBallLookFrom(const BPImage &photo, BPBallLook &L, int n = 384) {
             }
             if (worst > 48) mask[y * n + x] = 1;
         }
+    {   // a bold logo, too thick for the median (Motiv's solid snake and lettering): a strong colour far round the colour
+        // wheel from the cover's (whose hue the outer ring shows, where logos aren't; more than 70 degrees: orange on
+        // purple, not the cover's own lighter swirls), gathered in the middle; a second colour that's as much in the
+        // outer ring is the pattern's, and stays
+        auto hueOf = [](const uint8_t *p, float &sat) {
+            int mx = std::max(p[0], std::max(p[1], p[2])), mn = std::min(p[0], std::min(p[1], p[2]));
+            sat = mx > 0 ? (float)(mx - mn) / mx : 0;
+            if (mx == mn) return 0.f;
+            float d = (float)(mx - mn), h;
+            if (mx == p[0]) h = fmodf((p[1] - p[2]) / d + 6.f, 6.f);
+            else if (mx == p[1]) h = (p[2] - p[0]) / d + 2.f;
+            else h = (p[0] - p[1]) / d + 4.f;
+            return h * 60.f;
+        };
+        double sx = 0, sy = 0;
+        int rimN = 0;
+        for (int y = 0; y < n; y += 2)
+            for (int x = 0; x < n; x += 2) {
+                float dx = (x + 0.5f - half) / half, dy = (y + 0.5f - half) / half, rr = dx * dx + dy * dy, sat;
+                if (!inside[y * n + x] || rr < 0.72f || rr > 0.92f) continue;
+                float h = hueOf(w.at(x, y), sat) * 0.0174533f;
+                sx += sat * cos(h); sy += sat * sin(h); rimN++;   // the cover's hue: the outer ring's, weighted by how strong
+            }
+        if (rimN > 50 && sx * sx + sy * sy > 1e-6 * rimN * rimN) {
+            float coverHue = (float)atan2(sy, sx) * 57.29578f;
+            std::vector<uint8_t> foreign((size_t)n * n, 0);
+            int inMid = 0, midArea = 0, inRim = 0, rimArea = 0;
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++) {
+                    if (!inside[y * n + x]) continue;
+                    float dx = (x + 0.5f - half) / half, dy = (y + 0.5f - half) / half, rr = dx * dx + dy * dy, sat;
+                    const uint8_t *p = w.at(x, y);
+                    float dh = fabsf(fmodf(hueOf(p, sat) - coverHue + 540.f, 360.f) - 180.f);
+                    bool f = std::max(p[0], std::max(p[1], p[2])) > 60 && sat > 0.45f && dh > 70.f;
+                    if (rr <= 0.72f) { midArea++; if (f) { inMid++; foreign[y * n + x] = 1; } }
+                    else if (rr <= 0.92f) { rimArea++; inRim += f; }
+                }
+            float midShare = midArea ? (float)inMid / midArea : 0, rimShare = rimArea ? (float)inRim / rimArea : 1;
+            if (midShare > 0.015f && midShare < 0.45f && rimShare < 0.2f * midShare)
+                for (int i = 0; i < n * n; i++) if (foreign[i]) mask[i] = 1;
+        }
+    }
     std::vector<uint8_t> grown = mask;   // grown by two pixels (a stroke's soft edge)
     for (int y = 0; y < n; y++)
         for (int x = 0; x < n; x++)

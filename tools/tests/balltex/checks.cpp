@@ -261,6 +261,55 @@ int main() {
         (void)edgeDiff; (void)edgeN;
     }
 
+    // ---- a bold logo (Motiv's Venom Shock: a big solid orange snake and lettering on a purple marbled ball): too
+    // thick for the thin-stroke search, found as a strong colour the cover doesn't otherwise have, gathered in the
+    // middle; on the front once, not mirrored onto the back. A ball whose second colour is all over it keeps it.
+    {
+        auto bold = [](bool swirl) {
+            BPImage im;
+            im.make(300, 300);
+            for (int y = 0; y < 300; y++)
+                for (int x = 0; x < 300; x++) {
+                    float dx = x + 0.5f - 150, dy = y + 0.5f - 150;
+                    if (dx * dx + dy * dy > 140 * 140) continue;
+                    float light = 1.2f - 0.4f * (y / 300.f), m = 0.5f + 0.5f * sinf(dx * 0.05f + 3 * sinf(dy * 0.03f));   // marbled
+                    uint8_t *p = im.at(x, y);
+                    float c[3] = { 70 + 30 * m, 30 + 20 * m, 140 + 60 * m };   // purple / blue
+                    bool orange = swirl ? sinf(dx * 0.03f + dy * 0.02f) > 0.55f                                         // a swirl all over
+                                        : (fabsf(dy + 25) < 28 && fabsf(dx) < 50 && !(fabsf(dx) < 14 && fabsf(dy + 25) < 10)) ||   // a solid shape
+                                          (fabsf(dy - 35) < 12 && fabsf(dx) < 60 && fmodf(fabsf(dx) + 100, 24) < 18);              // block letters
+                    if (orange) { c[0] = 240; c[1] = 95; c[2] = 35; }
+                    for (int k = 0; k < 3; k++) p[k] = (uint8_t)std::min(255.f, c[k] * light);
+                    p[3] = 255;
+                }
+            return im;
+        };
+        auto isOrange = [](const uint8_t *p) { return p[0] > 170 && p[1] > 55 && p[1] < 150 && p[2] < 90; };
+        float fr[3] = { 0, 0, -1 }, upv[3] = { 0, 1, 0 };
+        BPBallLook B;
+        ok(BPBallLookFrom(bold(false), B) && B.logoPixels > 2000, "a bold logo found (too thick for the thin-stroke search)");
+        BPImage sb = BPBallSheet(B, fr, upv, false);
+        int fOr = 0, bOr = 0;
+        for (int y = 0; y < 512; y++)
+            for (int x = 256; x < 512; x++) {
+                float d[3];
+                if (!BPBallDirAt((x + 0.5f) / 512, 1.f - (y + 0.5f) / 512, d)) continue;
+                if (isOrange(sb.at(x, y))) (d[2] < 0 ? fOr : bOr)++;
+            }
+        printf("  (bold logo: orange texels on the front %d, on the back %d)\n", fOr, bOr);
+        ok(fOr > 500 && bOr < 30, "...on the front once, not mirrored onto the back");
+        BPBallLook S;
+        ok(BPBallLookFrom(bold(true), S), "a ball with an orange swirl all over it");
+        BPImage ss = BPBallSheet(S, fr, upv, false);
+        int sbOr = 0;
+        for (int y = 0; y < 512; y++)
+            for (int x = 256; x < 512; x++) {
+                float d[3];
+                if (BPBallDirAt((x + 0.5f) / 512, 1.f - (y + 0.5f) / 512, d) && d[2] >= 0 && isOrange(ss.at(x, y))) sbOr++;
+            }
+        ok(sbOr > 500, "...keeps its swirl on the back too (a pattern, not a logo)");
+    }
+
     // ---- a ball from a few photos of its sides (a seller's photos: the Storm Lucid's four, on a blanket): each photo
     // a quarter turn from the last, the camera close (6 radii), the light falling off to the rim, a white reflection;
     // one photo has a mark to paint out (the pin seen twice). A teal ball: a yellow cross on its front, a red block on

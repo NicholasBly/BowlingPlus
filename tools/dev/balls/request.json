@@ -1,22 +1,9 @@
 {
- "why": "Hammer's Zero Mercy pages: moved or gone? (the ready-made pair answered page not found)",
+ "why": "Ready-made balls: the menu's four (Hammer's two are blocked from this machine: 403)",
  "links": [
-  "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html"
+  "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html",
+  "https://www.bowlingball.com/products/bowling-balls/storm/10588/lucid.html"
  ],
  "log_frames": 0,
- "catalog": false,
- "probe_phone_ua": true,
- "probe": [
-  "https://hammerbowling.com/products/zero-mercy-solid.json",
-  "https://hammerbowling.com/products/zero-mercy-solid",
-  "https://hammerbowling.com/products/zero-mercy-tour.json",
-  "https://hammerbowling.com/search?q=zero+mercy",
-  "https://hammerbowling.com/products.json?limit=250&page=1"
- ],
- "probe_patterns": [
-  "zero[- ]mercy[^\"<]{0,60}",
-  "\"handle\":\"[^\"]*mercy[^\"]*\""
- ],
- "probe_hits": 12,
- "probe_after": 200
+ "catalog": false
 }

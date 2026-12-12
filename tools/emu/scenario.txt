@@ -74,6 +74,16 @@ bp storeBalls
 # grey circle on the top or bottom).
 bp importBall https://hammerbowling.com/products/zero-mercy-solid
 bp importBall https://hammerbowling.com/products/zero-mercy-tour
+# 2.0.1 ready-made: Motiv Venom Shock (Motiv's own page: the 15 lb line, its first product photo, the bold logo once,
+# its faint marbling kept) and Storm Lucid by name (the built-in list gives bowlingball.com's link, a ready-made ball
+# with its own numbers: no page, its four side photos stitched; the log's "look: 4 photos of its sides (of 4)"). On
+# the trial's machine Hammer's store answers 403 (it blocks cloud machines), so the Zero Mercys above don't come and
+# these two take ids 1 and 2, as they did.
+bp importBall https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html
+bp ballPreview
+bp importBall Storm Lucid
+bp ballPreview
+bp log
 bp importBall https://www.stormbowling.com/storm-pitch-black-bowling-ball
 bp importBall https://www.stormbowling.com/storm-ion-max-pearl-bowling-ball
 bp ballPreview

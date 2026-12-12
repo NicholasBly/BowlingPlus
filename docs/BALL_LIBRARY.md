@@ -2,12 +2,14 @@
 
 The custom ball import turns a maker's product page into a ball in the game (Practice only). Some balls come out
 better than others, so the plan is a growing list of **ready-made balls**: ones someone has run through the pipeline
-below, looked at, and found good. Today the menu shows them as one-tap buttons (`kCbPresets` in
-`src/shared/CustomBalls.inc`); the next step is a picker by brand once the list is long enough.
+below, looked at, and found good. The menu's "Ready-made balls" dropdown lists them (`kBPReadyMade` in
+`src/BallReadyMade.h`): Hammer Zero Mercy Solid and Tour, Motiv Venom Shock, Storm Lucid (December 2026).
 
 **Nothing of the makers' ships with BowlingPlus.** The repo is public, so it keeps links and numbers only: when you
-tap a ready-made ball, the phone fetches the maker's own page and pictures and builds the texture itself, with the
-same code the pipeline runs. A ready-made entry is "this link, checked, comes out right".
+pick a ready-made ball, the phone fetches the pictures itself and builds the texture, with the same code the
+pipeline runs. Most entries are "this link, checked, comes out right": the phone reads the page as any link. A ball
+whose page the import can't read carries its own numbers and links to photos of its sides instead (Storm Lucid,
+below).
 
 ## Find a ball (in the menu)
 
@@ -19,8 +21,9 @@ with 360 frames show 360°, rows marked `won't work` and balls the game has are 
 
 ## What the import does
 
-1. **Reads the page** (`src/BallImport.h`): Storm, Roto Grip and 900 Global (their own site layout) and every Shopify
-   store (Hammer and the other Brunswick brands: the product link + `.json`). Specs go to the game's numbers with the
+1. **Reads the page** (`src/BallImport.h`): Storm, Roto Grip and 900 Global (their own site layout), Motiv's own site
+   (`BPParseMotiv`: a spec table, the RG and max differential by weight, the first product photo that isn't the core's
+   picture) and every Shopify store (Hammer and the other Brunswick brands: the product link + `.json`). Specs go to the game's numbers with the
    fit in `docs/BALL_IMPORT.md`.
 2. **Refuses balls the game already has** (`BPBallInGame`): the player might not have them unlocked. It compares the
    page's ball with the game's store names (`src/BallStoreNames.h`, made by `tools/dev/balls/make_store_names.py`, plus
@@ -33,7 +36,16 @@ with 360 frames show 360°, rows marked `won't work` and balls the game has are 
      taken out (`BPBallSheetFromTurntable`); the top and bottom, which the camera only sees edge-on, take the colour
      of the ball next to them. Measured on Ion Max Pearl and !Q Tour Sapphire (`VERIFIED_NOTES.md` 11c).
    - **One product photo** otherwise: the front from the photo, the back the same picture mirrored, the logo found
-     (thin strokes) and put on the front once; a one-colour ball is filled with its colour.
+     and put on the front once: thin strokes (a median filter takes them away), or a bold mark (Motiv's solid snake and
+     lettering: a strong colour far round the colour wheel from the cover's, gathered in the middle of the ball while
+     the outer ring hardly has it); a one-colour ball is filled with its colour (a checked ball can keep a faint
+     pattern that reads as one colour: `pattern` in `kBPReadyMade`, Venom Shock).
+   - **Photos of its sides** for a ready-made ball that carries them (`BPBallSheetFromViews`): each photo's ball put
+     round the sphere where its entry says (the outline in the photo, which side faces the camera), its light evened
+     (a smooth fit of brightness against how squarely each place faces the camera), its reflections let go (bright
+     and grey, or a small light far brighter than round it), then blended: broad colour from every photo that sees a
+     place, fine pattern from the one that sees it best; the top and bottom carry on the pattern next to them, with
+     the orange logos and pin painted out of what's carried. A pure white mark would be taken for a reflection.
 4. **Shine from the finish** (`BPBallShine`): the game's ball shader (Legacy Reflective/Diffuse) reflects by the
    texture's alpha. Polished = the game's own balls (full); sanded less, finer sanding a bit more.
 
@@ -87,16 +99,44 @@ Build `ballkit` locally with `g++ -std=c++17 -O2 -Isrc src/Platform.cpp tools/de
    - for 360 balls, in camera.jpg the logos and pattern line up with Storm's frames, and `frames_apart` is low;
    - a photo-only ball: the logo found once (not outlined twice), a one-colour ball not called a pattern.
 4. If it's good: set its row in `ball_list.csv` to `ready-made` and run `make_catalog.py` (it then shows a ✓ in
-   Find a ball); for a one-tap button too, add `{ "Brand Name", "link" }` to `kCbPresets`. Add a CHANGELOG line ("Not tested on a device" until someone has
+   Find a ball); for the Ready-made dropdown too, add it to `kBPReadyMade` in `src/BallReadyMade.h` (and the test of
+   the list's order in `tools/tests/ballimport/checks.cpp`). Add a CHANGELOG line ("Not tested on a device" until someone has
    seen it on a phone). If it isn't: set the row to `won't work` with why (the pipeline's numbers and what looked
    wrong), so the next person doesn't redo it.
 5. Run `python3 tools/codemap/gen.py` and `sh tools/tests/run_all.sh` before committing.
+
+### A ball whose page can't be read (Storm Lucid)
+
+Retired balls often have no maker's page, and a retailer's may not open for the phone (bowlingball.com answers apps
+and scripts with a robot check). Such a ball can still be ready-made, with its own numbers and photos of its sides:
+
+1. Its numbers from any page or the box (Lucid: bowlingball.com's spec table, the same as the 15 lb ball's box label
+   in the seller's photos: RG 2.52, differential .050, mass bias .017), in `kBPReadyMade`'s `spec` (BPBallSpecJson's
+   form; `specLb` 15). Check its game numbers with `ballkit readymade LINK`.
+2. Photos of its sides, a quarter turn apart if you can, the logos level (Lucid: a seller's four on eBay at 1600
+   pixels, `s-l1600.jpg`). Put them in the pipeline's log (`request.json` `"probe": [{"image": url}]`) and cut them
+   out with `fit_balls.py images`.
+3. For each photo: the ball's outline (centre as fractions of the photo's width and height, radius as a fraction of
+   its width: a circle fitted to the ball's edge, its top three quarters, since the shadow is below), which side faces
+   the camera (`yaw` 0, 90, 180, 270 in turn; `pitch` / `roll` if a photo is tipped), and any mark two photos both
+   show, painted out of one of them (`erase`: Lucid's pin is in the second and fourth photos). Four photos of a
+   marbled ball don't share enough of it to be lined up by their pattern (tried: SIFT matches don't agree), so the
+   turns are set by hand, from the logos.
+4. A fallback `photo` (a product photo): if the side photos stop loading (a listing's pictures can go), the ball is
+   made from it the usual way.
+5. Build it as the phone will (`ballkit build` on a folder with `views.json` and `view_NN.rgba`, or the pipeline with
+   the link in `request.json`) and look: every logo once and level, the swirls on every side, no reflections, no
+   double pin.
 
 When the import itself needs fixing for a ball (a new site layout, a different turntable), change `src/BallImport.h`
 or `src/BallTexture.h`, add a check under `tools/tests/` that fails first, and run the pipeline again on the balls in
 the list that already worked, so they still do.
 
 ## Known limits
+
+- Hammer's store answers 403 to the pipeline's machine and the emulator trial's (December 2026: a block on cloud
+  machines; phones get the pages), so Hammer balls can't be checked there now.
+- A single product photo's studio highlight is kept (Venom Shock: a soft lighter patch, mirrored onto the back).
 
 - A ball whose colours differ by ring (a top half one colour, the bottom another) comes out more even than it is
   from a 360 view: the light is taken out per ring.

@@ -19,12 +19,14 @@ struct BPReadyMade {
     const char *spec;    // null, or its numbers (BPBallSpecJson's form)
     const char *views;   // null, or photos of its sides: [{url, cx, cy, r, yaw, pitch, roll, dist, erase: [[x, y, r]]}]
     const char *photo;   // null, or one photo to fall back on (and the arsenal's picture)
+    bool pattern;        // keep the cover's pattern though it reads as one colour (Venom Shock's faint marbling spreads
+                         // as little as a one-colour ball's leftover light: 0.10, as Zero Mercy Tour's)
 };
 
 static const BPReadyMade kBPReadyMade[] = {
-    { "Hammer Zero Mercy Solid", "https://hammerbowling.com/products/zero-mercy-solid", nullptr, nullptr, nullptr },
-    { "Hammer Zero Mercy Tour", "https://hammerbowling.com/products/zero-mercy-tour", nullptr, nullptr, nullptr },
-    { "Motiv Venom Shock", "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html", nullptr, nullptr, nullptr },
+    { "Hammer Zero Mercy Solid", "https://hammerbowling.com/products/zero-mercy-solid", nullptr, nullptr, nullptr, false },
+    { "Hammer Zero Mercy Tour", "https://hammerbowling.com/products/zero-mercy-tour", nullptr, nullptr, nullptr, false },
+    { "Motiv Venom Shock", "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html", nullptr, nullptr, nullptr, true },
     { "Storm Lucid", "https://www.bowlingball.com/products/bowling-balls/storm/10588/lucid.html",
       "{\"brand\": \"Storm\", \"name\": \"Lucid\", \"coverstock\": \"ERG Pearl Reactive\", \"coverType\": \"Pearl Reactive\","
       " \"finish\": \"4000-grit Abralon\", \"core\": \"M.A.D. Core (asymmetric)\", \"flare\": \"6\\\"+ (High)\", \"lane\": \"Heavy\","
@@ -34,7 +36,7 @@ static const BPReadyMade kBPReadyMade[] = {
       " {\"url\": \"https://i.ebayimg.com/images/g/8s4AAOSwtxtmTN6o/s-l1600.jpg\", \"cx\": 0.5120, \"cy\": 0.5397, \"r\": 0.4936, \"yaw\": 180},"
       " {\"url\": \"https://i.ebayimg.com/images/g/UEUAAOSwqIpmTN6o/s-l1600.jpg\", \"cx\": 0.5071, \"cy\": 0.5381, \"r\": 0.4842, \"yaw\": 270,"
       " \"erase\": [[0.552, 0.212, 0.045]]}]",
-      "https://images1.bowlingball.com/images/Product/medium/10588.jpg" },
+      "https://images1.bowlingball.com/images/Product/medium/10588.jpg", false },
 };
 
 // A link as compared: no scheme, no "www.", no trailing slash, lower case.
@@ -52,6 +54,12 @@ inline const BPReadyMade *BPReadyMadeFor(const Str &url) {
     Str k = BPReadyMadeKey(url);
     for (const BPReadyMade &r : kBPReadyMade) if (BPReadyMadeKey(r.url) == k) return &r;
     return nullptr;
+}
+
+// Whether a ball's cover pattern is kept though it reads as one colour (a ready-made ball checked so).
+inline bool BPReadyMadePattern(const Str &url) {
+    const BPReadyMade *r = BPReadyMadeFor(url);
+    return r && r->pattern;
 }
 
 // A ready-made ball's own numbers (false for a link the import reads).
