@@ -32,7 +32,8 @@ for url in req.get('probe', []):
     if isinstance(url, dict):   # {"url": ..., "post": {...}}: a JSON POST (Storm's /api/product_search), its reply printed
         post, url = json.dumps(url['post']).encode(), url['url']
     try:
-        hdr = {'User-Agent': 'Mozilla/5.0', 'Accept': '*/*'}
+        import fetch_ball
+        hdr = {'User-Agent': fetch_ball.UA if req.get('probe_phone_ua') else 'Mozilla/5.0', 'Accept': '*/*'}
         if post: hdr.update({'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'})
         r = urllib.request.urlopen(urllib.request.Request(url, data=post, headers=hdr), timeout=30)
         body = r.read()

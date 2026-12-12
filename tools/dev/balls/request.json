@@ -1,53 +1,28 @@
 {
- "why": "New balls: Storm Lucid (bowlingball.com page, eBay photos) and Motiv Venom Shock; Motiv's ball list",
+ "why": "Motiv: Venom Shock's raw page (images, specs table) and the ball list pages, with the phone's browser signature",
  "links": [
   "https://hammerbowling.com/products/zero-mercy-tour"
  ],
  "log_frames": 0,
  "catalog": false,
+ "probe_phone_ua": true,
  "probe": [
-  {
-   "lines": "https://www.bowlingball.com/products/bowling-balls/storm/10588/lucid.html",
-   "max": 300
-  },
-  "https://www.bowlingball.com/products/bowling-balls/storm/10588/lucid.html",
-  {
-   "lines": "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html",
-   "max": 300
-  },
   "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html",
   "https://www.motivbowling.com/products/balls.html",
-  {
-   "image": "https://images1.bowlingball.com/images/Product/medium/10588.jpg",
-   "name": "bb-medium"
-  },
-  {
-   "image": "https://i.ebayimg.com/images/g/UvsAAOSw5GZmTN6m/s-l1600.jpg",
-   "name": "ebay-1"
-  },
-  {
-   "image": "https://i.ebayimg.com/images/g/vwMAAOSwBFJmTN6n/s-l1600.jpg",
-   "name": "ebay-2"
-  },
-  {
-   "image": "https://i.ebayimg.com/images/g/8s4AAOSwtxtmTN6o/s-l1600.jpg",
-   "name": "ebay-3"
-  },
-  {
-   "image": "https://i.ebayimg.com/images/g/UEUAAOSwqIpmTN6o/s-l1600.jpg",
-   "name": "ebay-4"
-  },
-  {
-   "image": "https://i.ebayimg.com/images/g/9~cAAOSw9otmTN6p/s-l1600.jpg",
-   "name": "ebay-5"
-  }
+  "https://www.motivbowling.com/products/balls/light-medium-oil.html"
  ],
  "probe_patterns": [
   "<img[^>]*>",
   "og:image",
-  "\\.(?:jpg|jpeg|png|webp)\\b",
-  "href=\"[^\"]*/products/balls/[^\"]+\\.html\""
+  "RG",
+  "Diff",
+  "Coverstock",
+  "Finish",
+  "Core",
+  "<table",
+  "href=\"[^\"]*/products/balls/[^\"]+\\.html\"",
+  "360|spin|frame"
  ],
- "probe_hits": 40,
- "probe_after": 300
+ "probe_hits": 25,
+ "probe_after": 500
 }
