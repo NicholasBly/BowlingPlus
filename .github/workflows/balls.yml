@@ -71,7 +71,8 @@ jobs:
         if: ${{ github.event_name == 'push' && hashFiles('tools/dev/balls/request.json') != '' }}
         run: |
           if python3 -c "import json,sys; sys.exit(0 if json.load(open('tools/dev/balls/request.json')).get('catalog') else 1)"; then
-            python3 tools/dev/balls/catalog.py --frames > out/ball_list.csv
+            ONLY="$(python3 -c "import json; c=json.load(open('tools/dev/balls/request.json')).get('catalog'); print(c if isinstance(c, str) else '')")"
+            python3 tools/dev/balls/catalog.py --frames ${ONLY:+--only "$ONLY"} > out/ball_list.csv
             echo "===== CATALOG BEGIN"; cat out/ball_list.csv; echo "===== CATALOG END"
           fi
 

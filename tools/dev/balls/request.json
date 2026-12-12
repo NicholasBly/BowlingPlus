@@ -1,21 +1,8 @@
 {
- "why": "Motiv's category pages: how the products are listed",
+ "why": "Motiv's balls for Find a ball (catalog.py --only motiv), and an asymmetric Motiv page (its intermediate differential)",
  "links": [
-  "https://hammerbowling.com/products/zero-mercy-tour"
+  "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html"
  ],
  "log_frames": 0,
- "catalog": false,
- "probe_phone_ua": true,
- "probe": [
-  "https://www.motivbowling.com/products/balls/heavy-oil/",
-  "https://www.motivbowling.com/products/balls/retired-balls/"
- ],
- "probe_patterns": [
-  "class=\"[^\"]*product[^\"]*\"",
-  "\\.html",
-  "ajax|api/|\\.json|fetch\\(",
-  "data-[a-z-]*url"
- ],
- "probe_hits": 12,
- "probe_after": 500
+ "catalog": "Motiv"
 }
