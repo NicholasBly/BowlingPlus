@@ -229,7 +229,7 @@ public final class Menu {
             } catch (Throwable ignored) {}
         });
         findRow.addView(readyMade, mlH(c, 6));
-        ballStatus = UiKit.label(c, "Find a ball by its maker, type its name, or paste the link to its page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server.", 12, UiKit.dim(0.55f), false);
+        ballStatus = UiKit.label(c, "Find a ball by its maker, type its name, or paste the link to its page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite, Motiv...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server.", 12, UiKit.dim(0.55f), false);
         ballRackLabel = UiKit.label(c, "", 12, UiKit.ACCENT, true);
         ballSpin = new BallSpin(c);
         ballSpinHolder = new android.widget.FrameLayout(c);

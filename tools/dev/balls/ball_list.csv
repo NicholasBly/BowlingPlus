@@ -1,8 +1,9 @@
 # Balls to map into the ready-made list (docs/BALL_LIBRARY.md). From tools/dev/balls/catalog.py, December 2026:
 # every ball on the makers' own sites that answered (Storm's catalog: Storm, Roto Grip, 900 Global; Shopify:
-# Hammer, Ebonite, Track, Columbia 300). Brunswick, DV8, Radical and Motiv gave no product list. Storm-family balls
-# with Storm's 360 frames first (the whole ball comes out), then the photo-only makers. Older and colour versions
-# are listed as the sites have them.
+# Hammer, Ebonite, Track, Columbia 300; Motiv's own site, retired balls included, spare balls left out). Brunswick,
+# DV8 and Radical gave no product list. Storm-family balls with Storm's 360 frames first (the whole ball comes out),
+# then the photo-only makers. Older and colour versions are listed as the sites have them. Storm Lucid (2012, retired)
+# is a ready-made ball with its own numbers and photos (src/BallReadyMade.h), linked to bowlingball.com's page.
 brand,name,link,in_game,turntable,status
 Storm,!Q Tour 78/U,https://www.stormbowling.com/storm-iq-tour-78u-bowling-ball,,yes,to map
 Storm,!Q Tour Sapphire,https://www.stormbowling.com/storm-iq-tour-sapphire-bowling-ball,,yes,to map
@@ -47,6 +48,7 @@ Storm,Clear Storm Teal,https://www.stormbowling.com/storm-clear-storm-teal-bowli
 Storm,Norm Duke Clear,https://www.stormbowling.com/storm-norm-duke-clear-bowling-ball,,no,to map (spare / plastic ball)
 Storm,Phaze II,https://www.stormbowling.com/storm-phaze-ii-bowling-ball,Phaze II,no,won't work: the game has it (Phaze II)
 Storm,Pitch Black,https://www.stormbowling.com/storm-pitch-black-bowling-ball,Pitch Black,no,won't work: the game has it (Pitch Black)
+Storm,Lucid,https://www.bowlingball.com/products/bowling-balls/storm/10588/lucid.html,,no,ready-made
 Roto Grip,Cosmos,https://www.stormbowling.com/roto-grip-cosmos-bowling-ball,,no,to map
 Roto Grip,RG Jester Clear Polyester,https://www.stormbowling.com/roto-grip-jester-clear-polyester-bowling-ball,,no,to map (spare / plastic ball)
 900 Global,Onyx Polyester,https://www.stormbowling.com/900-global-onyx-polyester-bowling-ball,,no,to map (spare / plastic ball)
@@ -1023,3 +1025,207 @@ Track,Untamed Animal,https://trackbowling.com/products/untamed-animal,,,to map
 Track,Up-Rising,https://trackbowling.com/products/up-rising,,,to map
 Track,Xception,https://trackbowling.com/products/xception,,,to map
 Track,Xception 5.0,https://trackbowling.com/products/xception-5-0,,,to map
+Motiv,Jackal Warpath,https://www.motivbowling.com/products/balls/heavy-oil/jackal-warpath.html,,,to map
+Motiv,Jackal Onyx,https://www.motivbowling.com/products/balls/heavy-oil/jackal-onyx.html,,,to map
+Motiv,Jackal Ghost V2,https://www.motivbowling.com/products/balls/heavy-oil/jackal-ghost-v2.html,,,to map
+Motiv,Apex Jackal,https://www.motivbowling.com/products/balls/heavy-oil/apex-jackal.html,,,to map
+Motiv,Raptor Pursuit,https://www.motivbowling.com/products/balls/heavy-oil/raptor-pursuit.html,,,to map
+Motiv,Forge Fuel,https://www.motivbowling.com/products/balls/medium-heavy-oil/forge-fuel.html,,,to map
+Motiv,Evoke Mayhem,https://www.motivbowling.com/products/balls/medium-heavy-oil/evoke-mayhem.html,,,to map
+Motiv,Evoke Hysteria,https://www.motivbowling.com/products/balls/medium-heavy-oil/evoke-hysteria.html,,,to map
+Motiv,Sigma Tour Pearl,https://www.motivbowling.com/products/balls/medium-oil/sigma-tour-pearl.html,,,to map
+Motiv,Orion Nebula,https://www.motivbowling.com/products/balls/medium-oil/orion-nebula.html,,,to map
+Motiv,Nebula,https://www.motivbowling.com/products/balls/medium-oil/nebula.html,,,to map
+Motiv,Hyper Venom,https://www.motivbowling.com/products/balls/light-medium-oil/hyper-venom.html,,,to map
+Motiv,Black Venom,https://www.motivbowling.com/products/balls/light-medium-oil/black-venom.html,,,to map
+Motiv,Venom Shock,https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html,,,ready-made
+Motiv,Venom Hysteria,https://www.motivbowling.com/products/balls/light-medium-oil/venom-hysteria.html,,,to map
+Motiv,Supra Sport,https://www.motivbowling.com/products/balls/light-medium-oil/supra-sport.html,,,to map
+Motiv,Shadow Tank,https://www.motivbowling.com/products/balls/light-oil/shadow-tank.html,,,to map
+Motiv,Max Thrill Hybrid,https://www.motivbowling.com/products/balls/light-oil/max-thrill-hybrid.html,,,to map
+Motiv,Max Thrill Pearl,https://www.motivbowling.com/products/balls/light-oil/max-thrill-pearl.html,,,to map
+Motiv,Frenzy - Blue / Teal,https://www.motivbowling.com/products/balls/entry-level/frenzy-blue-teal.html,,,to map
+Motiv,Frenzy - Red / Black,https://www.motivbowling.com/products/balls/entry-level/frenzy-red-black.html,,,to map
+Motiv,Ascend - Green/Teal/Black,https://www.motivbowling.com/products/balls/entry-level/ascend-green-teal-black.html,,,to map
+Motiv,Ascend - Navy/Teal/Yellow,https://www.motivbowling.com/products/balls/entry-level/ascend-navy-teal-yellow.html,,,to map
+Motiv,Ascend - Dark Purple/Purple/Blue,https://www.motivbowling.com/products/balls/entry-level/ascend-dark-purple-purple-blue.html,,,to map
+Motiv,Ascend - Red/Black/Tangerine,https://www.motivbowling.com/products/balls/entry-level/ascend-red-black-tangerine.html,,,to map
+Motiv,Raptor Reign,https://www.motivbowling.com/products/balls/retired-balls/raptor-reign.html,,,to map
+Motiv,Lethal Venom,https://www.motivbowling.com/products/balls/retired-balls/lethal-venom.html,,,to map
+Motiv,Steel Forge,https://www.motivbowling.com/products/balls/retired-balls/steel-forge.html,,,to map
+Motiv,Primal Ghost,https://www.motivbowling.com/products/balls/retired-balls/primal-ghost.html,,,to map
+Motiv,Supra Clutch,https://www.motivbowling.com/products/balls/retired-balls/supra-clutch.html,,,to map
+Motiv,Covert VIP EXJ,https://www.motivbowling.com/products/balls/retired-balls/covert-vip-exj.html,,,to map
+Motiv,Jackal Ghost,https://www.motivbowling.com/products/balls/retired-balls/jackal-ghost.html,,,to map
+Motiv,Max Thrill Solid,https://www.motivbowling.com/products/balls/retired-balls/max-thrill-solid.html,,,to map
+Motiv,Subzero Forge,https://www.motivbowling.com/products/balls/retired-balls/subzero-forge.html,,,to map
+Motiv,Primal Rage Evolution,https://www.motivbowling.com/products/balls/retired-balls/primal-rage-evolution.html,,,to map
+Motiv,Raptor Rush,https://www.motivbowling.com/products/balls/retired-balls/raptor-rush.html,,,to map
+Motiv,Tank Rampage Pearl,https://www.motivbowling.com/products/balls/retired-balls/tank-rampage-pearl.html,,,to map
+Motiv,Evoke,https://www.motivbowling.com/products/balls/retired-balls/evoke.html,,,to map
+Motiv,Pride Liberty,https://www.motivbowling.com/products/balls/retired-balls/pride-liberty.html,,,to map
+Motiv,Crimson Jackal,https://www.motivbowling.com/products/balls/retired-balls/crimson-jackal.html,,,to map
+Motiv,Jackal EXJ,https://www.motivbowling.com/products/balls/retired-balls/jackal-exj.html,,,to map
+Motiv,Tank Yellowjacket,https://www.motivbowling.com/products/balls/retired-balls/tank-yellowjacket.html,,,to map
+Motiv,Primal Shock,https://www.motivbowling.com/products/balls/retired-balls/primal-shock.html,,,to map
+Motiv,Nuclear Forge,https://www.motivbowling.com/products/balls/retired-balls/nuclear-forge.html,,,to map
+Motiv,Silver Sniper,https://www.motivbowling.com/products/balls/retired-balls/silver-sniper.html,,,to map
+Motiv,Supra GT,https://www.motivbowling.com/products/balls/retired-balls/supra-gt.html,,,to map
+Motiv,Pride Dynasty,https://www.motivbowling.com/products/balls/retired-balls/pride-dynasty.html,,,to map
+Motiv,Venom EXJ,https://www.motivbowling.com/products/balls/retired-balls/venom-exj.html,,,to map
+Motiv,Raptor Fury,https://www.motivbowling.com/products/balls/retired-balls/raptor-fury.html,,,to map
+Motiv,Blue Coral Venom,https://www.motivbowling.com/products/balls/retired-balls/blue-coral-venom.html,,,to map
+Motiv,Jackal Ambush,https://www.motivbowling.com/products/balls/retired-balls/jackal-ambush.html,,,to map
+Motiv,Forge Ember,https://www.motivbowling.com/products/balls/retired-balls/forge-ember.html,,,to map
+Motiv,Ripcord Launch,https://www.motivbowling.com/products/balls/retired-balls/ripcord-launch.html,,,to map
+Motiv,Supra Rally,https://www.motivbowling.com/products/balls/retired-balls/supra-rally.html,,,to map
+Motiv,Top Thrill Solid,https://www.motivbowling.com/products/balls/retired-balls/top-thrill-solid.html,,,to map
+Motiv,Top Thrill Hybrid,https://www.motivbowling.com/products/balls/retired-balls/top-thrill-hybrid.html,,,to map
+Motiv,Fatal Venom,https://www.motivbowling.com/products/balls/retired-balls/fatal-venom.html,,,to map
+Motiv,Top Thrill - Blue/Green,https://www.motivbowling.com/products/balls/retired-balls/top-thrill-blue-green.html,,,to map
+Motiv,Laser Sniper,https://www.motivbowling.com/products/balls/retired-balls/laser-sniper.html,,,to map
+Motiv,Sky Raptor,https://www.motivbowling.com/products/balls/retired-balls/sky-raptor.html,,,to map
+Motiv,Carbide Tank,https://www.motivbowling.com/products/balls/retired-balls/carbide-tank.html,,,to map
+Motiv,Pride Empire,https://www.motivbowling.com/products/balls/retired-balls/pride-empire.html,,,to map
+Motiv,VIP ExJ Sigma,https://www.motivbowling.com/products/balls/retired-balls/vip-exj-sigma.html,,,to map
+Motiv,Top Thrill - Purple/Red,https://www.motivbowling.com/products/balls/retired-balls/top-thrill-purple-red.html,,,to map
+Motiv,Ascent Pearl Pink/Purple,https://www.motivbowling.com/products/balls/retired-balls/ascent-pearl-pink-purple.html,,,to map
+Motiv,Blue Tank,https://www.motivbowling.com/products/balls/retired-balls/blue-tank.html,,,to map
+Motiv,Iron Forge,https://www.motivbowling.com/products/balls/retired-balls/iron-forge.html,,,to map
+Motiv,Pride,https://www.motivbowling.com/products/balls/retired-balls/pride.html,,,to map
+Motiv,Trident Odyssey,https://www.motivbowling.com/products/balls/retired-balls/trident-odyssey.html,,,to map
+Motiv,Purple Tank,https://www.motivbowling.com/products/balls/retired-balls/purple-tank.html,,,to map
+Motiv,Jackal Legacy,https://www.motivbowling.com/products/balls/retired-balls/jackal-legacy.html,,,to map
+Motiv,Revolt Uprising - LIMITED EDITION,https://www.motivbowling.com/products/balls/retired-balls/revolt-uprising-limited-edition.html,,,to map
+Motiv,Mythic Jackal,https://www.motivbowling.com/products/balls/retired-balls/mythic-jackal.html,,,to map
+Motiv,Ripcord Velocity,https://www.motivbowling.com/products/balls/retired-balls/ripcord-velocity.html,,,to map
+Motiv,Supra Enzo,https://www.motivbowling.com/products/balls/retired-balls/supra-enzo.html,,,to map
+Motiv,Allegiant Sniper,https://www.motivbowling.com/products/balls/retired-balls/allegiant-sniper.html,,,to map
+Motiv,Trident Horizon,https://www.motivbowling.com/products/balls/retired-balls/trident-horizon.html,,,to map
+Motiv,Forge Flare,https://www.motivbowling.com/products/balls/retired-balls/forge-flare.html,,,to map
+Motiv,Venom Recoil,https://www.motivbowling.com/products/balls/retired-balls/venom-recoil.html,,,to map
+Motiv,Jackal Flash,https://www.motivbowling.com/products/balls/retired-balls/jackal-flash.html,,,to map
+Motiv,Octane Carbon,https://www.motivbowling.com/products/balls/retired-balls/octane-carbon.html,,,to map
+Motiv,Forge Fire,https://www.motivbowling.com/products/balls/retired-balls/forge-fire.html,,,to map
+Motiv,VIP Affliction - LIMITED EDITION,https://www.motivbowling.com/products/balls/retired-balls/vip-affliction-limited-edition.html,,,to map
+Motiv,Tag Cannon,https://www.motivbowling.com/products/balls/retired-balls/tag-cannon.html,,,to map
+Motiv,Ripcord Flight,https://www.motivbowling.com/products/balls/retired-balls/ripcord-flight.html,,,to map
+Motiv,Thrill - Pink/Yellow Pearl,https://www.motivbowling.com/products/balls/retired-balls/thrill-pink-yellow-pearl.html,,,to map
+Motiv,VIP - ExJ - LIMITED EDITION,https://www.motivbowling.com/products/balls/retired-balls/vip-exj-limited-edition.html,,,to map
+Motiv,Alpha Jackal,https://www.motivbowling.com/products/balls/retired-balls/alpha-jackal.html,,,to map
+Motiv,Tank Blitz,https://www.motivbowling.com/products/balls/retired-balls/tank-blitz.html,,,to map
+Motiv,Supra,https://www.motivbowling.com/products/balls/retired-balls/supra.html,,,to map
+Motiv,Rogue Assassin,https://www.motivbowling.com/products/balls/retired-balls/rogue-assassin.html,,,to map
+Motiv,Ripcord,https://www.motivbowling.com/products/balls/retired-balls/ripcord.html,,,to map
+Motiv,Midnight Sniper,https://www.motivbowling.com/products/balls/retired-balls/midnight-sniper.html,,,to map
+Motiv,Hyper Sniper,https://www.motivbowling.com/products/balls/retired-balls/hyper-sniper.html,,,to map
+Motiv,Thrill - Blue/Purple Pearl,https://www.motivbowling.com/products/balls/retired-balls/thrill-blue-purple-pearl.html,,,to map
+Motiv,Thrill - Magenta/Wine Pearl,https://www.motivbowling.com/products/balls/retired-balls/thrill-magenta-wine-pearl.html,,,to map
+Motiv,Covert Tank,https://www.motivbowling.com/products/balls/retired-balls/covert-tank.html,,,to map
+Motiv,Golden Jackal,https://www.motivbowling.com/products/balls/retired-balls/golden-jackal.html,,,to map
+Motiv,Forge,https://www.motivbowling.com/products/balls/retired-balls/forge.html,,,to map
+Motiv,T10 - Limited Edition,https://www.motivbowling.com/products/balls/retired-balls/t10-limited-edition.html,,,to map
+Motiv,Villain Scorn,https://www.motivbowling.com/products/balls/retired-balls/villain-scorn.html,,,to map
+Motiv,Trident Abyss,https://www.motivbowling.com/products/balls/retired-balls/trident-abyss.html,,,to map
+Motiv,Rogue Blade,https://www.motivbowling.com/products/balls/retired-balls/rogue-blade.html,,,to map
+Motiv,Hydra,https://www.motivbowling.com/products/balls/retired-balls/hydra.html,,,to map
+Motiv,Freestyle Rush,https://www.motivbowling.com/products/balls/retired-balls/freestyle-rush.html,,,to map
+Motiv,Combat Tank,https://www.motivbowling.com/products/balls/retired-balls/combat-tank.html,,,to map
+Motiv,Villain,https://www.motivbowling.com/products/balls/retired-balls/villain.html,,,to map
+Motiv,Venom Shock Pearl,https://www.motivbowling.com/products/balls/retired-balls/venom-shock-pearl.html,,,to map
+Motiv,Jackal Rising,https://www.motivbowling.com/products/balls/retired-balls/jackal-rising.html,,,to map
+Motiv,Lethal Paranoia,https://www.motivbowling.com/products/balls/retired-balls/lethal-paranoia.html,,,to map
+Motiv,Trident Quest,https://www.motivbowling.com/products/balls/retired-balls/trident-quest.html,,,to map
+Motiv,Forza SS,https://www.motivbowling.com/products/balls/retired-balls/forza-ss.html,,,to map
+Motiv,Arctic Sniper,https://www.motivbowling.com/products/balls/retired-balls/arctic-sniper.html,,,to map
+Motiv,Primal Rage 5 YR LE,https://www.motivbowling.com/products/balls/retired-balls/primal-rage-5-yr-le.html,,,to map
+Motiv,Freestyle,https://www.motivbowling.com/products/balls/retired-balls/freestyle.html,,,to map
+Motiv,Freestyle Pink/Black,https://www.motivbowling.com/products/balls/retired-balls/freestyle-pink-black.html,,,to map
+Motiv,Tank Rampage,https://www.motivbowling.com/products/balls/retired-balls/tank-rampage.html,,,to map
+Motiv,Tank,https://www.motivbowling.com/products/balls/retired-balls/tank.html,,,to map
+Motiv,United Revolt,https://www.motivbowling.com/products/balls/retired-balls/united-revolt.html,,,to map
+Motiv,Chronic Paranoia,https://www.motivbowling.com/products/balls/retired-balls/chronic-paranoia.html,,,to map
+Motiv,Primal Fear,https://www.motivbowling.com/products/balls/retired-balls/primal-fear.html,,,to map
+Motiv,Trident,https://www.motivbowling.com/products/balls/retired-balls/trident.html,,,to map
+Motiv,Forza GT,https://www.motivbowling.com/products/balls/retired-balls/forza-gt.html,,,to map
+Motiv,Venom Cobra,https://www.motivbowling.com/products/balls/retired-balls/venom-cobra.html,,,to map
+Motiv,Paranoia,https://www.motivbowling.com/products/balls/retired-balls/paranoia.html,,,to map
+Motiv,Jackal LE,https://www.motivbowling.com/products/balls/retired-balls/jackal-le.html,,,to map
+Motiv,Jackal Carnage,https://www.motivbowling.com/products/balls/retired-balls/jackal-carnage.html,,,to map
+Motiv,Octane Burn,https://www.motivbowling.com/products/balls/retired-balls/octane-burn.html,,,to map
+Motiv,Revolt Havoc,https://www.motivbowling.com/products/balls/retired-balls/revolt-havoc.html,,,to map
+Motiv,Forza Redline,https://www.motivbowling.com/products/balls/retired-balls/forza-redline.html,,,to map
+Motiv,Primal Rage Remix,https://www.motivbowling.com/products/balls/retired-balls/primal-rage-remix.html,,,to map
+Motiv,Rebel Tank,https://www.motivbowling.com/products/balls/retired-balls/rebel-tank.html,,,to map
+Motiv,Ascent Apex - Pink / Green,https://www.motivbowling.com/products/balls/retired-balls/ascent-apex-pink-green.html,,,to map
+Motiv,Ascent Apex - Blue,https://www.motivbowling.com/products/balls/retired-balls/ascent-apex-blue.html,,,to map
+Motiv,Graffiti Tag,https://www.motivbowling.com/products/balls/retired-balls/graffiti-tag.html,,,to map
+Motiv,Venom Panic,https://www.motivbowling.com/products/balls/retired-balls/venom-panic.html,,,to map
+Motiv,Revolt Vengeance,https://www.motivbowling.com/products/balls/retired-balls/revolt-vengeance.html,,,to map
+Motiv,Forza,https://www.motivbowling.com/products/balls/retired-balls/forza.html,,,to map
+Motiv,Jackal,https://www.motivbowling.com/products/balls/retired-balls/jackal.html,,,to map
+Motiv,Tribal Fire,https://www.motivbowling.com/products/balls/retired-balls/tribal-fire.html,,,to map
+Motiv,Octane,https://www.motivbowling.com/products/balls/retired-balls/octane.html,,,to map
+Motiv,Covert Revolt,https://www.motivbowling.com/products/balls/retired-balls/covert-revolt.html,,,to map
+Motiv,Sigma Sting,https://www.motivbowling.com/products/balls/retired-balls/sigma-sting.html,,,to map
+Motiv,Primal Rage,https://www.motivbowling.com/products/balls/retired-balls/primal-rage.html,,,to map
+Motiv,Cruel Intent,https://www.motivbowling.com/products/balls/retired-balls/cruel-intent.html,,,to map
+Motiv,Ascent Pearl Red/Black,https://www.motivbowling.com/products/balls/retired-balls/ascent-pearl-red-black.html,,,to map
+Motiv,Ascent Pearl - Grn/Prp,https://www.motivbowling.com/products/balls/retired-balls/ascent-pearl-grn-prp.html,,,to map
+Motiv,Trident Nemesis,https://www.motivbowling.com/products/balls/retired-balls/trident-nemesis.html,,,to map
+Motiv,Raptor Talon,https://www.motivbowling.com/products/balls/retired-balls/raptor-talon.html,,,to map
+Motiv,Desert Tank,https://www.motivbowling.com/products/balls/retired-balls/desert-tank.html,,,to map
+Motiv,Venom Toxin,https://www.motivbowling.com/products/balls/retired-balls/venom-toxin.html,,,to map
+Motiv,2Cruel,https://www.motivbowling.com/products/balls/retired-balls/2cruel.html,,,to map
+Motiv,Thrash Frenzy,https://www.motivbowling.com/products/balls/retired-balls/thrash-frenzy.html,,,to map
+Motiv,Primal Scream,https://www.motivbowling.com/products/balls/retired-balls/primal-scream.html,,,to map
+Motiv,Venom Strike,https://www.motivbowling.com/products/balls/retired-balls/venom-strike.html,,,to map
+Motiv,Raptor P7,https://www.motivbowling.com/products/balls/retired-balls/raptor-p7.html,,,to map
+Motiv,Cruel C51 LE,https://www.motivbowling.com/products/balls/retired-balls/cruel-c51-le.html,,,to map
+Motiv,Raptor Attack,https://www.motivbowling.com/products/balls/retired-balls/raptor-attack.html,,,to map
+Motiv,Thrash,https://www.motivbowling.com/products/balls/retired-balls/thrash.html,,,to map
+Motiv,Tribal,https://www.motivbowling.com/products/balls/retired-balls/tribal.html,,,to map
+Motiv,Sigma Hybrid,https://www.motivbowling.com/products/balls/retired-balls/sigma-hybrid.html,,,to map
+Motiv,Sniper,https://www.motivbowling.com/products/balls/retired-balls/sniper.html,,,to map
+Motiv,Cruel C51,https://www.motivbowling.com/products/balls/retired-balls/cruel-c51.html,,,to map
+Motiv,Sigma Tour,https://www.motivbowling.com/products/balls/retired-balls/sigma-tour.html,,,to map
+Motiv,Primal Impulse,https://www.motivbowling.com/products/balls/retired-balls/primal-impulse.html,,,to map
+Motiv,Ascent Solid,https://www.motivbowling.com/products/balls/retired-balls/ascent-solid.html,,,to map
+Motiv,QZ1 Red,https://www.motivbowling.com/products/balls/retired-balls/qz1-red.html,,,to map
+Motiv,QZ2 Black Blue Pearl,https://www.motivbowling.com/products/balls/retired-balls/qz2-black-blue-pearl.html,,,to map
+Motiv,QZ2 Backdraft,https://www.motivbowling.com/products/balls/retired-balls/qz2-backdraft.html,,,to map
+Motiv,Primal TV4,https://www.motivbowling.com/products/balls/retired-balls/primal-tv4.html,,,to map
+Motiv,QZ1 Purple,https://www.motivbowling.com/products/balls/retired-balls/qz1-purple.html,,,to map
+Motiv,TR2,https://www.motivbowling.com/products/balls/retired-balls/tr2.html,,,to map
+Motiv,SR2,https://www.motivbowling.com/products/balls/retired-balls/sr2.html,,,to map
+Motiv,Recon RX1 Silver,https://www.motivbowling.com/products/balls/retired-balls/recon-rx1-silver.html,,,to map
+Motiv,RX1 Orange,https://www.motivbowling.com/products/balls/retired-balls/rx1-orange.html,,,to map
+Motiv,GT1,https://www.motivbowling.com/products/balls/retired-balls/gt1.html,,,to map
+Motiv,TX1,https://www.motivbowling.com/products/balls/retired-balls/tx1.html,,,to map
+Motiv,SX1,https://www.motivbowling.com/products/balls/retired-balls/sx1.html,,,to map
+Motiv,Royal Venom,https://www.motivbowling.com/products/balls/exclusives/royal-venom.html,,,to map
+Motiv,King Venom,https://www.motivbowling.com/products/balls/exclusives/king-venom.html,,,to map
+Motiv,Rising Venom,https://www.motivbowling.com/products/balls/exclusives/rising-venom.html,,,to map
+Motiv,Jackal Howl,https://www.motivbowling.com/products/balls/exclusives/jackal-howl.html,,,to map
+Motiv,Jackal Shadow,https://www.motivbowling.com/products/balls/exclusives/jackal-shadow.html,,,to map
+Motiv,Raptor Supreme,https://www.motivbowling.com/products/balls/exclusives/raptor-supreme.html,,,to map
+Motiv,Raptor Altitude,https://www.motivbowling.com/products/balls/exclusives/raptor-altitude.html,,,to map
+Motiv,Ultimate Jackal,https://www.motivbowling.com/products/balls/exclusives/ultimate-jackal.html,,,to map
+Motiv,Trident Tempest,https://www.motivbowling.com/products/balls/exclusives/trident-tempest.html,,,to map
+Motiv,2020 Revolt,https://www.motivbowling.com/products/balls/exclusives/2020-revolt.html,,,to map
+Motiv,Jackal Assault,https://www.motivbowling.com/products/balls/exclusives/jackal-assault.html,,,to map
+Motiv,Jackal Attack,https://www.motivbowling.com/products/balls/exclusives/jackal-attack.html,,,to map
+Motiv,Jackal Magic,https://www.motivbowling.com/products/balls/exclusives/jackal-magic.html,,,to map
+Motiv,Jackal Slash,https://www.motivbowling.com/products/balls/exclusives/jackal-slash.html,,,to map
+Motiv,Royal Revolt,https://www.motivbowling.com/products/balls/exclusives/royal-revolt.html,,,to map
+Motiv,Jackal Wild,https://www.motivbowling.com/products/balls/exclusives/jackal-wild.html,,,to map
+Motiv,Jackal Hunt,https://www.motivbowling.com/products/balls/exclusives/jackal-hunt.html,,,to map
+Motiv,Black Jackal,https://www.motivbowling.com/products/balls/exclusives/black-jackal.html,,,to map
+Motiv,Jackal Shred,https://www.motivbowling.com/products/balls/exclusives/jackal-shred.html,,,to map
+Motiv,Jackal Chase,https://www.motivbowling.com/products/balls/exclusives/jackal-chase.html,,,to map
+Motiv,Jackal Boss,https://www.motivbowling.com/products/balls/exclusives/jackal-boss.html,,,to map
+Motiv,Jackal Fury,https://www.motivbowling.com/products/balls/exclusives/jackal-fury.html,,,to map
+Motiv,Jackal Scar,https://www.motivbowling.com/products/balls/exclusives/jackal-scar.html,,,to map
+Motiv,Gold Revolt,https://www.motivbowling.com/products/balls/exclusives/gold-revolt.html,,,to map
+Motiv,Trident Shield,https://www.motivbowling.com/products/balls/exclusives/trident-shield.html,,,to map
+Motiv,Sapphire Jackal,https://www.motivbowling.com/products/balls/exclusives/sapphire-jackal.html,,,to map

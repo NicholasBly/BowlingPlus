@@ -260,6 +260,17 @@ int main() {
     for (const BPFoundBall &b : f) allHammer = allHammer && b.brand == "Hammer" && StrHas(StrLower(b.name), "black widow");
     ok(allHammer, "a search within one brand stays in it");
     ok(BPCatalogFind("", "no such ball xyzzy").empty(), "nothing for a name that isn't there");
+    f = BPCatalogFind("", "lucid");
+    ok(!f.empty() && f[0].brand == "Storm" && f[0].name == "Lucid" && f[0].checked && f[0].exact && BPReadyMadeFor(f[0].url),
+       "'lucid' finds Storm Lucid, ready-made (its link the ready-made one's)");
+    int motivCount = 0;
+    for (const BPCatalogBrand &b : BPCatalogBrands()) if (b.name == "Motiv") motivCount = b.count;
+    ok(motivCount > 150, "Motiv is in Find a ball, retired balls too");
+    f = BPCatalogFind("Motiv", "venom shock");
+    ok(!f.empty() && f[0].name == "Venom Shock" && f[0].checked && f[0].url == "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html",
+       "Motiv Venom Shock: its page, ready-made");
+    f = BPCatalogFind("Motiv", "aspire");
+    ok(f.empty() && !BPCatalogFind("Motiv", "max thrill").empty(), "...Motiv's spare balls (Aspire) left out, as the other makers'; its light-oil reactives listed");
     std::vector<BPCatalogBrand> brands = BPCatalogBrands();
     ok(brands.size() >= 5 && brands[0].name == "Storm" && brands[0].count == (int)storm.size() && brands[0].turntables > 10, "the brands, Storm first, with counts");
 

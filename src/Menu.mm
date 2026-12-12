@@ -676,7 +676,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     UIButton *imp = [self button:@"Import" filled:YES small:NO action:@selector(importBallTapped)];
     [imp setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [imp setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    self.ballStatus = [self label:@"Find a ball by its maker, type its name, or paste the link to its page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server." size:12 weight:UIFontWeightRegular color:Dim(0.55)];
+    self.ballStatus = [self label:@"Find a ball by its maker, type its name, or paste the link to its page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite, Motiv...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server." size:12 weight:UIFontWeightRegular color:Dim(0.55)];
     self.ballStatus.numberOfLines = 0;
     UIButton *findBall = [self button:@"\U0001F50E  Find a ball\u2026" filled:NO small:YES action:@selector(findBallTapped)];
     // Ready-made balls (checked, come out right): a dropdown of them
