@@ -1,5 +1,5 @@
 {
- "why": "Motiv: Venom Shock's raw page (images, specs table) and the ball list pages, with the phone's browser signature",
+ "why": "Motiv: the ball index and Venom Shock's product images",
  "links": [
   "https://hammerbowling.com/products/zero-mercy-tour"
  ],
@@ -7,22 +7,24 @@
  "catalog": false,
  "probe_phone_ua": true,
  "probe": [
-  "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html",
-  "https://www.motivbowling.com/products/balls.html",
-  "https://www.motivbowling.com/products/balls/light-medium-oil.html"
+  "https://www.motivbowling.com/products/balls/",
+  {
+   "image": "https://www.motivbowling.com/userfiles/filemanager/914di90r67hkdqr3eivn",
+   "name": "motiv-1"
+  },
+  {
+   "image": "https://www.motivbowling.com/userfiles/filemanager/t8878aoctpvvyc2phpd1",
+   "name": "motiv-2"
+  },
+  {
+   "image": "https://www.motivbowling.com/userfiles/filemanager/j1igswwhy845x22gsugj/",
+   "name": "motiv-desc"
+  }
  ],
  "probe_patterns": [
-  "<img[^>]*>",
-  "og:image",
-  "RG",
-  "Diff",
-  "Coverstock",
-  "Finish",
-  "Core",
-  "<table",
-  "href=\"[^\"]*/products/balls/[^\"]+\\.html\"",
-  "360|spin|frame"
+  "href=\"[^\"]*products/balls/[^\"]+\"",
+  "Retired|retired|discontinued"
  ],
- "probe_hits": 25,
- "probe_after": 500
+ "probe_hits": 200,
+ "probe_after": 200
 }
