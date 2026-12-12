@@ -261,6 +261,102 @@ int main() {
         (void)edgeDiff; (void)edgeN;
     }
 
+    // ---- a ball from a few photos of its sides (a seller's photos: the Storm Lucid's four, on a blanket): each photo
+    // a quarter turn from the last, the camera close (6 radii), the light falling off to the rim, a white reflection;
+    // one photo has a mark to paint out (the pin seen twice). A teal ball: a yellow cross on its front, a red block on
+    // its right, a cream ring on its back (pale, as the Lucid's swirls: a pure white mark would be read as a reflection,
+    // a known limit of BPBallSheetFromViews), a green bar on its left; an orange dot (the extra pin) on the left side.
+    {
+        const float D = 6.f;
+        auto albedo = [](float lon, float lat, float out[3]) {   // degrees; lon 0 = the front, +90 = its right
+            float c[3] = { 30, 95, 135 };
+            if ((fabsf(lat) < 3 && fabsf(lon) < 20) || (fabsf(lon) < 3 && fabsf(lat) < 20)) { c[0] = 235; c[1] = 205; c[2] = 30; }
+            if (fabsf(lon - 90) < 12 && fabsf(lat) < 12) { c[0] = 200; c[1] = 30; c[2] = 40; }
+            float db = fabsf(fabsf(lon) - 180);
+            if (fabsf(sqrtf(db * db + lat * lat) - 14) < 3) { c[0] = 235; c[1] = 215; c[2] = 140; }
+            if (fabsf(lon + 90) < 3 && fabsf(lat) < 25) { c[0] = 40; c[1] = 170; c[2] = 60; }
+            for (int q = 0; q < 3; q++) out[q] = c[q];
+        };
+        auto pinAt = [](float lon, float lat) { return fabsf(lon + 90) < 6 && fabsf(lat - 40) < 6; };   // on the left, high
+        std::vector<BPBallView> views;
+        const int PW = 320, PH = 400;
+        for (int k = 0; k < 4; k++) {
+            BPBallView v;
+            v.photo.make(PW, PH);
+            v.cx = 0.5f; v.cy = 0.52f; v.r = 0.45f; v.yaw = 90.f * k; v.dist = D;
+            float cxp = v.cx * PW, cyp = v.cy * PH, rp = v.r * PW;
+            float th = v.yaw * 0.0174533f, c = cosf(th), sn = sinf(th);
+            for (int y = 0; y < PH; y++)
+                for (int x = 0; x < PW; x++) {
+                    uint8_t *p = v.photo.at(x, y);
+                    float u = (x + 0.5f - cxp) / rp, vv = (cyp - y - 0.5f) / rp;
+                    p[3] = 255;
+                    if (u * u + vv * vv >= 1) { int g = 185 + ((x / 7 + y / 5) % 3) * 8; p[0] = p[1] = p[2] = (uint8_t)g; continue; }   // the blanket
+                    float kk = 1.f / sqrtf(D * D - 1), dx = u * kk, dy = vv * kk, dz = -1;
+                    float a = dx * dx + dy * dy + dz * dz, b = 2 * D * dz, cc = D * D - 1, t = (-b - sqrtf(b * b - 4 * a * cc)) / (2 * a);
+                    float xc = dx * t, yc = dy * t, zc = D + dz * t;   // camera's terms
+                    // the ball turned so its longitude yaw faces the camera: ball = Ry(yaw) camera
+                    float X = c * xc + sn * zc, Z = -sn * xc + c * zc, Y = yc;
+                    float lon = atan2f(X, Z) * 57.29578f, lat = asinf(std::max(-1.f, std::min(1.f, Y))) * 57.29578f, A[3];
+                    albedo(lon, lat, A);
+                    if (k == 3 && pinAt(lon, lat)) { A[0] = 235; A[1] = 90; A[2] = 20; }   // the extra pin: only in this photo
+                    float sh = 0.45f + 0.6f * zc;   // darker toward the rim
+                    float refl = 200 * expf(-((u + 0.45f) * (u + 0.45f) + (vv - 0.5f) * (vv - 0.5f)) / 0.01f);
+                    for (int q = 0; q < 3; q++) p[q] = (uint8_t)std::min(255.f, A[q] * sh + refl);
+                }
+            if (k == 3) {   // where the extra pin shows in that photo: the left side faces the camera there, 40 up
+                float lat = 40 * 0.0174533f, zc0 = cosf(lat), yc0 = sinf(lat);
+                float kk = sqrtf(D * D - 1) / (D - zc0);
+                v.erase.push_back({ v.cx, v.cy - yc0 * kk * v.r * PW / PH, 0.07f });
+            }
+            views.push_back(v);
+        }
+        BPImage sh = BPBallSheetFromViews(views, front, up, false);
+        ok(sh.w == 512 && sh.h == 512, "a sheet from four photos of the ball's sides");
+        double err = 0;
+        int n = 0, marks[4] = { 0, 0, 0, 0 }, ghosts = 0, glare = 0, pins = 0, caps = 0, capBad = 0;
+        for (int y = 0; y < 512; y += 2)
+            for (int x = 256; x < 512; x += 2) {
+                float dd[3];
+                if (!BPBallDirAt((x + 0.5f) / 512, 1.f - (y + 0.5f) / 512, dd)) continue;
+                float f0 = -dd[2], r0 = -dd[0], u0 = dd[1];
+                float lon = atan2f(r0, f0) * 57.29578f, lat = asinf(std::max(-1.f, std::min(1.f, u0))) * 57.29578f, A[3];
+                albedo(lon, lat, A);
+                const uint8_t *p = sh.at(x, y);
+                bool base = A[0] == 30 && A[1] == 95;
+                if (fabsf(lat) < 45) { for (int q = 0; q < 3; q++) err += fabsf(p[q] - A[q]); n += 3; }
+                bool yel = p[0] > 150 && p[1] > 130 && p[2] < 110, red = p[0] > 140 && p[1] < 90 && p[2] < 100;
+                bool cream = p[0] > 170 && p[1] > 150 && p[2] > 95 && p[2] < 190, green = p[1] > 130 && p[0] < 110 && p[2] < 120;
+                bool orange = p[0] > 170 && p[1] > 60 && p[1] < 140 && p[2] < 80;
+                if (yel && !base) marks[0]++;
+                if (red && !base) marks[1]++;
+                if (cream && !base && !yel) marks[2]++;
+                if (green && !base) marks[3]++;
+                bool near = false;   // within 8 degrees of any mark
+                for (float dl = -8; dl <= 8 && !near; dl += 4)
+                    for (float dt = -8; dt <= 8 && !near; dt += 4) { float B[3]; albedo(lon + dl, lat + dt, B); near = !(B[0] == 30 && B[1] == 95); }
+                if ((yel || red || green) && !near) ghosts++;
+                if (p[0] > 175 && p[1] > 175 && p[2] > 175 && !near) glare++;
+                if (orange) pins++;
+                if (fabsf(lat) > 75) { caps++; if (abs(p[0] - 30) + abs(p[1] - 95) + abs(p[2] - 135) > 70) capBad++; }
+            }
+        err /= std::max(n, 1);
+        printf("  (four photos: mean error %.1f; marks yellow %d red %d cream %d green %d; ghosts %d, glare %d, pin %d, caps off %d of %d)\n",
+               err, marks[0], marks[1], marks[2], marks[3], ghosts, glare, pins, capBad, caps);
+        ok(err < 22, "four photos: the sheet is the ball's own colours round its middle (mean error under 22 of 255)");
+        ok(marks[0] > 30 && marks[1] > 30 && marks[2] > 15 && marks[3] > 15, "...each side's mark is on the ball");
+        ok(ghosts < 25, "...once each (no copies of a mark beside it)");
+        ok(glare < 25, "...the photos' reflections aren't painted on the ball");
+        ok(pins < 5, "...a mark painted out is gone");
+        ok(caps > 50 && capBad < caps / 10, "...and the top and bottom are the ball's colour");
+        std::vector<BPBallView> three(views.begin(), views.begin() + 3);
+        three.push_back(BPBallView());   // a photo that didn't come: the others still make the ball
+        BPImage sh3 = BPBallSheetFromViews(three, front, up, false);
+        int dark = 0;
+        for (size_t i = 0; i < sh3.px.size(); i += 4) dark += sh3.px[i] + sh3.px[i + 1] + sh3.px[i + 2] < 30;
+        ok(sh3.w == 512 && dark < 200, "...a photo that didn't come is left out (no black where it would have been)");
+    }
+
     printf("ball texture: %d/%d passed\n", checks - fails, checks);
     return fails ? 1 : 0;
 }

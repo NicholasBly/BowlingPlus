@@ -258,13 +258,104 @@ inline Str BPBallFetchUrl(const Str &link) {
     return StrTrim(link);
 }
 
+// Motiv's own site (motivbowling.com: product pages of its own, December 2026): the name in the page's <h1>, the
+// item number, a spec table (<th>Weight Block</th><td>...), the RG and max differential by weight in a slide list
+// (<h3 class="weight">15</h3> then heading / value pairs; an asymmetric ball adds its intermediate differential), the
+// product photos as slides (data-url, relative to the site; the core's picture is among them, also used as the weight
+// slides' background). The 15 lb line, else the nearest (heavier first).
+inline bool BPParseMotiv(const Str &h, BPBallSpec &s) {
+    auto text = [](const Str &frag) {   // tags out, entities read, spaces tidied
+        Str o;
+        bool tag = false;
+        for (char c : frag) { if (c == '<') tag = true; else if (c == '>') { tag = false; o += ' '; } else if (!tag) o += c; }
+        o = BPHtmlUnescape(o);
+        Str t;
+        for (char c : o) { if (c == ' ' || c == '\t' || c == '\n' || c == '\r') { if (!t.empty() && t.back() != ' ') t += ' '; } else t += c; }
+        return StrTrim(t);
+    };
+    s.brand = "Motiv";
+    size_t nm = h.find("item-name-plus-release-date");
+    size_t h1 = h.find("<h1", nm == Str::npos ? 0 : nm);
+    if (h1 != Str::npos) {
+        size_t a = h.find('>', h1), b = h.find("</h1>", h1);
+        if (a != Str::npos && b != Str::npos && b > a) s.name = text(h.substr(a + 1, b - a - 1));
+    }
+    size_t it = h.find("data-product-variant-item-number>");
+    if (it != Str::npos) {
+        size_t a = it + strlen("data-product-variant-item-number>"), b = h.find('<', a);
+        if (b != Str::npos && b - a < 40) s.sku = StrTrim(h.substr(a, b - a));
+    }
+    for (size_t p = h.find("<th>"); p != Str::npos; p = h.find("<th>", p + 4)) {   // the spec table
+        size_t e = h.find("</th>", p), td = h.find("<td>", p), tde = h.find("</td>", p);
+        if (e == Str::npos || td == Str::npos || tde == Str::npos || td < e || td - e > 20) continue;
+        Str k = StrLower(text(h.substr(p + 4, e - p - 4))), v = text(h.substr(td + 4, tde - td - 4));
+        if (k == "weight block" || k == "core") s.core = v;
+        else if (k == "cover stock" || k == "coverstock") s.coverstock = v;
+        else if (k == "finish" || k == "factory finish") s.finish = v;
+        else if (k == "flare potential") s.flare = v;
+        else if (k == "color" || k == "colour") s.color = v;
+    }
+    s.asymmetric = StrHas(StrLower(s.core), "asym");
+    // the core's picture (the weight slides' background), so it isn't taken for the ball's photo
+    Str coreId;
+    size_t ci = h.find("core-image/");
+    if (ci != Str::npos) {
+        size_t a = ci + strlen("core-image/"), b = h.find_first_of(")\"' ", a);
+        if (b != Str::npos) coreId = h.substr(a, b - a);
+    }
+    Str site;
+    {
+        size_t sp = s.url.find("://");
+        size_t e = sp == Str::npos ? Str::npos : s.url.find('/', sp + 3);
+        site = sp == Str::npos ? Str("https://www.motivbowling.com") : s.url.substr(0, e == Str::npos ? s.url.size() : e);
+    }
+    size_t isw = h.find("image-scroll-wrapper");
+    for (size_t p = h.find("data-url=\"", isw == Str::npos ? 0 : isw); p != Str::npos && s.image.empty(); p = h.find("data-url=\"", p + 10)) {
+        size_t a = p + 10, b = h.find('"', a);
+        if (b == Str::npos) break;
+        Str rel = h.substr(a, b - a);
+        if (!coreId.empty() && StrHasSuffix(rel, coreId)) continue;
+        if (rel.compare(0, 2, "./") == 0) rel = rel.substr(1);
+        s.image = rel.compare(0, 4, "http") == 0 ? rel : site + (rel.empty() || rel[0] != '/' ? "/" : "") + rel;
+    }
+    // the weights
+    size_t bw = h.find("product-specifications-by-weight");
+    int bestScore = 1 << 20;
+    for (size_t p = h.find("<h3 class=\"weight\">", bw == Str::npos ? 0 : bw); p != Str::npos; ) {
+        size_t a = p + strlen("<h3 class=\"weight\">");
+        int lb = atoi(h.c_str() + a);
+        size_t next = h.find("<h3 class=\"weight\">", a), end = next == Str::npos ? h.find("</ul>", a) : next;
+        if (end == Str::npos) end = h.size();
+        float rg = 0, diff = -1, mid = 0;
+        for (size_t q = h.find("class=\"heading\">", a); q != Str::npos && q < end; q = h.find("class=\"heading\">", q + 16)) {
+            size_t qa = q + 16, qb = h.find("</span>", qa), va = h.find("class=\"value\">", qb), vb = va == Str::npos ? Str::npos : h.find("</span>", va);
+            if (qb == Str::npos || va == Str::npos || vb == Str::npos || va > end) break;
+            Str k = StrLower(text(h.substr(qa, qb - qa)));
+            float v = (float)atof(text(h.substr(va + 14, vb - va - 14)).c_str());
+            if (StrHas(k, "gyration") || k == "rg") rg = v;
+            else if (StrHas(k, "int") || StrHas(k, "psa") || StrHas(k, "mass bias")) mid = v;
+            else if (StrHas(k, "diff")) diff = v;
+        }
+        if (lb > 0 && rg >= 2.3f && rg <= 2.9f && diff >= 0 && diff <= 0.08f) {
+            s.weights++;
+            int score = 2 * abs(lb - 15) + (lb < 15);   // 15, then 16, then 14, ...
+            if (score < bestScore) { bestScore = score; s.rg = rg; s.diff = diff; s.asym = mid > 0 && mid <= diff ? mid : 0; s.specLb = lb; }
+        }
+        p = next;
+    }
+    if (s.asym > 0) s.asymmetric = true;
+    if (s.name.empty() && s.coverstock.empty()) { s.error = "that page doesn't look like one of Motiv's balls"; return false; }
+    return true;
+}
+
 // Reads a fetched page (HTML or a Shopify .json) into s. False (with s.error) when it has no RG and differential.
 inline bool BPParseBallPage(const Str &body, const Str &url, BPBallSpec &s) {
     s = BPBallSpec();
     s.url = url;
     size_t first = body.find_first_not_of(" \t\r\n");
     bool json = first != Str::npos && body[first] == '{';
-    if (json ? !BPParseShopify(body, s) : !BPParseCommercebuild(body, s)) return false;
+    bool motiv = !json && (StrHas(StrLower(url), "motivbowling.com") || body.find("product-specifications-by-weight") != Str::npos);
+    if (json ? !BPParseShopify(body, s) : motiv ? !BPParseMotiv(body, s) : !BPParseCommercebuild(body, s)) return false;
     if (s.asymmetric && s.asym <= 0) s.asym = 0.018f;   // the median of the game's asymmetric balls
     if (s.rg < 2.0f || s.diff <= 0) {   // not on the page (Columbia 300, Ebonite): the game's own, until you set them
         if (s.name.empty() || (s.coverstock.empty() && s.coverType.empty() && s.core.empty() && s.finish.empty())) {

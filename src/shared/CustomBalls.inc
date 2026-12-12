@@ -20,6 +20,7 @@
 //    the Rigidbody's inertia tensor (the game never sets one). Store entries are put back when you leave or turn it off.
 #include "BallCores.h"
 #include "BallImport.h"
+#include "BallReadyMade.h"
 #include "BallStoreNames.h"
 #include "BallTexture.h"
 #include <atomic>
@@ -42,6 +43,7 @@ static BPBallSpec sCbPending;                 // the page read last (BFBallParse
 static bool sCbHavePending = false;
 static BPBallTurntable sCbFrames;             // its turntable frames, as they come
 static int sCbFramesWanted = 0;
+static std::vector<BPBallView> sCbViews;      // a ready-made ball's photos of its sides (BFBallReadyMade), as they come
 static Str sCbStatus;                         // the menu's line about the ball in use (rack full...)
 static std::vector<uint8_t> sCbPrev;          // the menu preview's sheet (RGBA 512) and whose it is
 static int sCbPrevId = -1, sCbPrevLook = 0;
@@ -163,15 +165,11 @@ static Json CbSummary(const BPBallSpec &s, const BPBallGame &g) {   // what the 
 
 // ---- the menu's side (any thread)
 
-// Ready-made: balls checked on a device; the import still reads their pages (nothing of theirs ships with BowlingPlus).
-static const struct { const char *name, *url; } kCbPresets[] = {
-    { "Hammer Zero Mercy Solid", "https://hammerbowling.com/products/zero-mercy-solid" },
-    { "Hammer Zero Mercy Tour", "https://hammerbowling.com/products/zero-mercy-tour" },
-};
-
+// Ready-made: balls run through the texture pipeline and found good (src/BallReadyMade.h: links, and for a ball
+// whose page can't be read its numbers and photo links; nothing of theirs ships with BowlingPlus). JSON [{name, url}].
 Str BFBallPresetsJson() {
     Json a = Json::Arr();
-    for (auto &p : kCbPresets) { Json j = Json::Obj(); j.set("name", p.name); j.set("url", p.url); a.push(j); }
+    for (const BPReadyMade &p : kBPReadyMade) { Json j = Json::Obj(); j.set("name", p.name); j.set("url", p.url); a.push(j); }
     return a.Dump();
 }
 
@@ -252,6 +250,41 @@ Str BFBallParse(const Str &url, const Str &body) {
     sCbHavePending = ok;
     sCbFrames = BPBallTurntable();
     sCbFramesWanted = 0;
+    sCbViews.clear();
+    return j.Dump();
+}
+
+// A ready-made ball that carries its own numbers (src/BallReadyMade.h: its page can't be read): what BFBallParse
+// would give, without the page, and its photos to fetch (frameUrls: BFBallAddFrame each, in order; then BFBallBuild
+// with its fallback photo, image). "" for any other link (fetch the page and BFBallParse it).
+Str BFBallReadyMade(const Str &url) {
+    const BPReadyMade *r = BPReadyMadeFor(url);
+    BPBallSpec s;
+    if (!r || !BPReadyMadeSpec(*r, s)) return Str();
+    std::vector<Str> urls;
+    std::vector<BPBallView> views = BPReadyMadeViews(*r, urls);
+    bool ok = true;
+    {
+        std::lock_guard<std::mutex> g(sCbMx);
+        Str m = CbInGameLocked(s);
+        if (!m.empty()) { ok = false; s.error = CbInGameText(s, m); sCbRefused++; }
+    }
+    Json j = ok ? CbSummary(s, BPBallMap(s)) : Json::Obj();
+    j.set("ok", Json::Bool_(ok));
+    j.set("error", s.error);
+    j.set("image", s.image);
+    j.set("spin", "");
+    Json fl = Json::Arr();
+    for (const Str &u : urls) fl.push(Json::Str_(u));
+    j.set("frameUrls", fl);
+    j.set("frames", (int)urls.size());
+    std::lock_guard<std::mutex> g(sCbMx);
+    sCbPending = s;
+    sCbHavePending = ok;
+    sCbFrames = BPBallTurntable();
+    sCbFramesWanted = 0;
+    sCbViews = views;
+    BFLog("custom ball import: %s ready-made (its own numbers, %d photos to fetch)", r->name, (int)urls.size());
     return j.Dump();
 }
 
@@ -278,6 +311,14 @@ bool BFBallAddFrame(int index, int count, const uint8_t *rgba, int w, int h) {
     BPImage im;
     im.make(w, h);
     memcpy(im.px.data(), rgba, im.px.size());
+    {   // a ready-made ball's photo of one side (BFBallReadyMade): kept whole, for BPBallSheetFromViews
+        std::lock_guard<std::mutex> g(sCbMx);
+        if (!sCbViews.empty()) {
+            if (!sCbHavePending || index < 0 || index >= (int)sCbViews.size()) return false;
+            sCbViews[index].photo = std::move(im);
+            return true;
+        }
+    }
     BPBallTurntable one;
     if (!BPTurntableAdd(one, im, index, count)) return false;   // (the work outside the lock)
     std::lock_guard<std::mutex> g(sCbMx);
@@ -330,6 +371,7 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h) {
     Json j = Json::Obj();
     BPBallSpec s;
     BPBallTurntable frames;
+    std::vector<BPBallView> views;
     int wanted = 0;
     {
         std::lock_guard<std::mutex> g(sCbMx);
@@ -337,24 +379,32 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h) {
         s = sCbPending;
         frames = sCbFrames;
         wanted = sCbFramesWanted;
+        views = sCbViews;
     }
+    int viewsCame = 0;
+    for (const BPBallView &v : views) viewsCame += v.photo.w > 0;
+    bool fromViews = viewsCame >= 2;   // a ready-made ball's sides (one alone: its fallback photo is the better ball)
     BPImage photo;
     if (rgba && w > 16 && h > 16 && (size_t)w * h <= 4096u * 4096u) {
         photo.make(w, h);
         memcpy(photo.px.data(), rgba, photo.px.size());
     }
-    bool turn = wanted > 0 && (int)frames.frames.size() >= wanted * 9 / 10;   // a frame or two missing is fine
+    bool turn = !fromViews && wanted > 0 && (int)frames.frames.size() >= wanted * 9 / 10;   // a frame or two missing is fine
     BPBallLook look;
     bool havePhoto = photo.w > 0 && BPBallLookFrom(photo, look);
-    if (!turn && !havePhoto) {
+    if (!turn && !havePhoto && !fromViews) {
         j.set("ok", Json::Bool_(false));
         j.set("error", "couldn't find the ball in its picture");
         return j.Dump();
     }
     float apart = turn ? BPTurntableFit(frames) : -1;   // this turntable's camera, from its frames
-    BPImage sheet = turn ? BPBallSheetFromTurntable(frames, kCbFront, kCbUp, false) : BPBallSheet(look, kCbFront, kCbUp, false);
+    BPImage sheet = fromViews ? BPBallSheetFromViews(views, kCbFront, kCbUp, false)
+                  : turn ? BPBallSheetFromTurntable(frames, kCbFront, kCbUp, false) : BPBallSheet(look, kCbFront, kCbUp, false);
     BPSheetSetShine(sheet, BPBallShine(s));   // a sanded ball doesn't mirror the lanes like a polished one
     BPImage icon = havePhoto ? BPBallIcon(photo) : BPImage();
+    if (!icon.w && fromViews)   // no fallback photo: the first side's ball, from its outline
+        for (const BPBallView &v : views)
+            if (v.photo.w) { icon = BPBallIconAt(v.photo, v.cx * v.photo.w, v.cy * v.photo.h, v.r * v.photo.w); break; }
     std::vector<uint8_t> ip = icon.w ? BPPngRGBA(icon.px.data(), icon.w, icon.h) : std::vector<uint8_t>();
     std::lock_guard<std::mutex> g(sCbMx);
     CbReadLocked();
@@ -388,6 +438,7 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h) {
     CbWriteLocked();
     sCbHavePending = false;
     sCbFrames = BPBallTurntable();
+    sCbViews.clear();
     sCbVersion++;
     sCbLookVersion++;
     j = CbSummary(e.spec, e.game);
@@ -395,10 +446,12 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h) {
     j.set("id", id);
     j.set("solid", Json::Bool_(!turn && look.solid));
     j.set("turntable", Json::Bool_(turn));
+    j.set("views", fromViews ? viewsCame : 0);
     j.set("shine", BPBallShine(s));
     BFLog("custom ball %d: %s (%s), %s; look: %s", id, e.spec.name.c_str(), e.spec.brand.c_str(), CbSummary(e.spec, e.game)["line"].str().c_str(),
           turn ? Fmt("turntable, %d frames, camera %.1f radii away, %.1f deg up, outline %.3f, frames apart %.1f", (int)frames.frames.size(),
-                     frames.cam.dist, frames.cam.elev * 57.29578f, frames.cam.scale, apart).c_str() : look.solid ? "one colour" : "pattern");
+                     frames.cam.dist, frames.cam.elev * 57.29578f, frames.cam.scale, apart).c_str()
+               : fromViews ? Fmt("%d photos of its sides (of %d)", viewsCame, (int)views.size()).c_str() : look.solid ? "one colour" : "pattern");
     return j.Dump();
 }
 

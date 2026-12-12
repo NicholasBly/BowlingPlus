@@ -174,6 +174,7 @@ Str BFArsenalLine(void);
 // bottom; JSON: ok, error, id, summary), the library ([{id, name, line, ...}]) and removing a ball.
 Str BFBallFetchUrl(const Str &link);
 Str BFBallParse(const Str &url, const Str &body);
+Str BFBallReadyMade(const Str &url);   // a ready-made ball with its own numbers: BFBallParse without the page ("" for other links)
 Str BFBallWeights(const Str &reply);
 Str BFBallTestStoreRebuild(int holdSeconds);   // emulator trial: the game's store rebuilt without ours (as on a reconnect)   // the store's product search reply (BFBallParse's weightsUrl / weightsBody)
 Str BFBallBuild(const uint8_t *rgba, int w, int h);

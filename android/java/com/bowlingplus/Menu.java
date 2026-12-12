@@ -213,17 +213,22 @@ public final class Menu {
         findBall.setOnClickListener(v -> findBall(a));
         LinearLayout findRow = UiKit.row(c, true);
         findRow.addView(findBall);
-        LinearLayout presetRow = UiKit.row(c, true);
-        presetRow.addView(UiKit.label(c, "Ready-made:", 12, UiKit.dim(0.55f), false));
-        try {
-            org.json.JSONArray ps = new org.json.JSONArray(N.call("ballPresets", ""));
-            for (int i = 0; i < ps.length(); i++) {
-                final JSONObject p = ps.getJSONObject(i);
-                Button pb = UiKit.button(c, p.optString("name").replace("Hammer ", ""), false, true);
-                pb.setOnClickListener(v -> { ballField.setText(p.optString("url")); importBall(p.optString("url")); });
-                presetRow.addView(pb, mlH(c, 6));
-            }
-        } catch (Throwable ignored) {}
+        // Ready-made balls (checked, come out right): a dropdown of them
+        Button readyMade = UiKit.button(c, "Ready-made balls \u25BE", false, true);
+        readyMade.setOnClickListener(v -> {
+            try {
+                final org.json.JSONArray ps = new org.json.JSONArray(N.call("ballPresets", ""));
+                android.widget.PopupMenu pm = new android.widget.PopupMenu(c, v);
+                for (int i = 0; i < ps.length(); i++) pm.getMenu().add(0, i, i, ps.getJSONObject(i).optString("name"));
+                pm.setOnMenuItemClickListener(item -> {
+                    String u = ps.optJSONObject(item.getItemId()) == null ? "" : ps.optJSONObject(item.getItemId()).optString("url");
+                    if (!u.isEmpty()) { ballField.setText(u); importBall(u); }
+                    return true;
+                });
+                pm.show();
+            } catch (Throwable ignored) {}
+        });
+        findRow.addView(readyMade, mlH(c, 6));
         ballStatus = UiKit.label(c, "Find a ball by its maker, type its name, or paste the link to its page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server.", 12, UiKit.dim(0.55f), false);
         ballRackLabel = UiKit.label(c, "", 12, UiKit.ACCENT, true);
         ballSpin = new BallSpin(c);
@@ -235,7 +240,6 @@ public final class Menu {
         LinearLayout ballCell = UiKit.row(c, false);
         ballCell.addView(importRow);
         ballCell.addView(findRow, mt(c, 6));
-        ballCell.addView(presetRow, mt(c, 6));
         ballCell.addView(ballStatus, mt(c, 8));
         ballCell.addView(ballRackLabel, mt(c, 6));
         ballCell.addView(ballSpinHolder, mt(c, 6));
@@ -1121,8 +1125,9 @@ public final class Menu {
         }
         try {
             String url = N.call("ballUrl", link);
-            String body = new String(httpGet(url, 6 << 20), "UTF-8");
-            JSONObject p = new JSONObject(N.call("ballParse", url + "\n" + body));
+            String ready = N.call("ballReadyMade", link);   // a ready-made ball with its own numbers: no page to read
+            JSONObject p = new JSONObject(ready != null && !ready.isEmpty() ? ready
+                    : N.call("ballParse", url + "\n" + new String(httpGet(url, 6 << 20), "UTF-8")));
             if (!p.optBoolean("ok")) throw new Exception(p.optString("error", "nothing found"));
             if (found != null) found.name(p.optString("name"));
             String spin = p.optString("spin");
@@ -1133,25 +1138,33 @@ public final class Menu {
                 N.call("ballWeights", reply);   // nothing back: the page's numbers stay
             }
             int frames = p.optInt("frames"), got = 0;
-            for (int k = 0; !spin.isEmpty() && k < frames; k++) {   // Storm's 360-degree view: every side of the ball
+            org.json.JSONArray sides = p.optJSONArray("frameUrls");   // a ready-made ball's photos of its sides
+            if (sides != null && sides.length() == 0) sides = null;
+            for (int k = 0; (!spin.isEmpty() || sides != null) && k < frames; k++) {   // Storm's 360-degree view, or the sides
                 try {
-                    byte[] fb = httpGet(spin + String.format(java.util.Locale.US, "%05d.png", k), 8 << 20);
+                    String fu = sides != null ? sides.getString(k) : spin + String.format(java.util.Locale.US, "%05d.png", k);
+                    byte[] fb = httpGet(fu, 8 << 20);
                     android.graphics.Bitmap fbm = android.graphics.BitmapFactory.decodeByteArray(fb, 0, fb.length);
                     int[] wh = new int[2];
-                    byte[] rgba = fbm == null ? null : rgbaOf(fbm, 480, wh);
+                    byte[] rgba = fbm == null ? null : rgbaOf(fbm, sides != null ? 1000 : 480, wh);
                     if (rgba != null && N.ballFrame(k, frames, rgba, wh[0], wh[1])) got++;
-                } catch (Throwable e) { if (k == 0) break; }   // no viewer after all: the photo alone
-                if (found != null && got > 0 && got % 6 == 0) found.name(p.optString("name") + " (360\u00B0 view " + got + "/" + frames + ")");
+                } catch (Throwable e) { if (k == 0 && sides == null) break; }   // no viewer after all: the photo alone
+                if (found != null && sides != null) found.name(p.optString("name") + " (photos " + got + "/" + frames + ")");
+                else if (found != null && got > 0 && got % 6 == 0) found.name(p.optString("name") + " (360\u00B0 view " + got + "/" + frames + ")");
             }
-            byte[] img = httpGet(p.optString("image"), 24 << 20);
-            android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(img, 0, img.length);
-            if (bm == null) throw new Exception("its picture couldn't be read");
+            byte[] rgba = null;
             int[] wh = new int[2];
-            byte[] rgba = rgbaOf(bm, 1600, wh);   // plenty for a 512 sheet
+            try {
+                byte[] img = httpGet(p.optString("image"), 24 << 20);
+                android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(img, 0, img.length);
+                if (bm == null) throw new Exception("its picture couldn't be read");
+                rgba = rgbaOf(bm, 1600, wh);   // plenty for a 512 sheet
+            } catch (Throwable e) { if (sides == null || got < 2) throw e; }   // the sides came: the photo's only the arsenal's picture
             JSONObject r = new JSONObject(N.ballBuild(rgba, wh[0], wh[1]));
             if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "it couldn't be made"));
             lastBuild = r;
-            return "Added " + r.optString("name") + (r.optBoolean("turntable") ? " (from its 360\u00B0 view)" : "") + ": " + r.optString("line") + ". It's the ball in use: it joins your arsenal in Practice.";
+            String how = r.optBoolean("turntable") ? " (from its 360\u00B0 view)" : r.optInt("views") > 0 ? " (from " + r.optInt("views") + " photos of its sides)" : "";
+            return "Added " + r.optString("name") + how + ": " + r.optString("line") + ". It's the ball in use: it joins your arsenal in Practice.";
         } catch (Throwable e) {
             return "Couldn't import that ball: " + (e.getMessage() == null ? e.toString() : e.getMessage());
         }

@@ -679,18 +679,17 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     self.ballStatus = [self label:@"Find a ball by its maker, type its name, or paste the link to its page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server." size:12 weight:UIFontWeightRegular color:Dim(0.55)];
     self.ballStatus.numberOfLines = 0;
     UIButton *findBall = [self button:@"\U0001F50E  Find a ball\u2026" filled:NO small:YES action:@selector(findBallTapped)];
-    UIStackView *findRow = [self hstack:@[findBall, [UIView new]] spacing:6];
-    NSMutableArray *presetViews = [NSMutableArray arrayWithObject:[self label:@"Ready-made:" size:12 weight:UIFontWeightRegular color:Dim(0.55)]];
+    // Ready-made balls (checked, come out right): a dropdown of them
     self.ballPresets = [NSJSONSerialization JSONObjectWithData:[NS(BFBallPresetsJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
     if (![self.ballPresets isKindOfClass:[NSArray class]]) self.ballPresets = @[];
-    for (NSUInteger i = 0; i < self.ballPresets.count; i++) {
-        NSString *n = [self.ballPresets[i][@"name"] stringByReplacingOccurrencesOfString:@"Hammer " withString:@""];
-        UIButton *pb = [self button:n filled:NO small:YES action:@selector(ballPresetTapped:)];
-        pb.tag = (NSInteger)i;
-        [presetViews addObject:pb];
-    }
-    [presetViews addObject:[UIView new]];
-    UIStackView *presetRow = [self hstack:presetViews spacing:6];
+    UIButton *readyMade = [self button:@"Ready-made balls \u25BE" filled:NO small:YES action:@selector(readyMadeTapped)];
+    NSMutableArray<UIAction *> *picks = [NSMutableArray array];
+    __weak BFMenu *weakMenu = self;
+    for (NSUInteger i = 0; i < self.ballPresets.count; i++)
+        [picks addObject:[UIAction actionWithTitle:self.ballPresets[i][@"name"] image:nil identifier:nil handler:^(__kindof UIAction *a) { [weakMenu ballPresetPicked:(NSInteger)i]; }]];
+    readyMade.menu = [UIMenu menuWithTitle:@"Ready-made: checked, they come out right" children:picks];
+    readyMade.showsMenuAsPrimaryAction = YES;
+    UIStackView *findRow = [self hstack:@[findBall, readyMade, [UIView new]] spacing:6];
     self.ballRackLabel = [self label:@"" size:12 weight:UIFontWeightBold color:Accent()];
     self.ballRackLabel.numberOfLines = 0;
     self.ballRackLabel.hidden = YES;
@@ -707,7 +706,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     self.ballListStack = [[UIStackView alloc] init];
     self.ballListStack.axis = UILayoutConstraintAxisVertical;
     self.ballListStack.spacing = 8;
-    UIStackView *ballCell = [[UIStackView alloc] initWithArrangedSubviews:@[[self hstack:@[bf, imp] spacing:8], findRow, presetRow, self.ballStatus, self.ballRackLabel,
+    UIStackView *ballCell = [[UIStackView alloc] initWithArrangedSubviews:@[[self hstack:@[bf, imp] spacing:8], findRow, self.ballStatus, self.ballRackLabel,
                                                                              ballSpinView, self.ballDetails, self.ballPicStack, self.ballListStack]];
     ballCell.axis = UILayoutConstraintAxisVertical;
     ballCell.spacing = 8;
@@ -1492,9 +1491,10 @@ static NSArray *BallJson(const Str &s) {
     });
 }
 
-- (void)ballPresetTapped:(UIButton *)b {
-    if (b.tag < 0 || (NSUInteger)b.tag >= self.ballPresets.count) return;
-    self.ballField.text = self.ballPresets[b.tag][@"url"];
+- (void)readyMadeTapped {}   // (its menu opens on the tap: showsMenuAsPrimaryAction)
+- (void)ballPresetPicked:(NSInteger)i {   // a ready-made ball from the dropdown: imported like its link
+    if (i < 0 || (NSUInteger)i >= self.ballPresets.count) return;
+    self.ballField.text = self.ballPresets[i][@"url"];
     [self importBallTapped];
 }
 
@@ -1521,12 +1521,16 @@ static NSArray *BallJson(const Str &s) {
     NSString *url = NS(BFBallFetchUrl(StrOf(link)));
     NSURL *u = [NSURL URLWithString:url];
     if (!u) { say(@"Couldn't import that ball: that isn't a web address.", YES); return; }
+    Str readyMade = BFBallReadyMade(StrOf(link));   // a ready-made ball with its own numbers: no page to read
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSInteger code = 0;
-        NSData *d = [weak ballFetchSync:u code:&code];
-        if (!d) { say([NSString stringWithFormat:@"Couldn't import that ball: the site answered %ld.", (long)code], YES); return; }
-        Str body((const char *)d.bytes, d.length);
-        NSDictionary *p = [NSJSONSerialization JSONObjectWithData:[NS(BFBallParse(StrOf(url), body)) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+        Str parsed = readyMade;
+        if (parsed.empty()) {
+            NSInteger code = 0;
+            NSData *d = [weak ballFetchSync:u code:&code];
+            if (!d) { say([NSString stringWithFormat:@"Couldn't import that ball: the site answered %ld.", (long)code], YES); return; }
+            parsed = BFBallParse(StrOf(url), Str((const char *)d.bytes, d.length));
+        }
+        NSDictionary *p = [NSJSONSerialization JSONObjectWithData:[NS(parsed) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
         if (![p isKindOfClass:[NSDictionary class]] || ![p[@"ok"] boolValue]) {
             say([NSString stringWithFormat:@"Couldn't import that ball: %@", [p isKindOfClass:[NSDictionary class]] ? p[@"error"] : @"nothing found"], YES);
             return;
@@ -1540,16 +1544,19 @@ static NSArray *BallJson(const Str &s) {
             BFBallWeights(wd ? Str((const char *)wd.bytes, wd.length) : Str());   // nothing back: the page's numbers stay
         }
         int frames = [p[@"frames"] intValue], got = 0;
+        NSArray *sides = [p[@"frameUrls"] isKindOfClass:[NSArray class]] && [p[@"frameUrls"] count] ? p[@"frameUrls"] : nil;   // a ready-made ball's photos
         say([NSString stringWithFormat:@"Found %@, getting its picture\u2026", found], NO);
-        for (int k = 0; spin.length && k < frames; k++) {   // Storm's 360-degree view: every side of the ball
-            NSURL *fu = [NSURL URLWithString:[spin stringByAppendingFormat:@"%05d.png", k]];
+        for (int k = 0; (spin.length || sides) && k < frames; k++) {   // Storm's 360-degree view, or photos of the ball's sides
+            NSURL *fu = sides ? ([sides[k] isKindOfClass:[NSString class]] ? [NSURL URLWithString:sides[k]] : nil)
+                              : [NSURL URLWithString:[spin stringByAppendingFormat:@"%05d.png", k]];
             NSData *fd = fu ? [weak ballFetchSync:fu code:nil] : nil;
             UIImage *fi = fd ? [UIImage imageWithData:fd] : nil;
-            if (!fi) { if (k == 0) break; continue; }      // no viewer after all: the photo alone
+            if (!fi) { if (k == 0 && !sides) break; continue; }      // no viewer after all: the photo alone
             int w = 0, h = 0;
-            std::vector<uint8_t> px = BallRGBA(fi, 480, w, h);
+            std::vector<uint8_t> px = BallRGBA(fi, sides ? 1000 : 480, w, h);
             if (!px.empty() && BFBallAddFrame(k, frames, px.data(), w, h)) got++;
-            if (got % 6 == 0 && got) say([NSString stringWithFormat:@"Found %@, getting its 360\u00B0 view (%d/%d)\u2026", found, got, frames], NO);
+            if (sides) say([NSString stringWithFormat:@"Found %@, getting its photos (%d/%d)\u2026", found, got, frames], NO);
+            else if (got % 6 == 0 && got) say([NSString stringWithFormat:@"Found %@, getting its 360\u00B0 view (%d/%d)\u2026", found, got, frames], NO);
         }
         NSURL *iu = [NSURL URLWithString:p[@"image"]];
         NSData *img = iu ? [weak ballFetchSync:iu code:nil] : nil;
@@ -1562,7 +1569,8 @@ static NSArray *BallJson(const Str &s) {
             return;
         }
         say([NSString stringWithFormat:@"Added %@%@: %@. It's the ball in use: it joins your arsenal in Practice.", b[@"name"],
-             [b[@"turntable"] boolValue] ? @" (from its 360\u00B0 view)" : @"", b[@"line"]], YES);
+             [b[@"turntable"] boolValue] ? @" (from its 360\u00B0 view)"
+             : [b[@"views"] intValue] ? [NSString stringWithFormat:@" (from %d photos of its sides)", [b[@"views"] intValue]] : @"", b[@"line"]], YES);
         if ([b[@"rgAsk"] boolValue])   // no RG / differential on the page, or a light ball's: ask for the 15 lb ones
             dispatch_async(dispatch_get_main_queue(), ^{ [weak askRgFor:[b[@"id"] intValue] name:b[@"name"] rg:[b[@"rg"] floatValue] diff:[b[@"diff"] floatValue] why:b[@"rgWhy"]]; });
     });

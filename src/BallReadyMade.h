@@ -1,0 +1,87 @@
+// Ready-made custom balls (the menu's Ready-made list; docs/BALL_LIBRARY.md): balls someone has run through the
+// texture pipeline, looked at, and found good. Plain C++, shared by iOS, Android and tools/dev/balls/ballkit.
+//
+// Most are a link the import reads like any other. A ball whose page the import can't read carries its own numbers
+// and photos of its sides: Storm's Lucid (2012, retired; Storm's site has no page for it, and bowlingball.com's
+// page answers apps and scripts with a robot check). Its numbers are bowlingball.com's spec table, the same as the
+// 15 lb ball's box; its photos are a seller's four on eBay (listing 285870439514, December 2026), one side each a
+// quarter turn apart, with where the ball is in each and which side faces the camera (BPBallView: the outlines
+// measured, the turns from the logos, since the photos don't share enough of the ball to be lined up by their
+// pattern). The phone fetches the photos itself: only links and numbers ship with BowlingPlus. If the photos stop
+// coming (an old listing's pictures can go), the build falls back on one product photo (bowlingball.com's).
+#pragma once
+#include "BallImport.h"
+#include "BallTexture.h"
+
+struct BPReadyMade {
+    const char *name;    // as the menu shows it, maker first
+    const char *url;     // its page: read like any link, unless spec is set (then: where its numbers are from)
+    const char *spec;    // null, or its numbers (BPBallSpecJson's form)
+    const char *views;   // null, or photos of its sides: [{url, cx, cy, r, yaw, pitch, roll, dist, erase: [[x, y, r]]}]
+    const char *photo;   // null, or one photo to fall back on (and the arsenal's picture)
+};
+
+static const BPReadyMade kBPReadyMade[] = {
+    { "Hammer Zero Mercy Solid", "https://hammerbowling.com/products/zero-mercy-solid", nullptr, nullptr, nullptr },
+    { "Hammer Zero Mercy Tour", "https://hammerbowling.com/products/zero-mercy-tour", nullptr, nullptr, nullptr },
+    { "Motiv Venom Shock", "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html", nullptr, nullptr, nullptr },
+    { "Storm Lucid", "https://www.bowlingball.com/products/bowling-balls/storm/10588/lucid.html",
+      "{\"brand\": \"Storm\", \"name\": \"Lucid\", \"coverstock\": \"ERG Pearl Reactive\", \"coverType\": \"Pearl Reactive\","
+      " \"finish\": \"4000-grit Abralon\", \"core\": \"M.A.D. Core (asymmetric)\", \"flare\": \"6\\\"+ (High)\", \"lane\": \"Heavy\","
+      " \"color\": \"Emerald/Yellow/Charcoal\", \"rg\": 2.52, \"diff\": 0.050, \"asym\": 0.017, \"asymmetric\": true, \"specLb\": 15}",
+      "[{\"url\": \"https://i.ebayimg.com/images/g/UvsAAOSw5GZmTN6m/s-l1600.jpg\", \"cx\": 0.5145, \"cy\": 0.5049, \"r\": 0.4658, \"yaw\": 0},"
+      " {\"url\": \"https://i.ebayimg.com/images/g/vwMAAOSwBFJmTN6n/s-l1600.jpg\", \"cx\": 0.5070, \"cy\": 0.5473, \"r\": 0.4930, \"yaw\": 90},"
+      " {\"url\": \"https://i.ebayimg.com/images/g/8s4AAOSwtxtmTN6o/s-l1600.jpg\", \"cx\": 0.5120, \"cy\": 0.5397, \"r\": 0.4936, \"yaw\": 180},"
+      " {\"url\": \"https://i.ebayimg.com/images/g/UEUAAOSwqIpmTN6o/s-l1600.jpg\", \"cx\": 0.5071, \"cy\": 0.5381, \"r\": 0.4842, \"yaw\": 270,"
+      " \"erase\": [[0.552, 0.212, 0.045]]}]",
+      "https://images1.bowlingball.com/images/Product/medium/10588.jpg" },
+};
+
+// A link as compared: no scheme, no "www.", no trailing slash, lower case.
+inline Str BPReadyMadeKey(const Str &url) {
+    Str u = StrLower(StrTrim(url));
+    size_t p = u.find("://");
+    if (p != Str::npos) u = u.substr(p + 3);
+    if (u.compare(0, 4, "www.") == 0) u = u.substr(4);
+    while (!u.empty() && u.back() == '/') u.pop_back();
+    return u;
+}
+
+// The ready-made ball with this link, or null.
+inline const BPReadyMade *BPReadyMadeFor(const Str &url) {
+    Str k = BPReadyMadeKey(url);
+    for (const BPReadyMade &r : kBPReadyMade) if (BPReadyMadeKey(r.url) == k) return &r;
+    return nullptr;
+}
+
+// A ready-made ball's own numbers (false for a link the import reads).
+inline bool BPReadyMadeSpec(const BPReadyMade &r, BPBallSpec &s) {
+    if (!r.spec) return false;
+    bool ok = false;
+    Json j = Json::Parse(r.spec, &ok);
+    if (!ok) return false;
+    s = BPBallSpecFrom(j);
+    s.url = r.url;
+    if (r.photo) s.image = r.photo;
+    return !s.name.empty() && s.rg > 2.f && s.diff > 0;
+}
+
+// A ready-made ball's photos of its sides (without their pictures, which the phone fetches: urls, in order).
+inline std::vector<BPBallView> BPReadyMadeViews(const BPReadyMade &r, std::vector<Str> &urls) {
+    std::vector<BPBallView> out;
+    urls.clear();
+    if (!r.views) return out;
+    bool ok = false;
+    Json j = Json::Parse(r.views, &ok);
+    if (!ok || !j.isArr()) return out;
+    for (const Json &e : j.items()) {
+        BPBallView v;
+        v.cx = e["cx"].f(); v.cy = e["cy"].f(); v.r = e["r"].f();
+        v.yaw = e["yaw"].f(); v.pitch = e["pitch"].f(); v.roll = e["roll"].f();
+        if (e["dist"].f() > 1.5f) v.dist = e["dist"].f();
+        for (const Json &m : e["erase"].items()) v.erase.push_back({ m[0].f(), m[1].f(), m[2].f() });
+        out.push_back(v);
+        urls.push_back(e["url"].str());
+    }
+    return out;
+}

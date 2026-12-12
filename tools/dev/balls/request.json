@@ -1,30 +1,19 @@
 {
- "why": "Motiv: the ball index and Venom Shock's product images",
+ "why": "Motiv's category pages: product links and names (for Find a ball)",
  "links": [
-  "https://hammerbowling.com/products/zero-mercy-tour"
+  "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html"
  ],
  "log_frames": 0,
  "catalog": false,
  "probe_phone_ua": true,
  "probe": [
-  "https://www.motivbowling.com/products/balls/",
-  {
-   "image": "https://www.motivbowling.com/userfiles/filemanager/914di90r67hkdqr3eivn",
-   "name": "motiv-1"
-  },
-  {
-   "image": "https://www.motivbowling.com/userfiles/filemanager/t8878aoctpvvyc2phpd1",
-   "name": "motiv-2"
-  },
-  {
-   "image": "https://www.motivbowling.com/userfiles/filemanager/j1igswwhy845x22gsugj/",
-   "name": "motiv-desc"
-  }
+  "https://www.motivbowling.com/products/balls/heavy-oil/",
+  "https://www.motivbowling.com/products/balls/retired-balls/"
  ],
  "probe_patterns": [
-  "href=\"[^\"]*products/balls/[^\"]+\"",
-  "Retired|retired|discontinued"
+  "href=\"[^\"]*products/balls/[a-z-]+/[a-z0-9-]+\\.html\"",
+  "pagination|page=2|load-more|Next"
  ],
- "probe_hits": 200,
- "probe_after": 200
+ "probe_hits": 60,
+ "probe_after": 400
 }

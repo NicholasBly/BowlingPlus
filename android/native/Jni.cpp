@@ -404,6 +404,7 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "ballUrl") return NewJStr(env, BFBallFetchUrl(arg));
     if (cmd == "ballWeights") return NewJStr(env, BFBallWeights(arg));
     if (cmd == "ballTestStoreRebuild") return NewJStr(env, BFBallTestStoreRebuild(atoi(arg.c_str())));
+    if (cmd == "ballReadyMade") return NewJStr(env, BFBallReadyMade(arg));
     if (cmd == "ballParse") { size_t nl = arg.find('\n'); return NewJStr(env, nl == Str::npos ? Str("{}") : BFBallParse(arg.substr(0, nl), arg.substr(nl + 1))); }
     if (cmd == "ballList") return NewJStr(env, BFBallListJson());
     if (cmd == "ballRemove") { BFBallRemove(atoi(arg.c_str())); return nullptr; }
