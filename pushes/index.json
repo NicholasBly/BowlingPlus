@@ -1,5 +1,32 @@
 [
 {
+"id": "202612122025-7e8152f",
+"branch": "test",
+"date": "2026-12-12T20:25:42Z",
+"before": "c6ce7ce81d9c6c8b1f70cc16474174d038e3d88b",
+"after": "7e8152fd7151453dc74f8030b2c90842c3a994b1",
+"commits": [
+{
+"sha": "7e8152fd7151453dc74f8030b2c90842c3a994b1",
+"subject": "Ready-made balls: a pick list (the dropdown didn't open); Venom Shock's pale arch on its back"
+}
+],
+"badges": {
+"arsenal-order": 4,
+"wear-speed": 4,
+"re-oil-the-lane": 4,
+"ball-type": 4,
+"run-connection-test": 1
+},
+"summary": {
+"files": 10,
+"added": 237,
+"removed": 35,
+"features": 5,
+"other": 16
+}
+},
+{
 "id": "202612121911-c6ce7ce",
 "branch": "test",
 "date": "2026-12-12T19:11:16Z",
