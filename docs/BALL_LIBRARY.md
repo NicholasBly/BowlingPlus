@@ -2,7 +2,7 @@
 
 The custom ball import turns a maker's product page into a ball in the game (Practice only). Some balls come out
 better than others, so the plan is a growing list of **ready-made balls**: ones someone has run through the pipeline
-below, looked at, and found good. The menu's "Ready-made balls" dropdown lists them (`kBPReadyMade` in
+below, looked at, and found good. The menu's "Ready-made balls" list shows them (`kBPReadyMade` in
 `src/BallReadyMade.h`): Hammer Zero Mercy Solid and Tour, Motiv Venom Shock, Storm Lucid (December 2026).
 
 **Nothing of the makers' ships with BowlingPlus.** The repo is public, so it keeps links and numbers only: when you
@@ -99,7 +99,7 @@ Build `ballkit` locally with `g++ -std=c++17 -O2 -Isrc src/Platform.cpp tools/de
    - for 360 balls, in camera.jpg the logos and pattern line up with Storm's frames, and `frames_apart` is low;
    - a photo-only ball: the logo found once (not outlined twice), a one-colour ball not called a pattern.
 4. If it's good: set its row in `ball_list.csv` to `ready-made` and run `make_catalog.py` (it then shows a ✓ in
-   Find a ball); for the Ready-made dropdown too, add it to `kBPReadyMade` in `src/BallReadyMade.h` (and the test of
+   Find a ball); for the Ready-made list too, add it to `kBPReadyMade` in `src/BallReadyMade.h` (and the test of
    the list's order in `tools/tests/ballimport/checks.cpp`). Add a CHANGELOG line ("Not tested on a device" until someone has
    seen it on a phone). If it isn't: set the row to `won't work` with why (the pipeline's numbers and what looked
    wrong), so the next person doesn't redo it.
@@ -136,7 +136,7 @@ the list that already worked, so they still do.
 
 - Hammer's store answers 403 to the pipeline's machine and the emulator trial's (December 2026: a block on cloud
   machines; phones get the pages), so Hammer balls can't be checked there now.
-- A single product photo's studio highlight is kept (Venom Shock: a soft lighter patch, mirrored onto the back).
+- A single product photo's studio highlight is kept on a ball made from it, mirrored onto the back, except on a ball kept for its faint pattern (`BPBallLookFaint`: Venom Shock), where white light greyer than the cover is left out and only a coloured reflection might stay.
 
 - A ball whose colours differ by ring (a top half one colour, the bottom another) comes out more even than it is
   from a 360 view: the light is taken out per ring.

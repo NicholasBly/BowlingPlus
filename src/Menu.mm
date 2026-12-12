@@ -683,12 +683,6 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     self.ballPresets = [NSJSONSerialization JSONObjectWithData:[NS(BFBallPresetsJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
     if (![self.ballPresets isKindOfClass:[NSArray class]]) self.ballPresets = @[];
     UIButton *readyMade = [self button:@"Ready-made balls \u25BE" filled:NO small:YES action:@selector(readyMadeTapped)];
-    NSMutableArray<UIAction *> *picks = [NSMutableArray array];
-    __weak BFMenu *weakMenu = self;
-    for (NSUInteger i = 0; i < self.ballPresets.count; i++)
-        [picks addObject:[UIAction actionWithTitle:self.ballPresets[i][@"name"] image:nil identifier:nil handler:^(__kindof UIAction *a) { [weakMenu ballPresetPicked:(NSInteger)i]; }]];
-    readyMade.menu = [UIMenu menuWithTitle:@"Ready-made: checked, they come out right" children:picks];
-    readyMade.showsMenuAsPrimaryAction = YES;
     UIStackView *findRow = [self hstack:@[findBall, readyMade, [UIView new]] spacing:6];
     self.ballRackLabel = [self label:@"" size:12 weight:UIFontWeightBold color:Accent()];
     self.ballRackLabel.numberOfLines = 0;
@@ -1491,7 +1485,14 @@ static NSArray *BallJson(const Str &s) {
     });
 }
 
-- (void)readyMadeTapped {}   // (its menu opens on the tap: showsMenuAsPrimaryAction)
+// The ready-made balls as a list to pick from (the same sheet as Find a ball; a UIMenu dropdown didn't open in the game).
+- (void)readyMadeTapped {
+    NSMutableArray<NSString *> *titles = [NSMutableArray array];
+    for (NSDictionary *b in self.ballPresets) [titles addObject:b[@"name"] ?: @""];
+    if (!titles.count) return;
+    __weak BFMenu *weak = self;
+    BFShowChoices(@"Ready-made balls", @"Checked: they come out right.", titles, -1, ^(NSInteger i) { [weak ballPresetPicked:i]; });
+}
 - (void)ballPresetPicked:(NSInteger)i {   // a ready-made ball from the dropdown: imported like its link
     if (i < 0 || (NSUInteger)i >= self.ballPresets.count) return;
     self.ballField.text = self.ballPresets[i][@"url"];

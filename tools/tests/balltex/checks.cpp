@@ -1,6 +1,7 @@
 // Custom ball import: src/BallTexture.h on drawn photos: the ball found in its cut-out, the light evened, a thin logo
 // found and painted out, one colour against a pattern, the logo only on the front of the sheet, both sheet halves.
 #include "BallTexture.h"
+#include "TinyPng.h"
 #include <stdio.h>
 
 static int fails = 0, checks = 0;
@@ -308,6 +309,76 @@ int main() {
                 if (BPBallDirAt((x + 0.5f) / 512, 1.f - (y + 0.5f) / 512, d) && d[2] >= 0 && isOrange(ss.at(x, y))) sbOr++;
             }
         ok(sbOr > 500, "...keeps its swirl on the back too (a pattern, not a logo)");
+    }
+
+    // ---- a faint pattern kept on a nearly one-colour ball (a ready-made ball checked so: Venom Shock): the photo's
+    // broad light, its washed-out rim and a bold logo's outline don't come through (on the back they showed as a pale
+    // ring where the halves meet and a ghost of the logo); the marbling does
+    {
+        BPImage im;
+        im.make(300, 300);
+        for (int y = 0; y < 300; y++)
+            for (int x = 0; x < 300; x++) {
+                float dx = x + 0.5f - 150, dy = y + 0.5f - 150, rr = sqrtf(dx * dx + dy * dy) / 140;
+                if (rr > 1) continue;
+                float m = 0.5f + 0.5f * sinf(dx * 0.11f + 2 * sinf(dy * 0.07f));                      // fine marbling
+                float c[3] = { 60 + 14 * m, 35 + 10 * m, 120 + 28 * m };
+                // the logo: a block with a hole, its edge soft over a few pixels (as a photo's is)
+                float out = std::max(fabsf(dy + 20) - 26, fabsf(dx) - 46), hole = std::max(fabsf(dy + 20) - 12, fabsf(dx) - 16);
+                float a = std::min(1.f, std::max(0.f, 0.5f - std::max(out, -hole) / 3));
+                const float orange[3] = { 235, 95, 35 };
+                for (int k = 0; k < 3; k++) c[k] += a * (orange[k] - c[k]);
+                float veil = 120 * std::max(0.f, rr - 0.55f) / 0.45f * (dx > 0 ? 1.f : 0.5f);              // a pale, washed-out rim
+                if (dx < 0 && dy < 0 && rr > 0.58f && rr < 0.66f) veil += 90;                               // and the studio's light: a thin white arc
+                uint8_t *p = im.at(x, y);
+                for (int k = 0; k < 3; k++) p[k] = (uint8_t)std::min(255.f, c[k] + veil);
+                p[3] = 255;
+            }
+        BPBallLook F;
+        ok(BPBallLookFrom(im, F) && F.solid, "a nearly one-colour ball with a bold logo and a pale rim: read as one colour");
+        BPBallLookFaint(im, F);
+        printf("  (faint pattern: cover %d %d %d)\n", F.color[0], F.color[1], F.color[2]);
+        if (getenv("BALLTEX_DUMP")) { std::vector<uint8_t> png = BPPngRGBA(F.clean.px.data(), F.clean.w, F.clean.h); FILE *df = fopen(getenv("BALLTEX_DUMP"), "wb"); fwrite(png.data(), 1, png.size(), df); fclose(df); }
+        ok(!F.solid, "...its faint pattern kept (BPBallLookFaint)");
+        float fr[3] = { 0, 0, -1 }, upv[3] = { 0, 1, 0 };
+        BPImage sf = BPBallSheet(F, fr, upv, false);
+        // the back and the ring where the halves meet: within the cover's own colours (no pale ring, no orange ghost)
+        float lum0 = 0.299f * F.color[0] + 0.587f * F.color[1] + 0.114f * F.color[2];
+        float sat0 = (std::max(F.color[0], std::max(F.color[1], F.color[2])) - std::min(F.color[0], std::min(F.color[1], F.color[2]))) / (float)std::max(F.color[0], std::max(F.color[1], F.color[2]));
+        int ring = 0, ringPale = 0, back = 0, ghost = 0, varied = 0, white = 0;
+        float lmin = 1e9f, lmax = -1e9f;
+        double si[3] = { 0, 0, 0 }, so[3] = { 0, 0, 0 };   // the back's brightness where the logo was / round it: n, sum, sum²
+        for (int y = 0; y < 512; y++)
+            for (int x = 256; x < 512; x++) {
+                float d[3];
+                if (!BPBallDirAt((x + 0.5f) / 512, 1.f - (y + 0.5f) / 512, d)) continue;
+                const uint8_t *p = sf.at(x, y);
+                float l = 0.299f * p[0] + 0.587f * p[1] + 0.114f * p[2];
+                float mn = std::min(p[0], std::min(p[1], p[2])), mx = std::max(p[0], std::max(p[1], p[2]));
+                float sp = mx > 0 ? (mx - mn) / mx : 0;
+                if (fabsf(d[2]) < 0.12f) { ring++; if (l > lum0 + 25 || sp < 0.6f * sat0) ringPale++; }
+                if (d[2] > 0.3f) {
+                    back++;
+                    if (p[0] > p[2] + 20) ghost++;   // reddish: the logo's colour come through
+                    if (sp < 0.75f * sat0 && l > lum0 + 15) white++;   // the studio's white light come through
+                    lmin = std::min(lmin, l); lmax = std::max(lmax, l);
+                    // where on the photo this texel came from (the back is the front seen through the ball)
+                    float px = 150 - d[0] * 0.85f * 140, py = 150 - d[1] * 0.85f * 140;
+                    float out = std::max(fabsf(py - 150 + 20) - 26, fabsf(px - 150) - 46), hole = std::max(fabsf(py - 150 + 20) - 12, fabsf(px - 150) - 16);
+                    double *acc = std::max(out, -hole) < -4 ? si : (std::max(out, -hole) > 12 && d[2] > 0.6f ? so : nullptr);
+                    if (acc) { acc[0]++; acc[1] += l; acc[2] += l * l; }
+                }
+            }
+        varied = lmax - lmin > 6;
+        float sdIn = si[0] > 0 ? sqrtf(std::max(0.0, si[2] / si[0] - (si[1] / si[0]) * (si[1] / si[0]))) : 0;
+        float sdOut = so[0] > 0 ? sqrtf(std::max(0.0, so[2] / so[0] - (so[1] / so[0]) * (so[1] / so[0]))) : 0;
+        printf("  (faint pattern: ring texels %d, pale %d; back %d, reddish %d, white %d, brightness %.0f..%.0f; spread where the logo was %.1f (%.0f texels), round it %.1f)\n",
+               ring, ringPale, back, ghost, white, lmin, lmax, sdIn, si[0], sdOut);
+        ok(ring > 200 && ringPale < ring / 50, "...no pale ring where the halves meet (the photo's washed-out rim)");
+        ok(back > 500 && white < back / 200, "...no white arc of the studio's light on the back");
+        ok(back > 500 && ghost < back / 100, "...no ghost of the logo on the back");
+        ok(si[0] > 200 && sdIn > 0.5f * sdOut, "...nor a smooth patch of its shape: the marbling carries on there");
+        ok(varied, "...and the marbling is there");
     }
 
     // ---- a ball from a few photos of its sides (a seller's photos: the Storm Lucid's four, on a blanket): each photo

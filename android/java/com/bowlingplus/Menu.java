@@ -213,21 +213,9 @@ public final class Menu {
         findBall.setOnClickListener(v -> findBall(a));
         LinearLayout findRow = UiKit.row(c, true);
         findRow.addView(findBall);
-        // Ready-made balls (checked, come out right): a dropdown of them
+        // Ready-made balls (checked, come out right): a list of them, the same kind as Find a ball's
         Button readyMade = UiKit.button(c, "Ready-made balls \u25BE", false, true);
-        readyMade.setOnClickListener(v -> {
-            try {
-                final org.json.JSONArray ps = new org.json.JSONArray(N.call("ballPresets", ""));
-                android.widget.PopupMenu pm = new android.widget.PopupMenu(c, v);
-                for (int i = 0; i < ps.length(); i++) pm.getMenu().add(0, i, i, ps.getJSONObject(i).optString("name"));
-                pm.setOnMenuItemClickListener(item -> {
-                    String u = ps.optJSONObject(item.getItemId()) == null ? "" : ps.optJSONObject(item.getItemId()).optString("url");
-                    if (!u.isEmpty()) { ballField.setText(u); importBall(u); }
-                    return true;
-                });
-                pm.show();
-            } catch (Throwable ignored) {}
-        });
+        readyMade.setOnClickListener(v -> readyMade(a));
         findRow.addView(readyMade, mlH(c, 6));
         ballStatus = UiKit.label(c, "Find a ball by its maker, type its name, or paste the link to its page on its maker's site (Storm, Roto Grip, 900 Global, Hammer, Brunswick, DV8, Radical, Track, Ebonite, Motiv...). BowlingPlus reads its spec sheet, works out the Hook, Length and grit the game would give it, and makes its look from the photo (or Storm's 360\u00B0 view). The ball you pick takes one slot in your arsenal in Practice only, kept on this phone, never on the game's server.", 12, UiKit.dim(0.55f), false);
         ballRackLabel = UiKit.label(c, "", 12, UiKit.ACCENT, true);
@@ -965,7 +953,27 @@ public final class Menu {
         BP.UI.postDelayed(() -> b.setText(reset), 2500);
     }
 
-    // ---- "Find a ball": the maker, then the ball (the built-in list, BFBallBrandsJson / BFBallFindJson), then the import
+    // ---- "Find a ball": the maker, then the ball (the built-in list, BFBallBrandsJson / BFBallFindJson), then the import;
+    // and the ready-made balls
+
+    // The ready-made balls as a list to pick from (the same kind as Find a ball's): picked, imported like its link.
+    static void readyMade(final Activity a) {
+        try {
+            final org.json.JSONArray ps = new org.json.JSONArray(N.call("ballPresets", ""));
+            if (ps.length() == 0) return;
+            String[] titles = new String[ps.length()];
+            for (int i = 0; i < ps.length(); i++) titles[i] = ps.getJSONObject(i).optString("name");
+            new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Ready-made balls")
+                    .setItems(titles, (dlg, which) -> {
+                        String u = ps.optJSONObject(which) == null ? "" : ps.optJSONObject(which).optString("url");
+                        if (!u.isEmpty()) { ballField.setText(u); importBall(u); }
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        } catch (Throwable ignored) {}
+    }
+
     static void findBall(final Activity a) {
         try {
             final org.json.JSONArray brands = new org.json.JSONArray(N.call("ballBrands", ""));

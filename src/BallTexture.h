@@ -749,6 +749,125 @@ inline void BPBlurMasked(std::vector<float> &v, int ch, const std::vector<float>
     }
 }
 
+// A nearly one-colour ball whose faint pattern is kept (a ready-made ball checked so: Venom Shock's marbling), from
+// its photo (L from BPBallLookFrom on it): the clean picture becomes the cover's colour times the photo's fine detail
+// (each pixel against the photo round it within about a twelfth of the ball), so the photo's broad light needn't be
+// evened (evening it round a bright logo left a dark halo). The studio's white light (greyer and brighter than round
+// it) and the logo with a margin round it are left out and take the pattern from beside them (blended at their edge),
+// and the detail fades out towards the rim, seen edge-on and washed out. (The back is the front
+// seen through the ball: these showed there as a pale ring, a white arc and a ghost of the logo.)
+inline void BPBallLookFaint(const BPImage &photo, BPBallLook &L) {
+    const int n = L.n;
+    BPImage w;
+    std::vector<uint8_t> in;
+    if (n <= 0 || !BPBallDiscEven(photo, n, w, in, false)) return;
+    const size_t N = (size_t)n * n;
+    const float half = n * 0.5f;
+    auto sat = [](const float *p) { float mx = std::max(p[0], std::max(p[1], p[2])); return mx > 1 ? (mx - std::min(p[0], std::min(p[1], p[2]))) / mx : 0.f; };
+    auto lum = [](const float *p) { return 0.299f * p[0] + 0.587f * p[1] + 0.114f * p[2]; };
+    const float cov[3] = { (float)L.color[0], (float)L.color[1], (float)L.color[2] };
+    const float satC = sat(cov);
+    std::vector<uint8_t> hole(N, 0);   // the logo, a margin round it, then the studio's light
+    const int mr = std::max(3, n / 64), wr = std::max(3, n / 64);
+    auto disc = [&](int x, int y, int r) {
+        for (int yy = std::max(0, y - r); yy <= std::min(n - 1, y + r); yy++)
+            for (int xx = std::max(0, x - r); xx <= std::min(n - 1, x + r); xx++)
+                if ((xx - x) * (xx - x) + (yy - y) * (yy - y) <= r * r) hole[(size_t)yy * n + xx] = 1;
+    };
+    for (int y = 0; y < n; y++)
+        for (int x = 0; x < n; x++) {
+            size_t i = (size_t)y * n + x;
+            float dx = (x + 0.5f - half) / half, dy = (y + 0.5f - half) / half;
+            if (dx * dx + dy * dy > 0.94f) in[i] = 0;
+            if (L.logo.w == n && L.logo.at(x, y)[3]) disc(x, y, mr);
+        }
+    std::vector<float> v(N * 3), wt(N, 0), base;
+    for (size_t i = 0; i < N; i++)
+        for (int c = 0; c < 3; c++) v[i * 3 + c] = w.px[i * 4 + c];
+    for (int pass = 0; pass < 2; pass++) {   // the second time without the studio's light found the first
+        for (size_t i = 0; i < N; i++) wt[i] = in[i] && !hole[i] ? 1.f : 0.f;
+        base = v;
+        BPBlurMasked(base, 3, wt, n, n, std::max(3, n / 12));
+        if (pass || satC < 0.25f) break;   // (a grey cover: white light can't be told from it)
+        std::vector<uint8_t> white(N, 0);
+        for (size_t i = 0; i < N; i++)
+            white[i] = in[i] && !hole[i] && sat(&v[i * 3]) < 0.8f * std::max(sat(&base[i * 3]), 0.8f * satC) && lum(&v[i * 3]) > 1.08f * lum(&base[i * 3]);
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+                if (white[(size_t)y * n + x]) disc(x, y, wr);
+    }
+    std::vector<float> det(N * 3, 1);   // the fine detail: this pixel against round it
+    for (size_t i = 0; i < N; i++)
+        if (wt[i] > 0)
+            for (int c = 0; c < 3; c++) det[i * 3 + c] = std::min(1.6f, std::max(0.5f, (v[i * 3 + c] + 2) / (base[i * 3 + c] + 2)));
+    // a hole: the pattern copied from beside it, all of it shifted the same way (the way that finds the most
+    // pattern), blended at its edge into what's just outside it, so the pattern runs on without a seam
+    std::vector<float> fill(N * 3, 1), near = det;
+    BPBlurMasked(near, 3, wt, n, n, 6);
+    std::vector<float> dist(N, 0);   // how far into the hole (pixels; chamfer)
+    for (size_t i = 0; i < N; i++) dist[i] = hole[i] && in[i] ? 1e9f : 0;
+    for (int pass = 0; pass < 2; pass++)
+        for (int k = 0; k < n * n; k++) {
+            int i = pass ? n * n - 1 - k : k, x = i % n, y = i / n, sg = pass ? 1 : -1;
+            if (dist[i] == 0) continue;
+            const int nb[4][2] = { { sg, 0 }, { 0, sg }, { sg, sg }, { -sg, sg } };
+            for (auto &o : nb) {
+                int xx = x + o[0], yy = y + o[1];
+                if (xx < 0 || yy < 0 || xx >= n || yy >= n) continue;
+                dist[i] = std::min(dist[i], dist[(size_t)yy * n + xx] + (o[0] && o[1] ? 1.41f : 1.f));
+            }
+        }
+    std::vector<int> comp(N, -1), stack, pix;
+    for (size_t s0 = 0; s0 < N; s0++) {
+        if (!(hole[s0] && in[s0]) || comp[s0] >= 0) continue;
+        pix.clear(); stack.assign(1, (int)s0); comp[s0] = (int)s0;
+        int x0 = n, y0 = n, x1 = -1, y1 = -1;
+        while (!stack.empty()) {
+            int i = stack.back(); stack.pop_back(); pix.push_back(i);
+            int x = i % n, y = i / n;
+            x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
+            for (int oy = -1; oy <= 1; oy++)
+                for (int ox = -1; ox <= 1; ox++) {
+                    int xx = x + ox, yy = y + oy;
+                    if (xx < 0 || yy < 0 || xx >= n || yy >= n) continue;
+                    size_t j = (size_t)yy * n + xx;
+                    if (hole[j] && in[j] && comp[j] < 0) { comp[j] = (int)s0; stack.push_back((int)j); }
+                }
+        }
+        int bw = x1 - x0 + 5, bh = y1 - y0 + 5, best = -1, sx = 0, sy = 0;
+        const int cand[12][2] = { { bw, 0 }, { -bw, 0 }, { 0, bh }, { 0, -bh }, { bw, bh }, { -bw, -bh }, { bw, -bh }, { -bw, bh },
+                                  { bw / 2, 0 }, { -bw / 2, 0 }, { 0, bh / 2 }, { 0, -bh / 2 } };
+        for (auto &c : cand) {
+            int score = 0;
+            for (int i : pix) {
+                int xx = i % n + c[0], yy = i / n + c[1];
+                score += xx >= 0 && yy >= 0 && xx < n && yy < n && wt[(size_t)yy * n + xx] > 0;
+            }
+            if (score > best) { best = score; sx = c[0]; sy = c[1]; }
+        }
+        for (int i : pix) {
+            int xx = i % n + sx, yy = i / n + sy;
+            bool okd = xx >= 0 && yy >= 0 && xx < n && yy < n && wt[(size_t)yy * n + xx] > 0;
+            float a = std::min(1.f, std::max(0.f, (dist[i] - 1) / 5));   // 0 at the edge: what's just outside
+            for (int c = 0; c < 3; c++) {
+                float edge = near[(size_t)i * 3 + c] > 0 ? near[(size_t)i * 3 + c] : 1.f;
+                float copy = okd ? det[((size_t)yy * n + xx) * 3 + c] : 1.f;
+                fill[(size_t)i * 3 + c] = edge + a * (copy - edge);
+            }
+        }
+    }
+    L.clean.make(n, n);
+    for (size_t i = 0; i < N; i++) {
+        uint8_t *p = &L.clean.px[i * 4];
+        float dx = ((int)(i % n) + 0.5f - half) / half, dy = ((int)(i / n) + 0.5f - half) / half;
+        float rim = std::min(1.f, std::max(0.f, (0.85f - sqrtf(dx * dx + dy * dy)) / 0.2f));
+        const float *d = hole[i] ? &fill[i * 3] : &det[i * 3];
+        for (int c = 0; c < 3; c++) p[c] = (uint8_t)std::min(255.f, std::max(0.f, cov[c] * (1 + rim * (d[c] - 1)) + 0.5f));
+        p[3] = 255;
+    }
+    L.solid = false;
+}
+
 // A photo's ball as an n x n picture of the cover's own colours (0..1), split into its broad colour (lo) and its fine
 // pattern (hi), and how much of each place is a reflection (spec, 0..1); ref: its typical brightness. The photo's
 // light (a smooth fit of the log brightness against how squarely each place faces the camera and where it is,
