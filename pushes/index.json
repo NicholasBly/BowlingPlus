@@ -1,5 +1,26 @@
 [
 {
+"id": "202612130257-16416f2",
+"branch": "test",
+"date": "2026-12-13T02:57:29Z",
+"before": "7b96fe96a121949bf16920e35272b9432a78b17c",
+"after": "16416f2371f47018c99ba36a1e8c1b319401e3dd",
+"commits": [
+{
+"sha": "16416f2371f47018c99ba36a1e8c1b319401e3dd",
+"subject": "AGENTS.md: the game replaces its own data (2.0.1's freeze); Android pop-ups dim the menu behind them more"
+}
+],
+"badges": {},
+"summary": {
+"files": 3,
+"added": 12,
+"removed": 2,
+"features": 0,
+"other": 3
+}
+},
+{
 "id": "202612130233-7b96fe9",
 "branch": "test",
 "date": "2026-12-13T02:33:14Z",
