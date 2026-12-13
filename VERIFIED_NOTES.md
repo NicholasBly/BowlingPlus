@@ -962,6 +962,18 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   frames with the cameras the computer fitted (5.2 radii / -3.8 degrees / outline 0.999, frames apart 7.0; 5.0 / -4.1
   / 0.994, 2.8), the menu preview with each logo once and sharp and no grey circle, the ball in use on the rack; the
   live store gave 284 names. Ion Max Pearl took about 23 s on the emulator's translated ARM code, pictures included.
+- **[files, December 2026: `tools/dev/balls/ball_holes.py`, research run 49135773654] The 3D ball's grip and pin are
+  their own meshes**, siblings of `bowling_ball` under every ball renderer (the rack's `SelectionBalls/Balls/ballN`,
+  `BallRenderersAll/BallRenderers/ball` and its mirror, `BallRenderersOutOfTheTube/ball`, `Ball1/ball`, `Ball/`), at the
+  ball's centre with the same rotation: `ball_holes` (`BALL_THUMBS_1998`), `ball_holes_thumbs` (the coloured inserts,
+  `BALL_THUMBS_COLORED_1998`), `ball_holes_thumbs_one` (the thumb's, turned -90 degrees about x in some trees),
+  `cut_holes` (`BALL_THUMBS_UP_1999`), and the pin, `ball_pin1` (50 vertices) / `ball_pin2` (100), material
+  `07 - Default`. `bowling_ball` itself is a plain sphere (580 vertices, all at 0.1080). In the ball mesh's frame (the
+  OBJ frame of `BPBallDirAt`): **the pin at (0, 0, 1)**; the two finger holes toward about (+-0.21, -0.17, 0.96), their
+  middle about 10 degrees from the pin; the thumb toward (0.00, 0.91, 0.42), about 65 degrees from the pin the other way.
+  So every ball is drawn pin down, the pin just under the fingers on the thumb's side, the same on every ball. The
+  game's ball sheets paint no pin of their own (no strong small dot in any of 209 halves). A custom ball's photo front
+  (`kCbFront` (0, 0, -1)) is opposite the grip; 2.0.1's Venom Shock back photo, at +z, put Motiv's logo under it.
 - **[files, 1.907] The 3D ball's material**: every renderer drawing the mesh `bowling_ball` uses `cmyk_2_cubemaped`,
   shader **Legacy Shaders/Reflective/Diffuse** (`_Color` white, `_ReflectColor` (0.25, 0.25, 0.25), a `_Cube`), one
   `ball8_tex_dif_M` (Mobile/Diffuse 2040) and one `cmyk_2` (Mobile/Diffuse). In Reflective/Diffuse the cubemap's
