@@ -212,7 +212,7 @@ sleep 4
 shot store-put-back 640
 sleep 12
 shot store-put-back-16s 640
-expectbp keep.board.*|.ball.[0-9] 60 a ball is in the hand for the throw after the store's rebuild (else no throw happens and the next check means nothing)
+expectbp keep.board.*|.ball.[0-9][0-9]*.(spots 60 a ball is in the hand for the throw after the store's rebuild (else no throw happens and the next check means nothing)
 swipe 120 430 120 150 350 throw-after-put-back
 nolog getCenterMass 12 the custom ball rolls once it's put back in the store (no getCenterMass errors)
 shot after-put-back-12s 640
@@ -242,7 +242,7 @@ expectbp in.use.2.(Zero.Mercy.Tour).in.the.arsenal 240 the custom ball is back i
 tap 105 265 custom-ball-after-background
 sleep 20
 shot custom-ball-after-background 640
-expectbp keep.board.*|.ball.[0-9] 60 a ball is in the hand for the throw after the background (else no throw happens and the next check means nothing)
+expectbp keep.board.*|.ball.[0-9][0-9]*.(spots 60 a ball is in the hand for the throw after the background (else no throw happens and the next check means nothing)
 swipe 120 430 120 150 350 throw-after-background
 nolog getCenterMass 12 the custom ball rolls after the game came back from the background
 sleep 2
