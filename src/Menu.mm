@@ -1299,9 +1299,7 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
 - (void)backupTapped {
     NSString *path = BFWriteBackup();
     if (!path) {
-        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Backup failed" message:@"Couldn't write the backup file." preferredStyle:UIAlertControllerStyleAlert];
-        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-        [TopController() presentViewController:a animated:YES completion:nil];
+        BFConfirm(@"Backup failed", @"Couldn't write the backup file.", nil, nil);
         return;
     }
     NSURL *url = [NSURL fileURLWithPath:path];
@@ -1331,27 +1329,18 @@ static NSString *const kArsKeys[7] = { @"Original", @"Name", @"Power", @"Hook", 
 }
 // Tap the spin number: type the rpm a full-spin throw should have, or a multiplier (src/SpinInput.h reads it).
 - (void)spinTyped {
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Ball spin"
-        message:@"The rpm for a full-spin throw (the game's max is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm."
-        preferredStyle:UIAlertControllerStyleAlert];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *f) {
-        f.placeholder = @"e.g. 450";
-        f.text = [NSString stringWithFormat:@"%d", BPSpinRpm(gBF.spinMult)];
-        f.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
-        f.clearButtonMode = UITextFieldViewModeWhileEditing;
-    }];
-    __weak UIAlertController *wa = a;
-    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Set" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+    __weak BFMenu *weak = self;
+    BFAskText(@"Ball spin", @"The rpm for a full-spin throw (the game's max is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm.",
+              @"e.g. 450", [NSString stringWithFormat:@"%d", BPSpinRpm(gBF.spinMult)], @"Set", ^(NSString *text) {
+        BFMenu *me = weak;
         float m = 0;
-        if (!BPSpinFromText(wa.textFields.firstObject.text.UTF8String, &m)) return;   // not a number: nothing changes
+        if (!me || !BPSpinFromText(text.UTF8String, &m)) return;   // not a number: nothing changes
         gBF.spinMult = m;
-        self.spinSlider.value = fminf(fmaxf(m, 0.5f), BF_MAX_SPIN);
-        [self updateSpeedLabel];
+        me.spinSlider.value = fminf(fmaxf(m, 0.5f), BF_MAX_SPIN);
+        [me updateSpeedLabel];
         BFSaveConfig();
         BFLog(@"ball spin typed: %.3fx (%d rpm)", m, BPSpinRpm(m));
-    }]];
-    [TopController() presentViewController:a animated:YES completion:nil];
+    });
 }
 - (void)spinReset {
     gBF.spinMult = 1.0f;
@@ -1571,6 +1560,7 @@ static NSArray *BallJson(const Str &s) {
         }
         say([NSString stringWithFormat:@"Added %@%@: %@. It's the ball in use: it joins your arsenal in Practice.", b[@"name"],
              [b[@"turntable"] boolValue] ? @" (from its 360\u00B0 view)"
+             : [b[@"frontBack"] boolValue] ? @" (from photos of its front and back)"
              : [b[@"views"] intValue] ? [NSString stringWithFormat:@" (from %d photos of its sides)", [b[@"views"] intValue]] : @"", b[@"line"]], YES);
         if ([b[@"rgAsk"] boolValue])   // no RG / differential on the page, or a light ball's: ask for the 15 lb ones
             dispatch_async(dispatch_get_main_queue(), ^{ [weak askRgFor:[b[@"id"] intValue] name:b[@"name"] rg:[b[@"rg"] floatValue] diff:[b[@"diff"] floatValue] why:b[@"rgWhy"]]; });
@@ -1936,15 +1926,12 @@ static UIViewController *TopController(void) {
 }
 
 - (void)skipTutorialTapped {
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Skip the tutorial?"
-        message:@"This uses the game's own skip function: the tutorial gets marked as done and you go to the main screen, where you can log in to your account."
-        preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Skip" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+    BFConfirm(@"Skip the tutorial?",
+              @"This uses the game's own skip function: the tutorial gets marked as done and you go to the main screen, where you can log in to your account.",
+              @"Skip", ^{
         [self setSkipVisible:NO];      // gone right away; the game won't show it again this session
         BFRequestSkipTutorial();
-    }]];
-    [TopController() presentViewController:a animated:YES completion:nil];
+    });
 }
 
 - (void)showPickerWithMask:(uint16_t)mask oneShot:(BOOL)oneShot {

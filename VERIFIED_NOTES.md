@@ -998,6 +998,10 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   (bowlingball.com); the seller's box label of the 15 lb ball (part BBMTLU15L) shows the same three numbers.
 - **[web, December 2026]** Hammer's store (Shopify) answers 403 to GitHub's machines for every page and its product
   list (the pipeline and the emulator trial); it served them earlier the same month and serves phones.
+- **[web, December 2026: CI]** bowling.com's product photos load for scripts (`cdn-images.bowling.com/productimages/
+  <slug>-<n>.jpg`, 900 x 901, a white background; the page names them MAIN, CORE and BACK). Motiv Venom Shock: 20401
+  the front (the snake and VENOM, orange), 20402 the back (Motiv's M in orange, MOTIV in green): the real ball has
+  Motiv's logo on its back. The two are one studio shoot (the same framing and light). BowlerX's copies don't load.
 
 ## 12. Not verified yet
 

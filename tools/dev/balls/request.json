@@ -1,12 +1,9 @@
 {
- "why": "Venom Shock: more photos of its sides (bowling.com's back image, BowlerX's second image) for the pattern all round",
- "links": [],
+ "why": "Ready-made balls: the menu's four (Hammer's two are blocked from this machine: 403)",
+ "links": [
+  "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html",
+  "https://www.bowlingball.com/products/bowling-balls/storm/10588/lucid.html"
+ ],
  "log_frames": 0,
- "catalog": false,
- "probe": [
-  {"image": "https://cdn-images.bowling.com/productimages/motiv-venom-shock-bowling-ball-20402.jpg", "name": "bowlingcom-back", "size": 900},
-  {"image": "https://cdn-images.bowling.com/productimages/motiv-venom-shock-bowling-ball-20401.jpg", "name": "bowlingcom-main", "size": 900},
-  {"image": "https://www.bowlerx.com/wp-content/uploads/2017/09/shock.png", "name": "bowlerx-shock", "size": 900},
-  {"image": "https://www.bowlerx.com/wp-content/uploads/2017/01/Motiv-Venom-Shock-Bowling-Ball.png", "name": "bowlerx-main", "size": 900}
- ]
+ "catalog": false
 }

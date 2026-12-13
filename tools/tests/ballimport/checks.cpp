@@ -395,6 +395,25 @@ int main() {
         ok(sane, "...four photos of its sides, a quarter turn apart, each with where the ball is");
         ok(vs.size() == 4 && vs[3].erase.size() == 1, "...the pin the fourth photo shares with the second painted out there");
         ok(lu && lu->photo && Str(lu->photo).compare(0, 8, "https://") == 0, "...and one photo to fall back on");
+        // Venom Shock: its page is read (Motiv's numbers and photo), plus bowling.com's photos of its front and back
+        const BPReadyMade *vn = BPReadyMadeFor("https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html");
+        BPBallSpec vspec;
+        std::vector<Str> vurls;
+        std::vector<BPBallView> vv = vn ? BPReadyMadeViews(*vn, vurls) : std::vector<BPBallView>();
+        ok(vn && vn->pattern && !BPReadyMadeSpec(*vn, vspec), "Motiv Venom Shock: its page is read, its faint pattern kept");
+        ok(vv.size() == 2 && vurls.size() == 2 && fabsf(vv[0].yaw) < 1 && fabsf(vv[1].yaw - 180) < 1 &&
+           vurls[0].find("cdn-images.bowling.com") != Str::npos && vurls[1].find("cdn-images.bowling.com") != Str::npos &&
+           vv[0].r > 0.4f && vv[1].r > 0.4f, "...and photos of its front and back (bowling.com's, a half turn apart)");
+        {   // the page's parse hands them to the phone to fetch (frameUrls, frames), as a ready-made ball's own photos
+            std::vector<BPBallView> got;
+            Json pj = Json::Obj();
+            int n = BPReadyMadeViewsInto("https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html", pj, got);
+            ok(n == 2 && got.size() == 2 && pj["frameUrls"].items().size() == 2 && pj["frames"].i() == 2,
+               "...which the page's parse hands to the phone to fetch");
+            Json none = Json::Obj();
+            ok(BPReadyMadeViewsInto("https://hammerbowling.com/products/zero-mercy-tour", none, got) == 0 && got.empty() && none["frameUrls"].items().empty(),
+               "...and a link with no photos of its own, none");
+        }
         for (const BPReadyMade &r : kBPReadyMade) {
             if (r.spec) continue;
             ok(Str(r.url).compare(0, 8, "https://") == 0, "a link ready-made is a web address");

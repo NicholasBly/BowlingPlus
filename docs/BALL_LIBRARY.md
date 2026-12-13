@@ -137,6 +137,8 @@ the list that already worked, so they still do.
 - Hammer's store answers 403 to the pipeline's machine and the emulator trial's (December 2026: a block on cloud
   machines; phones get the pages), so Hammer balls can't be checked there now.
 - A single product photo's studio highlight is kept on a ball made from it, mirrored onto the back, except on a ball kept for its faint pattern (`BPBallLookFaint`: Venom Shock), where white light greyer than the cover is left out and only a coloured reflection might stay.
+- A ball kept for its faint pattern has it wrapped all round (`BPBallPatternAround`): the sides show the photos' pattern turned a quarter, so the same swirls can be seen twice on the ball if you look for them.
+- A ball whose page is read can carry photos of its front and back as well (`views` in `src/BallReadyMade.h`, yaw 0 and 180; Venom Shock's are bowling.com's): each half of the ball shows its own photo and logos (`BPBallLookFrontBack`). Both photos should be from one studio shoot (the same light and framing).
 
 - A ball whose colours differ by ring (a top half one colour, the bottom another) comes out more even than it is
   from a 360 view: the light is taken out per ring.

@@ -245,12 +245,14 @@ Str BFBallParse(const Str &url, const Str &body) {
         j.set("weightsUrl", BPStormWeightsUrl(s));
         j.set("weightsBody", BPStormWeightsBody(s));
     }
+    std::vector<BPBallView> views;   // a ready-made ball whose page is read can have photos of its own (Venom Shock's front and back)
+    if (ok && s.spinBase.empty() && !BPReadyMadeViewsInto(url, j, views)) BPReadyMadeViewsInto(s.url, j, views);
     std::lock_guard<std::mutex> g(sCbMx);
     sCbPending = s;
     sCbHavePending = ok;
     sCbFrames = BPBallTurntable();
     sCbFramesWanted = 0;
-    sCbViews.clear();
+    sCbViews = views;
     return j.Dump();
 }
 
@@ -261,8 +263,9 @@ Str BFBallReadyMade(const Str &url) {
     const BPReadyMade *r = BPReadyMadeFor(url);
     BPBallSpec s;
     if (!r || !BPReadyMadeSpec(*r, s)) return Str();
-    std::vector<Str> urls;
-    std::vector<BPBallView> views = BPReadyMadeViews(*r, urls);
+    std::vector<BPBallView> views;
+    Json fj = Json::Obj();
+    int nViews = BPReadyMadeViewsInto(url, fj, views);
     bool ok = true;
     {
         std::lock_guard<std::mutex> g(sCbMx);
@@ -274,17 +277,15 @@ Str BFBallReadyMade(const Str &url) {
     j.set("error", s.error);
     j.set("image", s.image);
     j.set("spin", "");
-    Json fl = Json::Arr();
-    for (const Str &u : urls) fl.push(Json::Str_(u));
-    j.set("frameUrls", fl);
-    j.set("frames", (int)urls.size());
+    j.set("frameUrls", nViews ? fj["frameUrls"] : Json::Arr());
+    j.set("frames", nViews);
     std::lock_guard<std::mutex> g(sCbMx);
     sCbPending = s;
     sCbHavePending = ok;
     sCbFrames = BPBallTurntable();
     sCbFramesWanted = 0;
     sCbViews = views;
-    BFLog("custom ball import: %s ready-made (its own numbers, %d photos to fetch)", r->name, (int)urls.size());
+    BFLog("custom ball import: %s ready-made (its own numbers, %d photos to fetch)", r->name, nViews);
     return j.Dump();
 }
 
@@ -383,17 +384,19 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h) {
     }
     int viewsCame = 0;
     for (const BPBallView &v : views) viewsCame += v.photo.w > 0;
-    bool fromViews = viewsCame >= 2;   // a ready-made ball's sides (one alone: its fallback photo is the better ball)
+    BPBallLook look;
+    // a ball kept for its faint pattern with photos of its front and back (Venom Shock): each half its own photo
+    bool frontBack = BPReadyMadePattern(s.url) && BPBallLookFrontBack(views, look);
+    bool fromViews = viewsCame >= 2 && !frontBack;   // a ready-made ball's sides (one alone: its fallback photo is the better ball)
     BPImage photo;
     if (rgba && w > 16 && h > 16 && (size_t)w * h <= 4096u * 4096u) {
         photo.make(w, h);
         memcpy(photo.px.data(), rgba, photo.px.size());
     }
-    bool turn = !fromViews && wanted > 0 && (int)frames.frames.size() >= wanted * 9 / 10;   // a frame or two missing is fine
-    BPBallLook look;
-    bool havePhoto = photo.w > 0 && BPBallLookFrom(photo, look);
-    if (havePhoto && look.solid && BPReadyMadePattern(s.url)) BPBallLookFaint(photo, look);   // checked: its faint pattern kept
-    if (!turn && !havePhoto && !fromViews) {
+    bool turn = !fromViews && !frontBack && wanted > 0 && (int)frames.frames.size() >= wanted * 9 / 10;   // a frame or two missing is fine
+    bool havePhoto = photo.w > 0 && (frontBack || BPBallLookFrom(photo, look));
+    if (havePhoto && !frontBack && look.solid && BPReadyMadePattern(s.url)) BPBallLookFaint(photo, look);   // checked: its faint pattern kept
+    if (!turn && !havePhoto && !fromViews && !frontBack) {
         j.set("ok", Json::Bool_(false));
         j.set("error", "couldn't find the ball in its picture");
         return j.Dump();
@@ -403,7 +406,7 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h) {
                   : turn ? BPBallSheetFromTurntable(frames, kCbFront, kCbUp, false) : BPBallSheet(look, kCbFront, kCbUp, false);
     BPSheetSetShine(sheet, BPBallShine(s));   // a sanded ball doesn't mirror the lanes like a polished one
     BPImage icon = havePhoto ? BPBallIcon(photo) : BPImage();
-    if (!icon.w && fromViews)   // no fallback photo: the first side's ball, from its outline
+    if (!icon.w && (fromViews || frontBack))   // no fallback photo: the first side's ball, from its outline
         for (const BPBallView &v : views)
             if (v.photo.w) { icon = BPBallIconAt(v.photo, v.cx * v.photo.w, v.cy * v.photo.h, v.r * v.photo.w); break; }
     std::vector<uint8_t> ip = icon.w ? BPPngRGBA(icon.px.data(), icon.w, icon.h) : std::vector<uint8_t>();
@@ -447,12 +450,14 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h) {
     j.set("id", id);
     j.set("solid", Json::Bool_(!turn && look.solid));
     j.set("turntable", Json::Bool_(turn));
-    j.set("views", fromViews ? viewsCame : 0);
+    j.set("views", fromViews || frontBack ? viewsCame : 0);
+    j.set("frontBack", Json::Bool_(frontBack));
     j.set("shine", BPBallShine(s));
     BFLog("custom ball %d: %s (%s), %s; look: %s", id, e.spec.name.c_str(), e.spec.brand.c_str(), CbSummary(e.spec, e.game)["line"].str().c_str(),
           turn ? Fmt("turntable, %d frames, camera %.1f radii away, %.1f deg up, outline %.3f, frames apart %.1f", (int)frames.frames.size(),
                      frames.cam.dist, frames.cam.elev * 57.29578f, frames.cam.scale, apart).c_str()
-               : fromViews ? Fmt("%d photos of its sides (of %d)", viewsCame, (int)views.size()).c_str() : look.solid ? "one colour" : "pattern");
+               : fromViews ? Fmt("%d photos of its sides (of %d)", viewsCame, (int)views.size()).c_str()
+               : frontBack ? "pattern, photos of its front and back" : look.solid ? "one colour" : "pattern");
     return j.Dump();
 }
 

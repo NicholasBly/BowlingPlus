@@ -13,6 +13,11 @@
 #   launch                    start the game
 #   waitui <text> <s>         wait for a button (name or label, a grep pattern: \| for or)
 #   when <text> <step...>     the step only if the last bp answer has the text; unless: only if it doesn't
+#   background <s>            the game to the background (Home) for <s> s, then back (a player switching apps)
+#   nolog <text> <s> [what]   a check: no new <text> in the game's log for <s> s (e.g. getCenterMass: a ball stuck)
+#   expect <text> <what...>   a check: the last bp answer has <text>
+#   (checks print "===== CHECK ok|FAIL", a failed one is also a warning on the run's page; all listed at the end)
+#   bp press <text>           presses BowlingPlus's own button (menu, panels) whose text has <text>
 
 # Before it starts: the tutorial marked done (what the game's own SkipTutorial saves: TutorialComplete, and the game
 # mode out of the tutorial's 5), so it should start past the tutorial's lane.
@@ -54,6 +59,21 @@ shot after-close 640
 bp menu 0
 sleep 4
 shot menu-play 640
+# 2.0.1: the menu's pop-ups in the menu's own look (not the system's dialogs): Ready-made balls, Find a ball, a
+# maker's list with its box; each closed by its Cancel
+bp press Ready-made balls
+sleep 3
+shot popup-ready-made 640
+expect pressed the Ready-made balls button is on the menu
+bp press Cancel
+bp press Find a ball
+sleep 3
+shot popup-find-a-ball 640
+bp press Motiv
+sleep 4
+shot popup-motiv-balls 640
+expect pressed the Find a ball list has Motiv
+bp press Cancel
 bp menu close
 bp menu 3
 sleep 4
@@ -74,8 +94,8 @@ bp storeBalls
 # grey circle on the top or bottom).
 bp importBall https://hammerbowling.com/products/zero-mercy-solid
 bp importBall https://hammerbowling.com/products/zero-mercy-tour
-# 2.0.1 ready-made: Motiv Venom Shock (Motiv's own page: the 15 lb line, its first product photo, the bold logo once,
-# its faint marbling kept) and Storm Lucid by name (the built-in list gives bowlingball.com's link, a ready-made ball
+# 2.0.1 ready-made: Motiv Venom Shock (Motiv's own page: the 15 lb line; its look from bowling.com's photos of its
+# front and back, the log's "look: pattern, photos of its front and back": VENOM on the front, MOTIV on the back) and Storm Lucid by name (the built-in list gives bowlingball.com's link, a ready-made ball
 # with its own numbers: no page, its four side photos stitched; the log's "look: 4 photos of its sides (of 4)"). On
 # the trial's machine Hammer's store answers 403 (it blocks cloud machines), so the Zero Mercys above don't come and
 # these two take ids 1 and 2, as they did.
@@ -191,9 +211,21 @@ shot store-put-back 640
 sleep 12
 shot store-put-back-16s 640
 swipe 120 430 120 150 350 throw-after-put-back
-sleep 3
-shot after-put-back-3s 640
-sleep 4
-shot after-put-back-7s 640
+nolog getCenterMass 12 the custom ball rolls once it's put back in the store (no getCenterMass errors)
+shot after-put-back-12s 640
+bp debug
+expect its.store.[1-9] debug info counts the put-back
+
+# 2.0.1's lesson (the freeze came from what the game does coming back from the background, which this trial had never
+# done): the game in the background for 45 s and back, then the custom ball thrown. Offline here, so the game doesn't
+# reconnect; what it does on pausing and coming back runs all the same. The ball must roll.
+sleep 15
+background 45
+sleep 15
+shot after-background 640
+bp debug
+swipe 120 430 120 150 350 throw-after-background
+nolog getCenterMass 12 the custom ball rolls after the game came back from the background
+shot after-background-throw 640
 bp debug
 

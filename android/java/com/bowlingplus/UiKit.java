@@ -260,6 +260,108 @@ final class UiKit {
         return holder;
     }
 
+    // ---- the menu's pop-ups (the same as iOS's BFShowChoices, BFConfirm, BFAskText and BFAskNumbers in OilUI.mm):
+    // the menu's glass card over the game, a title and a dim line, cyan pills (filled: the current or main choice)
+    // and a grey Cancel. Not the system's dialogs, which don't look like the menu.
+    interface IntPick { void run(int index); }
+    interface TextsDone { void run(String[] values); }
+
+    static final class Sheet {
+        final Activity act;
+        final LinearLayout col;
+        FrameLayout overlay;
+        Sheet(Activity a, LinearLayout c) { act = a; col = c; }
+        void close() {
+            FrameLayout root = content(act);
+            if (root != null && overlay != null) root.removeView(overlay);
+            overlay = null;
+        }
+        // a pill that closes the sheet, then runs what it does
+        Button add(String title, boolean filled, Runnable r) {
+            Button b = button(act, title, filled, false);
+            b.setOnClickListener(v -> { close(); if (r != null) r.run(); });
+            col.addView(b, gap(act, 10));
+            return b;
+        }
+        Button cancel(String title) {
+            Button b = cancelPill(act, title);
+            b.setOnClickListener(v -> close());
+            col.addView(b, gap(act, 14));
+            return b;
+        }
+        void show(int gravity) { overlay = present(act, col, gravity, 430, null); }
+    }
+
+    static LinearLayout.LayoutParams gap(Context c, int topDp) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(c, topDp);
+        return p;
+    }
+
+    static Button cancelPill(Context c, String title) {
+        Button b = button(c, title, false, false);
+        b.setTextColor(Color.WHITE);
+        b.setBackground(round(dim(0.1f), 30, c));
+        return b;
+    }
+
+    static Sheet sheet(Activity a, String title, String subtitle) {
+        LinearLayout col = row(a, false);
+        TextView t = label(a, title, 19, Color.WHITE, true);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.addView(t, gap(a, 0));
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView st = label(a, subtitle, 12, dim(0.6f), false);
+            st.setGravity(Gravity.CENTER_HORIZONTAL);
+            col.addView(st, gap(a, 6));
+        }
+        return new Sheet(a, col);
+    }
+
+    // a list of choices, the current one (or none: -1) filled and ticked
+    static void choices(Activity a, String title, String subtitle, String[] titles, int current, IntPick picked) {
+        if (a == null) return;
+        Sheet sh = sheet(a, title, subtitle);
+        for (int i = 0; i < titles.length; i++) {
+            final int k = i;
+            sh.add(i == current ? titles[i] + "  \u2713" : titles[i], i == current, () -> { if (picked != null) picked.run(k); });
+        }
+        sh.cancel("Cancel");
+        sh.show(Gravity.CENTER);
+    }
+
+    // a question and its one action (a filled pill) and Cancel; with no action title, a message and OK
+    static void confirm(Activity a, String title, String message, String action, Runnable done) {
+        if (a == null) return;
+        Sheet sh = sheet(a, title, message);
+        if (action != null && !action.isEmpty()) sh.add(action, true, done);
+        sh.cancel(action != null && !action.isEmpty() ? "Cancel" : "OK");
+        sh.show(Gravity.CENTER);
+    }
+
+    // a few boxes to type in (at the top, the keyboard below); the action hands back what's in them, Cancel nothing
+    static void ask(Activity a, String title, String subtitle, String[] labels, String[] values, String[] hints, int inputType, String action, TextsDone done) {
+        if (a == null) return;
+        final Sheet sh = sheet(a, title, subtitle);
+        final EditText[] fs = new EditText[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            if (labels[i] != null && !labels[i].isEmpty()) sh.col.addView(label(a, labels[i], 13, dim(0.8f), true), gap(a, 10));
+            fs[i] = field(a, hints != null && i < hints.length ? hints[i] : "");
+            fs[i].setInputType(inputType);
+            if (values != null && i < values.length) fs[i].setText(values[i]);
+            fs[i].setSelectAllOnFocus(true);
+            sh.col.addView(fs[i], gap(a, 6));
+        }
+        sh.add(action, true, () -> {
+            String[] out = new String[fs.length];
+            for (int i = 0; i < fs.length; i++) out[i] = fs[i].getText().toString().replace(',', '.');
+            if (done != null) done.run(out);
+        });
+        sh.cancel("Cancel");
+        sh.show(Gravity.TOP);
+        if (fs.length > 0) fs[0].requestFocus();
+    }
+
     static void toast(Activity act, String text) {
         if (act == null) return;
         android.widget.Toast.makeText(act, text, android.widget.Toast.LENGTH_SHORT).show();

@@ -9,6 +9,11 @@
 // measured, the turns from the logos, since the photos don't share enough of the ball to be lined up by their
 // pattern). The phone fetches the photos itself: only links and numbers ship with BowlingPlus. If the photos stop
 // coming (an old listing's pictures can go), the build falls back on one product photo (bowlingball.com's).
+//
+// A ball whose page is read can carry photos too: Motiv's Venom Shock has bowling.com's of its front (the snake and
+// VENOM) and its back (Motiv's M and MOTIV), from one studio shoot (December 2026), so each half of the ball is its
+// own photo and the faint pattern runs all round between them (BPBallLookFrontBack); without them, Motiv's photo of
+// the front, seen through the ball on the back.
 #pragma once
 #include "BallImport.h"
 #include "BallTexture.h"
@@ -18,6 +23,7 @@ struct BPReadyMade {
     const char *url;     // its page: read like any link, unless spec is set (then: where its numbers are from)
     const char *spec;    // null, or its numbers (BPBallSpecJson's form)
     const char *views;   // null, or photos of its sides: [{url, cx, cy, r, yaw, pitch, roll, dist, erase: [[x, y, r]]}]
+                         // (a pattern ball's: its front and back, yaw 0 and 180)
     const char *photo;   // null, or one photo to fall back on (and the arsenal's picture)
     bool pattern;        // keep the cover's pattern though it reads as one colour (Venom Shock's faint marbling spreads
                          // as little as a one-colour ball's leftover light: 0.10, as Zero Mercy Tour's)
@@ -26,7 +32,10 @@ struct BPReadyMade {
 static const BPReadyMade kBPReadyMade[] = {
     { "Hammer Zero Mercy Solid", "https://hammerbowling.com/products/zero-mercy-solid", nullptr, nullptr, nullptr, false },
     { "Hammer Zero Mercy Tour", "https://hammerbowling.com/products/zero-mercy-tour", nullptr, nullptr, nullptr, false },
-    { "Motiv Venom Shock", "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html", nullptr, nullptr, nullptr, true },
+    { "Motiv Venom Shock", "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html", nullptr,
+      "[{\"url\": \"https://cdn-images.bowling.com/productimages/motiv-venom-shock-bowling-ball-20401.jpg\", \"cx\": 0.5, \"cy\": 0.5, \"r\": 0.499, \"yaw\": 0},"
+      " {\"url\": \"https://cdn-images.bowling.com/productimages/motiv-venom-shock-bowling-ball-20402.jpg\", \"cx\": 0.5, \"cy\": 0.502, \"r\": 0.496, \"yaw\": 180}]",
+      nullptr, true },
     { "Storm Lucid", "https://www.bowlingball.com/products/bowling-balls/storm/10588/lucid.html",
       "{\"brand\": \"Storm\", \"name\": \"Lucid\", \"coverstock\": \"ERG Pearl Reactive\", \"coverType\": \"Pearl Reactive\","
       " \"finish\": \"4000-grit Abralon\", \"core\": \"M.A.D. Core (asymmetric)\", \"flare\": \"6\\\"+ (High)\", \"lane\": \"Heavy\","
@@ -92,4 +101,19 @@ inline std::vector<BPBallView> BPReadyMadeViews(const BPReadyMade &r, std::vecto
         urls.push_back(e["url"].str());
     }
     return out;
+}
+
+// A ready-made ball's photos for a link (any ready-made, its page read or not): its views set in out, their links
+// into j as the phone fetches them (frameUrls; frames: how many). The number of photos (0: none, j untouched).
+inline int BPReadyMadeViewsInto(const Str &url, Json &j, std::vector<BPBallView> &out) {
+    out.clear();
+    const BPReadyMade *r = BPReadyMadeFor(url);
+    std::vector<Str> urls;
+    if (r) out = BPReadyMadeViews(*r, urls);
+    if (out.empty()) return 0;
+    Json fl = Json::Arr();
+    for (const Str &u : urls) fl.push(Json::Str_(u));
+    j.set("frameUrls", fl);
+    j.set("frames", (int)urls.size());
+    return (int)out.size();
 }

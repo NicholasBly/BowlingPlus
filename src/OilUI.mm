@@ -101,16 +101,22 @@ static UIView *OCard(void) {
     return c;
 }
 
-// a full-window dimmed layer with a scrolling card; returns the card's content stack
-static UIStackView *OSheet(UIView **overlayOut, UIView **cardOut, BOOL top) {
+// a full-window dimmed layer with a scrolling card; returns the card's content stack. menu: the BowlingPlus menu's
+// look (frosted glass with a cyan edge and glow, Theme.h) rather than the oil editor's dark panel
+static UIStackView *OSheetLook(UIView **overlayOut, UIView **cardOut, BOOL top, BOOL menu) {
     UIWindow *w = OHostWindow();
     UIView *overlay = [[UIView alloc] initWithFrame:w.bounds];
     overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    overlay.backgroundColor = [UIColor colorWithWhite:0 alpha:0.5];
+    overlay.backgroundColor = [UIColor colorWithWhite:0 alpha:menu ? 0.45 : 0.5];
     UIView *card = OCard();
+    if (menu) {
+        card.layer.borderWidth = 0;
+        BPFrost(card, 20);                           // (doesn't clip, for its glow: the scroll clips instead)
+    }
     [overlay addSubview:card];
     UIScrollView *scroll = [UIScrollView new];
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    if (menu) { scroll.layer.cornerRadius = 20; scroll.clipsToBounds = YES; }
     scroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
     scroll.alwaysBounceVertical = YES;
     [card addSubview:scroll];
@@ -143,6 +149,7 @@ static UIStackView *OSheet(UIView **overlayOut, UIView **cardOut, BOOL top) {
     if (cardOut) *cardOut = card;
     return stack;
 }
+static UIStackView *OSheet(UIView **overlayOut, UIView **cardOut, BOOL top) { return OSheetLook(overlayOut, cardOut, top, NO); }
 
 static void OPresent(UIView *overlay, UIView *card, BOOL fromTop) {
     UIWindow *w = OHostWindow();
@@ -186,18 +193,82 @@ static void OToast(NSString *text) {
 
 #pragma mark - our own choice panel (iOS pop-up menus don't open inside the game)
 
-// items: [{title, action (block), primary?, destructive?, confirm? (second tap needed)}]
-static void OChoose(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items) {
+// The menu's pieces for its pop-ups (Menu.mm draws the same): a cyan pill (filled: the current or main choice), the
+// grey pill Cancel, a title, a dim line under it and a dark rounded text box.
+static UIButton *OMenuButton(NSString *title, BOOL filled) {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    [b setTitle:title forState:UIControlStateNormal];
+    [b setTitleColor:filled ? UIColor.whiteColor : OAccent() forState:UIControlStateNormal];
+    b.titleLabel.font = OFont(15, UIFontWeightSemibold);
+    b.titleLabel.adjustsFontSizeToFitWidth = YES;
+    b.titleLabel.minimumScaleFactor = 0.7;
+    b.backgroundColor = filled ? OAccent() : UIColor.clearColor;
+    b.layer.cornerRadius = 20;
+    b.layer.borderWidth = filled ? 0 : 1;
+    b.layer.borderColor = OAccent().CGColor;
+    if (filled) BPGlow(b, 8, 0.5);
+    b.contentEdgeInsets = UIEdgeInsetsMake(10, 16, 10, 16);
+    return b;
+}
+static UIButton *OMenuCancel(NSString *title) {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    [b setTitle:title forState:UIControlStateNormal];
+    [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    b.titleLabel.font = OFont(15, UIFontWeightSemibold);
+    b.backgroundColor = ODim(0.1);
+    b.layer.cornerRadius = 20;
+    b.contentEdgeInsets = UIEdgeInsetsMake(10, 16, 10, 16);
+    return b;
+}
+static void OMenuHeader(UIStackView *stack, NSString *title, NSString *subtitle) {
+    UILabel *t = OLabel(title, 19, UIFontWeightSemibold, UIColor.whiteColor);
+    t.textAlignment = NSTextAlignmentCenter;
+    [stack addArrangedSubview:t];
+    if (subtitle.length) {
+        UILabel *s = OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.6));
+        s.textAlignment = NSTextAlignmentCenter;
+        [stack addArrangedSubview:s];
+    }
+}
+static UITextField *OMenuField(NSString *placeholder, NSString *text) {
+    UITextField *f = [UITextField new];
+    f.text = text ?: @"";
+    f.attributedPlaceholder = [[NSAttributedString alloc] initWithString:placeholder ?: @"" attributes:@{ NSForegroundColorAttributeName: ODim(0.35) }];
+    f.font = OFont(16, UIFontWeightRegular);
+    f.textColor = UIColor.whiteColor;
+    f.backgroundColor = [UIColor colorWithWhite:0 alpha:0.3];
+    f.layer.cornerRadius = 20;
+    f.layer.borderWidth = 1;
+    f.layer.borderColor = ODim(0.15).CGColor;
+    f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 14, 10)];
+    f.leftViewMode = UITextFieldViewModeAlways;
+    f.clearButtonMode = UITextFieldViewModeWhileEditing;
+    f.autocorrectionType = UITextAutocorrectionTypeNo;
+    f.keyboardAppearance = UIKeyboardAppearanceDark;
+    [f.heightAnchor constraintEqualToConstant:44].active = YES;
+    return f;
+}
+
+// items: [{title, action (block), primary?, destructive?, confirm? (second tap needed)}]. menu: the menu's look.
+static void OChooseLook(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items, BOOL menu) {
     UIView *overlay, *card;
-    UIStackView *stack = OSheet(&overlay, &card, NO);
+    UIStackView *stack = OSheetLook(&overlay, &card, NO, menu);
     if (!overlay) return;
-    [stack addArrangedSubview:OLabel(title, 19, UIFontWeightHeavy, UIColor.whiteColor)];
-    if (subtitle.length) [stack addArrangedSubview:OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.55))];
+    if (menu) OMenuHeader(stack, title, subtitle);
+    else {
+        [stack addArrangedSubview:OLabel(title, 19, UIFontWeightHeavy, UIColor.whiteColor)];
+        if (subtitle.length) [stack addArrangedSubview:OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.55))];
+    }
     __weak UIView *weakOverlay = overlay;
     for (NSDictionary *it in items) {
-        UIButton *b = OButton(it[@"title"], [it[@"primary"] boolValue], nil, nil);
-        b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-        if ([it[@"destructive"] boolValue]) [b setTitleColor:[UIColor colorWithRed:1 green:0.4 blue:0.35 alpha:1] forState:UIControlStateNormal];
+        BOOL primary = [it[@"primary"] boolValue], destructive = [it[@"destructive"] boolValue];
+        UIButton *b = menu ? OMenuButton(it[@"title"], primary) : OButton(it[@"title"], primary, nil, nil);
+        if (!menu) b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        if (destructive) {
+            UIColor *red = [UIColor colorWithRed:1 green:0.4 blue:0.35 alpha:1];
+            [b setTitleColor:red forState:UIControlStateNormal];
+            if (menu) b.layer.borderColor = red.CGColor;
+        }
         void (^action)(void) = it[@"action"];
         BOOL confirm = [it[@"confirm"] boolValue];
         __block BOOL armed = NO;
@@ -213,20 +284,29 @@ static void OChoose(NSString *title, NSString *subtitle, NSArray<NSDictionary *>
         }] forControlEvents:UIControlEventTouchUpInside];
         [stack addArrangedSubview:b];
     }
-    UIButton *cancel = OButton(@"Cancel", NO, nil, nil);
+    NSString *cancelTitle = items.count ? @"Cancel" : @"OK";
+    UIButton *cancel = menu ? OMenuCancel(cancelTitle) : OButton(cancelTitle, NO, nil, nil);
     [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
     [stack addArrangedSubview:cancel];
     OPresent(overlay, card, NO);
 }
+static void OChoose(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items) { OChooseLook(title, subtitle, items, NO); }
 
-// For the menu (Menu.mm): a list of choices on our own panel, the current one marked
+// For the menu (Menu.mm): a list of choices on our own panel in the menu's look, the current one filled and ticked
 void BFShowChoices(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSInteger current, void (^picked)(NSInteger index)) {
     NSMutableArray *items = [NSMutableArray array];
     for (NSInteger i = 0; i < (NSInteger)titles.count; i++) {
-        NSString *t = i == current ? [titles[i] stringByAppendingString:@"  \u2713"] : titles[i];
+        NSString *t = i == current ? [titles[i] stringByAppendingString:@"  ✓"] : titles[i];
         [items addObject:@{ @"title": t, @"primary": @(i == current), @"action": ^{ if (picked) picked(i); } }];
     }
-    OChoose(title, subtitle, items);
+    OChooseLook(title, subtitle, items, YES);
+}
+
+// For the menu (Menu.mm): a question in the menu's look, its one action (a cyan pill) and Cancel; with no action
+// title, just a message and OK.
+void BFConfirm(NSString *title, NSString *message, NSString *actionTitle, void (^action)(void)) {
+    NSArray *items = actionTitle.length ? @[ @{ @"title": actionTitle, @"primary": @YES, @"action": action ?: ^{} } ] : @[];
+    OChooseLook(title, message, items, YES);
 }
 
 // A list's text reduced for the filter box: lower case, letters and digits only, "!q" as "iq" (Storm's !Q balls).
@@ -244,35 +324,20 @@ static NSString *OFilterKey(NSString *t) {
 // doesn't cover it), with a box that narrows it as you type.
 void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSString *filter, void (^picked)(NSInteger index)) {
     UIView *overlay, *card;
-    UIStackView *stack = OSheet(&overlay, &card, YES);
+    UIStackView *stack = OSheetLook(&overlay, &card, YES, YES);
     if (!overlay) return;
-    [stack addArrangedSubview:OLabel(title, 19, UIFontWeightHeavy, UIColor.whiteColor)];
-    if (subtitle.length) [stack addArrangedSubview:OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.55))];
+    OMenuHeader(stack, title, subtitle);
     __weak UIView *weakOverlay = overlay;
-    UITextField *f = [UITextField new];
-    f.text = filter ?: @"";
-    f.placeholder = @"Type to narrow the list";
-    f.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Type to narrow the list" attributes:@{ NSForegroundColorAttributeName: ODim(0.4) }];
-    f.font = OFont(16, UIFontWeightRegular);
-    f.textColor = UIColor.whiteColor;
-    f.backgroundColor = ODim(0.08);
-    f.layer.cornerRadius = 12;
-    f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 12, 10)];
-    f.leftViewMode = UITextFieldViewModeAlways;
-    f.clearButtonMode = UITextFieldViewModeWhileEditing;
+    UITextField *f = OMenuField(@"Type to narrow the list", filter);
     f.returnKeyType = UIReturnKeyDone;
-    f.autocorrectionType = UITextAutocorrectionTypeNo;
-    f.keyboardAppearance = UIKeyboardAppearanceDark;
-    [f.heightAnchor constraintEqualToConstant:44].active = YES;
     [stack addArrangedSubview:f];
-    UILabel *none = OLabel(@"No ball by that name in the list. You can still paste its page's link in the menu.", 12, UIFontWeightRegular, ODim(0.55));
+    UILabel *none = OLabel(@"No ball by that name in the list. You can still paste its page's link in the menu.", 12, UIFontWeightRegular, ODim(0.6));
     none.hidden = YES;
     [stack addArrangedSubview:none];
     NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
     NSMutableArray<NSString *> *keys = [NSMutableArray array];
     for (NSInteger i = 0; i < (NSInteger)titles.count; i++) {
-        UIButton *b = OButton(titles[i], NO, nil, nil);
-        b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        UIButton *b = OMenuButton(titles[i], NO);
         [b addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); if (picked) picked(i); }] forControlEvents:UIControlEventTouchUpInside];
         [stack addArrangedSubview:b];
         [buttons addObject:b];
@@ -292,52 +357,54 @@ void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *
     [f addAction:[UIAction actionWithHandler:^(UIAction *a) { narrow(); }] forControlEvents:UIControlEventEditingChanged];
     [f addAction:[UIAction actionWithHandler:^(UIAction *a) { [wf resignFirstResponder]; }] forControlEvents:UIControlEventEditingDidEndOnExit];
     narrow();
-    UIButton *cancel = OButton(@"Cancel", NO, nil, nil);
+    UIButton *cancel = OMenuCancel(@"Cancel");
     [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
     [stack addArrangedSubview:cancel];
     OPresent(overlay, card, YES);
 }
 
-// For the menu (Menu.mm): a few numbers to type (decimal keypad), on our own panel at the top of the screen (the
-// keyboard below it); Save hands back what's in the boxes, Cancel nothing.
-void BFAskNumbers(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *> *values, void (^done)(NSArray<NSString *> *values)) {
+// For the menu (Menu.mm): a few things to type on our own panel in the menu's look, at the top of the screen (the
+// keyboard below it); the main button hands back what's in the boxes, Cancel nothing.
+static void OAskFields(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *> *values, NSArray<NSString *> *placeholders,
+                       UIKeyboardType keyboard, NSString *actionTitle, void (^done)(NSArray<NSString *> *values)) {
     UIView *overlay, *card;
-    UIStackView *stack = OSheet(&overlay, &card, YES);
+    UIStackView *stack = OSheetLook(&overlay, &card, YES, YES);
     if (!overlay) return;
-    [stack addArrangedSubview:OLabel(title, 19, UIFontWeightHeavy, UIColor.whiteColor)];
-    if (subtitle.length) [stack addArrangedSubview:OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.55))];
+    OMenuHeader(stack, title, subtitle);
     __weak UIView *weakOverlay = overlay;
     NSMutableArray<UITextField *> *fields = [NSMutableArray array];
     for (NSUInteger i = 0; i < labels.count; i++) {
-        UILabel *l = OLabel(labels[i], 13, UIFontWeightSemibold, ODim(0.8));
-        UITextField *f = [UITextField new];
-        f.text = i < values.count ? values[i] : @"";
+        if (labels[i].length) [stack addArrangedSubview:OLabel(labels[i], 13, UIFontWeightSemibold, ODim(0.8))];
+        UITextField *f = OMenuField(i < placeholders.count ? placeholders[i] : @"", i < values.count ? values[i] : @"");
         f.font = OFont(17, UIFontWeightRegular);
-        f.textColor = UIColor.whiteColor;
-        f.backgroundColor = ODim(0.08);
-        f.layer.cornerRadius = 12;
-        f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 12, 10)];
-        f.leftViewMode = UITextFieldViewModeAlways;
-        f.keyboardType = UIKeyboardTypeDecimalPad;
-        f.keyboardAppearance = UIKeyboardAppearanceDark;
-        [f.heightAnchor constraintEqualToConstant:44].active = YES;
-        [stack addArrangedSubview:l];
+        f.keyboardType = keyboard;
         [stack addArrangedSubview:f];
         [fields addObject:f];
     }
-    UIButton *save = OButton(@"Save", YES, nil, nil);
+    UIButton *save = OMenuButton(actionTitle, YES);
     [save addAction:[UIAction actionWithHandler:^(UIAction *a) {
         NSMutableArray<NSString *> *out = [NSMutableArray array];
         for (UITextField *f in fields) [out addObject:[f.text stringByReplacingOccurrencesOfString:@"," withString:@"."] ?: @""];
         ODismiss(weakOverlay);
         if (done) done(out);
     }] forControlEvents:UIControlEventTouchUpInside];
-    UIButton *cancel = OButton(@"Cancel", NO, nil, nil);
+    UIButton *cancel = OMenuCancel(@"Cancel");
     [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
     [stack addArrangedSubview:save];
     [stack addArrangedSubview:cancel];
     OPresent(overlay, card, YES);
     if (fields.count) [fields[0] becomeFirstResponder];
+}
+
+// For the menu (Menu.mm): a few numbers to type (decimal keypad); Save hands back what's in the boxes, Cancel nothing.
+void BFAskNumbers(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *> *values, void (^done)(NSArray<NSString *> *values)) {
+    OAskFields(title, subtitle, labels, values, @[], UIKeyboardTypeDecimalPad, @"Save", done);
+}
+
+// For the menu (Menu.mm): one line to type (numbers and punctuation keyboard); the action button hands it back.
+void BFAskText(NSString *title, NSString *subtitle, NSString *placeholder, NSString *value, NSString *actionTitle, void (^done)(NSString *text)) {
+    OAskFields(title, subtitle, @[ @"" ], value ? @[ value ] : @[], @[ placeholder ?: @"" ], UIKeyboardTypeNumbersAndPunctuation, actionTitle,
+               ^(NSArray<NSString *> *v) { if (done) done(v.firstObject ?: @""); });
 }
 
 // Show a system screen (share sheet, photo picker) from a small window of our own, so it doesn't

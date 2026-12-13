@@ -143,6 +143,8 @@ int BFRampsLastScore(void);                          // Game.mm: the last finish
 void BFShowChoices(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSInteger current, void (^picked)(NSInteger index));   // OilUI.mm: our own choice panel
 void BFAskNumbers(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *> *values, void (^done)(NSArray<NSString *> *values));   // OilUI.mm: numbers to type
 void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSString *filter, void (^picked)(NSInteger index));   // OilUI.mm: a long list with a box that narrows it
+void BFConfirm(NSString *title, NSString *message, NSString *actionTitle, void (^action)(void));   // OilUI.mm: a question and its one action (no action title: a message and OK)
+void BFAskText(NSString *title, NSString *subtitle, NSString *placeholder, NSString *value, NSString *actionTitle, void (^done)(NSString *text));   // OilUI.mm: one line to type
 
 // OilUI.mm - custom oil pattern library
 void BFOilUIStart(void);

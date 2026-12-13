@@ -88,6 +88,10 @@ struct BPBallLook {
     BPImage clean;             // light evened, logo painted out
     BPImage logo;              // the logo alone (alpha = where it is)
     bool solid = false;        // one colour all over
+    bool allRound = false;     // the clean picture is the cover's colour times a pattern to wrap all round (BPBallLookFaint)
+    BPImage backClean, backLogo;   // a photo of the ball's back too (BPBallLookSetBack): its clean picture and logos, n x n
+    int backLogoPixels = 0;
+    uint8_t backColor[3] = { 128, 128, 128 };
     uint8_t color[3] = { 128, 128, 128 };   // that colour (or the cover's median)
     int logoPixels = 0;
     float spread = 0;          // the hue's spread (one colour under 0.16)
@@ -279,16 +283,51 @@ inline bool BPBallLookFrom(const BPImage &photo, BPBallLook &L, int n = 384) {
 
 // The ball's colour in a direction (unit; f = towards the photo's front, u = its up, rt = its right): the photo on
 // the front half, the same picture mirrored on the back; the logo on the front only.
+// A pattern wrapped all round the ball (L.allRound: the clean picture is the cover's colour times the pattern), in a
+// direction (f, u, rt as BPBallLookAt's): the picture seen straight along each of the ball's three axes (the front
+// as the photo, the side and the top turned a quarter so they don't repeat it), blended by how squarely each one
+// faces this way, keeping the pattern's strength where they blend. Each one's mirror line, where its two halves meet,
+// is where it doesn't count, so the pattern runs on everywhere without a seam or a plain band.
+inline void BPBallPatternAround(const BPBallLook &L, float f, float u, float rt, float s[3]) {
+    const float half = L.n * 0.5f, k = 0.85f;
+    const bool two = L.backClean.w == L.n;
+    const float pos[3][2] = { { half + (f < 0 && two ? -rt : rt) * k * half, half - u * k * half },   // from the front (the photo itself; the back's from behind)
+                              { half + u * k * half, half + f * k * half },      // from the side
+                              { half - f * k * half, half - rt * k * half } };   // from the top
+    // with a back photo: the back from it, and one side, the bottom too, so the front's pattern isn't seen three times
+    const bool fromBack[3] = { two && f < 0, two && rt < 0, two && u < 0 };
+    float a[3] = { f * f * f * f, rt * rt * rt * rt, u * u * u * u }, sum = a[0] + a[1] + a[2] + 1e-9f, q = 0;
+    for (float &w : a) { w /= sum; q += w * w; }
+    q = 1.f / sqrtf(q);
+    float r[3] = { 0, 0, 0 };
+    for (int i = 0; i < 3; i++) {
+        if (a[i] < 1e-4f) continue;
+        float smp[4];
+        BPSample(fromBack[i] ? L.backClean : L.clean, pos[i][0], pos[i][1], smp);
+        const uint8_t *col = fromBack[i] ? L.backColor : L.color;
+        for (int c = 0; c < 3; c++) r[c] += a[i] * (smp[c] / std::max(1.f, (float)col[c]) - 1.f);
+    }
+    for (int c = 0; c < 3; c++) s[c] = L.color[c] * std::max(0.f, 1.f + r[c] * q);
+}
+
 inline void BPBallLookAt(const BPBallLook &L, float f, float u, float rt, uint8_t out[4]) {
     float s[4];
     float half = L.n * 0.5f, k = 0.85f;   // (the photo's outer rim is dark and squeezed: never used)
     float x = half + rt * k * half, y = half - u * k * half;
+    const bool back = f < 0 && L.backClean.w == L.n;   // the back's own photo, seen from behind (its right is the ball's left)
+    float xb = half - rt * k * half;
     if (L.solid) { s[0] = L.color[0]; s[1] = L.color[1]; s[2] = L.color[2]; }
-    else BPSample(L.clean, x, y, s);
-    if (f > 0.05f && L.logoPixels > 0) {
+    else if (L.allRound) BPBallPatternAround(L, f, u, rt, s);
+    else if (back) {
+        BPSample(L.backClean, xb, y, s);
+        for (int c = 0; c < 3; c++) s[c] *= L.color[c] / std::max(1.f, (float)L.backColor[c]);   // the front's cover colour
+    } else BPSample(L.clean, x, y, s);
+    const BPImage &logo = back ? L.backLogo : L.logo;
+    float af = back ? -f : f;
+    if (af > 0.05f && (back ? L.backLogoPixels : L.logoPixels) > 0 && logo.w == L.n) {
         float g[4];
-        BPSample(L.logo, x, y, g);
-        float a = g[3] / 255.f * std::min(1.f, (f - 0.05f) * 6.f);
+        BPSample(logo, back ? xb : x, y, g);
+        float a = g[3] / 255.f * std::min(1.f, (af - 0.05f) * 6.f);
         for (int c = 0; c < 3; c++) s[c] = s[c] * (1 - a) + g[c] * a;
     }
     for (int c = 0; c < 3; c++) out[c] = (uint8_t)std::min(255.f, std::max(0.f, s[c] + 0.5f));
@@ -753,8 +792,8 @@ inline void BPBlurMasked(std::vector<float> &v, int ch, const std::vector<float>
 // its photo (L from BPBallLookFrom on it): the clean picture becomes the cover's colour times the photo's fine detail
 // (each pixel against the photo round it within about a twelfth of the ball), so the photo's broad light needn't be
 // evened (evening it round a bright logo left a dark halo). The studio's white light (greyer and brighter than round
-// it) and the logo with a margin round it are left out and take the pattern from beside them (blended at their edge),
-// and the detail fades out towards the rim, seen edge-on and washed out. (The back is the front
+// it) and the logo with a margin round it are left out and filled with the pattern from round them (piece by piece,
+// matched to what's next to each piece), and the detail fades out towards the rim, seen edge-on and washed out. (The back is the front
 // seen through the ball: these showed there as a pale ring, a white arc and a ghost of the logo.)
 inline void BPBallLookFaint(const BPImage &photo, BPBallLook &L) {
     const int n = L.n;
@@ -800,11 +839,11 @@ inline void BPBallLookFaint(const BPImage &photo, BPBallLook &L) {
     for (size_t i = 0; i < N; i++)
         if (wt[i] > 0)
             for (int c = 0; c < 3; c++) det[i * 3 + c] = std::min(1.6f, std::max(0.5f, (v[i * 3 + c] + 2) / (base[i * 3 + c] + 2)));
-    // a hole: the pattern copied from beside it, all of it shifted the same way (the way that finds the most
-    // pattern), blended at its edge into what's just outside it, so the pattern runs on without a seam
-    std::vector<float> fill(N * 3, 1), near = det;
-    BPBlurMasked(near, 3, wt, n, n, 6);
-    std::vector<float> dist(N, 0);   // how far into the hole (pixels; chamfer)
+    // a hole: filled from its edge inwards, each pixel taken from the pattern outside where its neighbourhood (7 x 7,
+    // what's known or already filled) matches best: candidates are where its filled neighbours' pixels came from,
+    // moved along, and a few at random, so the pattern runs on into the hole in pieces as it is, with no seam
+    std::vector<float> fill(det);
+    std::vector<float> dist(N, 0);   // how far into the hole (pixels; chamfer): the order
     for (size_t i = 0; i < N; i++) dist[i] = hole[i] && in[i] ? 1e9f : 0;
     for (int pass = 0; pass < 2; pass++)
         for (int k = 0; k < n * n; k++) {
@@ -817,55 +856,103 @@ inline void BPBallLookFaint(const BPImage &photo, BPBallLook &L) {
                 dist[i] = std::min(dist[i], dist[(size_t)yy * n + xx] + (o[0] && o[1] ? 1.41f : 1.f));
             }
         }
-    std::vector<int> comp(N, -1), stack, pix;
-    for (size_t s0 = 0; s0 < N; s0++) {
-        if (!(hole[s0] && in[s0]) || comp[s0] >= 0) continue;
-        pix.clear(); stack.assign(1, (int)s0); comp[s0] = (int)s0;
-        int x0 = n, y0 = n, x1 = -1, y1 = -1;
-        while (!stack.empty()) {
-            int i = stack.back(); stack.pop_back(); pix.push_back(i);
-            int x = i % n, y = i / n;
-            x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
-            for (int oy = -1; oy <= 1; oy++)
-                for (int ox = -1; ox <= 1; ox++) {
-                    int xx = x + ox, yy = y + oy;
-                    if (xx < 0 || yy < 0 || xx >= n || yy >= n) continue;
-                    size_t j = (size_t)yy * n + xx;
-                    if (hole[j] && in[j] && comp[j] < 0) { comp[j] = (int)s0; stack.push_back((int)j); }
-                }
-        }
-        int bw = x1 - x0 + 5, bh = y1 - y0 + 5, best = -1, sx = 0, sy = 0;
-        const int cand[12][2] = { { bw, 0 }, { -bw, 0 }, { 0, bh }, { 0, -bh }, { bw, bh }, { -bw, -bh }, { bw, -bh }, { -bw, bh },
-                                  { bw / 2, 0 }, { -bw / 2, 0 }, { 0, bh / 2 }, { 0, -bh / 2 } };
-        for (auto &c : cand) {
-            int score = 0;
-            for (int i : pix) {
-                int xx = i % n + c[0], yy = i / n + c[1];
-                score += xx >= 0 && yy >= 0 && xx < n && yy < n && wt[(size_t)yy * n + xx] > 0;
+    std::vector<int> order, pool, src(N, -1);
+    std::vector<uint8_t> have(N, 0);   // known, or filled already
+    for (size_t i = 0; i < N; i++) {
+        if (wt[i] > 0) { have[i] = 1; src[i] = (int)i; }
+        if (hole[i] && in[i]) order.push_back((int)i);
+        float dx = ((int)(i % n) + 0.5f - half) / half, dy = ((int)(i / n) + 0.5f - half) / half;
+        if (wt[i] > 0 && dx * dx + dy * dy < 0.56f) pool.push_back((int)i);   // random picks: well inside the rim
+    }
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return dist[a] < dist[b]; });
+    uint32_t rng = 0x9e3779b9u;
+    const int R = 3;
+    auto cost = [&](int x, int y, int cx, int cy) {   // the two neighbourhoods' difference (mean square), or -1
+        float e = 0;
+        int m = 0;
+        for (int oy = -R; oy <= R; oy++)
+            for (int ox = -R; ox <= R; ox++) {
+                int ax = x + ox, ay = y + oy, bx = cx + ox, by = cy + oy;
+                if (ax < 0 || ay < 0 || ax >= n || ay >= n || bx < 0 || by < 0 || bx >= n || by >= n) continue;
+                size_t ia = (size_t)ay * n + ax, ib = (size_t)by * n + bx;
+                if (!have[ia] || wt[ib] <= 0) continue;
+                for (int c = 0; c < 3; c++) { float d = fill[ia * 3 + c] - det[ib * 3 + c]; e += d * d; }
+                m++;
             }
-            if (score > best) { best = score; sx = c[0]; sy = c[1]; }
-        }
-        for (int i : pix) {
-            int xx = i % n + sx, yy = i / n + sy;
-            bool okd = xx >= 0 && yy >= 0 && xx < n && yy < n && wt[(size_t)yy * n + xx] > 0;
-            float a = std::min(1.f, std::max(0.f, (dist[i] - 1) / 5));   // 0 at the edge: what's just outside
-            for (int c = 0; c < 3; c++) {
-                float edge = near[(size_t)i * 3 + c] > 0 ? near[(size_t)i * 3 + c] : 1.f;
-                float copy = okd ? det[((size_t)yy * n + xx) * 3 + c] : 1.f;
-                fill[(size_t)i * 3 + c] = edge + a * (copy - edge);
+        return m >= 6 ? e / m : -1.f;
+    };
+    for (int i : order) {
+        int x = i % n, y = i / n, best = -1;
+        float bestE = 1e30f;
+        auto tryCand = [&](int c) {
+            if (c < 0 || c >= (int)N || wt[c] <= 0) return;
+            float e = cost(x, y, c % n, c / n);
+            if (e >= 0 && e < bestE) { bestE = e; best = c; }
+        };
+        for (int oy = -1; oy <= 1; oy++)
+            for (int ox = -1; ox <= 1; ox++) {
+                int nx = x + ox, ny = y + oy;
+                if ((!ox && !oy) || nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+                int sn = src[(size_t)ny * n + nx];
+                if (sn < 0) continue;
+                int sx = sn % n - ox, sy = sn / n - oy;   // where that neighbour came from, moved to this pixel
+                if (sx >= 0 && sy >= 0 && sx < n && sy < n) tryCand(sy * n + sx);
             }
+        for (int t = 0; t < 12 && !pool.empty(); t++) {
+            rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+            tryCand(pool[rng % pool.size()]);
         }
+        if (best < 0) continue;   // (nothing known round it yet: the cover's colour)
+        for (int c = 0; c < 3; c++) fill[(size_t)i * 3 + c] = det[(size_t)best * 3 + c];
+        src[i] = best;
+        have[i] = 1;
     }
     L.clean.make(n, n);
     for (size_t i = 0; i < N; i++) {
         uint8_t *p = &L.clean.px[i * 4];
         float dx = ((int)(i % n) + 0.5f - half) / half, dy = ((int)(i / n) + 0.5f - half) / half;
-        float rim = std::min(1.f, std::max(0.f, (0.85f - sqrtf(dx * dx + dy * dy)) / 0.2f));
+        float rim = std::min(1.f, std::max(0.f, (0.86f - sqrtf(dx * dx + dy * dy)) / 0.14f));
         const float *d = hole[i] ? &fill[i * 3] : &det[i * 3];
         for (int c = 0; c < 3; c++) p[c] = (uint8_t)std::min(255.f, std::max(0.f, cov[c] * (1 + rim * (d[c] - 1)) + 0.5f));
         p[3] = 255;
     }
     L.solid = false;
+    L.allRound = true;
+}
+
+// A photo of the ball's back too (B from BPBallLookFrom, and BPBallLookFaint if L had it): each half of the ball then
+// shows its own photo and logos (Venom Shock: the snake and VENOM on the front, Motiv's M and MOTIV on the back), the
+// back in the front's cover colour, rather than the front seen through the ball. A wrapped pattern takes from both.
+inline bool BPBallLookSetBack(BPBallLook &L, const BPBallLook &B) {
+    if (B.n != L.n || B.clean.w != B.n) return false;
+    L.backClean = B.clean;
+    L.backLogo = B.logo;
+    L.backLogoPixels = B.logoPixels;
+    for (int c = 0; c < 3; c++) L.backColor[c] = B.color[c];
+    if (B.solid && !L.allRound) {   // a one-colour back: its cover colour all over it
+        for (size_t i = 0; i + 3 < L.backClean.px.size(); i += 4)
+            for (int c = 0; c < 3; c++) L.backClean.px[i + c] = B.color[c];
+    }
+    return true;
+}
+
+// A ball kept for its faint pattern, from a ready-made ball's photos of its front and back (the views turned 0 and 180:
+// Venom Shock's two from bowling.com): each one's look (BPBallLookFrom, BPBallLookFaint), the back's set on the
+// front's (BPBallLookSetBack). False unless both came and the ball was found in each.
+inline bool BPBallLookFrontBack(const std::vector<BPBallView> &views, BPBallLook &L) {
+    const BPBallView *f = nullptr, *b = nullptr;
+    for (const BPBallView &v : views) {
+        if (!v.photo.w) continue;
+        if (fabsf(v.yaw) < 1 || fabsf(v.yaw - 360) < 1) f = &v;
+        else if (fabsf(v.yaw - 180) < 1) b = &v;
+    }
+    BPBallLook F, B;
+    if (!f || !b || !BPBallLookFrom(f->photo, F) || !BPBallLookFrom(b->photo, B)) return false;
+    BPBallLookFaint(f->photo, F);
+    BPBallLookFaint(b->photo, B);
+    if (!F.allRound || !B.allRound || !BPBallLookSetBack(F, B)) return false;
+    L = F;
+    return true;
 }
 
 // A photo's ball as an n x n picture of the cover's own colours (0..1), split into its broad colour (lo) and its fine

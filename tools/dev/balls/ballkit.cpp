@@ -8,6 +8,7 @@
 //   ballkit lines PAGEFILE           a Shopify product's description as the parser sees it, line by line
 //   ballkit ingame BRAND NAME [URL]  the game's store name for that ball if the game has it (the phone refuses it), else
 //                                    nothing (exit 1)
+//   ballkit views URL                a ready-made ball's own photos (any link: Venom Shock's front and back), as JSON
 //   ballkit readymade URL            a ready-made ball that carries its own numbers (src/BallReadyMade.h), as the phone
 //                                    reads it: the parse's JSON, plus views (its photos of its sides: url and where the
 //                                    ball is); exit 1 for any other link
@@ -144,12 +145,13 @@ static int Build(const std::string &dir) {
     bool turn = !fromViews && count > 0 && (int)T.frames.size() >= count * 9 / 10;   // as BFBallBuild
     float fitErr = turn ? BPTurntableFit(T) : -1;
     BPBallLook look;
-    bool lookOk = havePhoto && BPBallLookFrom(photo, look);
-    {   // as BFBallBuild: a ready-made ball checked to keep its faint pattern
-        std::string sj = ReadText((dir + "/spec.json").c_str());
-        bool okj = false;
-        if (lookOk && look.solid && !sj.empty() && BPReadyMadePattern(Json::Parse(sj, &okj)["url"].str())) BPBallLookFaint(photo, look);
-    }
+    std::string sjp = ReadText((dir + "/spec.json").c_str());
+    bool okjp = false;
+    bool pattern = !sjp.empty() && BPReadyMadePattern(Json::Parse(sjp, &okjp)["url"].str());
+    bool frontBack = pattern && BPBallLookFrontBack(sides, look);   // as BFBallBuild: Venom Shock's front and back
+    if (frontBack) { fromViews = false; turn = false; }
+    bool lookOk = frontBack || (havePhoto && BPBallLookFrom(photo, look));
+    if (lookOk && !frontBack && look.solid && pattern) BPBallLookFaint(photo, look);   // as BFBallBuild: its faint pattern kept
     if (!turn && !lookOk && !fromViews) { printf("{\"ok\": false, \"error\": \"no turntable and the ball wasn't found in the photo\"}\n"); return 1; }
     BPImage sheet = fromViews ? BPBallSheetFromViews(sides, kFront, kUp, false)
                   : turn ? BPBallSheetFromTurntable(T, kFront, kUp, false) : BPBallSheet(look, kFront, kUp, false);
@@ -205,7 +207,8 @@ static int Build(const std::string &dir) {
     }
 
     printf("{\"ok\": true, \"made_from\": \"%s\", \"views\": %d, \"frames\": %d, \"frames_used\": %d, \"solid\": %s, \"camera\": {\"dist\": %.2f, \"height_deg\": %.1f, \"scale\": %.3f, \"frames_apart\": %.2f}}\n",
-           fromViews ? "photos of its sides" : turn ? "turntable" : lookOk && look.solid ? "photo (one colour)" : "photo (pattern)", fromViews ? viewsCame : 0, count, (int)T.frames.size(),
+           fromViews ? "photos of its sides" : frontBack ? "photos of its front and back (pattern)" : turn ? "turntable" : lookOk && look.solid ? "photo (one colour)" : "photo (pattern)",
+           fromViews || frontBack ? viewsCame : 0, count, (int)T.frames.size(),
            !turn && look.solid ? "true" : "false", T.cam.dist, T.cam.elev * 57.29578f, T.cam.scale, fitErr);
     return 0;
 }
@@ -357,6 +360,20 @@ int main(int argc, char **argv) {
         Str m = BPBallInGame(b, BPStoreBallNames());
         if (!m.empty()) printf("%s\n", m.c_str());
         return m.empty() ? 1 : 0;
+    }
+    if (cmd == "views" && argc == 3) {   // a ready-made ball's own photos for any link (its page read or not): as the readymade command's "views"
+        std::vector<BPBallView> vs;
+        Json fj = Json::Obj();
+        if (!BPReadyMadeViewsInto(argv[2], fj, vs)) { printf("[]\n"); return 0; }
+        Json a = Json::Arr();
+        for (size_t i = 0; i < vs.size(); i++) {
+            Json v = Json::Obj();
+            v.set("url", fj["frameUrls"].items()[i].str()); v.set("cx", vs[i].cx); v.set("cy", vs[i].cy); v.set("r", vs[i].r);
+            v.set("yaw", vs[i].yaw); v.set("pitch", vs[i].pitch); v.set("roll", vs[i].roll); v.set("dist", vs[i].dist);
+            a.push(v);
+        }
+        printf("%s\n", a.Dump().c_str());
+        return 0;
     }
     if (cmd == "readymade" && argc == 3) {   // a ready-made ball with its own numbers: the parse's JSON and its photos
         const BPReadyMade *r = BPReadyMadeFor(argv[2]);

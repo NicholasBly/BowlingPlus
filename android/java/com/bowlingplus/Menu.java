@@ -1,7 +1,6 @@
 package com.bowlingplus;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -774,16 +773,11 @@ public final class Menu {
         int cur = 0, k0 = Config.i("arsSort", 0);
         boolean d0 = Config.b("arsDesc", false);
         for (int i = 0; i < opts.size(); i++) if (opts.get(i)[0] == k0 && (k0 == 0 || (opts.get(i)[1] == 1) == d0)) cur = i;
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Sort the Arsenal by")
-                .setSingleChoiceItems(names.toArray(new String[0]), cur, (dlg, which) -> {
-                    Config.set("arsSort", (double) opts.get(which)[0]);
-                    Config.set("arsDesc", opts.get(which)[1] == 1);
-                    syncArsSortButton();
-                    dlg.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        UiKit.choices(a, "Sort the Arsenal by", "Every time you open the Arsenal.", names.toArray(new String[0]), cur, which -> {
+            Config.set("arsSort", (double) opts.get(which)[0]);
+            Config.set("arsDesc", opts.get(which)[1] == 1);
+            syncArsSortButton();
+        });
     }
 
     static View rampsStack(Context c) {
@@ -808,23 +802,16 @@ public final class Menu {
 
     // Tap the spin number: type the rpm a full-spin throw should have, or a multiplier (src/SpinInput.h reads it).
     static void typeSpin(Context c) {
-        final EditText f = UiKit.field(c, "e.g. 450");
-        f.setText(String.valueOf(Math.round(600 * Config.d("spin", 1))));
-        f.setSelectAllOnFocus(true);
-        new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Ball spin")
-                .setMessage("The rpm for a full-spin throw (the game's max is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm.")
-                .setView(f)
-                .setPositiveButton("Set", (d, w) -> {
-                    String m = N.call("spinText", f.getText().toString());
+        UiKit.ask(act, "Ball spin", "The rpm for a full-spin throw (the game's max is 600). Or a multiplier like 1.5x. 100 to 10,200 rpm.",
+                new String[] { "" }, new String[] { String.valueOf(Math.round(600 * Config.d("spin", 1))) }, new String[] { "e.g. 450" },
+                android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, "Set", v -> {
+                    String m = N.call("spinText", v[0]);
                     if (m == null || m.isEmpty()) return;               // not a number: nothing changes
-                    double v = Double.parseDouble(m);
-                    Config.set("spin", v);
-                    spinSlider.setProgress((int) Math.max(0, Math.round((v - 0.5) * 2)));
+                    double x = Double.parseDouble(m);
+                    Config.set("spin", x);
+                    spinSlider.setProgress((int) Math.max(0, Math.round((x - 0.5) * 2)));
                     updateSpeedLabels();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+                });
     }
 
     static final String[] WEAR = { "Real", "Faster (2x)", "Fastest (4x)" };
@@ -833,26 +820,17 @@ public final class Menu {
         if (oilWearButton != null) oilWearButton.setText(WEAR[w]);
     }
     static void pickWear(Context c) {
-        new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Wear speed")
-                .setSingleChoiceItems(WEAR, Math.max(0, Math.min(2, Config.i("oilWearX", 0))), (dlg, which) -> {
-                    Config.set("oilWearX", (double) which);
-                    syncWearButton();
-                    dlg.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        UiKit.choices(act, "Wear speed", "How fast your ball wears the oil", WEAR, Math.max(0, Math.min(2, Config.i("oilWearX", 0))), which -> {
+            Config.set("oilWearX", (double) which);
+            syncWearButton();
+        });
     }
     static void pickCover(Context c) {
         String[] items = { "From its spec sheet", "Reactive", "Urethane", "Plastic" };
-        new AlertDialog.Builder(c, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Ball type (the ball in your hand)")
-                .setItems(items, (dlg, which) -> {
-                    N.call("coverSet", String.valueOf(which - 1));
-                    BP.UI.postDelayed(Menu::tickRefresh, 600);
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        UiKit.choices(act, "Ball type", "For the ball in your hand", items, -1, which -> {
+            N.call("coverSet", String.valueOf(which - 1));
+            BP.UI.postDelayed(Menu::tickRefresh, 600);
+        });
     }
 
     // a card in one of the tabs (0 Play, 1 Oil, 2 Look, 3 Setup): shown only on its tab
@@ -956,21 +934,17 @@ public final class Menu {
     // ---- "Find a ball": the maker, then the ball (the built-in list, BFBallBrandsJson / BFBallFindJson), then the import;
     // and the ready-made balls
 
-    // The ready-made balls as a list to pick from (the same kind as Find a ball's): picked, imported like its link.
+    // The ready-made balls as a list to pick from (the menu's own panel, as Find a ball's): picked, imported like its link.
     static void readyMade(final Activity a) {
         try {
             final org.json.JSONArray ps = new org.json.JSONArray(N.call("ballPresets", ""));
             if (ps.length() == 0) return;
             String[] titles = new String[ps.length()];
             for (int i = 0; i < ps.length(); i++) titles[i] = ps.getJSONObject(i).optString("name");
-            new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("Ready-made balls")
-                    .setItems(titles, (dlg, which) -> {
-                        String u = ps.optJSONObject(which) == null ? "" : ps.optJSONObject(which).optString("url");
-                        if (!u.isEmpty()) { ballField.setText(u); importBall(u); }
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
+            UiKit.choices(a, "Ready-made balls", "Checked: they come out right.", titles, -1, which -> {
+                String u = ps.optJSONObject(which) == null ? "" : ps.optJSONObject(which).optString("url");
+                if (!u.isEmpty()) { ballField.setText(u); importBall(u); }
+            });
         } catch (Throwable ignored) {}
     }
 
@@ -983,97 +957,68 @@ public final class Menu {
                 int n = b.optInt("count"), t = b.optInt("turntables");
                 titles[i] = b.optString("brand") + "  (" + n + (t > 0 ? ", " + t + " with a 360\u00B0 view" : "") + ")";
             }
-            new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("Find a ball")
-                    .setItems(titles, (dlg, which) -> {
-                        try {
-                            String brand = brands.getJSONObject(which).optString("brand");
-                            showBalls(a, new org.json.JSONArray(N.call("ballFind", brand + "\n")), brand, false);
-                        } catch (Throwable ignored) {}
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
+            UiKit.choices(a, "Find a ball", "Pick the maker, then the ball. Balls the game already has aren't listed. A 360\u00B0 view makes the whole ball; the others come from one photo.", titles, -1, which -> {
+                try {
+                    String brand = brands.getJSONObject(which).optString("brand");
+                    showBalls(a, new org.json.JSONArray(N.call("ballFind", brand + "\n")), brand, false);
+                } catch (Throwable ignored) {}
+            });
         } catch (Throwable ignored) {}
     }
 
     // A list of balls with a box that narrows it as you type; picking one imports it.
     static void showBalls(final Activity a, final org.json.JSONArray balls, String title, boolean withBrand) {
-        final List<String> all = new ArrayList<>(), keys = new ArrayList<>();
+        final UiKit.Sheet sh = UiKit.sheet(a, title, "360\u00B0: the whole ball from its maker's 360\u00B0 view. \u2713: checked, comes out right.");
+        final EditText filter = UiKit.field(a, "Type to narrow the list");
+        filter.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        sh.col.addView(filter, UiKit.gap(a, 12));
+        final TextView none = UiKit.label(a, "No ball by that name in the list. You can still paste its page's link in the menu.", 12, UiKit.dim(0.6f), false);
+        sh.col.addView(none, UiKit.gap(a, 8));
+        final List<Button> rows = new ArrayList<>();
+        final List<String> keys = new ArrayList<>();
         for (int i = 0; i < balls.length(); i++) {
             JSONObject b = balls.optJSONObject(i);
             String t = (withBrand ? b.optString("brand") + " " : "") + b.optString("name") + (b.optBoolean("turntable") ? "  \u00B7 360\u00B0" : "") + (b.optBoolean("checked") ? "  \u2713" : "");
-            all.add(t);
+            final String url = b.optString("url");
+            rows.add(sh.add(t, false, () -> { ballField.setText(url); importBall(url); }));
             keys.add(filterKey(t));
         }
-        final List<Integer> shown = new ArrayList<>();
-        final android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(a, android.R.layout.simple_list_item_1, new ArrayList<String>());
-        final EditText filter = UiKit.field(a, "Type to narrow the list");
-        filter.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        final TextView none = UiKit.label(a, "No ball by that name in the list. You can still paste its page's link in the menu.", 12, UiKit.dim(0.6f), false);
         final Runnable narrow = () -> {
             String k = filterKey(filter.getText().toString());
-            shown.clear();
-            adapter.clear();
-            for (int i = 0; i < all.size(); i++) if (k.isEmpty() || keys.get(i).contains(k)) { shown.add(i); adapter.add(all.get(i)); }
-            adapter.notifyDataSetChanged();
-            none.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
+            int shown = 0;
+            for (int i = 0; i < rows.size(); i++) {
+                boolean on = k.isEmpty() || keys.get(i).contains(k);
+                rows.get(i).setVisibility(on ? View.VISIBLE : View.GONE);
+                if (on) shown++;
+            }
+            none.setVisibility(shown == 0 ? View.VISIBLE : View.GONE);
         };
-        android.widget.ListView list = new android.widget.ListView(a);
-        list.setAdapter(adapter);
-        LinearLayout col = UiKit.row(a, false);
-        int pad = UiKit.dp(a, 16);
-        col.setPadding(pad, pad / 2, pad, 0);
-        col.addView(UiKit.label(a, "360\u00B0: the whole ball from its maker's 360\u00B0 view. \u2713: checked, comes out right.", 12, UiKit.dim(0.6f), false));
-        col.addView(filter, mt(a, 8));
-        col.addView(none, mt(a, 6));
-        col.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(a, 360)));
-        final AlertDialog dlg = new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(title).setView(col).setNegativeButton("Cancel", null).create();
-        list.setOnItemClickListener((parent, v, pos, id) -> {
-            if (pos < 0 || pos >= shown.size()) return;
-            String url = balls.optJSONObject(shown.get(pos)).optString("url");
-            dlg.dismiss();
-            ballField.setText(url);
-            importBall(url);
-        });
         filter.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int st, int c, int af) {}
             public void onTextChanged(CharSequence s, int st, int b, int c) {}
             public void afterTextChanged(android.text.Editable e) { narrow.run(); }
         });
         narrow.run();
-        dlg.show();
+        sh.cancel("Cancel");
+        sh.show(Gravity.TOP);
     }
 
     static volatile JSONObject lastBuild;   // the last import's result (for its RG question)
 
     // RG and differential for a library ball (the page had none, or the box's numbers): ballSetRg.
     static void askRg(final Activity a, final int id, final String name, double rg, double diff, String why) {
-        LinearLayout col = UiKit.row(a, false);
-        int pad = UiKit.dp(a, 20);
-        col.setPadding(pad, pad / 2, pad, 0);
-        col.addView(UiKit.label(a, why != null && !why.isEmpty() ? why : "The 15 lb numbers from its box or a review. Hook and Length follow them.", 12, UiKit.dim(0.6f), false));
-        final EditText rgF = UiKit.field(a, "RG (2.300 to 2.900)"), dfF = UiKit.field(a, "Differential (0.000 to 0.080)");
-        for (EditText f : new EditText[] { rgF, dfF }) f.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        rgF.setText(String.format(java.util.Locale.ROOT, "%.3f", rg));
-        dfF.setText(String.format(java.util.Locale.ROOT, "%.3f", diff));
-        col.addView(UiKit.label(a, "RG (2.300 to 2.900)", 13, UiKit.dim(0.8f), false), mt(a, 10));
-        col.addView(rgF, mt(a, 4));
-        col.addView(UiKit.label(a, "Differential (0.000 to 0.080)", 13, UiKit.dim(0.8f), false), mt(a, 10));
-        col.addView(dfF, mt(a, 4));
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("RG and differential: " + name)
-                .setView(col)
-                .setPositiveButton("Save", (d, w) -> {
-                    String r = N.call("ballSetRg", id + " " + rgF.getText().toString().replace(',', '.') + " " + dfF.getText().toString().replace(',', '.'));
+        UiKit.ask(a, "RG and differential: " + name, why != null && !why.isEmpty() ? why : "The 15 lb numbers from its box or a review. Hook and Length follow them.",
+                new String[] { "RG (2.300 to 2.900)", "Differential (0.000 to 0.080)" },
+                new String[] { String.format(java.util.Locale.ROOT, "%.3f", rg), String.format(java.util.Locale.ROOT, "%.3f", diff) },
+                new String[] { "RG", "Differential" },
+                android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL, "Save", v -> {
+                    String r = N.call("ballSetRg", id + " " + v[0] + " " + v[1]);
                     try {
                         JSONObject j = new JSONObject(r);
                         setText(ballStatus, j.optBoolean("ok") ? name + ": " + j.optString("line") + "." : "Couldn't use those numbers: " + j.optString("error") + ".");
                     } catch (Throwable t) { setText(ballStatus, "Couldn't use those numbers."); }
                     refreshBallList();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+                });
     }
 
     // A web address rather than a ball's name: http, www., .com, or a dot and a slash (a name can have a slash: Identity B/C/P).
@@ -1171,7 +1116,8 @@ public final class Menu {
             JSONObject r = new JSONObject(N.ballBuild(rgba, wh[0], wh[1]));
             if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "it couldn't be made"));
             lastBuild = r;
-            String how = r.optBoolean("turntable") ? " (from its 360\u00B0 view)" : r.optInt("views") > 0 ? " (from " + r.optInt("views") + " photos of its sides)" : "";
+            String how = r.optBoolean("turntable") ? " (from its 360\u00B0 view)" : r.optBoolean("frontBack") ? " (from photos of its front and back)"
+                    : r.optInt("views") > 0 ? " (from " + r.optInt("views") + " photos of its sides)" : "";
             return "Added " + r.optString("name") + how + ": " + r.optString("line") + ". It's the ball in use: it joins your arsenal in Practice.";
         } catch (Throwable e) {
             return "Couldn't import that ball: " + (e.getMessage() == null ? e.toString() : e.getMessage());
@@ -1552,12 +1498,9 @@ public final class Menu {
         if (skip == null) {
             skip = UiKit.button(a, "\u23ED Skip tutorial", true, false);
             skip.setOnClickListener(v -> {
-                new AlertDialog.Builder(act)
-                        .setTitle("Skip the tutorial?")
-                        .setMessage("This uses the game's own skip function: the tutorial gets marked as done and you go to the main screen, where you can log in to your account.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Skip", (d, w) -> { setSkipVisible(act, false); N.call("skipTutorial"); BP.poke(); })
-                        .show();
+                UiKit.confirm(act, "Skip the tutorial?",
+                        "This uses the game's own skip function: the tutorial gets marked as done and you go to the main screen, where you can log in to your account.",
+                        "Skip", () -> { setSkipVisible(act, false); N.call("skipTutorial"); BP.poke(); });
             });
         }
         if (skip.getParent() != root) {

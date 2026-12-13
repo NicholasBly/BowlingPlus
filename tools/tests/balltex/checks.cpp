@@ -379,6 +379,101 @@ int main() {
         ok(back > 500 && ghost < back / 100, "...no ghost of the logo on the back");
         ok(si[0] > 200 && sdIn > 0.5f * sdOut, "...nor a smooth patch of its shape: the marbling carries on there");
         ok(varied, "...and the marbling is there");
+        // all the way round: the pattern as strong at the sides (where the two halves meet) and on the back as on the
+        // front, in bands by the angle from the front (not plain at the sides, nor fading towards them)
+        {
+            double bn[6] = {}, bs[6] = {}, bq[6] = {};
+            for (int y = 0; y < 512; y++)
+                for (int x = 0; x < 512; x++) {
+                    float d[3];
+                    if (!BPBallDirAt((x + 0.5f) / 512, 1.f - (y + 0.5f) / 512, d)) continue;
+                    const uint8_t *p = sf.at(x, y);
+                    if (p[0] > p[2] + 20) continue;   // the logo
+                    float th = acosf(std::max(-1.f, std::min(1.f, -d[2]))) * 57.29578f;   // the angle from the front (0, 0, -1)
+                    int b = std::min(5, (int)(th / 30));
+                    double l = 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+                    bn[b]++; bs[b] += l; bq[b] += l * l;
+                }
+            float sd[6];
+            bool all = true;
+            printf("  (faint pattern all round: brightness spread by angle from the front, 30 degree bands:");
+            for (int b = 0; b < 6; b++) {
+                sd[b] = bn[b] > 0 ? sqrtf(std::max(0.0, bq[b] / bn[b] - (bs[b] / bn[b]) * (bs[b] / bn[b]))) : 0;
+                printf(" %.1f", sd[b]);
+            }
+            printf(")\n");
+            for (int b = 1; b < 6; b++) all = all && sd[b] > 0.6f * sd[0] && sd[b] < 1.6f * sd[0];
+            ok(sd[0] > 1 && all, "...the pattern all the way round: as strong at the sides and the back as on the front");
+        }
+    }
+
+    // ---- a faint-pattern ball with a photo of its back too (Venom Shock: the snake and VENOM on the front, Motiv's M
+    // and a green MOTIV on the back): each half shows its own photo's logos, the pattern runs all round between them
+    {
+        auto photo = [](float phase, int logo) {   // logo 0: an orange block (front), 1: a green ring (back)
+            BPImage im;
+            im.make(300, 300);
+            for (int y = 0; y < 300; y++)
+                for (int x = 0; x < 300; x++) {
+                    float dx = x + 0.5f - 150, dy = y + 0.5f - 150, rr = sqrtf(dx * dx + dy * dy) / 140;
+                    if (rr > 1) continue;
+                    float m = 0.5f + 0.5f * sinf(dx * 0.11f + phase + 2 * sinf(dy * 0.07f + phase));
+                    float c[3] = { 60 + 14 * m, 35 + 10 * m, 120 + 28 * m };
+                    float a = 0;
+                    if (logo == 0) a = std::min(1.f, std::max(0.f, 0.5f - std::max(fabsf(dy + 20) - 26, fabsf(dx) - 46) / 3));
+                    else { float rl = sqrtf(dx * dx + (dy + 10) * (dy + 10)); a = std::min(1.f, std::max(0.f, 0.5f - (fabsf(rl - 34) - 9) / 3)); }
+                    const float ink[2][3] = { { 235, 95, 35 }, { 70, 190, 70 } };
+                    for (int k = 0; k < 3; k++) c[k] += a * (ink[logo][k] - c[k]);
+                    uint8_t *p = im.at(x, y);
+                    for (int k = 0; k < 3; k++) p[k] = (uint8_t)std::min(255.f, c[k]);
+                    p[3] = 255;
+                }
+            return im;
+        };
+        BPImage pf = photo(0, 0), pb = photo(1.7f, 1);
+        BPBallLook F, B;
+        bool okF = BPBallLookFrom(pf, F), okB = BPBallLookFrom(pb, B);
+        BPBallLookFaint(pf, F);
+        BPBallLookFaint(pb, B);
+        BPBallLookSetBack(F, B);
+        ok(okF && okB && F.logoPixels > 0 && B.logoPixels > 0, "two photos (front and back): a logo found on each");
+        float fr[3] = { 0, 0, -1 }, upv[3] = { 0, 1, 0 };
+        BPImage sh = BPBallSheet(F, fr, upv, false);
+        int frontN = 0, frontOrange = 0, frontGreen = 0, backN = 0, backOrange = 0, backGreen = 0;
+        double bn[6] = {}, bs[6] = {}, bq[6] = {};
+        for (int y = 0; y < 512; y++)
+            for (int x = 0; x < 512; x++) {
+                float d[3];
+                if (!BPBallDirAt((x + 0.5f) / 512, 1.f - (y + 0.5f) / 512, d)) continue;
+                const uint8_t *p = sh.at(x, y);
+                bool orange = p[0] > p[2] + 20, green = p[1] > p[0] + 30 && p[1] > p[2];
+                if (d[2] < -0.3f) { frontN++; frontOrange += orange; frontGreen += green; }
+                if (d[2] > 0.3f) { backN++; backOrange += orange; backGreen += green; }
+                if (orange || green) continue;
+                float th = acosf(std::max(-1.f, std::min(1.f, -d[2]))) * 57.29578f;
+                int b = std::min(5, (int)(th / 30));
+                double l = 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+                bn[b]++; bs[b] += l; bq[b] += l * l;
+            }
+        float sd[6];
+        bool all = true;
+        for (int b = 0; b < 6; b++) sd[b] = bn[b] > 0 ? sqrtf(std::max(0.0, bq[b] / bn[b] - (bs[b] / bn[b]) * (bs[b] / bn[b]))) : 0;
+        for (int b = 1; b < 6; b++) all = all && sd[b] > 0.6f * sd[0] && sd[b] < 1.6f * sd[0];
+        printf("  (two photos: front %d texels, orange %d green %d; back %d, orange %d green %d; spread by angle %.1f %.1f %.1f %.1f %.1f %.1f)\n",
+               frontN, frontOrange, frontGreen, backN, backOrange, backGreen, sd[0], sd[1], sd[2], sd[3], sd[4], sd[5]);
+        ok(frontOrange > 300 && frontGreen < frontN / 200, "...the front shows the front photo's logo (and not the back's)");
+        ok(backGreen > 300 && backOrange < backN / 200, "...the back shows the back photo's logo (and not the front's)");
+        ok(sd[0] > 1 && all, "...and the pattern runs all round between them");
+        // as the phone gets them: a ready-made ball's photos, picked by which side faces the camera
+        std::vector<BPBallView> vs(2);
+        vs[0].photo = pb; vs[0].yaw = 180;
+        vs[1].photo = pf; vs[1].yaw = 0;
+        BPBallLook T;
+        ok(BPBallLookFrontBack(vs, T) && T.logoPixels > 0 && T.backLogoPixels > 0 && T.allRound && !T.solid,
+           "...picked from a ready-made ball's photos by their turn (front 0, back 180)");
+        vs.resize(1);
+        BPBallLook T1;
+        ok(!BPBallLookFrontBack(vs, T1), "...and not with only one of them");
     }
 
     // ---- a ball from a few photos of its sides (a seller's photos: the Storm Lucid's four, on a blanket): each photo
