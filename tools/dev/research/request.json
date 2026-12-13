@@ -1,7 +1,8 @@
 {
- "why": "Custom balls: which shader the 3D ball (mesh bowling_ball) draws with (Reflective/Diffuse: the texture's alpha sets the reflection), so a custom ball's shine can follow its finish",
+ "why": "Custom balls: where the 3D ball's finger holes are, and where the game's own balls put their pin and logo against them (Venom Shock's Motiv logo came out under the holes)",
  "pages": [],
- "game": true,
+ "game": false,
+ "holes": true,
  "code_classes": [],
- "dump_classes": ""
+ "dump_classes": "^(LoadDLCContentTexture|BallHoles?|FingerHoles?|BallGrip|BallDrill.*|BallVisual.*)$"
 }
