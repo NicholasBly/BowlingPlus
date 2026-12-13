@@ -16,6 +16,7 @@
 #   background <s>            the game to the background (Home) for <s> s, then back (a player switching apps)
 #   nolog <text> <s> [what]   a check: no new <text> in the game's log for <s> s (e.g. getCenterMass: a ball stuck)
 #   expect <text> <what...>   a check: the last bp answer has <text>
+#   expectbp <text> <s> <what...>  a check: Copy debug info has <text> within <s> s (asked every 10 s; one ask can time out)
 #   (checks print "===== CHECK ok|FAIL", a failed one is also a warning on the run's page; all listed at the end)
 #   bp press <text>           presses BowlingPlus's own button (menu, panels) whose text has <text>
 
@@ -137,7 +138,8 @@ sleep 30
 bp debug
 
 # Found: offline (the game can't reach its server from here: debug info's offline=1) a new guest account has no ball
-# (keep board's `ball -1`), so the ball on the rack can't be picked and there's no throw yet.
+# (keep board's `ball -1`), so the ball on the rack can't be picked and there's no throw yet. (December 2026: still
+# `ball -1` through the whole run, so none of the throws below has happened; the checks before them say so.)
 # The rack (loc 1), seen from above. The game's first-time tutorial still runs here on a new account (a hand points at
 # the green ball, then Jason's bubble), even with TutorialComplete saved: its own "Tap to continue" (PopupClick), then
 # closeTutorial, then the ball (a 3D ball: tapped, not a button) and a throw.
@@ -210,22 +212,39 @@ sleep 4
 shot store-put-back 640
 sleep 12
 shot store-put-back-16s 640
+expectbp keep.board.*|.ball.[0-9] 60 a ball is in the hand for the throw after the store's rebuild (else no throw happens and the next check means nothing)
 swipe 120 430 120 150 350 throw-after-put-back
 nolog getCenterMass 12 the custom ball rolls once it's put back in the store (no getCenterMass errors)
 shot after-put-back-12s 640
-bp debug
-expect its.store.[1-9] debug info counts the put-back
+expectbp its.store.[1-9] 240 debug info counts the put-back
 
 # 2.0.1's lesson (the freeze came from what the game does coming back from the background, which this trial had never
-# done): the game in the background for 45 s and back, then the custom ball thrown. Offline here, so the game doesn't
-# reconnect; what it does on pausing and coming back runs all the same. The ball must roll.
+# done): the game in the background for 45 s and back. Here it doesn't carry on where it was: it reloads to its main
+# screen, reconnects (offline=0) and rebuilds its store (seen December 2026), and BowlingPlus takes the custom ball out
+# of the arsenal while it's out of Practice. So back into Practice as at the start, the custom ball from the rack's
+# second slot (put back in), and thrown: it must roll. Each step checked, so a throw that never happened can't pass.
 sleep 15
 background 45
-sleep 15
+sleep 20
 shot after-background 640
-bp debug
+waitui Practice\|BtnApply 150
+when Practice bp click Practice
+waitui Continue\|BtnApply 60
+unless BtnApply bp click Continue
+waitui BtnApply 120
+bp click Apply
+sleep 20
+bp click Close
+sleep 15
+shot back-in-practice 640
+expectbp mode=0.*loc=1 240 the game is back in Practice, at the rack, after the background
+expectbp in.use.2.(Zero.Mercy.Tour).in.the.arsenal 240 the custom ball is back in the arsenal after the background
+tap 105 265 custom-ball-after-background
+sleep 20
+shot custom-ball-after-background 640
+expectbp keep.board.*|.ball.[0-9] 60 a ball is in the hand for the throw after the background (else no throw happens and the next check means nothing)
 swipe 120 430 120 150 350 throw-after-background
 nolog getCenterMass 12 the custom ball rolls after the game came back from the background
-shot after-background-throw 640
-bp debug
+sleep 2
+shot after-background-throw-14s 640
 

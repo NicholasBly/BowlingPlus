@@ -236,6 +236,8 @@ step() {
         waitui)  waitui "${w[1]}" "${w[2]}" ;;
         background) background "${w[1]}" ;;
         nolog)   nolog "${w[1]}" "${w[2]}" "${w[*]:3}" ;;
+        expectbp) # expectbp <text> <s> <what...>: a check that Copy debug info has the text within <s> s (asked every 10 s)
+                 if waitbp "${w[1]}" "${w[2]}"; then check 0 "${w[*]:3}"; else check 1 "${w[*]:3} (no '${w[1]}' in debug info within ${w[2]} s)"; fi ;;
         expect)  # expect <text> <what...>: a check that the last BowlingPlus answer has the text (grep, no spaces)
                  if printf '%s' "$BPOUT" | grep -q -- "${w[1]}"; then check 0 "${w[*]:2}"; else check 1 "${w[*]:2} (no '${w[1]}' in: $(printf '%s' "$BPOUT" | head -c 200))"; fi ;;
         *)       echo "== unknown scenario step: ${w[*]}" ;;
