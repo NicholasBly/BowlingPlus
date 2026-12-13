@@ -2683,7 +2683,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void close()` | - |
 | `Button add(String title, boolean filled, Runnable r)` | a pill that closes the sheet, then runs what it does |
 | `Button cancel(String title)` | - |
-| `void show(int gravity) { overlay = present(act, col, gravity, 430, null); }` | - |
+| `void show(int gravity)` | - |
 | `static LinearLayout.LayoutParams gap(Context c, int topDp)` | - |
 | `static Button cancelPill(Context c, String title)` | - |
 | `static Sheet sheet(Activity a, String title, String subtitle)` | - |

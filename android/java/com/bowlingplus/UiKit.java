@@ -289,7 +289,10 @@ final class UiKit {
             col.addView(b, gap(act, 14));
             return b;
         }
-        void show(int gravity) { overlay = present(act, col, gravity, 430, null); }
+        void show(int gravity) {
+            overlay = present(act, col, gravity, 430, null);
+            if (overlay != null) overlay.setBackgroundColor(Color.argb(170, 0, 0, 0));   // darker than the menu's: it's on top of the menu
+        }
     }
 
     static LinearLayout.LayoutParams gap(Context c, int topDp) {
