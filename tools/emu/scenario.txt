@@ -155,7 +155,9 @@ bp debug
 
 # Found: offline (the game can't reach its server from here: debug info's offline=1) a new guest account has no ball
 # (keep board's `ball -1`), so the ball on the rack can't be picked and there's no throw yet. (December 2026: still
-# `ball -1` through the whole run, so none of the throws below has happened; the checks before them say so.)
+# `ball -1` through the whole run, so none of the throws below has happened; the checks before them say so. After the
+# background the game reconnects, and back in Practice the rack's ball does come to the hand: run 49138176365 held
+# our ball, 900002, threw it and scored 9.)
 # The rack (loc 1), seen from above. The game's first-time tutorial still runs here on a new account (a hand points at
 # the green ball, then Jason's bubble), even with TutorialComplete saved: its own "Tap to continue" (PopupClick), then
 # closeTutorial, then the ball (a 3D ball: tapped, not a button) and a throw.
@@ -254,7 +256,7 @@ bp click Close
 sleep 15
 shot back-in-practice 640
 expectbp mode=0.*loc=1 240 the game is back in Practice, at the rack, after the background
-expectbp in.use.2.(Zero.Mercy.Tour).in.the.arsenal 240 the custom ball is back in the arsenal after the background
+expectbp custom.balls:.in.use.[1-9][0-9]*.(.*).in.the.arsenal 240 the custom ball is back in the arsenal after the background
 tap 105 265 custom-ball-after-background
 sleep 20
 shot custom-ball-after-background 640

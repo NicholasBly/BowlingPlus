@@ -34,8 +34,9 @@ function. Facts about the game (classes, fields, what was seen on a device) are 
     the line when the store was rebuilt without it). The emulator trial is offline, so it can't see the server's
     rebuild: give it a test command that does what the game does (`ballTestStoreRebuild`) and a scenario step that
     uses it, then a `nolog` / `expect` check that the thing still works afterwards, and a check first that what it
-    needs happened (a ball in the hand before a throw), so a check can't pass for nothing. The trial has never had a
-    ball in the hand (a new guest account, `ball -1`): anything about a throw needs a device test until it does.
+    needs happened (a ball in the hand before a throw), so a check can't pass for nothing. The trial's new guest
+    account has no ball in the hand (`ball -1`) until the game reconnects; after its `background` step it does (the
+    custom ball, thrown): put throw checks after that.
 
 ## Commands
 

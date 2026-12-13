@@ -386,22 +386,20 @@ void BFShowDrill(int ballId, void (^done)(NSString *message)) {
     OMenuHeader(stack, [NSString stringWithFormat:@"Drill: %@", st[@"name"] ?: @""],
                 @"Drag the ball to move its design under the finger holes. The red dot is the pin: line the ball's own pin (or its logo, if you can't see one) up with it.");
     __weak UIView *weakOverlay = overlay;
-    BFDrillPic *grip = [[BFDrillPic alloc] initWithSide:0 points:210];
-    BFDrillPic *other = [[BFDrillPic alloc] initWithSide:1 points:96];
-    UILabel *otherLabel = OLabel(@"The other side", 11, UIFontWeightRegular, ODim(0.6));
-    otherLabel.textAlignment = NSTextAlignmentCenter;
-    UIStackView *otherCol = [[UIStackView alloc] initWithArrangedSubviews:@[ other, otherLabel ]];
-    otherCol.axis = UILayoutConstraintAxisVertical;
-    otherCol.spacing = 4;
-    otherCol.alignment = UIStackViewAlignmentCenter;
-    UIStackView *pics = [[UIStackView alloc] initWithArrangedSubviews:@[ grip, otherCol ]];
-    pics.axis = UILayoutConstraintAxisHorizontal;
-    pics.spacing = 10;
-    pics.alignment = UIStackViewAlignmentCenter;
-    UIStackView *picsRow = [[UIStackView alloc] initWithArrangedSubviews:@[ pics ]];
-    picsRow.axis = UILayoutConstraintAxisVertical;
-    picsRow.alignment = UIStackViewAlignmentCenter;
-    [stack addArrangedSubview:picsRow];
+    // the grip's side big, the other side small under it (side by side they don't fit a narrow phone)
+    BFDrillPic *grip = [[BFDrillPic alloc] initWithSide:0 points:200];
+    BFDrillPic *other = [[BFDrillPic alloc] initWithSide:1 points:84];
+    UILabel *otherLabel = OLabel(@"The other side\n(drag it too)", 11, UIFontWeightRegular, ODim(0.6));
+    otherLabel.numberOfLines = 2;
+    UIStackView *otherRow = [[UIStackView alloc] initWithArrangedSubviews:@[ other, otherLabel ]];
+    otherRow.axis = UILayoutConstraintAxisHorizontal;
+    otherRow.spacing = 10;
+    otherRow.alignment = UIStackViewAlignmentCenter;
+    UIStackView *picsCol = [[UIStackView alloc] initWithArrangedSubviews:@[ grip, otherRow ]];
+    picsCol.axis = UILayoutConstraintAxisVertical;
+    picsCol.spacing = 6;
+    picsCol.alignment = UIStackViewAlignmentCenter;
+    [stack addArrangedSubview:picsCol];
     __weak BFDrillPic *wg = grip, *wo = other;
     void (^redraw)(void) = ^{ [wg redraw]; [wo redraw]; };
     grip.changed = redraw;

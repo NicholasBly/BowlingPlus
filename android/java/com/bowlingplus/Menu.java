@@ -1316,18 +1316,21 @@ public final class Menu {
         if (!st.optBoolean("ok")) { setText(ballStatus, "Couldn't open the drill: " + st.optString("error", "?") + "."); return; }
         final UiKit.Sheet sh = UiKit.sheet(a, "Drill: " + st.optString("name"),
                 "Drag the ball to move its design under the finger holes. The red dot is the pin: line the ball's own pin (or its logo, if you can't see one) up with it.");
-        final DrillPic grip = new DrillPic(a, 0, 210), other = new DrillPic(a, 1, 96);
-        LinearLayout pics = UiKit.row(a, true);
-        pics.setGravity(Gravity.CENTER);
-        pics.addView(grip, new LinearLayout.LayoutParams(UiKit.dp(a, 210), UiKit.dp(a, 210)));
-        LinearLayout otherCol = UiKit.row(a, false);
-        otherCol.setGravity(Gravity.CENTER_HORIZONTAL);
-        otherCol.addView(other, new LinearLayout.LayoutParams(UiKit.dp(a, 96), UiKit.dp(a, 96)));
-        TextView otherLabel = UiKit.label(a, "The other side", 11, UiKit.dim(0.6f), false);
-        otherCol.addView(otherLabel);
-        LinearLayout.LayoutParams ocp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ocp.leftMargin = UiKit.dp(a, 10);
-        pics.addView(otherCol, ocp);
+        // the grip's side big, the other side small under it (side by side they don't fit a narrow phone)
+        final DrillPic grip = new DrillPic(a, 0, 200), other = new DrillPic(a, 1, 84);
+        LinearLayout pics = UiKit.row(a, false);
+        pics.setGravity(Gravity.CENTER_HORIZONTAL);
+        pics.addView(grip, new LinearLayout.LayoutParams(UiKit.dp(a, 200), UiKit.dp(a, 200)));
+        LinearLayout otherRow = UiKit.row(a, true);
+        otherRow.setGravity(Gravity.CENTER);
+        otherRow.addView(other, new LinearLayout.LayoutParams(UiKit.dp(a, 84), UiKit.dp(a, 84)));
+        TextView otherLabel = UiKit.label(a, "The other side\n(drag it too)", 11, UiKit.dim(0.6f), false);
+        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        olp.leftMargin = UiKit.dp(a, 10);
+        otherRow.addView(otherLabel, olp);
+        LinearLayout.LayoutParams orp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        orp.topMargin = UiKit.dp(a, 6);
+        pics.addView(otherRow, orp);
         sh.col.addView(pics, UiKit.gap(a, 12));
         final Runnable redraw = () -> { grip.redraw(); other.redraw(); };
         grip.changed = redraw;
