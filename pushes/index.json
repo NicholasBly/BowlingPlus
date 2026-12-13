@@ -1,5 +1,33 @@
 [
 {
+"id": "202612130233-7b96fe9",
+"branch": "test",
+"date": "2026-12-13T02:33:14Z",
+"before": "c949ba97e6b15798360da275cba432fc54f1bd9a",
+"after": "7b96fe96a121949bf16920e35272b9432a78b17c",
+"commits": [
+{
+"sha": "7b96fe96a121949bf16920e35272b9432a78b17c",
+"subject": "Menu pop-ups in the menu's look; Venom Shock from its front and back, its pattern all round; emulator: background and checks"
+}
+],
+"badges": {
+"arsenal-order": 25,
+"wear-speed": 25,
+"re-oil-the-lane": 24,
+"ball-type": 25,
+"copy-debug-info": 2,
+"back-up-my-data": 5
+},
+"summary": {
+"files": 21,
+"added": 797,
+"removed": 305,
+"features": 6,
+"other": 39
+}
+},
+{
 "id": "202612130221-c949ba9",
 "branch": "test",
 "date": "2026-12-13T02:21:17Z",
