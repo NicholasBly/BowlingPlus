@@ -306,6 +306,19 @@ the game, what it undoes.
   asymmetric core its intermediate axis in the inertia tensor. `CbProbeTick` (every 5 s with our ball in the arsenal) puts
   what the game draws it with in Copy debug info's custom balls line: the sheet's alpha as the game loaded it against the
   finish's shine, and for the ball in your hand and our rack slot whether they show our sheet and with which shader. Realistic oil asks `CbCoverFor` for a custom ball's cover.
+  **Drilling** (`src/BallDrill.h`, pure): the game draws its finger holes and pin as meshes of their own, pin down at
+  (0, 0, 1) (`BPGripPin`, `BPGripFinger`, `BPGripThumb`); a ball's `base.rgba` is its sheet with the photo's front at
+  (0, 0, -1), and its game sheet is that turned by its drill (`BPBallDrill`: where the photo's front and up go, and pin
+  down / pin up; `BPDrillSheet`, `BPDrillToBase`), every ball starting with its logo just above the finger holes
+  (`BPDrillDefault`; balls imported before get it once, `CbDrillCheckLocked`). Pin up raises the core's differential by
+  Storm's layout model (`BPBallLayoutSpec`, x 0.057 / 0.051), so Hook follows (`CbGameOf`); Real core gets the same
+  spec. The drill screen keeps its work natively: `BFBallDrillOpen` (the drill and the base), `BFBallDrillRender` (a
+  side: 0 the grip, fingers at the top, 1 the other; `BPDrillRender` draws the holes and the pin over the turned design,
+  `BFBallDrillRadius` its size), `BFBallDrillDrag` (the design goes with the finger, `BPDrillDrag`), `BFBallDrillTwist`
+  (round the pin), `BFBallDrillLayout`, `BFBallDrillReset`, `BFBallDrillSave` (the sheet, the numbers; the game reloads
+  the look) and `BFBallDrillClose`; iOS `BFShowDrill` (OilUI.mm, the menu's look), Android `Menu.drill`. `CbPinTick`
+  (twice a second): for our ball drilled pin up, the game's pin meshes (`ball_pin1` / `ball_pin2`) under the renderer in
+  your hand and our rack slot are turned above the fingers, and put back when the hand's renderer shows another ball.
 - **Arsenal**: `ArsenalTick` filters and orders the Arsenal list (`BFSetArsenalQuery`, `BFArsenalLine`).
 - **Startup and network**: `TutorialTick` (`BFRequestSkipTutorial`, `BFMenuSetSkipTutorialVisible`),
   `StuckTick`, `SpinnerTick`, `DiagTick`; `BFDnsHookStart` / `BFDnsHookSlots`; `BFNetMonitorStart`, `BFNetTest`;
@@ -486,6 +499,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `ArsenalTick` | `src/shared/ArsenalSearch.inc` | `TickAll` |
 | `BannerTopTick` | `src/shared/Banner.inc` | `TickAll` |
 | `CbCoreTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
+| `CbPinTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
 | `CbProbeTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
 | `CbTestRebuildTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
 | `CustomBallsTick` | `src/shared/CustomBalls.inc` | `TickAll` |
@@ -628,10 +642,11 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SetCDM(void *rb, int mode)` | - |
 | `static void *BallBody()` | - |
 
-#### `src/shared/CustomBalls.inc` (61)
+#### `src/shared/CustomBalls.inc` (76)
 
 | Function | What it does |
 |---|---|
+| `static BPBallGame CbGameOf(const CbEntry &e)` | A ball's game numbers: from its spec as its layout leaves it (pin up: the core's differential raised, BallDrill.h). |
 | `static Str CbInGameLocked(const BPBallSpec &s)` | The store's name for the ball when the game already has it (else ""): such a ball isn't imported or used, since the player might not have... |
 | `static Str CbInGameText(const BPBallSpec &s, const Str &match)` | What the menu says when a ball is refused for being in the game. |
 | `static Str CbDir()` | - |
@@ -652,6 +667,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `bool BFBallAddFrame(int index, int count, const uint8_t *rgba, int w, int h)` | A turntable frame (index of count) of the page read last. |
 | `static bool CbShineCheckLocked(int id)` | - |
 | `static bool CbSaveSheetLocked(int id, const BPImage &sheet, const char *base)` | <id>_<base>.png and .rgba |
+| `static bool CbSetBaseLocked(CbEntry &e, const BPImage &base)` | A new undrilled sheet for a ball (its import, your own picture, back to the website's): kept as its base, and the game's sheet made from... |
+| `static bool CbDrillCheckLocked(int id)` | - |
 | `Str BFBallBuild(const uint8_t *rgba, int w, int h)` | The photo of the page read last (RGBA, rows top to bottom): builds the ball's sheet (from its turntable when all its frames came, else fr... |
 | `Str BFBallUsePicture(int id, const uint8_t *rgba, int w, int h)` | Your own picture for a library ball: a ball photo (a round ball on a plain or see-through background) goes through the same look as a web... |
 | `void BFBallUseSitePicture(int id)` | Back to the sheet made from the website. |
@@ -660,6 +677,16 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFBallRemove(int id)` | - |
 | `Str BFBallStatus()` | - |
 | `bool BFBallPreview(float angle, uint8_t *out, int w, int h)` | One frame of the menu's spinning ball in use (RGBA, w x h). |
+| `static Str CbDrillStateLocked(const CbEntry &e, const BPBallDrill &d)` | What the screen shows about the work: {ok, id, name, layout, hookDown, hookUp, line}. |
+| `Str BFBallDrillOpen(int id)` | Opens the work on a library ball: its drill as saved and its undrilled sheet. |
+| `bool BFBallDrillRender(int side, uint8_t *out, int w, int h)` | One picture of the work (RGBA, w x h): side 0 the grip (fingers at the top), 1 the other side. |
+| `float BFBallDrillRadius(int w, int h)` | - |
+| `void BFBallDrillDrag(int side, float dx, float dy, float R)` | A drag on a picture (dx right, dy down, pixels; R |
+| `void BFBallDrillTwist(float degrees)` | The design turned round the pin (degrees). |
+| `Str BFBallDrillLayout(int layout)` | Pin down (0) or pin up (1): where the pin is drawn, and the numbers. |
+| `Str BFBallDrillReset()` | Back to where every ball starts (the logo just above the finger holes), the layout kept. |
+| `Str BFBallDrillSave()` | Keeps the work: the ball's drill, its game sheet turned to it, its numbers for the layout; the game reloads its look (and, if the layout... |
+| `void BFBallDrillClose()` | Leaves the work without keeping it. |
 | `static void CbSetStatus(const Str &s)` | - |
 | `static void *CbHolder()` | - |
 | `static void *CbInventory(void *holder)` | ItemHolder._inventory (InventoryItemHolder) |
@@ -692,6 +719,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `Str BFBallTestStoreRebuild(int holdSeconds)` | - |
 | `static void CustomBallsTick()` | Every frame: the ball in use into the game in Practice, out of it otherwise; its look; Real core. |
 | `static void CbProbeTick()` | - |
+| `static void CbPinShow(void *go, bool up)` | - |
+| `static void CbPinTick()` | - |
 | `static Str CustomBallsLine()` | Copy debug info's line. |
 
 #### `src/shared/DebugInfo.inc` (3)
@@ -1228,6 +1257,31 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline const char *BPCoverName(int cover)` | - |
 | `inline const char *BPCoverHow(int how)` | - |
 
+#### `src/BallDrill.h` (20)
+
+| Function | What it does |
+|---|---|
+| `inline void BPV3Norm(float v[3])` | - |
+| `inline void BPV3Cross(const float a[3], const float b[3], float o[3])` | - |
+| `inline float BPV3Dot(const float a[3], const float b[3])` | - |
+| `inline void BPGripFinger(int i, float o[3])` | The grip as the game draws it (the meshes' parts, measured): the two finger holes, their middle, the thumb hole, and the pin for a layout. |
+| `inline void BPGripFingersMid(float o[3])` | - |
+| `inline void BPGripThumb(float o[3])` | - |
+| `inline void BPGripPin(int layout, float o[3])` | pin down: the game's own pin, (0, 0, 1), about 11 degrees from the fingers' middle on the thumb's side; pin up: as far the other way, 24... |
+| `inline void BPDrillDefault(BPBallDrill &d)` | Every custom ball's starting place: its photo's front (the logo) just above the finger holes, away from the thumb (50 degrees from the pi... |
+| `inline void BPDrillToBase(const BPBallDrill &d, const float dir[3], float o[3])` | A ball direction (OBJ frame) to the direction on the base sheet (the photo's own turn) that shows there. |
+| `inline void BPDrillTurn(BPBallDrill &d, const float axis[3], float angle)` | Turns the design (its front and up) about an axis (unit) by an angle (radians), keeping them at right angles. |
+| `inline void BPDrillView(int side, float fwd[3], float up[3])` | The drill screen's two views: 0 looks straight at the grip (between the fingers and the thumb), the fingers at the top as a layout is dra... |
+| `inline void BPDrillDrag(BPBallDrill &d, int side, float dx, float dy, float R)` | A drag on a view (dx right, dy down, in pixels; R the ball's radius there): the design under the grip goes with the finger. |
+| `inline void BPDrillTwist(BPBallDrill &d, float degrees)` | A twist (degrees): the design turned round the pin. |
+| `inline void BPBallSheetSampleDir(const BPImage &sheet, const float d[3], float o[4])` | The sheet's colour (RGBA, blended) in a ball direction: its right half, as the game shows a ball. |
+| `inline BPImage BPDrillSheet(const BPImage &base, const BPBallDrill &d)` | The base sheet turned by a drill: each texel the base's colour where the drill puts it, alpha (the shine) kept. |
+| `inline float BPDrillGripAt(const float d[3], int layout, float rgb[3])` | What the grip draws over a ball direction: the holes dark with a lighter rim, the pin red; alpha 0 elsewhere. |
+| `inline void BPDrillRender(const uint8_t *sheet, int size, const BPBallDrill *turn, int layout, const float ...` | The drill screen's picture: the sheet (RGBA, size x size) on a lit ball seen from fwd (up: the picture's up), turned by the drill when on... |
+| `inline BPBallSpec BPBallLayoutSpec(const BPBallSpec &s, int layout)` | The spec the game's numbers come from for a layout: pin up raises the core's differential by Storm's model (0.057 / 0.051, docs/BALL_LIBR... |
+| `inline Json BPDrillJson(const BPBallDrill &d)` | Kept with each ball in balls.json: {"front": [x, y, z], "up": [...], "layout" |
+| `inline BPBallDrill BPDrillFrom(const Json &j)` | - |
+
 #### `src/BallImport.h` (31)
 
 | Function | What it does |
@@ -1436,7 +1490,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (167)
+#### `src/Menu.mm` (168)
 
 | Function | What it does |
 |---|---|
@@ -1571,6 +1625,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)refreshBallList` | The ball in use (its spinning preview, what was read from its page, its picture) and the library under it: each ball with Use and Remove. |
 | `- (void)rgTapped` | RG and differential for a ball (the page had none, or you have the box's numbers) |
 | `- (void)askRgFor:(int)ballId name:(NSString *)name rg:(float)rg diff:(float)diff why:(NSString *)why` | - |
+| `- (void)drillTapped` | The drill screen for the ball in use: where its design sits under the finger holes, pin down or pin up. |
 | `- (void)useBallTapped:(UIButton *)b` | - |
 | `- (void)removeBallTapped:(UIButton *)b` | - |
 | `- (void)sitePictureTapped` | - |
@@ -1633,7 +1688,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static NSArray *B(int a, int b, int loads, int speed, double ft)` | - |
 | `NSArray<NSDictionary *> *BFOilCollection(void)` | - |
 
-#### `src/OilUI.mm` (223)
+#### `src/OilUI.mm` (230)
 
 | Function | What it does |
 |---|---|
@@ -1664,6 +1719,13 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void OChoose(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items)` | - |
 | `void BFShowChoices(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSInteger current, voi...` | For the menu (Menu.mm): a list of choices on our own panel in the menu's look, the current one filled and ticked |
 | `void BFConfirm(NSString *title, NSString *message, NSString *actionTitle, void (^action)(void))` | For the menu (Menu.mm): a question in the menu's look, its one action (a cyan pill) and Cancel; with no action title, just a message and OK. |
+| `static void OMenuSetFilled(UIButton *b, BOOL filled)` | A pill's look switched between filled (the current choice) and outlined. |
+| `static NSDictionary *ODict(const Str &json)` | - |
+| `- (instancetype)initWithSide:(int)side points:(CGFloat)pts` | - |
+| `- (int)pixels` | - |
+| `- (void)pan:(UIPanGestureRecognizer *)g` | - |
+| `- (void)redraw` | - |
+| `void BFShowDrill(int ballId, void (^done)(NSString *message))` | For the menu (Menu.mm): the drill screen for a library ball. |
 | `static NSString *OFilterKey(NSString *t)` | A list's text reduced for the filter box: lower case, letters and digits only, "!q" as "iq" (Storm's !Q balls). |
 | `void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSString *filter, v...` | For the menu (Menu.mm): a long list to pick from on our own panel (the top of the screen, so the keyboard doesn't cover it), with a box t... |
 | `static void OAskFields(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *...` | For the menu (Menu.mm): a few things to type on our own panel in the menu's look, at the top of the screen (the keyboard below it); the m... |
@@ -2124,7 +2186,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `bool IL::Alive(void *o)` | - |
 | `const MethodInfo *IL::FindMethodSig(Il2CppClass *k, const char *name, int argc, const char *const *types)` | - |
 
-#### `android/native/Jni.cpp` (40)
+#### `android/native/Jni.cpp` (41)
 
 | Function | What it does |
 |---|---|
@@ -2168,6 +2230,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static jstring JNICALL N_ballBuild(JNIEnv *env, jclass, jbyteArray jpx, jint w, jint h)` | A custom ball's photo (RGBA, w x h) from the menu: its sheet and icon made and saved (CustomBalls.inc). |
 | `static jboolean JNICALL N_ballFrame(JNIEnv *env, jclass, jint index, jint count, jbyteArray jpx, jint w, ji...` | A turntable frame (index of count) of the custom ball page read last (CustomBalls.inc). |
 | `static jstring JNICALL N_ballPicture(JNIEnv *env, jclass, jint id, jbyteArray jpx, jint w, jint h)` | Your own picture (RGBA) for library ball id (CustomBalls.inc). |
+| `static jboolean JNICALL N_drillRender(JNIEnv *env, jclass, jint side, jint w, jint h, jintArray jout)` | One picture of the drill screen's work (side 0 the grip, 1 the other side), as ARGB ints. |
 | `static jboolean JNICALL N_ballPreview(JNIEnv *env, jclass, jfloat angle, jint w, jint h, jintArray jout)` | One frame of the menu's spinning ball in use, as ARGB ints. |
 | `static void JNICALL N_pinFill(JNIEnv *env, jclass, jbyteArray jpx, jint side, jboolean clean)` | - |
 | **Inside JNI_OnLoad, FindClass uses the class loader that is loading this library: the game'** | |
@@ -2364,7 +2427,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int u16(byte[] b, int o) { return (b[o] & 0xff) \| (b[o + 1] & 0xff) << 8; }` | - |
 | `static long u32(byte[] b, int o) { return (b[o] & 0xffL) \| (b[o + 1] & 0xffL) << 8 \| (b[o + 2] & 0xffL) <...` | - |
 
-#### `android/java/com/bowlingplus/Menu.java` (76)
+#### `android/java/com/bowlingplus/Menu.java` (79)
 
 | Function | What it does |
 |---|---|
@@ -2430,6 +2493,9 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static byte[] httpPostJson(String url, String json, int max) throws Exception` | A JSON POST: a Storm-family store's product search (every weight's RG). |
 | `static byte[] httpGetOnce(String url, int max) throws Exception` | - |
 | `static void refreshBallList()` | The ball in use (its spinning preview, what was read from its page, its picture) and the library under it: each ball with Use and Remove. |
+| `DrillPic(Context c, int side, int sizeDp)` | - |
+| `void redraw()` | - |
+| `static void drill(final Activity a, int id)` | The drill screen for a library ball. |
 | `BallSpin(Context c)` | - |
 | `void reload() { has = true; }   // the next frame reads the ball in use again (native side caches it)` | - |
 | `private void loop()` | - |
@@ -2652,7 +2718,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `private static android.view.View findText(android.view.View v, String t)` | The last-added (top-most) shown button or label under v whose text has t (BowlingPlus's own views; the game draws its own). |
 | `private static void print(String cmd, String text)` | logcat keeps a line to about 4 KB: the answer in pieces, line by line. |
 
-#### `android/java/com/bowlingplus/UiKit.java` (36)
+#### `android/java/com/bowlingplus/UiKit.java` (37)
 
 | Function | What it does |
 |---|---|
@@ -2667,6 +2733,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static TextView label(Context c, String text, float sp, int color, boolean bold)` | - |
 | `static Switch sw(Context c, boolean on)` | - |
 | `static Button button(Context c, String title, boolean filled, boolean small)` | - |
+| `static void setFilled(Context c, Button b, boolean filled)` | A pill switched between filled (the current choice) and outlined. |
 | `static LinearLayout row(Context c, boolean horizontal)` | - |
 | `static LinearLayout.LayoutParams lp(int w, int h) { return new LinearLayout.LayoutParams(w, h); }` | - |
 | `static LinearLayout.LayoutParams lpWeight(float weight)` | - |

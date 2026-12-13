@@ -309,6 +309,151 @@ void BFConfirm(NSString *title, NSString *message, NSString *actionTitle, void (
     OChooseLook(title, message, items, YES);
 }
 
+// ---- the drill screen (BFShowDrill): a custom ball's design under the game's finger holes and pin (BallDrill.h, the
+// work kept in CustomBalls.inc until Save)
+
+// A pill's look switched between filled (the current choice) and outlined.
+static void OMenuSetFilled(UIButton *b, BOOL filled) {
+    [b setTitleColor:filled ? UIColor.whiteColor : OAccent() forState:UIControlStateNormal];
+    b.backgroundColor = filled ? OAccent() : UIColor.clearColor;
+    b.layer.borderWidth = filled ? 0 : 1;
+    if (filled) BPGlow(b, 8, 0.5); else b.layer.shadowOpacity = 0;
+}
+
+static NSDictionary *ODict(const Str &json) {
+    NSData *d = [[NSString stringWithUTF8String:json.c_str()] dataUsingEncoding:NSUTF8StringEncoding];
+    id o = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+    return [o isKindOfClass:[NSDictionary class]] ? o : @{};
+}
+
+// One side of the ball being drilled (0 the grip, 1 the other side), redrawn after each drag on it.
+@interface BFDrillPic : UIImageView
+@property (nonatomic) int side;
+@property (nonatomic) CGFloat points;
+@property (nonatomic, copy) void (^changed)(void);
+- (void)redraw;
+@end
+@implementation BFDrillPic {
+    std::vector<uint8_t> _px;
+}
+- (instancetype)initWithSide:(int)side points:(CGFloat)pts {
+    if ((self = [super initWithFrame:CGRectMake(0, 0, pts, pts)])) {
+        _side = side;
+        _points = pts;
+        self.userInteractionEnabled = YES;
+        self.contentMode = UIViewContentModeScaleAspectFit;
+        self.translatesAutoresizingMaskIntoConstraints = NO;
+        [self.widthAnchor constraintEqualToConstant:pts].active = YES;
+        [self.heightAnchor constraintEqualToConstant:pts].active = YES;
+        [self addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(pan:)]];
+    }
+    return self;
+}
+- (int)pixels { return (int)MIN(360, lround(self.points * UIScreen.mainScreen.scale)); }
+- (void)pan:(UIPanGestureRecognizer *)g {
+    CGPoint t = [g translationInView:self];
+    [g setTranslation:CGPointZero inView:self];
+    int n = [self pixels];
+    float k = n / (float)self.points;
+    BFBallDrillDrag(self.side, (float)t.x * k, (float)t.y * k, BFBallDrillRadius(n, n));
+    if (self.changed) self.changed();
+}
+- (void)redraw {
+    int n = [self pixels];
+    _px.assign((size_t)n * n * 4, 0);
+    if (!BFBallDrillRender(self.side, _px.data(), n, n)) return;
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(_px.data(), n, n, 8, n * 4, cs, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGImageRef cg = ctx ? CGBitmapContextCreateImage(ctx) : NULL;
+    if (cg) self.image = [UIImage imageWithCGImage:cg scale:UIScreen.mainScreen.scale orientation:UIImageOrientationUp];
+    if (cg) CGImageRelease(cg);
+    if (ctx) CGContextRelease(ctx);
+    CGColorSpaceRelease(cs);
+}
+@end
+
+// For the menu (Menu.mm): the drill screen for a library ball. Drag either picture to move the design under the
+// holes, twist it round the pin, pick pin down or pin up; Save keeps it (done gets a line for the menu).
+void BFShowDrill(int ballId, void (^done)(NSString *message)) {
+    NSDictionary *st = ODict(BFBallDrillOpen(ballId));
+    if (![st[@"ok"] boolValue]) {
+        if (done) done([NSString stringWithFormat:@"Couldn't open the drill: %@.", st[@"error"] ?: @"?"]);
+        return;
+    }
+    UIView *overlay, *card;
+    UIStackView *stack = OSheetLook(&overlay, &card, NO, YES);
+    if (!overlay) return;
+    OMenuHeader(stack, [NSString stringWithFormat:@"Drill: %@", st[@"name"] ?: @""],
+                @"Drag the ball to move its design under the finger holes. The red dot is the pin: line the ball's own pin (or its logo, if you can't see one) up with it.");
+    __weak UIView *weakOverlay = overlay;
+    BFDrillPic *grip = [[BFDrillPic alloc] initWithSide:0 points:210];
+    BFDrillPic *other = [[BFDrillPic alloc] initWithSide:1 points:96];
+    UILabel *otherLabel = OLabel(@"The other side", 11, UIFontWeightRegular, ODim(0.6));
+    otherLabel.textAlignment = NSTextAlignmentCenter;
+    UIStackView *otherCol = [[UIStackView alloc] initWithArrangedSubviews:@[ other, otherLabel ]];
+    otherCol.axis = UILayoutConstraintAxisVertical;
+    otherCol.spacing = 4;
+    otherCol.alignment = UIStackViewAlignmentCenter;
+    UIStackView *pics = [[UIStackView alloc] initWithArrangedSubviews:@[ grip, otherCol ]];
+    pics.axis = UILayoutConstraintAxisHorizontal;
+    pics.spacing = 10;
+    pics.alignment = UIStackViewAlignmentCenter;
+    UIStackView *picsRow = [[UIStackView alloc] initWithArrangedSubviews:@[ pics ]];
+    picsRow.axis = UILayoutConstraintAxisVertical;
+    picsRow.alignment = UIStackViewAlignmentCenter;
+    [stack addArrangedSubview:picsRow];
+    __weak BFDrillPic *wg = grip, *wo = other;
+    void (^redraw)(void) = ^{ [wg redraw]; [wo redraw]; };
+    grip.changed = redraw;
+    other.changed = redraw;
+
+    UIButton *twL = OMenuButton(@"↺ Twist", NO), *twR = OMenuButton(@"Twist ↻", NO);
+    [twL addAction:[UIAction actionWithHandler:^(UIAction *a) { BFBallDrillTwist(-15); redraw(); }] forControlEvents:UIControlEventTouchUpInside];
+    [twR addAction:[UIAction actionWithHandler:^(UIAction *a) { BFBallDrillTwist(15); redraw(); }] forControlEvents:UIControlEventTouchUpInside];
+    UIStackView *twists = [[UIStackView alloc] initWithArrangedSubviews:@[ twL, twR ]];
+    twists.spacing = 8;
+    twists.distribution = UIStackViewDistributionFillEqually;
+    [stack addArrangedSubview:twists];
+
+    BOOL up = [st[@"layout"] isEqual:@"up"];
+    UIButton *pinDown = OMenuButton(@"Pin down", !up), *pinUp = OMenuButton(@"Pin up", up);
+    UIStackView *layouts = [[UIStackView alloc] initWithArrangedSubviews:@[ pinDown, pinUp ]];
+    layouts.spacing = 8;
+    layouts.distribution = UIStackViewDistributionFillEqually;
+    [stack addArrangedSubview:layouts];
+    UILabel *line = OLabel(st[@"line"] ?: @"", 12, UIFontWeightRegular, ODim(0.7));
+    line.textAlignment = NSTextAlignmentCenter;
+    [stack addArrangedSubview:line];
+    __weak UIButton *wd = pinDown, *wu = pinUp;
+    __weak UILabel *wl = line;
+    void (^show)(NSDictionary *) = ^(NSDictionary *s) {
+        BOOL u = [s[@"layout"] isEqual:@"up"];
+        OMenuSetFilled(wd, !u);
+        OMenuSetFilled(wu, u);
+        if (s[@"line"]) wl.text = s[@"line"];
+        redraw();
+    };
+    [pinDown addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillLayout(0))); }] forControlEvents:UIControlEventTouchUpInside];
+    [pinUp addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillLayout(1))); }] forControlEvents:UIControlEventTouchUpInside];
+
+    UIButton *reset = OMenuCancel(@"Start over (logo above the fingers)");
+    [reset addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillReset())); }] forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:reset];
+    UIButton *save = OMenuButton(@"Save", YES);
+    [save addAction:[UIAction actionWithHandler:^(UIAction *a) {
+        NSDictionary *r = ODict(BFBallDrillSave());
+        ODismiss(weakOverlay);
+        if (done) done([r[@"ok"] boolValue] ? [NSString stringWithFormat:@"Drilled: %@.", r[@"line"] ?: @""]
+                                            : [NSString stringWithFormat:@"Couldn't save the drill: %@.", r[@"error"] ?: @"?"]);
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:save];
+    UIButton *cancel = OMenuCancel(@"Cancel");
+    [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { BFBallDrillClose(); ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:cancel];
+    OPresent(overlay, card, NO);
+    redraw();
+}
+
 // A list's text reduced for the filter box: lower case, letters and digits only, "!q" as "iq" (Storm's !Q balls).
 static NSString *OFilterKey(NSString *t) {
     NSString *l = [[t lowercaseString] stringByReplacingOccurrencesOfString:@"!q" withString:@"iq"];

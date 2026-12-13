@@ -1255,6 +1255,9 @@ public final class Menu {
                 Button rgB = UiKit.button(c, "RG / diff\u2026", active.optBoolean("rgAsk"), true);
                 rgB.setOnClickListener(v -> askRg(act, id, act0.optString("name"), act0.optDouble("rg"), act0.optDouble("diff"), null));
                 ballPicRow.addView(rgB, mlH(c, 6));
+                Button drillB = UiKit.button(c, "Drill (" + active.optString("layout", "pin down") + ")\u2026", false, true);
+                drillB.setOnClickListener(v -> drill(act, id));
+                ballPicRow.addView(drillB, mlH(c, 6));
                 if (active.optBoolean("custom")) {
                     Button site = UiKit.button(c, "Website's picture", false, true);
                     site.setOnClickListener(v -> { N.call("ballSite", String.valueOf(id)); setText(ballStatus, "Back to the website's picture."); refreshBallList(); });
@@ -1263,6 +1266,123 @@ public final class Menu {
                 ballPicRow.addView(UiKit.label(c, "  A ball photo, or any picture to wrap round it.", 11, UiKit.dim(0.5f), false));
             });
         });
+    }
+
+    // ---- the drill screen (the same as iOS's BFShowDrill; the work is kept natively, CustomBalls.inc): drag either
+    // picture to move the ball's design under the game's finger holes, twist it round the pin, pin down or pin up
+
+    // One side of the ball being drilled (0 the grip, 1 the other side), redrawn after each drag on it.
+    static final class DrillPic extends android.widget.ImageView {
+        final int side, px;
+        Runnable changed;
+        private float lastX, lastY;
+        private final int[] argb;
+        DrillPic(Context c, int side, int sizeDp) {
+            super(c);
+            this.side = side;
+            px = Math.min(360, UiKit.dp(c, sizeDp));
+            argb = new int[px * px];
+        }
+        void redraw() {
+            if (!N.drillRender(side, px, px, argb)) return;
+            setImageBitmap(android.graphics.Bitmap.createBitmap(argb, px, px, android.graphics.Bitmap.Config.ARGB_8888));
+        }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                lastX = e.getX(); lastY = e.getY();
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);   // the drag is the ball's, not the scroll's
+                return true;
+            }
+            if (e.getActionMasked() == MotionEvent.ACTION_MOVE && getWidth() > 0) {
+                float k = px / (float) getWidth();
+                float dx = (e.getX() - lastX) * k, dy = (e.getY() - lastY) * k;
+                lastX = e.getX(); lastY = e.getY();
+                String r = N.call("drillRadius", px + " " + px);
+                N.call("drillDrag", side + " " + dx + " " + dy + " " + (r == null ? "1" : r));
+                if (changed != null) changed.run();
+                return true;
+            }
+            return true;
+        }
+    }
+
+    interface Shown { void accept(String json); }   // (not java.util.function: the app runs from API 23)
+
+    // The drill screen for a library ball.
+    static void drill(final Activity a, int id) {
+        if (a == null) return;
+        JSONObject st;
+        try { st = new JSONObject(N.call("drillOpen", String.valueOf(id))); } catch (Throwable t) { st = new JSONObject(); }
+        if (!st.optBoolean("ok")) { setText(ballStatus, "Couldn't open the drill: " + st.optString("error", "?") + "."); return; }
+        final UiKit.Sheet sh = UiKit.sheet(a, "Drill: " + st.optString("name"),
+                "Drag the ball to move its design under the finger holes. The red dot is the pin: line the ball's own pin (or its logo, if you can't see one) up with it.");
+        final DrillPic grip = new DrillPic(a, 0, 210), other = new DrillPic(a, 1, 96);
+        LinearLayout pics = UiKit.row(a, true);
+        pics.setGravity(Gravity.CENTER);
+        pics.addView(grip, new LinearLayout.LayoutParams(UiKit.dp(a, 210), UiKit.dp(a, 210)));
+        LinearLayout otherCol = UiKit.row(a, false);
+        otherCol.setGravity(Gravity.CENTER_HORIZONTAL);
+        otherCol.addView(other, new LinearLayout.LayoutParams(UiKit.dp(a, 96), UiKit.dp(a, 96)));
+        TextView otherLabel = UiKit.label(a, "The other side", 11, UiKit.dim(0.6f), false);
+        otherCol.addView(otherLabel);
+        LinearLayout.LayoutParams ocp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ocp.leftMargin = UiKit.dp(a, 10);
+        pics.addView(otherCol, ocp);
+        sh.col.addView(pics, UiKit.gap(a, 12));
+        final Runnable redraw = () -> { grip.redraw(); other.redraw(); };
+        grip.changed = redraw;
+        other.changed = redraw;
+
+        LinearLayout twists = UiKit.row(a, true);
+        Button twL = UiKit.button(a, "\u21BA Twist", false, false), twR = UiKit.button(a, "Twist \u21BB", false, false);
+        twL.setOnClickListener(v -> { N.call("drillTwist", "-15"); redraw.run(); });
+        twR.setOnClickListener(v -> { N.call("drillTwist", "15"); redraw.run(); });
+        twists.addView(twL, UiKit.lpWeight(1));
+        LinearLayout.LayoutParams twp = UiKit.lpWeight(1);
+        twp.leftMargin = UiKit.dp(a, 8);
+        twists.addView(twR, twp);
+        sh.col.addView(twists, UiKit.gap(a, 10));
+
+        boolean up = "up".equals(st.optString("layout"));
+        final Button pinDown = UiKit.button(a, "Pin down", !up, false), pinUp = UiKit.button(a, "Pin up", up, false);
+        LinearLayout layouts = UiKit.row(a, true);
+        layouts.addView(pinDown, UiKit.lpWeight(1));
+        LinearLayout.LayoutParams lpp = UiKit.lpWeight(1);
+        lpp.leftMargin = UiKit.dp(a, 8);
+        layouts.addView(pinUp, lpp);
+        sh.col.addView(layouts, UiKit.gap(a, 10));
+        final TextView line = UiKit.label(a, st.optString("line"), 12, UiKit.dim(0.7f), false);
+        line.setGravity(Gravity.CENTER_HORIZONTAL);
+        sh.col.addView(line, UiKit.gap(a, 6));
+        final Shown show = json -> {
+            try {
+                JSONObject j = new JSONObject(json);
+                boolean u = "up".equals(j.optString("layout"));
+                UiKit.setFilled(a, pinDown, !u);
+                UiKit.setFilled(a, pinUp, u);
+                if (j.has("line")) line.setText(j.optString("line"));
+            } catch (Throwable ignored) {}
+            redraw.run();
+        };
+        pinDown.setOnClickListener(v -> show.accept(N.call("drillLayout", "0")));
+        pinUp.setOnClickListener(v -> show.accept(N.call("drillLayout", "1")));
+        Button reset = UiKit.cancelPill(a, "Start over (logo above the fingers)");
+        reset.setOnClickListener(v -> show.accept(N.call("drillReset", "")));
+        sh.col.addView(reset, UiKit.gap(a, 12));
+        sh.add("Save", true, () -> {
+            String msg;
+            try {
+                JSONObject r = new JSONObject(N.call("drillSave", ""));
+                msg = r.optBoolean("ok") ? "Drilled: " + r.optString("line") + "." : "Couldn't save the drill: " + r.optString("error") + ".";
+            } catch (Throwable t) { msg = "Couldn't save the drill."; }
+            setText(ballStatus, msg);
+            refreshBallList();
+        });
+        Button cancel = UiKit.cancelPill(a, "Cancel");
+        cancel.setOnClickListener(v -> { N.call("drillClose", ""); sh.close(); });
+        sh.col.addView(cancel, UiKit.gap(a, 10));
+        sh.show(Gravity.CENTER);
+        redraw.run();
     }
 
     // The ball in use, spinning (native BallTexture.h's preview, shared with iOS), about 30 times a second while it

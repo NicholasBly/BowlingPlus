@@ -1608,6 +1608,7 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
     [self.ballPicStack addArrangedSubview:own];
     self.ballRgFor = active;
     [self.ballPicStack addArrangedSubview:[self button:@"RG / diff\u2026" filled:[active[@"rgAsk"] boolValue] small:YES action:@selector(rgTapped)]];
+    [self.ballPicStack addArrangedSubview:[self button:[NSString stringWithFormat:@"Drill (%@)\u2026", active[@"layout"] ?: @"pin down"] filled:NO small:YES action:@selector(drillTapped)]];
     if ([active[@"custom"] boolValue]) [self.ballPicStack addArrangedSubview:[self button:@"Website's picture" filled:NO small:YES action:@selector(sitePictureTapped)]];
     UILabel *hint = [self label:@"A ball photo, or any picture to wrap round it." size:11 weight:UIFontWeightRegular color:Dim(0.5)];
     hint.numberOfLines = 0;
@@ -1631,6 +1632,17 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
             ? [NSString stringWithFormat:@"%@: %@.", name, r[@"line"]]
             : [NSString stringWithFormat:@"Couldn't use those numbers: %@.", [r isKindOfClass:[NSDictionary class]] ? r[@"error"] : @"?"];
         [m refreshBallList];
+    });
+}
+
+// The drill screen for the ball in use: where its design sits under the finger holes, pin down or pin up.
+- (void)drillTapped {
+    __weak BFMenu *weak = self;
+    BFShowDrill((int)self.ballPicStack.tag, ^(NSString *m) {
+        BFMenu *me = weak;
+        if (!me) return;
+        if (m.length) me.ballStatus.text = m;
+        [me refreshBallList];
     });
 }
 

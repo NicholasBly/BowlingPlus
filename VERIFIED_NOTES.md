@@ -962,6 +962,11 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   frames with the cameras the computer fitted (5.2 radii / -3.8 degrees / outline 0.999, frames apart 7.0; 5.0 / -4.1
   / 0.994, 2.8), the menu preview with each logo once and sharp and no grey circle, the ball in use on the rack; the
   live store gave 284 names. Ion Max Pearl took about 23 s on the emulator's translated ARM code, pictures included.
+- **[web, December 2026] Pin up / pin down** (Storm, "Pin Buffer Layout System", part 3 on bowlersmart.com): a modelled
+  15 lb core of differential 0.051 drilled pin up (2 in pin buffer) came out at about 0.057, pin down (4.5 in) at about
+  0.035, with the same pin-to-PAP and mass bias distances; Storm says pin up going longer and pin down rolling sooner no
+  longer holds with modern cores when the other distances are kept. Other sources (bowlingball.com, above180) still
+  describe pin up as more length and a sharper backend, pin down earlier and smoother, about a board or two apart.
 - **[files, December 2026: `tools/dev/balls/ball_holes.py`, research run 49135773654] The 3D ball's grip and pin are
   their own meshes**, siblings of `bowling_ball` under every ball renderer (the rack's `SelectionBalls/Balls/ballN`,
   `BallRenderersAll/BallRenderers/ball` and its mirror, `BallRenderersOutOfTheTube/ball`, `Ball1/ball`, `Ball/`), at the

@@ -23,6 +23,7 @@ public final class N {
     public static native boolean ballFrame(int index, int count, byte[] rgba, int w, int h);    // a turntable frame of the page read last
     public static native String ballPicture(int id, byte[] rgba, int w, int h);                 // your own picture for a library ball (JSON)
     public static native boolean ballPreview(float angle, int w, int h, int[] argbOut);         // one frame of the spinning ball in use
+    public static native boolean drillRender(int side, int w, int h, int[] argbOut);           // the drill screen's picture (0 the grip, 1 the other side)
 
     // convenience
     static String call(String cmd) { return call(cmd, ""); }

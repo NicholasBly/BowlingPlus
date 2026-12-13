@@ -1,6 +1,7 @@
 // Custom ball import: src/BallTexture.h on drawn photos: the ball found in its cut-out, the light evened, a thin logo
 // found and painted out, one colour against a pattern, the logo only on the front of the sheet, both sheet halves.
 #include "BallTexture.h"
+#include "BallDrill.h"
 #include "TinyPng.h"
 #include <stdio.h>
 
@@ -405,6 +406,119 @@ int main() {
             for (int b = 1; b < 6; b++) all = all && sd[b] > 0.6f * sd[0] && sd[b] < 1.6f * sd[0];
             ok(sd[0] > 1 && all, "...the pattern all the way round: as strong at the sides and the back as on the front");
         }
+    }
+
+    // ---- drilling a custom ball (BallDrill.h): the game's grip and pin are fixed (VERIFIED_NOTES: ball_holes, ball_pin);
+    // the design turns under them
+    {
+        auto ang = [](const float *a, const float *b) {
+            float d = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / sqrtf((a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) * (b[0] * b[0] + b[1] * b[1] + b[2] * b[2]));
+            return acosf(std::max(-1.f, std::min(1.f, d))) * 57.29578f;
+        };
+        float fingers[3], thumb[3], pinDown[3], pinUp[3];
+        BPGripFingersMid(fingers);
+        BPGripThumb(thumb);
+        BPGripPin(BP_PIN_DOWN, pinDown);
+        BPGripPin(BP_PIN_UP, pinUp);
+        const float zp[3] = { 0, 0, 1 };
+        ok(ang(pinDown, zp) < 0.5f, "drill: pin down is the game's own pin, at (0, 0, 1)");
+        ok(ang(pinDown, fingers) > 5 && ang(pinDown, fingers) < 15 && ang(pinDown, thumb) < ang(fingers, thumb),
+           "...just below the finger holes, on the thumb's side (the game draws every ball pin down)");
+        ok(ang(pinUp, fingers) > 5 && ang(pinUp, fingers) < 20 && ang(pinUp, thumb) > ang(fingers, thumb) + 5,
+           "...pin up: just above the finger holes, away from the thumb");
+        BPBallDrill d;
+        BPDrillDefault(d);
+        printf("  (drill default: the logo %.0f deg from the fingers, %.0f from the thumb, %.0f from the pin)\n", ang(d.front, fingers), ang(d.front, thumb), ang(d.front, pinDown));
+        ok(d.set && d.layout == BP_PIN_DOWN && ang(d.front, fingers) > 30 && ang(d.front, fingers) < 50 && ang(d.front, thumb) > ang(fingers, thumb) &&
+           fabsf(ang(d.front, d.up) - 90) < 0.5f, "...by default the logo just above the finger holes (away from the thumb), the pin down");
+        // the canonical turn (the photo's front at (0, 0, -1), up (0, 1, 0)) changes nothing
+        BPBallDrill c;
+        float probe[3] = { 0.3f, -0.5f, 0.81f }, back[3];
+        BPDrillToBase(c, probe, back);
+        ok(ang(probe, back) < 0.01f, "...the photo's own turn maps every direction to itself");
+        // a dot at the photo's front of the canonical sheet lands at the drill's front
+        const uint8_t grey[3] = { 120, 120, 120 };
+        BPImage base = BPBallSheetBy([&](const float *dd, uint8_t *o) {
+            const float f0[3] = { 0, 0, -1 };
+            bool red = ang(dd, f0) < 10;
+            o[0] = red ? 230 : 120; o[1] = red ? 20 : 120; o[2] = red ? 20 : 120; o[3] = 200;
+        }, grey);
+        for (size_t i = 3; i < base.px.size(); i += 4) base.px[i] = 200;   // a finish's shine
+        BPImage turned = BPDrillSheet(base, d);
+        float at[4], old[4];
+        BPBallSheetSampleDir(turned, d.front, at);
+        const float f0[3] = { 0, 0, -1 };
+        BPBallSheetSampleDir(turned, f0, old);
+        ok(at[0] > 200 && at[1] < 60 && old[0] < 160, "...the turned sheet has the photo's front where the drill puts it");
+        ok(fabsf(at[3] - 200) < 3, "...its shine (alpha) kept");
+        // dragging right moves the design under the grip to the right (the point facing you goes right)
+        float fwd[3], vu[3], ra[3];
+        BPDrillView(0, fwd, vu);
+        ra[0] = vu[1] * fwd[2] - vu[2] * fwd[1]; ra[1] = vu[2] * fwd[0] - vu[0] * fwd[2]; ra[2] = vu[0] * fwd[1] - vu[1] * fwd[0];
+        float before[3], after[3], moved[3];
+        BPDrillToBase(d, fwd, before);
+        BPBallDrill dr = d;
+        const float R = 100, dx = 30;
+        BPDrillDrag(dr, 0, dx, 0, R);
+        float th = dx / R;
+        for (int q = 0; q < 3; q++) moved[q] = cosf(th) * fwd[q] + sinf(th) * ra[q];
+        BPDrillToBase(dr, moved, after);
+        ok(ang(before, after) < 0.5f, "...dragging right takes the design the same way, under the holes");
+        BPBallDrill dv = d;
+        BPDrillDrag(dv, 0, 0, dx, R);
+        for (int q = 0; q < 3; q++) moved[q] = cosf(th) * fwd[q] - sinf(th) * vu[q];
+        BPDrillToBase(dv, moved, after);
+        ok(ang(before, after) < 0.5f, "...and dragging down takes it down");
+        // a twist turns the design round the pin: the design point under the pin stays
+        BPBallDrill dt = d;
+        float underPin[3], underPin2[3];
+        BPDrillToBase(dt, pinDown, underPin);
+        BPDrillTwist(dt, 30);
+        BPDrillToBase(dt, pinDown, underPin2);
+        ok(ang(underPin, underPin2) < 0.5f && ang(dt.front, d.front) > 5, "...a twist turns it round the pin");
+        // the drill screen's picture: the finger holes dark, the pin red, the design turned
+        const int W = 200;
+        std::vector<uint8_t> px((size_t)W * W * 4);
+        auto pixelOf = [&](const float *dd, const float *fw, const float *up_, float Rr, int &x, int &y) {
+            float r_[3] = { up_[1] * fw[2] - up_[2] * fw[1], up_[2] * fw[0] - up_[0] * fw[2], up_[0] * fw[1] - up_[1] * fw[0] };
+            float nx = dd[0] * r_[0] + dd[1] * r_[1] + dd[2] * r_[2], ny = dd[0] * up_[0] + dd[1] * up_[1] + dd[2] * up_[2];
+            x = (int)(W * 0.5f + nx * Rr); y = (int)(W * 0.5f - ny * Rr);
+            return dd[0] * fw[0] + dd[1] * fw[1] + dd[2] * fw[2] > 0.2f;
+        };
+        float Rr = W * 0.46f;
+        BPDrillRender(base.px.data(), base.w, &d, BP_PIN_DOWN, fwd, vu, Rr, px.data(), W, W);
+        float f1[3], f2[3];
+        BPGripFinger(0, f1);
+        BPGripFinger(1, f2);
+        int x, y;
+        bool vis = pixelOf(f1, fwd, vu, Rr, x, y);
+        const uint8_t *q1 = &px[((size_t)y * W + x) * 4];
+        vis = vis && pixelOf(pinDown, fwd, vu, Rr, x, y);
+        const uint8_t *qp = &px[((size_t)y * W + x) * 4];
+        bool vis2 = pixelOf(pinUp, fwd, vu, Rr, x, y);
+        const uint8_t *qu = &px[((size_t)y * W + x) * 4];
+        ok(vis && vis2 && q1[0] < 60 && q1[1] < 60 && q1[2] < 60, "...the drill screen's picture shows the finger holes (dark)");
+        ok(qp[0] > 150 && qp[1] < 90 && qu[0] < 160, "...and the pin, red, where pin down puts it");
+        BPDrillRender(base.px.data(), base.w, &d, BP_PIN_UP, fwd, vu, Rr, px.data(), W, W);
+        pixelOf(pinUp, fwd, vu, Rr, x, y);
+        const uint8_t *qu2 = &px[((size_t)y * W + x) * 4];
+        pixelOf(pinDown, fwd, vu, Rr, x, y);
+        const uint8_t *qd2 = &px[((size_t)y * W + x) * 4];
+        ok(qu2[0] > 150 && qu2[1] < 90 && !(qd2[0] > 150 && qd2[1] < 90), "...pin up: the pin above the fingers instead");
+        // pin up raises the core's differential (Storm's model: 0.051 to about 0.057), and Hook with it
+        BPBallSpec sp;
+        sp.rg = 2.50f; sp.diff = 0.045f; sp.coverType = "Solid Reactive"; sp.coverstock = "reactive"; sp.finish = "1500 grit"; sp.name = "Test";
+        BPBallSpec up = BPBallLayoutSpec(sp, BP_PIN_UP), down = BPBallLayoutSpec(sp, BP_PIN_DOWN);
+        printf("  (pin up: diff %.4f, Hook %g -> %g)\n", up.diff, BPBallMap(down).hook, BPBallMap(up).hook);
+        ok(fabsf(down.diff - sp.diff) < 1e-6f && fabsf(up.diff - sp.diff * 0.057f / 0.051f) < 1e-5f, "...pin up raises the differential by Storm's 0.057 / 0.051, pin down keeps the box's");
+        ok(BPBallMap(up).hook >= BPBallMap(down).hook && BPBallMap(up).length == BPBallMap(down).length, "...Hook follows it, Length doesn't move");
+        // kept with the ball
+        BPBallDrill j = dt;
+        j.layout = BP_PIN_UP;
+        BPBallDrill k = BPDrillFrom(BPDrillJson(j));
+        ok(k.set && k.layout == BP_PIN_UP && ang(k.front, j.front) < 0.1f && ang(k.up, j.up) < 0.1f, "...and it's saved and read back");
+        BPBallDrill none = BPDrillFrom(Json::Obj());
+        ok(!none.set, "...a ball saved before drilling has none (it gets the default once)");
     }
 
     // ---- a faint-pattern ball with a photo of its back too (Venom Shock: the snake and VENOM on the front, Motiv's M

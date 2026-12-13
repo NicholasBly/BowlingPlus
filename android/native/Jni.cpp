@@ -408,6 +408,15 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "ballParse") { size_t nl = arg.find('\n'); return NewJStr(env, nl == Str::npos ? Str("{}") : BFBallParse(arg.substr(0, nl), arg.substr(nl + 1))); }
     if (cmd == "ballList") return NewJStr(env, BFBallListJson());
     if (cmd == "ballRemove") { BFBallRemove(atoi(arg.c_str())); return nullptr; }
+    // the drill screen (CustomBalls.inc; the picture is drillRender below)
+    if (cmd == "drillOpen") return NewJStr(env, BFBallDrillOpen(atoi(arg.c_str())));
+    if (cmd == "drillDrag") { int side = 0; float dx = 0, dy = 0, r = 0; sscanf(arg.c_str(), "%d %f %f %f", &side, &dx, &dy, &r); BFBallDrillDrag(side, dx, dy, r); return nullptr; }
+    if (cmd == "drillTwist") { BFBallDrillTwist((float)atof(arg.c_str())); return nullptr; }
+    if (cmd == "drillLayout") return NewJStr(env, BFBallDrillLayout(atoi(arg.c_str())));
+    if (cmd == "drillReset") return NewJStr(env, BFBallDrillReset());
+    if (cmd == "drillSave") return NewJStr(env, BFBallDrillSave());
+    if (cmd == "drillClose") { BFBallDrillClose(); return nullptr; }
+    if (cmd == "drillRadius") { int w = 0, h = 0; sscanf(arg.c_str(), "%d %d", &w, &h); return NewJStr(env, Fmt("%.3f", BFBallDrillRadius(w, h))); }
     if (cmd == "ballSelect") { BFBallSelect(atoi(arg.c_str())); return nullptr; }
     if (cmd == "ballSite") { BFBallUseSitePicture(atoi(arg.c_str())); return nullptr; }
     if (cmd == "ballStatus") return NewJStr(env, BFBallStatus());
@@ -550,6 +559,20 @@ static jstring JNICALL N_ballPicture(JNIEnv *env, jclass, jint id, jbyteArray jp
     return NewJStr(env, out);
 }
 
+// One picture of the drill screen's work (side 0 the grip, 1 the other side), as ARGB ints.
+static jboolean JNICALL N_drillRender(JNIEnv *env, jclass, jint side, jint w, jint h, jintArray jout) {
+    if (w <= 0 || h <= 0 || !jout || env->GetArrayLength(jout) < w * h) return JNI_FALSE;
+    std::vector<uint8_t> rgba((size_t)w * h * 4);
+    if (!BFBallDrillRender(side, rgba.data(), w, h)) return JNI_FALSE;
+    std::vector<jint> px((size_t)w * h);
+    for (size_t i = 0; i < px.size(); i++) {
+        const uint8_t *q = &rgba[i * 4];
+        px[i] = (jint)(((uint32_t)q[3] << 24) | ((uint32_t)q[0] << 16) | ((uint32_t)q[1] << 8) | q[2]);
+    }
+    env->SetIntArrayRegion(jout, 0, (jsize)px.size(), px.data());
+    return JNI_TRUE;
+}
+
 // One frame of the menu's spinning ball in use, as ARGB ints.
 static jboolean JNICALL N_ballPreview(JNIEnv *env, jclass, jfloat angle, jint w, jint h, jintArray jout) {
     if (w <= 0 || h <= 0 || !jout || env->GetArrayLength(jout) < w * h) return JNI_FALSE;
@@ -605,6 +628,7 @@ static void StartJavaSide(JNIEnv *env) {
         { (char *)"ballFrame", (char *)"(II[BII)Z", (void *)N_ballFrame },
         { (char *)"ballPicture", (char *)"(I[BII)Ljava/lang/String;", (void *)N_ballPicture },
         { (char *)"ballPreview", (char *)"(FII[I)Z", (void *)N_ballPreview },
+        { (char *)"drillRender", (char *)"(III[I)Z", (void *)N_drillRender },
     };
     if (env->RegisterNatives(n, methods, sizeof(methods) / sizeof(methods[0])) != JNI_OK) {
         env->ExceptionClear();

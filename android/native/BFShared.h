@@ -190,6 +190,16 @@ void BFBallUseSitePicture(int id);                            // back to the web
 void BFBallSelect(int id);                                    // the ball in use (0: none)
 Str BFBallStatus(void);                                       // a line about the ball in use (rack full...)
 bool BFBallPreview(float angle, uint8_t *out, int w, int h);  // one frame of the menu's spinning ball in use
+// The drill screen (CustomBalls.inc): a library ball's design under the game's grip, and its layout
+Str BFBallDrillOpen(int id);                                   // JSON {ok, error, id, name, layout, hookDown, hookUp, line}
+bool BFBallDrillRender(int side, uint8_t *out, int w, int h);  // side 0 the grip, 1 the other side (RGBA)
+float BFBallDrillRadius(int w, int h);                          // the ball's radius in such a picture
+void BFBallDrillDrag(int side, float dx, float dy, float R);    // a drag on a picture (dx right, dy down)
+void BFBallDrillTwist(float degrees);                          // round the pin
+Str BFBallDrillLayout(int layout);                             // 0 pin down, 1 pin up: JSON state
+Str BFBallDrillReset();                                        // where every ball starts: JSON state
+Str BFBallDrillSave();                                         // JSON {ok, error, line}
+void BFBallDrillClose();
 
 // the menu lives in Java (Menu.java); these post to it (Jni.cpp)
 void BFMenuShowPinPicker(uint16_t mask);

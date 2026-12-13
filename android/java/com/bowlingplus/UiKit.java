@@ -120,6 +120,12 @@ final class UiKit {
         return b;
     }
 
+    // A pill switched between filled (the current choice) and outlined.
+    static void setFilled(Context c, Button b, boolean filled) {
+        b.setTextColor(filled ? Color.WHITE : ACCENT);
+        b.setBackground(filled ? round(ACCENT, 30, c) : roundStroke(Color.TRANSPARENT, 30, ACCENT, 1, c));
+    }
+
     static LinearLayout row(Context c, boolean horizontal) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);

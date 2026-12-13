@@ -102,6 +102,22 @@ bp importBall https://hammerbowling.com/products/zero-mercy-tour
 # these two take ids 1 and 2, as they did.
 bp importBall https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html
 bp ballPreview
+# 2.0.1: the drill screen (the ball in use): the grip and the other side, pin down, then pin up; saved, the preview
+# shows the game's holes and pin on it (its logo just above the fingers)
+bp menu 0
+sleep 4
+bp press Drill
+sleep 3
+shot drill-pin-down 640
+expect pressed the Drill button is on the ball in use
+bp press Pin up
+sleep 2
+shot drill-pin-up 640
+bp press Save
+sleep 2
+bp menu close
+bp ballPreview
+expectbp drill:.pin.up,.saves.1 120 the drill was saved pin up (debug info)
 bp importBall Storm Lucid
 bp ballPreview
 bp log

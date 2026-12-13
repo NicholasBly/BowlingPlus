@@ -151,3 +151,29 @@ the list that already worked, so they still do.
 `brand, name, link, in_game, turntable, status`: `in_game` is the store's name when the game has the ball (those
 can't be imported), `turntable` yes / no for the Storm-family balls (empty: not checked or not a Storm-family site),
 `status` one of `to map`, `ready-made`, `won't work` (with the reason after a colon).
+
+## Drilling (where the design sits under the finger holes)
+
+The game draws its finger holes, thumb hole and pin dot as meshes of their own on every ball (`ball_holes`,
+`ball_holes_thumbs`, `cut_holes`, `ball_pin1` / `ball_pin2`; `VERIFIED_NOTES.md`, the 3D ball's grip), at the same place
+on every ball: the pin about 11 degrees from the middle of the finger holes on the thumb's side (pin down), the thumb
+about 65 degrees from the pin. The game's own ball pictures paint no pin. So a custom ball's look decides where its
+logo and its own pin land against the grip.
+
+- `<id>_base.rgba` is the ball's sheet with its photo's front at (0, 0, -1) and up (0, 1, 0) (the OBJ frame of
+  `BPBallDirAt`); the game's sheet is it turned by the ball's drill (`src/BallDrill.h`: where the photo's front and up
+  go, and the layout). Import, your own picture and the website's picture again each write a new base and turn it.
+- Every ball starts with its logo 50 degrees from the pin, just above the finger holes (away from the thumb), its top
+  pointing away from the grip (`BPDrillDefault`); balls imported before drilling get that once (`CbDrillCheckLocked`).
+- The drill screen (Drill, on the ball in use) shows the grip's side (fingers at the top, as a layout is drawn) and the
+  other side; a drag moves the design with the finger, a twist turns it round the pin.
+- **Pin up** draws the game's pin 24 degrees from where it was, past the fingers (`BPGripPin`), on the renderers showing
+  our ball (`CbPinTick`: in your hand, our rack slot; the hand's renderer gets the game's back for other balls), and
+  raises the core's differential by 0.057 / 0.051 (`BPBallLayoutSpec`): Storm modelled a 15 lb core of differential 0.051
+  drilled pin up (2 in pin buffer) at about 0.057 and pin down (4.5 in) at about 0.035, with the same pin-to-PAP and
+  mass bias distances, and found the old "pin up goes longer" no longer holds with modern cores. Pin down keeps the
+  box's numbers, because the import's fit matches the box's numbers to the game's own balls, which are drawn pin down.
+  So Hook follows the differential through the fit (Zero Mercy Solid's kind of ball: about half a point) and Length
+  stays.
+- Not done: the mirror and out-of-the-tube renderers keep the game's pin where it was; the photo's own pin isn't found
+  automatically (the player lines it up).
