@@ -1,5 +1,26 @@
 [
 {
+"id": "202612140216-af2047c",
+"branch": "test",
+"date": "2026-12-14T02:16:23Z",
+"before": "3f2622b1f1383563e78c3e62541cecf52ae5583c",
+"after": "af2047cd141c1b4c337195d43c4225dca517aa60",
+"commits": [
+{
+"sha": "af2047cd141c1b4c337195d43c4225dca517aa60",
+"subject": "Thumb plug: use the Unity methods the game kept (none was made on the emulator)"
+}
+],
+"badges": {},
+"summary": {
+"files": 3,
+"added": 35,
+"removed": 9,
+"features": 0,
+"other": 6
+}
+},
+{
 "id": "202612140119-3f2622b",
 "branch": "test",
 "date": "2026-12-14T01:19:37Z",
