@@ -27,6 +27,7 @@
 #include "shared/OilColors.inc"
 #include "shared/PlayTools.inc"
 #include "shared/CustomBalls.inc"
+#include "shared/RackPresets.inc"
 #include "shared/RealisticOil.inc"
 #include "shared/Trajectory.inc"
 #include "shared/YourShot.inc"

@@ -306,6 +306,17 @@ the game, what it undoes.
   asymmetric core its intermediate axis in the inertia tensor. `CbProbeTick` (every 5 s with our ball in the arsenal) puts
   what the game draws it with in Copy debug info's custom balls line: the sheet's alpha as the game loaded it against the
   finish's shine, and for the ball in your hand and our rack slot whether they show our sheet and with which shader. Realistic oil asks `CbCoverFor` for a custom ball's cover.
+  **Rack presets** (2.0.1, `src/shared/RackPresets.inc`; pure logic `src/RackPresets.h`): `RackPresetsTick` records the
+  game's own `isEquip` flags on entering Practice (saved in `racks.json`, for a crash), applies the active preset
+  (`RkApply`: `BPRackPlanFor` over your owned balls, the library and your slots; its custom balls become the live ones
+  through `RkWantedCustomLocked`), sees a rebuilt inventory (new item objects: applied again) or your own change in the
+  Arsenal (stops enforcing), and puts the game's flags back leaving Practice or at Your rack (`BPRackRestorePlan`).
+  The overlay shows on `BFRackStateJson`'s `show`; the dial turns with `BFRackStep` (next / previous) and
+  `BFRackSelect` (a position: 0 your rack). The menu: `BFRackListJson` (the presets with their balls' names),
+  `BFRackChoicesJson` (the picker: your owned game balls from Practice's snapshot, your custom balls, your slots),
+  `BFRackSaveCurrent` (the rack as it is as a new preset), `BFRackSet` (a preset's name and balls; -1 new),
+  `BFRackRename`, `BFRackDelete` (the one on: back to your rack), `BFRackAddCustom` (Use with a preset on: the
+  custom ball joins it).
   **Several at once** (2.0.1): the custom balls in the game are a list (`sCbLives`, at most 10: `CbWantedIdsLocked`,
   the ball in use or a rack preset's), each with its own store entry, owned ball, sheet and icon (`CbLiveFrom`,
   `CbLiveById` / `CbLiveByShopId` / `CbLiveByTex`); a library change keeps the game objects of the balls that stay and
@@ -549,6 +560,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `RoSnapKeyTick` | `src/shared/PlayTools.inc` | `RampsTick` |
 | `RoStoolsTick` | `src/shared/PlayTools.inc` | `RoThrowTick` |
 | `RoThrowTick` | `src/shared/PlayTools.inc` | `RampsTick` |
+| `RackPresetsTick` | `src/shared/RackPresets.inc` | `TickAll` |
 | `Bp177Tick` | `src/shared/RealisticOil.inc` | `TickAll` |
 | `KeepOilTick` | `src/shared/RealisticOil.inc` | `Bp177Tick` |
 | `OwDispTick` | `src/shared/RealisticOil.inc` | `Bp177Tick` |
@@ -653,7 +665,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SetCDM(void *rb, int mode)` | - |
 | `static void *BallBody()` | - |
 
-#### `src/shared/CustomBalls.inc` (90)
+#### `src/shared/CustomBalls.inc` (89)
 
 | Function | What it does |
 |---|---|
@@ -733,12 +745,11 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int CbCoverFor(const Str &name)` | The realistic-oil cover of a live custom ball by its name, or -1 (RealisticOil.inc asks this first). |
 | `static void CbCoreRestore()` | - |
 | `static void CbCoreTick(bool practice)` | - |
-| `static bool CbPresetOn()` | - |
 | `static bool CbKeepOneInGame(CbLive &L)` | - |
 | `static bool CbKeepInGame()` | every live ball |
 | `static void CbTestRebuildTick()` | - |
 | `Str BFBallTestStoreRebuild(int holdSeconds)` | - |
-| `static std::vector<int> CbWantedIdsLocked()` | The library ids that should be in the game (with sCbMx held): the ball in use (Task 3 of the rack presets plan adds a preset's custom bal... |
+| `static std::vector<int> CbWantedIdsLocked()` | - |
 | `static void CbLiveFrom(CbLive &l, const CbEntry &e)` | A library entry's numbers and drill into a live ball (the game objects it has stay). |
 | `static void CustomBallsTick()` | Every frame: the live custom balls into the game in Practice, out of it otherwise; their looks; Real core. |
 | `static void CbProbeTick()` | - |
@@ -1075,6 +1086,36 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void HandTick()` | - |
 | `static void Bp175Tick()` | after SpeedTick and SpinTick |
 | `static void Bp175Debug(char *buf, size_t size)` | - |
+
+#### `src/shared/RackPresets.inc` (25)
+
+| Function | What it does |
+|---|---|
+| `static Str RkFile()` | - |
+| `static void RkLoadLocked()` | racks.json into sRk once (with sRkMx held). |
+| `static void RkSaveLocked()` | sRk to racks.json (with sRkMx held). |
+| `static void RkNote(const Str &n)` | The bar's note (shared with the menu's threads). |
+| `static bool CbPresetOn()` | Is a preset on (not your rack)? |
+| `static bool RkWantedCustomLocked(std::vector<int> &ids)` | The active preset's custom balls (with sCbMx held by the caller; true when a preset is on). |
+| `static std::vector<BPRackOwned> RkOwned(std::vector<void *> *items = nullptr, std::vector<Str> *names = nul...` | Your owned game balls (not ours) with their isEquip, and their item objects. |
+| `static bool RkWrite(const std::vector<BPRackOwned> &flags)` | Writes isEquip on owned balls by id (true when any changed). |
+| `static int RkSlots()` | Your unlocked rack slots (InventoryHelper.GetAvailableRackspotSlotCount; 10 if it can't be asked). |
+| `static void RkApply()` | The active preset on the rack now: owned balls' flags, its custom balls on (the rest of ours off), a re-rack. |
+| `static void RkSnapshot()` | The snapshot the menu reads: your owned balls with names, the live custom balls on the rack, the slots. |
+| `static void RackPresetsTick()` | Every frame |
+| `Str BFRackStateJson()` | The overlay's state: shown or not, the position, the names (Your rack first), the note. |
+| `Str BFRackSelect(int pos)` | Puts a position on the rack (0: your rack; n: preset n); the game applies it at its next frame. |
+| `Str BFRackStep(int dir)` | The next (dir 1) or previous (-1) position, round the dial. |
+| `static Str RkNameLocked(const BPRackBall &b, const std::vector<std::pair<int, Str>> &custom)` | A ball's name for the menu: a game ball from the snapshot, a custom ball from the library (sRkMx held). |
+| `static std::vector<std::pair<int, Str>> RkCustomNames()` | - |
+| `Str BFRackListJson()` | The presets for the menu: index, name, balls with their names, which is on. |
+| `Str BFRackChoicesJson()` | What the picker offers: your owned game balls (from Practice's snapshot), your custom balls, your slots. |
+| `Str BFRackSaveCurrent(const Str &name)` | The rack as it is now (from Practice's snapshot) as a new preset. |
+| `Str BFRackSet(int index, const Str &json)` | A preset's name and balls from the picker ({ "name", "balls": [ { "kind", "id" } ] }); index -1: a new one. |
+| `Str BFRackRename(int index, const Str &name)` | A preset's new name. |
+| `Str BFRackDelete(int index)` | A preset deleted (the one on: back to your rack). |
+| `Str BFRackAddCustom(int id)` | The menu's Use with a preset on: the custom ball joins that preset (if there's room). |
+| `static Str RackPresetsLine()` | Copy debug info's line. |
 
 #### `src/shared/RealisticOil.inc` (42)
 

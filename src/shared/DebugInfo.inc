@@ -67,6 +67,7 @@ Str BFDebugInfo(void) {
         s += Fmt("%s: skin %s texc=%d\n", b.name, live ? PathInfo(SkinDlcOf(it)) : Str("-"), TexcOf(it));
     }
     s += CustomBallsLine() + "\n";
+    s += RackPresetsLine() + "\n";
     s += Fmt("arsenal: query=%s shown=%d total=%d\n", sQuery.empty() ? Str("-") : sQuery, sShown, sTotal);
     int tgt = live && N.App_getFps ? InvokeInt(N.App_getFps, nullptr, nullptr, -1) : -1;
     s += Fmt("fps: on=%d applied=%d target=%d table(orig)=%d/%d allowed=%d screenMax=%d panelCap=%d | %s\n",

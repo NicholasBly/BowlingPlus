@@ -416,6 +416,21 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "drillMovePin") return NewJStr(env, BFBallDrillMovePin(arg == "1"));
     if (cmd == "drillThumb") return NewJStr(env, BFBallDrillThumb(arg == "1"));
     if (cmd == "drillState") return NewJStr(env, BFBallDrillState());
+    if (cmd == "rackState") return NewJStr(env, BFRackStateJson());
+    if (cmd == "rackSelect") return NewJStr(env, BFRackSelect(atoi(arg.c_str())));
+    if (cmd == "rackStep") return NewJStr(env, BFRackStep(atoi(arg.c_str())));
+    if (cmd == "rackList") return NewJStr(env, BFRackListJson());
+    if (cmd == "rackChoices") return NewJStr(env, BFRackChoicesJson());
+    if (cmd == "rackSaveCurrent") return NewJStr(env, BFRackSaveCurrent(arg));
+    if (cmd == "rackAddCustom") return NewJStr(env, BFRackAddCustom(atoi(arg.c_str())));
+    {   // "index rest": rackSet (rest = JSON), rackRename (rest = name), rackDelete
+        size_t sp = arg.find(' ');
+        int idx = atoi(arg.c_str());
+        Str rest = sp == Str::npos ? Str() : arg.substr(sp + 1);
+        if (cmd == "rackSet") return NewJStr(env, BFRackSet(idx, rest));
+        if (cmd == "rackRename") return NewJStr(env, BFRackRename(idx, rest));
+        if (cmd == "rackDelete") return NewJStr(env, BFRackDelete(idx));
+    }
     if (cmd == "drillReset") return NewJStr(env, BFBallDrillReset());
     if (cmd == "drillSave") return NewJStr(env, BFBallDrillSave());
     if (cmd == "drillClose") { BFBallDrillClose(); return nullptr; }

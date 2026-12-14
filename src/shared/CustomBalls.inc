@@ -1254,7 +1254,7 @@ static void CbCoreTick(bool practice) {
     if (ok) sCbTensorSets++;
 }
 
-static bool CbPresetOn() { return false; }   // (a rack preset decides the rack: no "rack full" check; Task 3)
+static bool CbPresetOn();   // (RackPresets.inc: a rack preset decides the rack, so no "rack full" check)
 static void CbProbeTick();   // (below: what the game draws the ball in use with)
 static void CbGripTick();    // (below: our drill's pin and thumb hole on our ball's renderers)
 
@@ -1347,10 +1347,12 @@ Str BFBallTestStoreRebuild(int holdSeconds) {
     return "asked";
 }
 
-// The library ids that should be in the game (with sCbMx held): the ball in use (Task 3 of the rack presets plan adds
-// a preset's custom balls).
+// The library ids that should be in the game (with sCbMx held): a rack preset's custom balls when one is on
+// (RackPresets.inc), else the ball in use.
+static bool RkWantedCustomLocked(std::vector<int> &ids);
 static std::vector<int> CbWantedIdsLocked() {
     std::vector<int> ids;
+    if (RkWantedCustomLocked(ids)) return ids;
     if (sCbActive) ids.push_back(sCbActive);
     return ids;
 }

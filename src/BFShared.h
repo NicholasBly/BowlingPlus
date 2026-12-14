@@ -251,6 +251,16 @@ Str BFBallDrillLayout(int layout);                             // the pin to pin
 Str BFBallDrillMovePin(bool pin);                              // drags move the pin (true) or the design: JSON state
 Str BFBallDrillThumb(bool none);                               // no thumb hole (two-handed): JSON state
 Str BFBallDrillState();                                        // JSON state as it is (after drags)
+Str BFRackStateJson();                                          // the rack overlay: shown, position, names (Your rack first), note
+Str BFRackSelect(int pos);                                     // 0 your rack, n preset n: state JSON
+Str BFRackStep(int dir);                                       // next (1) / previous (-1) round the dial: state JSON
+Str BFRackListJson();                                          // the presets with their balls' names
+Str BFRackChoicesJson();                                       // the picker: owned game balls, custom balls, slots
+Str BFRackSaveCurrent(const Str &name);                        // the rack as it is as a new preset: list JSON
+Str BFRackSet(int index, const Str &json);                     // a preset's name and balls (-1: new): list JSON
+Str BFRackRename(int index, const Str &name);                  // list JSON
+Str BFRackDelete(int index);                                   // list JSON
+Str BFRackAddCustom(int id);                                   // Use with a preset on: added to it; its name ("" none on)
 Str BFBallDrillReset();                                        // where every ball starts: JSON state
 Str BFBallDrillSave();                                         // JSON {ok, error, line}
 void BFBallDrillClose();
