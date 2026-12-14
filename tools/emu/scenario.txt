@@ -258,16 +258,6 @@ tap 105 265 custom-ball
 sleep 20
 shot custom-ball 640
 bp debug
-# 2.0.1: the menu shows the custom ball in your hand first (its spinning preview and drill)
-expectbp in.your.hand.[1-9] 30 the custom ball in the hand is known (debug info)
-bp menu 0
-sleep 4
-bp show in your hand
-expect shown the menu marks the ball in your hand
-sleep 2
-shot menu-held-ball 640
-bp menu close
-sleep 2
 swipe 120 430 120 150 350 custom-throw
 sleep 2
 shot custom-throw-2s 640
@@ -324,6 +314,16 @@ shot custom-ball-after-background 640
 expectbp pin.turned.[1-9][0-9]*./.back.[0-9]*,.thumb.plugs.made.[1-9] 60 our ball has our pin and its thumb plugged (no thumb hole; the rack's ball at least: the hand's needs a ball in it)
 shot thumb-plug 640
 expectbp keep.board.*|.ball.[0-9][0-9]*.(spots 60 a ball is in the hand for the throw after the background (else no throw happens and the next check means nothing)
+# 2.0.1: the menu shows the custom ball in your hand first (its spinning preview and drill). Here, after the
+# background: before it the trial's guest account has no ball in the hand (debug info's ball -1; run 49232110967)
+expectbp in.your.hand.[1-9] 30 the custom ball in the hand is known (debug info)
+bp menu 0
+sleep 4
+bp show in your hand
+expect shown the menu marks the ball in your hand
+shot menu-held-ball 640
+bp menu close
+sleep 3
 swipe 120 430 120 150 350 throw-after-background
 nolog getCenterMass 12 the custom ball rolls after the game came back from the background
 sleep 2
