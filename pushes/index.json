@@ -1,5 +1,67 @@
 [
 {
+"id": "202612140458-5f0edfd",
+"branch": "test",
+"date": "2026-12-14T04:58:42Z",
+"before": "4c41088c925cdab1552be951595742de5c4a79c7",
+"after": "5f0edfd79a796fc098b8aca86d6f9d071553aacf",
+"commits": [
+{
+"sha": "22d57314fd0257e51d37cba56dc31de7c84cac4b",
+"subject": "Plan: rack presets, several custom balls, release window buttons"
+},
+{
+"sha": "590c50c9e0f28a79b8f0243f688f977fed16bdcd",
+"subject": "Rack presets: the pure logic and its tests"
+},
+{
+"sha": "a9daadc2ae25c0e375bb1df760e3e933a88bda1b",
+"subject": "Custom balls: several in the game at once (a list of live balls)"
+},
+{
+"sha": "4b10b9282d6c6276a443183966096be506c3f759",
+"subject": "Rack presets: the engine in the game (Practice only, no server requests)"
+},
+{
+"sha": "9bb082b098e529a3a0806fe07bcb8ae502ef39d7",
+"subject": "Menu: a Racks card, a picker, and Drill / RG / diff on every custom ball"
+},
+{
+"sha": "e23aa181c22200216050b1c6f64211d814c6a9ea",
+"subject": "Rack presets: the bar and the dial at the rack (iOS and Android)"
+},
+{
+"sha": "8e9b515474967f73675587b9005be64e6e3ec328",
+"subject": "Release window: Drill and RG / diff inside the game's Set up release window"
+},
+{
+"sha": "5f0edfd79a796fc098b8aca86d6f9d071553aacf",
+"subject": "Rack presets: docs and the emulator trial's steps"
+}
+],
+"badges": {
+"real-core": 5,
+"keep-my-board": 2,
+"camera-stays-at-the-line": 2,
+"skip-the-pinsetter": 2,
+"realistic-oil": 2,
+"oil-rings-on-the-ball": 2,
+"match-up-skins": 2,
+"alley-background": 2,
+"copy-debug-info": 6,
+"copy-log": 1,
+"run-connection-test": 1,
+"back-up-my-data": 1
+},
+"summary": {
+"files": 29,
+"added": 2311,
+"removed": 137,
+"features": 12,
+"other": 65
+}
+},
+{
 "id": "202612140325-4c41088",
 "branch": "test",
 "date": "2026-12-14T03:25:55Z",
