@@ -1,5 +1,30 @@
 [
 {
+"id": "202612140706-570ee5c",
+"branch": "test",
+"date": "2026-12-14T07:06:58Z",
+"before": "cbee2a0b24f7ec8f2007999a3b47fb40029e325e",
+"after": "570ee5cfd055a1d2c628a94eebd4ce65297e1649",
+"commits": [
+{
+"sha": "570ee5cfd055a1d2c628a94eebd4ce65297e1649",
+"subject": "2.0.1: release window copies: not retried 4x a second after a failure; its shown counter under its lock"
+}
+],
+"badges": {
+"keep-my-board": 4,
+"camera-stays-at-the-line": 4,
+"skip-the-pinsetter": 4
+},
+"summary": {
+"files": 1,
+"added": 7,
+"removed": 4,
+"features": 3,
+"other": 0
+}
+},
+{
 "id": "202612140703-cbee2a0",
 "branch": "test",
 "date": "2026-12-14T07:03:41Z",
