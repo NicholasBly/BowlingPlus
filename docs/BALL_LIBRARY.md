@@ -152,6 +152,28 @@ the list that already worked, so they still do.
 can't be imported), `turntable` yes / no for the Storm-family balls (empty: not checked or not a Storm-family site),
 `status` one of `to map`, `ready-made`, `won't work` (with the reason after a colon).
 
+## Racks (rack presets, 2.0.1)
+
+The game's ball rack is your owned balls with `isEquip` set, as many as your unlocked slots
+(`InventoryHelper.GetAvailableRackspotSlotCount`); the game's own way to change it (the Arsenal's drag) is a request to
+its server per ball (`ItemManager.EquipItem`). BowlingPlus's racks are Practice only and never ask the server:
+
+- `racks.json` (next to `balls.json`): up to 10 racks, each up to 10 balls, game balls by their owned id (`base_ide`)
+  and custom balls by their library id (`src/RackPresets.h`, tested in `tools/tests/rackpresets`).
+- Entering Practice, the game's own flags are recorded (and saved, so a crash in Practice can't leave them changed:
+  the next start puts them back). A rack writes every owned ball's flag (its balls on, the rest off, up to your
+  slots) and makes its custom balls the live ones (several at once, `CustomBalls.inc`'s `sCbLives`), then the rack
+  is rebuilt (`InitBallsOnReturner`). Leaving Practice, or turning the dial to Your rack, puts the game's flags back
+  on the balls still as BowlingPlus set them (`BPRackRestorePlan`): a change you made yourself in the Arsenal stays.
+- The game rebuilding its inventory (it reconnects: new item objects) gets the rack again; your own change in the
+  Arsenal stops it until the dial turns.
+- The overlay at the rack (iOS `src/RackDial.mm`, Android `RackDial.java`) and the menu's Racks card use the
+  `BFRack*` functions; Copy debug info's `rack presets:` line says what's on and what was put back.
+
+The "Set up release" window (`ReleaseManager`) gets two copies of its own Apply button for a custom ball, Drill and
+RG / diff (`src/shared/ReleaseButtons.inc`); a tap on one opens BowlingPlus's panel for that ball (the copies' own
+`Button` is off, so it can't Apply). Copy debug info's `release window:` line says whether they were made.
+
 ## Drilling (where the design sits under the finger holes)
 
 The game draws its finger holes, thumb hole and pin dot as meshes of their own on every ball (`ball_holes`,

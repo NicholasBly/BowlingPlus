@@ -187,6 +187,19 @@ expectbp thumb.plugs.made.[1-9][0-9]*,.on 120 the rack's ball got its thumb plug
 # closeTutorial, then the ball (a 3D ball: tapped, not a button) and a throw.
 sleep 25
 shot rack 640
+# 2.0.1: rack presets (Practice, at the rack): the rack as it is saved, a second with two custom balls, that one put on
+# (both custom balls in the game at once; the bar and the dial photographed), then back to your rack (the game's own
+# flags put back)
+bp rackSaveCurrent Game balls
+bp rackSet -1 {"name":"Custom balls","balls":[{"kind":"custom","id":1},{"kind":"custom","id":2}]}
+bp rackList
+bp rackSelect 2
+expectbp rack.presets:.2.saved,.on:.Custom.balls 60 the Custom balls rack is on (debug info)
+expectbp live.2.*,.2.in.the.game 180 two custom balls are in the game at once
+sleep 5
+shot rack-dial 640
+bp rackSelect 0
+expectbp on:.your.rack.*put.back.[1-9] 90 back to your rack: the game's own flags put back
 bp tutorial state
 bp tutorial popup
 sleep 6
