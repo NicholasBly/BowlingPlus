@@ -124,8 +124,8 @@ bp show RG / diff
 sleep 2
 shot custom-balls-buttons 640
 bp menu close
-bp ballPreview
 expectbp drill:.pin.[0-9][0-9.]*.deg.past.the.fingers,.saves.1 120 the drill was saved pin up: the pin past the fingers (debug info)
+bp ballPreview
 bp importBall Storm Lucid
 bp ballPreview
 bp log

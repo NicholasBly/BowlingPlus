@@ -1012,6 +1012,14 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   sphere `bowling_ball` (a whole sphere, 580 vertices at 0.108) is kept from drawing over the holes by something drawn
   before it that's still there with the insert off and the bottoms either way: `cut_holes` (queue 1999, out to 0.1099,
   beyond the sphere) is the mask. 2.0.1 covers the thumb with a plug of its own drawn before it (queue 1997).
+- **[files, December 2026: research run 49196650637] Unity methods the game's build kept** (the rest are stripped, so
+  `FindMethod` finds nothing): `GameObject(string)`, `GameObject()`, `CreatePrimitive`, `AddComponent(Type)`;
+  `Transform.SetParent(Transform)` (no `worldPositionStays` form) and `set_parent`; `set_localPosition` /
+  `set_localRotation` / `set_localScale`; `MeshFilter.set_mesh` (no `set_sharedMesh`); `Renderer.set_material` and
+  `get_sharedMaterial` (no `set_sharedMaterial`, no `set_shadowCastingMode` / `set_receiveShadows`); `Mesh()`,
+  `set_vertices` / `set_normals` / `set_uv` / `set_triangles`, `RecalculateBounds`. 2.0.1's first plug looked for
+  `MeshFilter.set_sharedMesh` and `SetParent(Transform, bool)` and made none on the emulator ("a Unity method is
+  missing").
 - **[files, 1.907] The 3D ball's material**: every renderer drawing the mesh `bowling_ball` uses `cmyk_2_cubemaped`,
   shader **Legacy Shaders/Reflective/Diffuse** (`_Color` white, `_ReflectColor` (0.25, 0.25, 0.25), a `_Cube`), one
   `ball8_tex_dif_M` (Mobile/Diffuse 2040) and one `cmyk_2` (Mobile/Diffuse). In Reflective/Diffuse the cubemap's

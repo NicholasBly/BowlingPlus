@@ -1543,14 +1543,20 @@ static void *CbPlugMesh() {
 // (our sheet, its offset, the reflection) drawn at queue 1997. True when it's there and showing as asked.
 static bool CbPlugShow(void *sphere, bool on) {
     ExtraResolve();
-    static const MethodInfo *goCtor, *addComp, *setParent, *getLayer, *setLayer, *sharedMat, *setMat, *setQueue, *copyProps, *mainTex,
-                            *mfSet, *shadows, *receive;
+    static const MethodInfo *goCtor, *addComp, *setParent, *setLocalPos, *setLocalScale, *getLayer, *setLayer, *sharedMat, *setMat,
+                            *setQueue, *copyProps, *mainTex, *mfSet, *shadows, *receive;
+    static char missing[160] = "";
     static Il2CppClass *mfK = nullptr, *mrK = nullptr;
     if (!mfK) {
         mfK = FindClass("UnityEngine", "MeshFilter"); mrK = FindClass("UnityEngine", "MeshRenderer");
         goCtor = XM(X.GameObject, ".ctor", 1, "System.String");
         addComp = XM(X.GameObject, "AddComponent", 1, "System.Type");
-        setParent = XM(X.Transform, "SetParent", 2, "UnityEngine.Transform", "System.Boolean");
+        // (the game's build keeps only some of these: SetParent(p) without worldPositionStays, MeshFilter.set_mesh and
+        // Renderer.set_material without their shared forms; research run 49196650637)
+        setParent = XM(X.Transform, "SetParent", 1, "UnityEngine.Transform");
+        if (!setParent) setParent = XM(X.Transform, "set_parent", 1, "UnityEngine.Transform");
+        setLocalPos = XM(X.Transform, "set_localPosition", 1, "UnityEngine.Vector3");
+        setLocalScale = XM(X.Transform, "set_localScale", 1, "UnityEngine.Vector3");
         getLayer = XM(X.GameObject, "get_layer", 0); setLayer = XM(X.GameObject, "set_layer", 1, "System.Int32");
         sharedMat = XM(N.Renderer, "get_sharedMaterial", 0); setMat = XM(N.Renderer, "set_sharedMaterial", 1, "UnityEngine.Material");
         if (!setMat) setMat = XM(N.Renderer, "set_material", 1, "UnityEngine.Material");
@@ -1558,6 +1564,15 @@ static bool CbPlugShow(void *sphere, bool on) {
         copyProps = XM(X.Material, "CopyPropertiesFromMaterial", 1, "UnityEngine.Material");
         mainTex = XM(X.Material, "get_mainTexture", 0);
         mfSet = XM(mfK, "set_sharedMesh", 1, "UnityEngine.Mesh");
+        if (!mfSet) mfSet = XM(mfK, "set_mesh", 1, "UnityEngine.Mesh");
+        const struct { const MethodInfo *m; const char *n; } need[] = {
+            { goCtor, "GameObject(name)" }, { addComp, "AddComponent" }, { setParent, "SetParent" }, { setLocalPos, "localPosition" },
+            { setLocalScale, "localScale" }, { sharedMat, "sharedMaterial" }, { setMat, "set_material" }, { setQueue, "renderQueue" },
+            { mfSet, "MeshFilter.mesh" }, { X.mat_ctor, "Material(Material)" }, { N.Comp_getTransform, "Component.transform" },
+            { N.GO_getTransform, "GameObject.transform" }, { N.GetGameObject, "gameObject" }, { X.go_setActive, "SetActive" },
+            { N.Tr_setLocalRot, "localRotation" } };
+        for (const auto &n : need)
+            if (!n.m) snprintf(missing + strlen(missing), sizeof(missing) - strlen(missing), "%s%s", *missing ? ", " : "no ", n.n);
         shadows = XM(N.Renderer, "set_shadowCastingMode", 1); receive = XM(N.Renderer, "set_receiveShadows", 1, "System.Boolean");
     }
     auto it = sCbPlugs.find(sphere);
@@ -1568,8 +1583,7 @@ static bool CbPlugShow(void *sphere, bool on) {
         }
         return true;
     }
-    if (!goCtor || !addComp || !setParent || !sharedMat || !setMat || !setQueue || !mfSet || !X.mat_ctor || !N.Comp_getTransform ||
-        !N.GO_getTransform || !N.GetGameObject || !X.go_setActive) { sCbPlugWhy = "a Unity method is missing"; return false; }
+    if (*missing) { sCbPlugWhy = missing; return false; }
     bool ok = false;
     void *src = Invoke(sharedMat, sphere, nullptr, &ok);
     if (!ok || !Alive(src)) { sCbPlugWhy = "the ball has no material"; return false; }
@@ -1603,10 +1617,14 @@ static bool CbPlugShow(void *sphere, bool on) {
         void *sgo = Invoke(N.GetGameObject, sphere, nullptr, &ok);
         if (sgo && getLayer && setLayer) { Il2CppObject *l = Invoke(getLayer, sgo, nullptr, &ok); if (ok && l) { int li = *(int *)Unbox(l); void *la[] = { &li }; Invoke(setLayer, g, la); } }
         void *str = Invoke(N.Comp_getTransform, sphere, nullptr, &ok), *gtr = Invoke(N.GO_getTransform, g, nullptr, &ok);
-        bool keep = false;
-        void *pa[] = { str, &keep };
+        void *pa[] = { str };
         if (str && gtr) Invoke(setParent, gtr, pa, &ok);
-        if (!ok) { sCbPlugWhy = "not put under the ball"; void *d[] = { g }; if (X.obj_destroy) Invoke(X.obj_destroy, nullptr, d); return false; }
+        if (!ok || !str || !gtr) { sCbPlugWhy = "not put under the ball"; void *d[] = { g }; if (X.obj_destroy) Invoke(X.obj_destroy, nullptr, d); return false; }
+        // SetParent keeps the world place: the plug goes to the sphere's own frame (its centre, turned and sized as it is)
+        BFVec3 zero = { 0, 0, 0 }, one = { 1, 1, 1 };
+        Quat id = { 0, 0, 0, 1 };
+        void *za[] = { &zero }, *oa[] = { &one }, *ia[] = { &id };
+        Invoke(setLocalPos, gtr, za); Invoke(N.Tr_setLocalRot, gtr, ia); Invoke(setLocalScale, gtr, oa);
         CbPlug &p = sCbPlugs[sphere];
         p.go.set(g); p.mat.set(mat); p.srcMat = src; p.srcTex = mainTex ? Invoke(mainTex, src, nullptr) : nullptr;
         go = g;
