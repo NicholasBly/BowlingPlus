@@ -311,7 +311,10 @@ the game, what it undoes.
   (`RkApply`: `BPRackPlanFor` over your owned balls, the library and your slots; its custom balls become the live ones
   through `RkWantedCustomLocked`), sees a rebuilt inventory (new item objects: applied again) or your own change in the
   Arsenal (stops enforcing), and puts the game's flags back leaving Practice or at Your rack (`BPRackRestorePlan`).
-  The overlay shows on `BFRackStateJson`'s `show`; the dial turns with `BFRackStep` (next / previous) and
+  The overlay (iOS `src/RackDial.mm`, started by `BFRackDialStart` with the oil tab; Android `RackDial.java`): a name
+  bar over the bottom of the rack (swipe it, or its arrows) and the dial at the bottom right (a ball from the grip side,
+  its grip turned to the rack that's on, ten pin-shaped notches; tap: next, drag round: pick). It shows on
+  `BFRackStateJson`'s `show`; the dial turns with `BFRackStep` (next / previous) and
   `BFRackSelect` (a position: 0 your rack). The menu: `BFRackListJson` (the presets with their balls' names),
   `BFRackChoicesJson` (the picker: your owned game balls from Practice's snapshot, your custom balls, your slots),
   `BFRackSaveCurrent` (the rack as it is as a new preset), `BFRackSet` (a preset's name and balls; -1 new),
@@ -2082,6 +2085,25 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline int BPQuickShown(int chosen, bool oilReal)` | The chosen buttons that can show now: unknown bits dropped, Wipe only while Realistic oil is on (there's no oil on the ball without it).... |
 | `inline const char *BPQuickName(int bit)` | The name of one button (for the menu); nullptr for an unknown one. |
 
+#### `src/RackDial.mm` (14)
+
+| Function | What it does |
+|---|---|
+| `static UIWindow *RDWindow(void)` | The game's window (not our presenter window above it). |
+| `static UIColor *RDCyan(void)` | - |
+| `static NSDictionary *RDDict(const Str &json)` | A JSON object from the shared code (empty when broken). |
+| `- (instancetype)initWithFrame:(CGRect)f` | - |
+| `static CGFloat RDNotch(NSInteger k)` | Notch k's angle (degrees, 0 up, clockwise): -150 to +150. |
+| `- (void)drawRect:(CGRect)rect` | - |
+| `- (void)tap` | - |
+| `- (void)pan:(UIPanGestureRecognizer *)p` | Dragging round the dial: the notch nearest the finger lights; let go there to put it on. |
+| `- (void)build` | - |
+| `- (void)next` | - |
+| `- (void)prev` | - |
+| `- (void)show:(NSDictionary *)st` | The state on the bar and the dial. |
+| `- (void)tick` | - |
+| `void BFRackDialStart(void)` | Starts the overlay's half-second look (from BFOilUIStart). |
+
 #### `src/RackPresets.h` (6)
 
 | Function | What it does |
@@ -2806,6 +2828,19 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `private Qr() {}` | - |
 | `static Bitmap encode(String text, int size)` | - |
 | `static String decode(Bitmap bmp)` | - |
+
+#### `android/java/com/bowlingplus/RackDial.java` (8)
+
+| Function | What it does |
+|---|---|
+| `private RackDial() {}` | - |
+| `static void start()` | Starts the half-second look (from BP, with the oil tab). |
+| `private static void ask(final String cmd, final String arg)` | A step or a position asked for, then the state it gives back shown. |
+| `private static void update(JSONObject st)` | - |
+| `private static void build(Activity a)` | - |
+| `private static TextView arrow(Context c, String t, Runnable r)` | - |
+| `Dial(Context c) { super(c); }` | - |
+| `private static float notch(int k) { return -150f + k * (300f / 9f); }` | notch k's angle (degrees, 0 up, clockwise): -150 to +150 |
 
 #### `android/java/com/bowlingplus/TestBridge.java` (5)
 

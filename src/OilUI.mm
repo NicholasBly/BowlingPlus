@@ -2149,6 +2149,7 @@ void BFOilUIStart(void) {
     sTab.timer = [NSTimer scheduledTimerWithTimeInterval:0.5 target:sTab selector:@selector(tick) userInfo:nil repeats:YES];
     sLoftHud = [BFLoftHud new];
     sLoftHud.timer = [NSTimer scheduledTimerWithTimeInterval:0.25 target:sLoftHud selector:@selector(tick) userInfo:nil repeats:YES];
+    BFRackDialStart();                             // (2.0.1: the rack presets' bar and dial)
 }
 
 void BFOilShowLibrary(void) { [[BFOilLibrary shared] show]; }
