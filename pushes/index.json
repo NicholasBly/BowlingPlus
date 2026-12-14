@@ -1,5 +1,26 @@
 [
 {
+"id": "202612140555-df34fd8",
+"branch": "test",
+"date": "2026-12-14T05:55:28Z",
+"before": "36bd7f7f05cc78fc9f750bacc466aa40f61cea88",
+"after": "df34fd8d4176af86e0490e9565e5b6f682bb5a8d",
+"commits": [
+{
+"sha": "df34fd8d4176af86e0490e9565e5b6f682bb5a8d",
+"subject": "Emulator trial: press the ball in use's Drill button; say what debug info had when a check fails"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 5,
+"removed": 4,
+"features": 0,
+"other": 3
+}
+},
+{
 "id": "202612140501-36bd7f7",
 "branch": "test",
 "date": "2026-12-14T05:01:45Z",
