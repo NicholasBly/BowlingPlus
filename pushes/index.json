@@ -1,5 +1,36 @@
 [
 {
+"id": "202612141529-1762c48",
+"branch": "test",
+"date": "2026-12-14T15:29:12Z",
+"before": "e2a932aa6052fae68b51d18f22dfd4ae338680d6",
+"after": "1762c4826ec568fbac735be502a1c2d530b42c8b",
+"commits": [
+{
+"sha": "1762c4826ec568fbac735be502a1c2d530b42c8b",
+"subject": "2.0.1: tidier Custom balls menu (folded list, Add to / Remove from rack, Ball mods), Ball mods screen with RG and Delete, one release window button, rack Edit menu, shorter hints"
+}
+],
+"badges": {
+"arsenal-order": 5,
+"keep-my-board": 4,
+"camera-stays-at-the-line": 4,
+"skip-the-pinsetter": 4,
+"wear-speed": 5,
+"re-oil-the-lane": 5,
+"ball-type": 5,
+"copy-debug-info": 2,
+"back-up-my-data": 1
+},
+"summary": {
+"files": 14,
+"added": 309,
+"removed": 188,
+"features": 9,
+"other": 43
+}
+},
+{
 "id": "202612141457-e2a932a",
 "branch": "test",
 "date": "2026-12-14T14:57:06Z",
