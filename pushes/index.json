@@ -1,5 +1,34 @@
 [
 {
+"id": "202612140025-914aa97",
+"branch": "test",
+"date": "2026-12-14T00:25:28Z",
+"before": "4ac64c16aa2625f72a6256aef0e0fb61d1b876b1",
+"after": "914aa97497758dc0e90ac6d40a8053cf51501769",
+"commits": [
+{
+"sha": "914aa97497758dc0e90ac6d40a8053cf51501769",
+"subject": "Drill: move the pin anywhere, no thumb hole; spinning preview, Android gaps, oil buttons over the menu"
+}
+],
+"badges": {
+"arsenal-order": 1,
+"real-core": 3,
+"wear-speed": 1,
+"re-oil-the-lane": 1,
+"ball-type": 1,
+"copy-debug-info": 5,
+"run-connection-test": 9
+},
+"summary": {
+"files": 17,
+"added": 604,
+"removed": 178,
+"features": 7,
+"other": 52
+}
+},
+{
 "id": "202612131746-4ac64c1",
 "branch": "test",
 "date": "2026-12-13T17:46:11Z",
