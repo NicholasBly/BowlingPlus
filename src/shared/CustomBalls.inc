@@ -567,6 +567,8 @@ Str BFBallListJson() {
         j.set("id", e.id);
         j.set("active", Json::Bool_(e.id == sCbActive));
         j.set("held", Json::Bool_(e.id == sCbHeld.load()));   // the menu shows this one first
+        int onRack = BFRackHasCustom(e.id);                   // (lock order sCbMx, then sRkMx)
+        j.set("onRack", Json::Bool_(onRack < 0 ? e.id == sCbActive : onRack == 1));   // the menu's Add to / Remove from rack
         j.set("custom", Json::Bool_(e.custom));
         j.set("turntable", Json::Bool_(e.turntable));
         j.set("layout", Str(BPDrillLayout(e.drill) == BP_PIN_UP ? "pin up" : "pin down") + (e.drill.noThumb ? ", no thumb" : "") +

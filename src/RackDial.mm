@@ -173,7 +173,7 @@ static BFRackOverlay *sRackOverlay;
 // the top when its place isn't known) that open the drill screen (with Surface) or RG / diff for that ball.
 @interface BFReleaseOverlay : NSObject
 @property (nonatomic, strong) UIView *pill;
-@property (nonatomic, strong) UIButton *drill, *rg;
+@property (nonatomic, strong) UIButton *drill;
 @property (nonatomic) int ballId;
 @property (nonatomic, strong) NSTimer *timer;
 @end
@@ -190,16 +190,12 @@ static BFRackOverlay *sRackOverlay;
 }
 - (void)build {
     self.pill = [UIView new];
-    self.drill = [self button:@"Drill / grit\u2026" action:@selector(drillTapped)];
-    self.rg = [self button:@"RG / diff\u2026" action:@selector(rgTapped)];
+    self.drill = [self button:@"Ball mods\u2026" action:@selector(drillTapped)];   // drilling, surface, RG / diff in one screen
     [self.pill addSubview:self.drill];
-    [self.pill addSubview:self.rg];
-    self.drill.frame = CGRectMake(0, 0, 118, 30);
-    self.rg.frame = CGRectMake(126, 0, 104, 30);
-    self.pill.frame = CGRectMake(0, 0, 230, 30);
+    self.drill.frame = CGRectMake(0, 0, 150, 32);
+    self.pill.frame = CGRectMake(0, 0, 150, 32);
 }
-- (void)drillTapped { if (self.ballId) BFMenuOpenRelease([NSString stringWithFormat:@"drill %d", self.ballId].UTF8String); }
-- (void)rgTapped { if (self.ballId) BFMenuOpenRelease([NSString stringWithFormat:@"rg %d", self.ballId].UTF8String); }
+- (void)drillTapped { if (self.ballId) BFMenuOpenRelease([NSString stringWithFormat:@"mods %d", self.ballId].UTF8String); }
 - (void)tick {
     UIWindow *w = RDWindow();
     NSDictionary *st = RDDict(BFReleaseStateJson());
@@ -211,10 +207,10 @@ static BFRackOverlay *sRackOverlay;
     CGSize W = w.bounds.size, P = self.pill.bounds.size;
     CGFloat x = (W.width - P.width) / 2, y = w.safeAreaInsets.top + 56;   // (no Apply button found: the top)
     NSArray *ap = [st[@"apply"] isKindOfClass:[NSArray class]] ? st[@"apply"] : nil;
-    if (ap.count == 4) {                               // just above the Apply button (0..1, v up)
-        CGFloat cx = ([ap[0] floatValue] + [ap[2] floatValue]) / 2 * W.width, top = (1 - [ap[3] floatValue]) * W.height;
+    if (ap.count == 4) {                               // just under the Apply button's spot (0..1, v up)
+        CGFloat cx = ([ap[0] floatValue] + [ap[2] floatValue]) / 2 * W.width, bottom = (1 - [ap[1] floatValue]) * W.height;
         x = MAX(8, MIN(W.width - P.width - 8, cx - P.width / 2));
-        y = MAX(w.safeAreaInsets.top + 4, top - P.height - 10);
+        y = MIN(W.height - P.height - 8, bottom + 10);
     }
     self.pill.frame = CGRectMake(x, y, P.width, P.height);
     [w bringSubviewToFront:self.pill];

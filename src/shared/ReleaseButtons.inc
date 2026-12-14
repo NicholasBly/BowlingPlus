@@ -72,17 +72,18 @@ static bool RbMake(void *wnd) {
     float pos[2], size[2];
     memcpy(pos, Unbox(pb), 8);
     memcpy(size, Unbox(sb), 8);
-    const char *labels[2] = { "Drill / grit", "RG / diff" };
-    for (int k = 0; k < 2; k++) {
+    // one copy (2.0.1, after a device test: two crowded the game's own label): "Ball mods", just under Apply's spot
+    const char *labels[1] = { "Ball mods" };
+    for (int k = 0; k < 1; k++) {
         bool world = false;
         void *a[] = { apply, parent, &world };
         void *copy = Invoke(inst, nullptr, a, &ok);
         if (!ok || !Alive(copy)) { sRbWhy = "the copy wasn't made"; RbRemove(); return false; }
         sRbCopy[k].set(copy);
-        if (setName) { void *na[] = { NewString(k ? "BowlingPlus RG" : "BowlingPlus Drill") }; Invoke(setName, copy, na); }
+        if (setName) { void *na[] = { NewString("BowlingPlus Ball mods") }; Invoke(setName, copy, na); }
         void *ct = Invoke(N.GO_getTransform, copy, nullptr, &ok);
         float sc = 0.8f;
-        float p[2] = { pos[0] + (k ? 1 : -1) * (size[0] * sc * 0.5f + 6), pos[1] + size[1] + 12 };
+        float p[2] = { pos[0], pos[1] - size[1] - 12 };   // (centred under Apply: above it covered the game's label)
         void *pa[] = { p };
         if (ct) Invoke(setPos, ct, pa);
         float s3[3] = { sc, sc, 1 };
@@ -163,7 +164,7 @@ static void ReleaseButtonsTick() {
         sRbApplyHas = apHas;
         if (apHas) memcpy(sRbApply, ap, sizeof(ap));
     }
-    if (sRbFor != live->id || !sRbCopy[0].get() || !sRbCopy[1].get()) {
+    if (sRbFor != live->id || !sRbCopy[0].get()) {
         RbRemove();
         if (sRbFailFor == live->id) return;          // (the platforms' own buttons are up instead)
         if (!RbMake(w)) { sRbFailFor = live->id; return; }
@@ -171,7 +172,8 @@ static void ReleaseButtonsTick() {
     }
     float r[2][4];
     bool has[2];
-    for (int k = 0; k < 2; k++) has[k] = UiRectOnScreen(sRbCopy[k].get(), r[k]);
+    has[1] = false;
+    has[0] = UiRectOnScreen(sRbCopy[0].get(), r[0]);
     std::lock_guard<std::mutex> g(sRbMx);
     memcpy(sRbRect, r, sizeof(r));
     sRbHas[0] = has[0]; sRbHas[1] = has[1];
@@ -182,7 +184,7 @@ static void ReleaseButtonsTick() {
 // known}. show: the window shows one of your custom balls and the game-side copies aren't on screen half a second on.
 Str BFReleaseStateJson() {
     std::lock_guard<std::mutex> g(sRbMx);
-    bool native = sRbId && sRbId == sRbShownId && sRbHas[0] && sRbHas[1];
+    bool native = sRbId && sRbId == sRbShownId && sRbHas[0];
     Json j = Json::Obj();
     j.set("show", Json::Bool_(sRbShownId && !native && sRbShownFrames >= 2));
     j.set("id", (double)sRbShownId);
@@ -195,13 +197,13 @@ Str BFReleaseStateJson() {
     return j.Dump();
 }
 
-// A tap (0..1 of the screen, v up) on one of the copies: "drill <id>" or "rg <id>", else "" (any thread).
+// A tap (0..1 of the screen, v up) on the copy: "mods <id>" (the Ball mods screen), else "" (any thread).
 Str BFReleaseTapAt(float u, float v) {
     std::lock_guard<std::mutex> g(sRbMx);
     for (int k = 0; k < 2; k++)
         if (sRbHas[k] && sRbId && u >= sRbRect[k][0] && u <= sRbRect[k][2] && v >= sRbRect[k][1] && v <= sRbRect[k][3]) {
             sRbTaps++;
-            return Fmt("%s %d", k ? "rg" : "drill", sRbId);
+            return Fmt("mods %d", sRbId);
         }
     return "";
 }

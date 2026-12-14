@@ -452,6 +452,28 @@ Str BFRackAddCustom(int id) {
     return name;
 }
 
+// Whether a custom ball is on the rack: in the rack preset that's on, or (no preset on) the ball in use.
+// 0 no, 1 yes; -1 no preset is on (the menu goes by the ball in use).
+int BFRackHasCustom(int id) {
+    std::lock_guard<std::mutex> g(sRkMx);
+    RkLoadLocked();
+    if (sRk.active <= 0 || sRk.active > (int)sRk.racks.size()) return -1;
+    for (const BPRackBall &b : sRk.racks[sRk.active - 1].balls) if (b.kind == BP_RACK_CUSTOM && b.id == id) return 1;
+    return 0;
+}
+
+// A custom ball off the rack preset that's on (the menu's "Remove from rack"); its name, or "" with none on.
+Str BFRackRemoveCustom(int id) {
+    std::lock_guard<std::mutex> g(sRkMx);
+    RkLoadLocked();
+    if (sRk.active <= 0 || sRk.active > (int)sRk.racks.size()) return "";
+    BPRack &k = sRk.racks[sRk.active - 1];
+    for (size_t i = 0; i < k.balls.size(); i++)
+        if (k.balls[i].kind == BP_RACK_CUSTOM && k.balls[i].id == id) { k.balls.erase(k.balls.begin() + (long)i); RkSaveLocked(); break; }
+    sRkWantPos = sRk.active;
+    return k.name;
+}
+
 // Copy debug info's line.
 static Str RackPresetsLine() {
     std::lock_guard<std::mutex> g(sRkMx);

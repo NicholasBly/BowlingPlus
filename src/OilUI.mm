@@ -420,8 +420,15 @@ static NSDictionary *ODict(const Str &json) {
 }
 @end
 
-// For the menu (Menu.mm): the drill screen for a library ball. Drag either picture to move the design under the
-// holes, twist it round the pin, pick pin down or pin up; Save keeps it (done gets a line for the menu).
+// A small section title on our panels (the Ball mods screen's Drilling / Surface and RG).
+static UILabel *OSectionTitle(NSString *t) {
+    UILabel *l = OLabel(t.uppercaseString, 11, UIFontWeightBold, ODim(0.55));
+    return l;
+}
+
+// For the menu (Menu.mm): the Ball mods screen for a library ball (2.0.1: drilling, surface and RG / differential in
+// one place). Drag either picture to move the design under the holes, twist it round the pin, pick pin down or pin
+// up; its surface; its RG; Save keeps it (done gets a line for the menu); Delete takes it out of your library.
 void BFShowDrill(int ballId, void (^done)(NSString *message)) {
     NSDictionary *st = ODict(BFBallDrillOpen(ballId));
     if (![st[@"ok"] boolValue]) {
@@ -431,9 +438,12 @@ void BFShowDrill(int ballId, void (^done)(NSString *message)) {
     UIView *overlay, *card;
     UIStackView *stack = OSheetLook(&overlay, &card, NO, YES);
     if (!overlay) return;
-    OMenuHeader(stack, [NSString stringWithFormat:@"Drill: %@", st[@"name"] ?: @""],
-                @"Drag the ball to move its design under the finger holes. The red dot is the pin: move it (Move: Pin) onto the ball's own pin, or put it where you'd drill it.");
+    OMenuHeader(stack, [NSString stringWithFormat:@"Ball mods: %@", st[@"name"] ?: @""], nil);
     __weak UIView *weakOverlay = overlay;
+    [stack addArrangedSubview:OSectionTitle(@"Drilling")];
+    UILabel *how = OLabel(@"Drag the ball to move its design under the finger holes. The red dot is the pin: move it (Move: Pin) onto the ball's own pin, or put it where you'd drill it.", 12, UIFontWeightRegular, ODim(0.6));
+    how.textAlignment = NSTextAlignmentCenter;
+    [stack addArrangedSubview:how];
     // the grip's side big, the other side small under it (side by side they don't fit a narrow phone)
     BFDrillPic *grip = [[BFDrillPic alloc] initWithSide:0 points:200];
     BFDrillPic *other = [[BFDrillPic alloc] initWithSide:1 points:84];
@@ -476,9 +486,16 @@ void BFShowDrill(int ballId, void (^done)(NSString *message)) {
     BOOL nt0 = [st[@"noThumb"] boolValue];
     UIButton *thumb = OMenuButton(nt0 ? @"No thumb hole (two-handed) \u2713" : @"No thumb hole (two-handed)", nt0);
     [stack addArrangedSubview:thumb];
-    // the surface (2.0.1's grit): the box finish, a grit, or polished
+    UIButton *reset = OMenuCancel(@"Start over (logo above the fingers)");
+    [stack addArrangedSubview:reset];
+    // the surface (2.0.1's grit): the box finish, a grit, or polished; and the RG / differential
+    [stack addArrangedSubview:OSectionTitle(@"Surface and core")];
     UIButton *surface = OMenuButton([NSString stringWithFormat:@"Surface: %@ \u25BE", st[@"surfaceName"] ?: @"Box finish"], NO);
     [stack addArrangedSubview:surface];
+    UIButton *rg = OMenuButton(@"RG / differential\u2026", NO);
+    [rg addAction:[UIAction actionWithHandler:^(UIAction *a) { BFMenuOpenRelease([NSString stringWithFormat:@"rg %d", ballId].UTF8String); }]
+        forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:rg];
     UILabel *line = OLabel([st[@"surfaceLine"] length] ? [NSString stringWithFormat:@"%@\n%@", st[@"line"] ?: @"", st[@"surfaceLine"]] : st[@"line"] ?: @"", 12, UIFontWeightRegular, ODim(0.7));
     line.textAlignment = NSTextAlignmentCenter;
     [stack addArrangedSubview:line];
@@ -519,9 +536,7 @@ void BFShowDrill(int ballId, void (^done)(NSString *message)) {
     [pinDown addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillLayout(0))); }] forControlEvents:UIControlEventTouchUpInside];
     [pinUp addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillLayout(1))); }] forControlEvents:UIControlEventTouchUpInside];
 
-    UIButton *reset = OMenuCancel(@"Start over (logo above the fingers)");
     [reset addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillReset())); }] forControlEvents:UIControlEventTouchUpInside];
-    [stack addArrangedSubview:reset];
     UIButton *save = OMenuButton(@"Save", YES);
     [save addAction:[UIAction actionWithHandler:^(UIAction *a) {
         NSDictionary *r = ODict(BFBallDrillSave());
@@ -533,6 +548,19 @@ void BFShowDrill(int ballId, void (^done)(NSString *message)) {
     UIButton *cancel = OMenuCancel(@"Cancel");
     [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { BFBallDrillClose(); ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
     [stack addArrangedSubview:cancel];
+    // out of your library for good (it used to be each row's Remove, with no question)
+    UIButton *del = OMenuCancel(@"Delete from your library\u2026");
+    [del setTitleColor:[UIColor colorWithRed:1 green:0.45 blue:0.45 alpha:1] forState:UIControlStateNormal];
+    NSString *ballName = st[@"name"] ?: @"this ball";
+    [del addAction:[UIAction actionWithHandler:^(UIAction *a) {
+        BFConfirm([NSString stringWithFormat:@"Delete %@?", ballName], @"It leaves your library. You can import it again later.", @"Delete", ^{
+            BFBallDrillClose();
+            BFBallRemove(ballId);
+            ODismiss(weakOverlay);
+            if (done) done([NSString stringWithFormat:@"Deleted %@.", ballName]);
+        });
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:del];
     OPresent(overlay, card, NO);
     redraw();
 }

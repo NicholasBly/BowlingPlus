@@ -152,7 +152,7 @@ void BFShowDrill(int ballId, void (^done)(NSString *message));   // OilUI.mm: th
 void BFRackDialStart(void);   // RackDial.mm: the rack presets' dial at the rack (started with the oil tab)
 void BFRackDialTouch(float x, float y);   // RackDial.mm: a finger down at (x, y) window points: off the dial, it goes at once
 void BFRackDialTouchUp(void);             // ...all fingers up: it may come back half a second later
-void BFMenuOpenRelease(const char *what); // Menu.mm: "drill <id>" / "rg <id>": the drill screen or RG panel for that ball
+void BFMenuOpenRelease(const char *what); // Menu.mm: "mods <id>" (or "drill" / "rg <id>"): the Ball mods screen or RG panel for that ball
 void BFShowPick(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items, NSInteger max, void (^done)(NSArray<NSNumber *> *picked));   // OilUI.mm: pick up to max
 
 // OilUI.mm - custom oil pattern library
@@ -269,9 +269,11 @@ Str BFRackSaveCurrent(const Str &name);                        // the rack as it
 Str BFRackSet(int index, const Str &json);                     // a preset's name and balls (-1: new): list JSON
 Str BFRackRename(int index, const Str &name);                  // list JSON
 Str BFRackDelete(int index);                                   // list JSON
-Str BFReleaseTapAt(float u, float v);                          // a tap (0..1, v up) on the release window's Drill / RG copies: "drill id" / "rg id" / ""
+Str BFReleaseTapAt(float u, float v);                          // a tap (0..1, v up) on the release window's Ball mods copy: "mods id" / ""
 Str BFReleaseStateJson();                                      // the release window for the platforms' own Drill / RG buttons (when the copies aren't there)
 Str BFRackAddCustom(int id);                                   // Use with a preset on: added to it; its name ("" none on)
+int BFRackHasCustom(int id);                                   // RackPresets.inc: on the rack preset that's on (1/0), -1 none on
+Str BFRackRemoveCustom(int id);                                // ...off it again (the menu's "Remove from rack"); the rack's name
 Str BFBallDrillReset();                                        // where every ball starts: JSON state
 Str BFBallDrillSave();                                         // JSON {ok, error, line}
 void BFBallDrillClose();

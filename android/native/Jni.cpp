@@ -432,6 +432,7 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "rackChoices") return NewJStr(env, BFRackChoicesJson());
     if (cmd == "rackSaveCurrent") return NewJStr(env, BFRackSaveCurrent(arg));
     if (cmd == "rackAddCustom") return NewJStr(env, BFRackAddCustom(atoi(arg.c_str())));
+    if (cmd == "rackRemoveCustom") return NewJStr(env, BFRackRemoveCustom(atoi(arg.c_str())));
     {   // "index rest": rackSet (rest = JSON), rackRename (rest = name), rackDelete
         size_t sp = arg.find(' ');
         int idx = atoi(arg.c_str());

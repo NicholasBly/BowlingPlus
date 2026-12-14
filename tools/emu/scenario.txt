@@ -107,21 +107,25 @@ bp ballPreview
 # shows the game's holes and pin on it (its logo just above the fingers)
 bp menu 0
 sleep 4
-bp press Drill (
+bp press Ball mods (
 sleep 3
 shot drill-pin-down 640
-expect pressed the Drill button is on the ball in use (2.0.1: "Drill (": every ball in the list has its own "Drill...")
+expect pressed the Ball mods button is on the ball in use (2.0.1: "Ball mods (": every ball in the list has its own "Ball mods...")
 bp press Pin up
 sleep 2
 shot drill-pin-up 640
 bp press Save
 sleep 2
-# the custom balls section with a ball in use (2.0.1: Android's buttons in one row left big gaps)
+# the custom balls section with a ball in use; Your balls folded, then opened (2.0.1: two buttons a ball)
 bp show Your balls
 sleep 2
 shot custom-balls-section 640
-bp show RG / diff
+bp press Your balls
 sleep 2
+expect pressed Your balls opens
+bp show Remove from rack
+sleep 2
+expect shown the ball in use says Remove from rack
 shot custom-balls-buttons 640
 bp menu close
 expectbp drill:.pin.[0-9][0-9.]*.deg.past.the.fingers,.saves.1 120 the drill was saved pin up: the pin past the fingers (debug info)
@@ -164,7 +168,7 @@ bp debug
 # your hand has the game's pin turned to ours and its thumb hole cut (checked there)
 bp menu 0
 sleep 4
-bp press Drill (
+bp press Ball mods (
 sleep 3
 bp press No thumb hole
 sleep 2

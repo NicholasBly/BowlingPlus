@@ -161,6 +161,7 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) NSArray *ballList;   // BFBallListJson's balls (each ball's own Drill and RG / diff)
 @property (nonatomic, strong) NSArray *racks;      // BFRackListJson's presets
 @property (nonatomic, strong) NSDictionary *ballRgFor;   // the ball in use, for the RG / diff button
+@property (nonatomic) BOOL ballsOpen, ballDetailsOpen;   // 2.0.1: Your balls (folded at first) and the shown ball's details
 @property (nonatomic, strong) UILabel *ballRackLabel, *ballDetails;
 @property (nonatomic, strong) UIView *ballSpin;
 @property (nonatomic, strong) NSArray *ballPresets;
@@ -621,7 +622,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
 
     // ---- Arsenal search (near the top so the keyboard never covers it)
     UITextField *f = [UITextField new];
-    f.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Ball name, e.g. match up" attributes:@{ NSForegroundColorAttributeName: Dim(0.35) }];
+    f.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Ball name" attributes:@{ NSForegroundColorAttributeName: Dim(0.35) }];
     f.textColor = UIColor.whiteColor;
     f.backgroundColor = [UIColor colorWithWhite:0 alpha:0.3];
     f.layer.cornerRadius = 20;
@@ -659,7 +660,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
 
     // ---- Custom balls (1.8.2): a maker's product page into a device-only ball (src/shared/CustomBalls.inc)
     UITextField *bf = [UITextField new];
-    bf.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"A ball's name (e.g. Storm Concept) or its web page" attributes:@{ NSForegroundColorAttributeName: Dim(0.35) }];
+    bf.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Ball name or web link" attributes:@{ NSForegroundColorAttributeName: Dim(0.35) }];
     bf.textColor = UIColor.whiteColor;
     bf.backgroundColor = [UIColor colorWithWhite:0 alpha:0.3];
     bf.layer.cornerRadius = 20;
@@ -1595,50 +1596,82 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
     NSInteger ra = [rs[@"active"] integerValue];
     NSArray *rn = rs[@"names"];
     NSString *rackOn = ra > 0 && [rn isKindOfClass:[NSArray class]] && ra < (NSInteger)rn.count ? rn[ra] : @"";
-    if (a.count) [self.ballListStack addArrangedSubview:[self label:[NSString stringWithFormat:@"Your balls (%lu)", (unsigned long)a.count] size:13 weight:UIFontWeightBold color:UIColor.whiteColor]];
+    // Your balls (2.0.1): folded at first (a long list was daunting); each ball: on the rack or not, and Ball mods
     for (NSDictionary *b in a) {
         if (![b isKindOfClass:[NSDictionary class]]) continue;
-        BOOL on = [b[@"active"] boolValue], inHand = [b[@"held"] boolValue];
-        if (on) active = b;
-        if (inHand) held = b;
-        UILabel *name = [self label:[NSString stringWithFormat:@"%@ %@%@%@", b[@"brand"], b[@"name"], [b[@"custom"] boolValue] ? @" (your picture)" : @"", inHand ? @"  \u270B in your hand" : @""] size:14 weight:UIFontWeightBold color:on || inHand ? Accent() : UIColor.whiteColor];
+        if ([b[@"active"] boolValue]) active = b;
+        if ([b[@"held"] boolValue]) held = b;
+    }
+    if (a.count) {
+        UIButton *fold = [self button:[NSString stringWithFormat:@"%@  Your balls (%lu)", self.ballsOpen ? @"\u25BE" : @"\u25B8", (unsigned long)a.count]
+                               filled:NO small:YES action:@selector(ballsFoldTapped)];
+        fold.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        [self.ballListStack addArrangedSubview:fold];
+    }
+    for (NSDictionary *b in self.ballsOpen ? a : @[]) {
+        if (![b isKindOfClass:[NSDictionary class]]) continue;
+        BOOL on = [b[@"onRack"] boolValue], inHand = [b[@"held"] boolValue];
+        NSString *tag = inHand ? @"  \u270B in your hand" : on ? @"  \u2022 on the rack" : @"";
+        UILabel *name = [self label:[NSString stringWithFormat:@"%@ %@%@", b[@"brand"], b[@"name"], tag] size:14 weight:UIFontWeightBold color:on || inHand ? Accent() : UIColor.whiteColor];
+        name.numberOfLines = 0;
         UILabel *line = [self label:b[@"line"] size:12 weight:UIFontWeightRegular color:Dim(0.6)];
         line.numberOfLines = 0;
         UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[name, line]];
         text.axis = UILayoutConstraintAxisVertical;
         text.spacing = 2;
-        // with a rack preset on, Use adds the ball to that preset (2.0.1)
-        UIButton *use = [self button:rackOn.length ? @"Add to rack" : on ? @"In use" : @"Use" filled:!on || rackOn.length small:YES action:@selector(useBallTapped:)];
-        use.tag = on && !rackOn.length ? 0 : [b[@"id"] integerValue];
-        UIButton *drill = [self button:@"Drill\u2026" filled:NO small:YES action:@selector(drillBallTapped:)];
-        drill.tag = [b[@"id"] integerValue];
-        UIButton *rg = [self button:@"RG / diff\u2026" filled:[b[@"rgAsk"] boolValue] small:YES action:@selector(rgBallTapped:)];
-        rg.tag = [b[@"id"] integerValue];
-        UIButton *rm = [self button:@"Remove" filled:NO small:YES action:@selector(removeBallTapped:)];
-        rm.tag = [b[@"id"] integerValue];
+        // one button for the rack (a rack preset on: in it or not; none on: the ball in use), one for its mods
+        UIButton *rack = [self button:on ? @"Remove from rack" : @"Add to rack" filled:!on small:YES action:@selector(rackBallTapped:)];
+        rack.tag = [b[@"id"] integerValue] * (on ? -1 : 1);
+        UIButton *mods = [self button:@"Ball mods\u2026" filled:[b[@"rgAsk"] boolValue] small:YES action:@selector(drillBallTapped:)];
+        mods.tag = [b[@"id"] integerValue];
+        UIStackView *row = [self hstack:@[rack, mods] spacing:8];
+        row.distribution = UIStackViewDistributionFillEqually;
         [self.ballListStack addArrangedSubview:text];
-        [self.ballListStack addArrangedSubview:[self hstack:@[use, drill, rg, rm] spacing:6]];
+        [self.ballListStack addArrangedSubview:row];
     }
     NSDictionary *shown = held ?: active;              // the spinning ball (BFBallPreview picks the same one)
     BOOL has = shown != nil;
     self.ballSpin.hidden = self.ballDetails.hidden = self.ballPicStack.hidden = !has;
     [(BFBallSpin *)self.ballSpin reload];
     if (!has) return;
-    self.ballDetails.text = [NSString stringWithFormat:@"%@ %@ (%@)\n%@", shown[@"brand"], shown[@"name"],
-                             held ? @"in your hand" : @"in use; tap In use to put none in your arsenal", shown[@"details"]];
+    // the shown ball: its name and one line; the page's long details only when asked (2.0.1)
+    NSString *head = [NSString stringWithFormat:@"%@ %@ (%@)\n%@", shown[@"brand"], shown[@"name"], held ? @"in your hand" : @"in use", shown[@"line"] ?: @""];
+    self.ballDetails.text = self.ballDetailsOpen ? [NSString stringWithFormat:@"%@ %@ (%@)\n%@", shown[@"brand"], shown[@"name"], held ? @"in your hand" : @"in use", shown[@"details"]] : head;
     active = shown;
     self.ballPicStack.tag = [active[@"id"] integerValue];
-    UIButton *own = [self button:@"Use my own picture" filled:NO small:YES action:@selector(ownPictureTapped)];
-    NSMutableArray *pics = [NSMutableArray arrayWithObject:own];
-    if ([active[@"custom"] boolValue]) [pics addObject:[self button:@"Website's picture" filled:NO small:YES action:@selector(sitePictureTapped)]];
-    [self.ballPicStack addArrangedSubview:[self hstack:pics spacing:8]];
     self.ballRgFor = active;
-    UIButton *rgB = [self button:@"RG / diff\u2026" filled:[active[@"rgAsk"] boolValue] small:YES action:@selector(rgTapped)];
-    UIButton *drillB = [self button:[NSString stringWithFormat:@"Drill (%@)\u2026", active[@"layout"] ?: @"pin down"] filled:NO small:YES action:@selector(drillTapped)];
-    [self.ballPicStack addArrangedSubview:[self hstack:@[ rgB, drillB ] spacing:8]];
-    UILabel *hint = [self label:@"Your own picture: a ball photo, or any picture to wrap round it." size:11 weight:UIFontWeightRegular color:Dim(0.5)];
-    hint.numberOfLines = 0;
-    [self.ballPicStack addArrangedSubview:hint];
+    UIButton *mods = [self button:[NSString stringWithFormat:@"Ball mods (%@)\u2026", active[@"layout"] ?: @"pin down"] filled:YES small:YES action:@selector(drillTapped)];
+    UIButton *pic = [self button:@"Picture\u2026" filled:NO small:YES action:@selector(pictureTapped)];
+    UIStackView *row = [self hstack:@[ mods, pic ] spacing:8];
+    row.distribution = UIStackViewDistributionFillProportionally;
+    [self.ballPicStack addArrangedSubview:row];
+    UIButton *det = [self button:self.ballDetailsOpen ? @"\u25BE Fewer details" : @"\u25B8 All its details" filled:NO small:YES action:@selector(ballDetailsTapped)];
+    det.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+    [self.ballPicStack addArrangedSubview:det];
+}
+- (void)ballsFoldTapped { self.ballsOpen = !self.ballsOpen; [self refreshBallList]; }
+- (void)ballDetailsTapped { self.ballDetailsOpen = !self.ballDetailsOpen; [self refreshBallList]; }
+// The shown ball's picture: your own (a ball photo, or any picture to wrap round it) or the website's.
+- (void)pictureTapped {
+    BOOL site = NO;
+    for (NSDictionary *b in self.ballList) if ([b isKindOfClass:[NSDictionary class]] && [b[@"id"] integerValue] == self.ballPicStack.tag) site = [b[@"custom"] boolValue];
+    NSArray *opts = site ? @[ @"Use my own picture", @"Back to the website's picture" ] : @[ @"Use my own picture" ];
+    __weak BFMenu *weak = self;
+    BFShowChoices(@"Its picture", @"Your own: a ball photo, or any picture to wrap round it.", opts, -1, ^(NSInteger i) {
+        if (i == 0) [weak ownPictureTapped];
+        else if (i == 1) [weak sitePictureTapped];
+    });
+}
+// Add to rack / Remove from rack (tag: the ball, negative to take it off): the rack preset that's on, or with none on
+// the ball in use.
+- (void)rackBallTapped:(UIButton *)b {
+    int ballId = (int)labs((long)b.tag);
+    BOOL off = b.tag < 0;
+    Str rack = off ? BFRackRemoveCustom(ballId) : BFRackAddCustom(ballId);
+    if (!rack.empty()) self.ballStatus.text = [NSString stringWithFormat:off ? @"Taken off %@." : @"Added to %@.", NS(rack)];
+    else BFBallSelect(off ? 0 : ballId);
+    [self refreshRacks];
+    [self refreshBallList];
 }
 
 // RG and differential for a ball (the page had none, or you have the box's numbers): BFBallSetRg.
@@ -1672,18 +1705,12 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
     });
 }
 
-- (void)useBallTapped:(UIButton *)b {
-    Str rack = b.tag ? BFRackAddCustom((int)b.tag) : Str();   // a rack preset on: the ball joins it
-    if (!rack.empty()) { self.ballStatus.text = [NSString stringWithFormat:@"Added to %@.", NS(rack)]; [self refreshRacks]; }
-    else BFBallSelect((int)b.tag);
-    [self refreshBallList];
-}
 // The release window's Drill / RG / diff copies ("drill <id>" / "rg <id>", BFReleaseTapAt): BowlingPlus's panel for that ball.
 - (void)openReleaseTap:(NSString *)what {
     NSArray *w = [what componentsSeparatedByString:@" "];
     if (w.count < 2) return;
     int ballId = [w[1] intValue];
-    if ([w[0] isEqual:@"drill"]) {
+    if ([w[0] isEqual:@"drill"] || [w[0] isEqual:@"mods"]) {   // (the Ball mods screen: drilling, surface, RG)
         __weak BFMenu *weak = self;
         BFShowDrill(ballId, ^(NSString *m) { [weak refreshBallList]; });
         return;
@@ -1702,10 +1729,6 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
 - (void)drillBallTapped:(UIButton *)b {
     __weak BFMenu *weak = self;
     BFShowDrill((int)b.tag, ^(NSString *m) { BFMenu *me = weak; if (!me) return; if (m.length) me.ballStatus.text = m; [me refreshBallList]; });
-}
-- (void)rgBallTapped:(UIButton *)b {
-    NSDictionary *x = [self ballWithId:b.tag];
-    if (x) [self askRgFor:(int)b.tag name:x[@"name"] rg:[x[@"rg"] floatValue] diff:[x[@"diff"] floatValue] why:nil];
 }
 
 // ---- Racks (2.0.1): the presets, put on, edited, renamed, deleted; a new one from the rack as it is or picked
@@ -1736,15 +1759,13 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
         line.numberOfLines = 0;
         UIButton *put = [self button:on ? @"On" : @"Put on" filled:!on small:YES action:@selector(rackPutOnTapped:)];
         put.tag = i + 1;
-        UIButton *edit = [self button:@"Edit\u2026" filled:NO small:YES action:@selector(rackEditTapped:)];
+        UIButton *edit = [self button:@"Edit\u2026" filled:NO small:YES action:@selector(rackMoreTapped:)];   // its balls, name, delete
         edit.tag = i;
-        UIButton *ren = [self button:@"Rename\u2026" filled:NO small:YES action:@selector(rackRenameTapped:)];
-        ren.tag = i;
-        UIButton *del = [self button:@"Delete" filled:NO small:YES action:@selector(rackDeleteTapped:)];
-        del.tag = i;
+        UIStackView *row = [self hstack:@[put, edit] spacing:8];
+        row.distribution = UIStackViewDistributionFillEqually;
         [self.rackStack addArrangedSubview:name];
         [self.rackStack addArrangedSubview:line];
-        [self.rackStack addArrangedSubview:[self hstack:@[put, edit, ren, del] spacing:6]];
+        [self.rackStack addArrangedSubview:row];
     }
     if (active > 0) {
         UIButton *mine = [self button:@"Back to your rack" filled:NO small:YES action:@selector(rackPutOnTapped:)];
@@ -1776,6 +1797,20 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
 - (void)rackEditTapped:(UIButton *)b {
     for (NSDictionary *r in self.racks)
         if ([r isKindOfClass:[NSDictionary class]] && [r[@"index"] integerValue] == b.tag) [self pickRack:b.tag name:r[@"name"] current:r[@"balls"]];
+}
+// A rack's Edit: change its balls, rename it, or delete it (2.0.1: one button, not three).
+- (void)rackMoreTapped:(UIButton *)b {
+    NSString *nm = @"";
+    for (NSDictionary *r in self.racks) if ([r isKindOfClass:[NSDictionary class]] && [r[@"index"] integerValue] == b.tag) nm = r[@"name"];
+    __weak BFMenu *weak = self;
+    __weak UIButton *wb = b;
+    BFShowChoices(nm, nil, @[ @"Change its balls\u2026", @"Rename\u2026", @"Delete" ], -1, ^(NSInteger k) {
+        UIButton *x = wb;
+        if (!x) return;
+        if (k == 0) [weak rackEditTapped:x];
+        else if (k == 1) [weak rackRenameTapped:x];
+        else if (k == 2) [weak rackDeleteTapped:x];
+    });
 }
 - (void)rackRenameTapped:(UIButton *)b {
     __weak BFMenu *weak = self;
@@ -1819,7 +1854,6 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
         [weak refreshBallList];
     });
 }
-- (void)removeBallTapped:(UIButton *)b { BFBallRemove((int)b.tag); [self refreshBallList]; }
 - (void)sitePictureTapped { BFBallUseSitePicture((int)self.ballPicStack.tag); self.ballStatus.text = @"Back to the website's picture."; [self refreshBallList]; }
 - (void)ownPictureTapped {
     int ballId = (int)self.ballPicStack.tag;

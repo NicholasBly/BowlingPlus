@@ -336,7 +336,7 @@ the game, what it undoes.
   the ball in use or a rack preset's), each with its own store entry, owned ball, sheet and icon (`CbLiveFrom`,
   `CbLiveById` / `CbLiveByShopId` / `CbLiveByTex`); a library change keeps the game objects of the balls that stay and
   takes the others out (`CbRemove`); the keep-alive (`CbKeepOneInGame`), Real core, the looks and the grip go over it.
-  `sCbHeld` is the custom ball that's your current ball (`InventoryHelper._currentBall`); the menu's ball list marks it
+  The menu's Add to / Remove from rack follows each ball's `onRack` (`BFRackHasCustom`: in the rack preset that's on, or with none on the ball in use) and takes it off with `BFRackRemoveCustom`; each ball's Ball mods opens the drill screen, which holds drilling, surface, RG / diff and Delete. `sCbHeld` is the custom ball that's your current ball (`InventoryHelper._currentBall`); the menu's ball list marks it
   ("in your hand") and shows it first, and `BFBallPreview` spins it (`CbShownIdLocked`).
   **Drilling** (`src/BallDrill.h`, pure): the game draws its finger holes and pin as meshes of their own, pin down at
   (0, 0, 1) (`BPGripPin`, `BPGripFinger`, `BPGripThumb`); a ball's `base.rgba` is its sheet with the photo's front at
@@ -1113,7 +1113,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void Bp175Tick()` | after SpeedTick and SpinTick |
 | `static void Bp175Debug(char *buf, size_t size)` | - |
 
-#### `src/shared/RackPresets.inc` (28)
+#### `src/shared/RackPresets.inc` (30)
 
 | Function | What it does |
 |---|---|
@@ -1144,6 +1144,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `Str BFRackRename(int index, const Str &name)` | A preset's new name. |
 | `Str BFRackDelete(int index)` | A preset deleted (the one on: back to your rack). |
 | `Str BFRackAddCustom(int id)` | The menu's Use with a preset on: the custom ball joins that preset (if there's room). |
+| `int BFRackHasCustom(int id)` | Whether a custom ball is on the rack: in the rack preset that's on, or (no preset on) the ball in use. 0 no, 1 yes; -1 no preset is on (t... |
+| `Str BFRackRemoveCustom(int id)` | A custom ball off the rack preset that's on (the menu's "Remove from rack"); its name, or "" with none on. |
 | `static Str RackPresetsLine()` | Copy debug info's line. |
 
 #### `src/shared/RealisticOil.inc` (42)
@@ -1205,7 +1207,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void RbShownNone()` | What the platforms' overlay shows: none (the window hidden or not ours). |
 | `static void ReleaseButtonsTick()` | Four times a second: the window found (once a second in Practice until it is), shown with one of ours, the copies and their places, and w... |
 | `Str BFReleaseStateJson()` | The release window for the platforms' overlay (any thread): {show, id, name, apply [u0, v0, u1, v1] (v up) when known}. show: the window... |
-| `Str BFReleaseTapAt(float u, float v)` | A tap (0..1 of the screen, v up) on one of the copies |
+| `Str BFReleaseTapAt(float u, float v)` | A tap (0..1 of the screen, v up) on the copy |
 | `static Str ReleaseButtonsLine()` | Copy debug info's line. |
 
 #### `src/shared/SkinInHand.inc` (7)
@@ -1610,7 +1612,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (182)
+#### `src/Menu.mm` (184)
 
 | Function | What it does |
 |---|---|
@@ -1743,24 +1745,26 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)importBallTapped` | A custom ball: the page, Storm's 360-degree frames if it has them, its photo (NSURLSession, decoded to RGBA here); the rest in CustomBall... |
 | `static void ClearStack(UIStackView *s)` | - |
 | `- (void)refreshBallList` | The ball in your hand (2.0.1; else the one in use): its spinning preview, what was read from its page, its picture, drill and RG; the lib... |
+| `- (void)ballsFoldTapped` | - |
+| `- (void)ballDetailsTapped` | - |
+| `- (void)pictureTapped` | The shown ball's picture: your own (a ball photo, or any picture to wrap round it) or the website's. |
+| `- (void)rackBallTapped:(UIButton *)b` | Add to rack / Remove from rack (tag: the ball, negative to take it off): the rack preset that's on, or with none on the ball in use. |
 | `- (void)rgTapped` | RG and differential for a ball (the page had none, or you have the box's numbers) |
 | `- (void)askRgFor:(int)ballId name:(NSString *)name rg:(float)rg diff:(float)diff why:(NSString *)why` | - |
 | `- (void)drillTapped` | The drill screen for the ball in use: where its design sits under the finger holes, pin down or pin up. |
-| `- (void)useBallTapped:(UIButton *)b` | - |
 | `- (void)openReleaseTap:(NSString *)what` | The release window's Drill / RG / diff copies ("drill <id>" / "rg <id>", BFReleaseTapAt) |
 | `- (NSDictionary *)ballWithId:(NSInteger)ballId` | One ball's drill screen or RG / differential from its own row in Your balls (2.0.1: every ball, not only the one in use). |
 | `- (void)drillBallTapped:(UIButton *)b` | - |
-| `- (void)rgBallTapped:(UIButton *)b` | - |
 | `- (void)refreshRacks` | ---- Racks (2.0.1): the presets, put on, edited, renamed, deleted; a new one from the rack as it is or picked |
 | `- (void)rackDialChanged:(UISwitch *)s` | - |
 | `- (void)rackPutOnTapped:(UIButton *)b` | - |
 | `- (void)rackSaveTapped` | - |
 | `- (void)rackNewTapped` | - |
 | `- (void)rackEditTapped:(UIButton *)b` | - |
+| `- (void)rackMoreTapped:(UIButton *)b` | A rack's Edit: change its balls, rename it, or delete it (2.0.1: one button, not three). |
 | `- (void)rackRenameTapped:(UIButton *)b` | - |
 | `- (void)rackDeleteTapped:(UIButton *)b` | - |
 | `- (void)pickRack:(NSInteger)index name:(NSString *)name current:(NSArray *)current` | The picker for a preset's balls: your game balls, then your custom balls, up to your rack's slots. |
-| `- (void)removeBallTapped:(UIButton *)b` | - |
 | `- (void)sitePictureTapped` | - |
 | `- (void)ownPictureTapped` | - |
 | `- (void)resumeTapped` | - |
@@ -1822,7 +1826,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static NSArray *B(int a, int b, int loads, int speed, double ft)` | - |
 | `NSArray<NSDictionary *> *BFOilCollection(void)` | - |
 
-#### `src/OilUI.mm` (232)
+#### `src/OilUI.mm` (233)
 
 | Function | What it does |
 |---|---|
@@ -1860,7 +1864,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (int)pixels` | - |
 | `- (void)pan:(UIPanGestureRecognizer *)g` | - |
 | `- (void)redraw` | - |
-| `void BFShowDrill(int ballId, void (^done)(NSString *message))` | For the menu (Menu.mm): the drill screen for a library ball. |
+| `static UILabel *OSectionTitle(NSString *t)` | A small section title on our panels (the Ball mods screen's Drilling / Surface and RG). |
+| `void BFShowDrill(int ballId, void (^done)(NSString *message))` | For the menu (Menu.mm): the Ball mods screen for a library ball (2.0.1: drilling, surface and RG / differential in one place). |
 | `static NSString *OFilterKey(NSString *t)` | A list's text reduced for the filter box: lower case, letters and digits only, "!q" as "iq" (Storm's !Q balls). |
 | `void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSString *filter, v...` | For the menu (Menu.mm): a long list to pick from on our own panel (the top of the screen, so the keyboard doesn't cover it), with a box t... |
 | `static void OAskFields(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *...` | For the menu (Menu.mm): a few things to type on our own panel in the menu's look, at the top of the screen (the keyboard below it); the m... |
@@ -2134,7 +2139,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline int BPQuickShown(int chosen, bool oilReal)` | The chosen buttons that can show now: unknown bits dropped, Wipe only while Realistic oil is on (there's no oil on the ball without it).... |
 | `inline const char *BPQuickName(int bit)` | The name of one button (for the menu); nullptr for an unknown one. |
 
-#### `src/RackDial.mm` (20)
+#### `src/RackDial.mm` (19)
 
 | Function | What it does |
 |---|---|
@@ -2153,7 +2158,6 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (UIButton *)button:(NSString *)t action:(SEL)a` | - |
 | `- (void)build` | - |
 | `- (void)drillTapped` | - |
-| `- (void)rgTapped` | - |
 | `- (void)tick` | - |
 | `void BFRackDialStart(void)` | Starts the overlay's quarter-second look (from BFOilUIStart). |
 | `void BFRackDialTouch(float x, float y)` | A finger came down at p (window points; the oil tab's touch watcher): anywhere but the dial, the overlay goes at once (the game is about... |
@@ -2665,7 +2669,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static byte[] httpGet(String url, int max) throws Exception` | A GET, tried again after a pause when the site says it's busy (429 / 5xx |
 | `static byte[] httpPostJson(String url, String json, int max) throws Exception` | A JSON POST: a Storm-family store's product search (every weight's RG). |
 | `static byte[] httpGetOnce(String url, int max) throws Exception` | - |
-| `static void refreshBallList()` | The ball in your hand (2.0.1; else the one in use): its spinning preview, what was read from its page, its picture, drill and RG; the lib... |
+| `static void refreshBallList()` | The ball in your hand (2.0.1; else the one in use): its spinning preview, a line about it (its page's details on request), Ball mods and... |
 | `static void openReleaseTap(final Activity a, String what)` | The release window's Drill / RG / diff copies ("drill <id>" / "rg <id>") |
 | `static void refreshRacks()` | ---- Racks (2.0.1): the presets, put on, edited, renamed, deleted; a new one from the rack as it is or picked |
 | `static void pickRack(final Activity a, final int index, final String name, final org.json.JSONArray current)` | The picker for a rack's balls: your game balls, then your custom balls, up to your rack's slots. |

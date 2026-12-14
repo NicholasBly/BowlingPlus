@@ -137,13 +137,9 @@ final class RackDial {
         if (relPill == null || relPill.getContext() != a) {
             if (relPill != null && relPill.getParent() != null) ((ViewGroup) relPill.getParent()).removeView(relPill);
             relPill = UiKit.row(a, true);
-            Button d = UiKit.button(a, "Drill / grit\u2026", true, true), r = UiKit.button(a, "RG / diff\u2026", true, true);
-            d.setOnClickListener(v -> { if (relId > 0) Menu.openReleaseTap(BP.activity, "drill " + relId); });
-            r.setOnClickListener(v -> { if (relId > 0) Menu.openReleaseTap(BP.activity, "rg " + relId); });
+            Button d = UiKit.button(a, "Ball mods\u2026", true, true);   // drilling, surface, RG / diff in one screen
+            d.setOnClickListener(v -> { if (relId > 0) Menu.openReleaseTap(BP.activity, "mods " + relId); });
             relPill.addView(d);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.leftMargin = UiKit.dp(a, 8);
-            relPill.addView(r, lp);
         }
         if (relPill.getParent() != root) {
             if (relPill.getParent() != null) ((ViewGroup) relPill.getParent()).removeView(relPill);
@@ -153,10 +149,10 @@ final class RackDial {
         int pw = relPill.getMeasuredWidth(), ph = relPill.getMeasuredHeight(), W = root.getWidth(), H = root.getHeight();
         float x = (W - pw) / 2f, y = UiKit.dp(a, 80);    // (no Apply button found: the top)
         JSONArray ap = st.optJSONArray("apply");
-        if (ap != null && ap.length() == 4) {             // just above the Apply button (0..1, v up)
-            float cx = (float) (ap.optDouble(0) + ap.optDouble(2)) / 2f * W, top = (float) (1 - ap.optDouble(3)) * H;
+        if (ap != null && ap.length() == 4) {             // just under the Apply button's spot (0..1, v up)
+            float cx = (float) (ap.optDouble(0) + ap.optDouble(2)) / 2f * W, bottom = (float) (1 - ap.optDouble(1)) * H;
             x = Math.max(UiKit.dp(a, 8), Math.min(W - pw - UiKit.dp(a, 8), cx - pw / 2f));
-            y = Math.max(UiKit.dp(a, 24), top - ph - UiKit.dp(a, 10));
+            y = Math.min(H - ph - UiKit.dp(a, 8), bottom + UiKit.dp(a, 10));
         }
         relPill.setX(x);
         relPill.setY(y);

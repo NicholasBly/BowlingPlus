@@ -179,7 +179,7 @@ public final class Menu {
 
         // ---- Arsenal search
         LinearLayout searchRow = UiKit.row(c, true);
-        searchField = UiKit.field(c, "Ball name, e.g. match up");
+        searchField = UiKit.field(c, "Ball name");
         searchRow.addView(searchField, UiKit.lpWeight(1));
         Button go = UiKit.button(c, "Search", true, true);
         Button clear = UiKit.button(c, "Clear", false, true);
@@ -202,7 +202,7 @@ public final class Menu {
                 cell(c, rowView(c, "Hide ball stats", "Hides the ball's stats: the style name and the axis tilt, axis rotation and RPM arcs on the ball in your hand, and the stat arcs on the balls in the ball rack. The STATS button under the LOFT slider turns this on and off too. Looks only.", toggle(c, "hideBallStats", null))) })));
 
         // ---- Custom balls (1.8.2): one slot in your arsenal; the library holds the balls you've imported
-        ballField = UiKit.field(c, "A ball's name (e.g. Storm Concept) or its web page");
+        ballField = UiKit.field(c, "Ball name or web link");
         ballField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         Button importBtn = UiKit.button(c, "Import", true, true);
         importBtn.setOnClickListener(v -> importBall(ballField.getText().toString().trim()));
@@ -1200,15 +1200,15 @@ public final class Menu {
         return out.toByteArray();
     }
 
-    // The ball in your hand (2.0.1; else the one in use): its spinning preview, what was read from its page, its
-    // picture, drill and RG; the library under it: each ball with Use, Drill, RG and Remove.
+    static boolean ballsOpen, ballDetailsOpen;   // 2.0.1: Your balls (folded at first) and the shown ball's details
+
+    // The ball in your hand (2.0.1; else the one in use): its spinning preview, a line about it (its page's details on
+    // request), Ball mods and its picture; under it Your balls, folded at first: each ball on the rack or not, and its
+    // Ball mods (drilling, surface, RG / diff, delete).
     static void refreshBallList() {
         if (ballList == null) return;
         IO.execute(() -> {
             String s = N.call("ballList", "");
-            boolean rackOn0 = false;
-            try { rackOn0 = new JSONObject(N.call("rackState", "")).optInt("active") > 0; } catch (Throwable ignored) {}
-            final boolean rackOn = rackOn0;
             BP.UI.post(() -> {
                 ballList.removeAllViews();
                 ballPicRow.removeAllViews();
@@ -1216,38 +1216,41 @@ public final class Menu {
                 JSONObject active = null, held = null;
                 try {
                     org.json.JSONArray a = new org.json.JSONArray(s == null ? "[]" : s);
-                    if (a.length() > 0) ballList.addView(UiKit.label(c, "Your balls (" + a.length() + ")", 13, Color.WHITE, true));
                     for (int i = 0; i < a.length(); i++) {
                         JSONObject b = a.getJSONObject(i);
+                        if (b.optBoolean("active")) active = b;
+                        if (b.optBoolean("held")) held = b;
+                    }
+                    if (a.length() > 0) {
+                        Button fold = UiKit.button(c, (ballsOpen ? "\u25BE" : "\u25B8") + "  Your balls (" + a.length() + ")", false, true);
+                        fold.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                        fold.setOnClickListener(v -> { ballsOpen = !ballsOpen; refreshBallList(); });
+                        ballList.addView(fold, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    }
+                    for (int i = 0; ballsOpen && i < a.length(); i++) {
+                        JSONObject b = a.getJSONObject(i);
                         final int id = b.optInt("id");
-                        final boolean on = b.optBoolean("active"), inHand = b.optBoolean("held");
-                        if (on) active = b;
-                        if (inHand) held = b;
+                        final boolean on = b.optBoolean("onRack"), inHand = b.optBoolean("held");
                         LinearLayout text = UiKit.row(c, false);
-                        text.addView(UiKit.label(c, b.optString("brand") + " " + b.optString("name") + (b.optBoolean("custom") ? " (your picture)" : "") + (inHand ? "  \u270B in your hand" : ""), 14, on || inHand ? UiKit.ACCENT : Color.WHITE, true));
+                        String tag = inHand ? "  \u270B in your hand" : on ? "  \u2022 on the rack" : "";
+                        text.addView(UiKit.label(c, b.optString("brand") + " " + b.optString("name") + tag, 14, on || inHand ? UiKit.ACCENT : Color.WHITE, true));
                         text.addView(UiKit.label(c, b.optString("line"), 12, UiKit.dim(0.6f), false));
-                        ballList.addView(text, mt(c, 8));
-                        // its own buttons under it (2.0.1: Drill and RG / diff for every ball; with a rack preset on,
-                        // Use adds the ball to that preset)
+                        ballList.addView(text, mt(c, 10));
+                        // one button for the rack (a rack preset on: in it or not; none on: the ball in use), one for its mods
                         LinearLayout row = UiKit.row(c, true);
-                        Button use = UiKit.button(c, rackOn ? "Add to rack" : on ? "In use" : "Use", !on || rackOn, true);
-                        use.setOnClickListener(v -> {
-                            String added = rackOn ? N.call("rackAddCustom", String.valueOf(id)) : "";
-                            if (added != null && !added.isEmpty()) { setText(ballStatus, "Added to " + added + "."); refreshRacks(); }
-                            else N.call("ballSelect", String.valueOf(on ? 0 : id));
-                            refreshBallList();
-                        });
-                        row.addView(use);
-                        Button dr = UiKit.button(c, "Drill\u2026", false, true);
-                        dr.setOnClickListener(v -> drill(act, id));
-                        row.addView(dr, mlH(c, 6));
-                        final JSONObject bb = b;
-                        Button rgB1 = UiKit.button(c, "RG / diff\u2026", b.optBoolean("rgAsk"), true);
-                        rgB1.setOnClickListener(v -> askRg(act, id, bb.optString("name"), bb.optDouble("rg"), bb.optDouble("diff"), null));
-                        row.addView(rgB1, mlH(c, 6));
-                        Button rm = UiKit.button(c, "Remove", false, true);
-                        rm.setOnClickListener(v -> { N.call("ballRemove", String.valueOf(id)); refreshBallList(); });
-                        row.addView(rm, mlH(c, 6));
+                        Button rack = UiKit.button(c, on ? "Remove from rack" : "Add to rack", !on, true);
+                        rack.setOnClickListener(v -> IO.execute(() -> {
+                            String r = N.call(on ? "rackRemoveCustom" : "rackAddCustom", String.valueOf(id));
+                            if (r == null || r.isEmpty()) N.call("ballSelect", String.valueOf(on ? 0 : id));
+                            final String msg = r == null || r.isEmpty() ? "" : (on ? "Taken off " : "Added to ") + r + ".";
+                            BP.UI.post(() -> { if (!msg.isEmpty()) setText(ballStatus, msg); refreshRacks(); refreshBallList(); });
+                        }));
+                        row.addView(rack, UiKit.lpWeight(1));
+                        Button mods = UiKit.button(c, "Ball mods\u2026", b.optBoolean("rgAsk"), true);
+                        mods.setOnClickListener(v -> drill(act, id));
+                        LinearLayout.LayoutParams mp = UiKit.lpWeight(1);
+                        mp.leftMargin = UiKit.dp(c, 8);
+                        row.addView(mods, mp);
                         ballList.addView(row, mt(c, 4));
                     }
                 } catch (Throwable ignored) {}
@@ -1259,41 +1262,43 @@ public final class Menu {
                 ballPicRow.setVisibility(has ? View.VISIBLE : View.GONE);
                 ballSpin.reload();
                 if (!has) return;
-                ballDetails.setText(active.optString("brand") + " " + active.optString("name") + (inHand ? " (in your hand)" : " (in use; tap In use to put none in your arsenal)") + "\n" + active.optString("details"));
+                String head = active.optString("brand") + " " + active.optString("name") + (inHand ? " (in your hand)" : " (in use)");
+                ballDetails.setText(head + "\n" + (ballDetailsOpen ? active.optString("details") : active.optString("line")));
                 final int id = active.optInt("id");
-                Button own = UiKit.button(c, "Use my own picture", false, true);
-                own.setOnClickListener(v -> Pickers.pickImage(act, bmp -> {
-                    if (bmp == null) return;
-                    setText(ballStatus, "Making its look from your picture\u2026");
-                    IO.execute(() -> {
-                        int[] wh = new int[2];
-                        byte[] rgba = rgbaOf(bmp, 1600, wh);
-                        String r = N.ballPicture(id, rgba, wh[0], wh[1]);
-                        String msg;
-                        try { JSONObject j = new JSONObject(r); msg = j.optBoolean("ok") ? "Your picture is on it (" + j.optString("how") + ")." : "Couldn't use that picture: " + j.optString("error"); }
-                        catch (Throwable e) { msg = "Couldn't use that picture."; }
-                        final String fm = msg;
-                        BP.UI.post(() -> { setText(ballStatus, fm); refreshBallList(); });
+                final boolean site = active.optBoolean("custom");
+                LinearLayout row = UiKit.row(c, true);
+                Button mods = UiKit.button(c, "Ball mods (" + active.optString("layout", "pin down") + ")\u2026", true, true);
+                mods.setOnClickListener(v -> drill(act, id));
+                row.addView(mods, UiKit.lpWeight(1));
+                Button pic = UiKit.button(c, "Picture\u2026", false, true);
+                pic.setOnClickListener(v -> {
+                    String[] opts = site ? new String[] { "Use my own picture", "Back to the website's picture" } : new String[] { "Use my own picture" };
+                    UiKit.choices(act, "Its picture", "Your own: a ball photo, or any picture to wrap round it.", opts, -1, k -> {
+                        if (k == 1) { N.call("ballSite", String.valueOf(id)); setText(ballStatus, "Back to the website's picture."); refreshBallList(); return; }
+                        Pickers.pickImage(act, bmp -> {
+                            if (bmp == null) return;
+                            setText(ballStatus, "Making its look from your picture\u2026");
+                            IO.execute(() -> {
+                                int[] wh = new int[2];
+                                byte[] rgba = rgbaOf(bmp, 1600, wh);
+                                String r = N.ballPicture(id, rgba, wh[0], wh[1]);
+                                String msg;
+                                try { JSONObject j = new JSONObject(r); msg = j.optBoolean("ok") ? "Your picture is on it (" + j.optString("how") + ")." : "Couldn't use that picture: " + j.optString("error"); }
+                                catch (Throwable e) { msg = "Couldn't use that picture."; }
+                                final String fm = msg;
+                                BP.UI.post(() -> { setText(ballStatus, fm); refreshBallList(); });
+                            });
+                        });
                     });
-                }));
-                LinearLayout picRow = UiKit.row(c, true);
-                picRow.addView(own);
-                if (active.optBoolean("custom")) {
-                    Button site = UiKit.button(c, "Website's picture", false, true);
-                    site.setOnClickListener(v -> { N.call("ballSite", String.valueOf(id)); setText(ballStatus, "Back to the website's picture."); refreshBallList(); });
-                    picRow.addView(site, mlH(c, 8));
-                }
-                ballPicRow.addView(picRow);
-                final JSONObject act0 = active;
-                LinearLayout drillRow = UiKit.row(c, true);
-                Button rgB = UiKit.button(c, "RG / diff\u2026", active.optBoolean("rgAsk"), true);
-                rgB.setOnClickListener(v -> askRg(act, id, act0.optString("name"), act0.optDouble("rg"), act0.optDouble("diff"), null));
-                drillRow.addView(rgB);
-                Button drillB = UiKit.button(c, "Drill (" + active.optString("layout", "pin down") + ")\u2026", false, true);
-                drillB.setOnClickListener(v -> drill(act, id));
-                drillRow.addView(drillB, mlH(c, 8));
-                ballPicRow.addView(drillRow, mt(c, 6));
-                ballPicRow.addView(UiKit.label(c, "Your own picture: a ball photo, or any picture to wrap round it.", 11, UiKit.dim(0.5f), false), mt(c, 6));
+                });
+                LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                pp.leftMargin = UiKit.dp(c, 8);
+                row.addView(pic, pp);
+                ballPicRow.addView(row);
+                Button det = UiKit.button(c, ballDetailsOpen ? "\u25BE Fewer details" : "\u25B8 All its details", false, true);
+                det.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                det.setOnClickListener(v -> { ballDetailsOpen = !ballDetailsOpen; refreshBallList(); });
+                ballPicRow.addView(det, mt(c, 6));
             });
         });
     }
@@ -1304,7 +1309,7 @@ public final class Menu {
         if (a == null || w.length < 2) return;
         final int id;
         try { id = Integer.parseInt(w[1]); } catch (Throwable e) { return; }
-        if (w[0].equals("drill")) { drill(a, id); return; }
+        if (w[0].equals("drill") || w[0].equals("mods")) { drill(a, id); return; }   // (the Ball mods screen: drilling, surface, RG)
         IO.execute(() -> {
             String s = N.call("ballList", "");
             BP.UI.post(() -> {
@@ -1352,19 +1357,21 @@ public final class Menu {
                     LinearLayout row = UiKit.row(c, true);
                     Button put = UiKit.button(c, on ? "On" : "Put on", !on, true);
                     put.setOnClickListener(v -> { N.call("rackSelect", String.valueOf(idx + 1)); refreshRacks(); refreshBallList(); });
-                    row.addView(put);
+                    row.addView(put, UiKit.lpWeight(1));
                     final JSONObject rr = r;
+                    // Edit (2.0.1: one button, not three): its balls, its name, or delete it
                     Button edit = UiKit.button(c, "Edit\u2026", false, true);
-                    edit.setOnClickListener(v -> pickRack(act, idx, rr.optString("name"), rr.optJSONArray("balls")));
-                    row.addView(edit, mlH(c, 6));
-                    Button ren = UiKit.button(c, "Rename\u2026", false, true);
-                    ren.setOnClickListener(v -> UiKit.ask(act, "Rename", null, new String[]{ "Name" }, new String[]{ rr.optString("name") }, new String[]{ "Name" },
-                            android.text.InputType.TYPE_CLASS_TEXT, "Save", vals -> { N.call("rackRename", idx + " " + vals[0]); refreshRacks(); }));
-                    row.addView(ren, mlH(c, 6));
-                    Button del = UiKit.button(c, "Delete", false, true);
-                    del.setOnClickListener(v -> UiKit.confirm(act, "Delete this rack?", "Your balls stay; only this set goes.", "Delete",
-                            () -> { N.call("rackDelete", String.valueOf(idx)); refreshRacks(); refreshBallList(); }));
-                    row.addView(del, mlH(c, 6));
+                    edit.setOnClickListener(v -> UiKit.choices(act, rr.optString("name"), null,
+                            new String[] { "Change its balls\u2026", "Rename\u2026", "Delete" }, -1, k -> {
+                        if (k == 0) pickRack(act, idx, rr.optString("name"), rr.optJSONArray("balls"));
+                        else if (k == 1) UiKit.ask(act, "Rename", null, new String[]{ "Name" }, new String[]{ rr.optString("name") }, new String[]{ "Name" },
+                                android.text.InputType.TYPE_CLASS_TEXT, "Save", vals -> { N.call("rackRename", idx + " " + vals[0]); refreshRacks(); });
+                        else if (k == 2) UiKit.confirm(act, "Delete this rack?", "Your balls stay; only this set goes.", "Delete",
+                                () -> { N.call("rackDelete", String.valueOf(idx)); refreshRacks(); refreshBallList(); });
+                    }));
+                    LinearLayout.LayoutParams ep = UiKit.lpWeight(1);
+                    ep.leftMargin = UiKit.dp(c, 8);
+                    row.addView(edit, ep);
                     rackList.addView(row, mt(c, 4));
                 }
                 if (active > 0) {
@@ -1477,8 +1484,11 @@ public final class Menu {
         JSONObject st;
         try { st = new JSONObject(N.call("drillOpen", String.valueOf(id))); } catch (Throwable t) { st = new JSONObject(); }
         if (!st.optBoolean("ok")) { setText(ballStatus, "Couldn't open the drill: " + st.optString("error", "?") + "."); return; }
-        final UiKit.Sheet sh = UiKit.sheet(a, "Drill: " + st.optString("name"),
-                "Drag the ball to move its design under the finger holes. The red dot is the pin: move it (Move: Pin) onto the ball's own pin, or put it where you'd drill it.");
+        // 2.0.1: the Ball mods screen: drilling, surface and RG / differential in one place, and Delete
+        final String ballName = st.optString("name");
+        final UiKit.Sheet sh = UiKit.sheet(a, "Ball mods: " + ballName, null);
+        sh.col.addView(UiKit.label(a, "DRILLING", 11, UiKit.dim(0.55f), true), UiKit.gap(a, 4));
+        sh.col.addView(UiKit.label(a, "Drag the ball to move its design under the finger holes. The red dot is the pin: move it (Move: Pin) onto the ball's own pin, or put it where you'd drill it.", 12, UiKit.dim(0.6f), false), UiKit.gap(a, 4));
         // the grip's side big, the other side small under it (side by side they don't fit a narrow phone)
         final DrillPic grip = new DrillPic(a, 0, 200), other = new DrillPic(a, 1, 84);
         LinearLayout pics = UiKit.row(a, false);
@@ -1528,9 +1538,15 @@ public final class Menu {
         boolean nt0 = st.optBoolean("noThumb");
         final Button thumb = UiKit.button(a, nt0 ? "No thumb hole (two-handed) \u2713" : "No thumb hole (two-handed)", nt0, false);
         sh.col.addView(thumb, UiKit.gap(a, 10));
-        // the surface (2.0.1's grit): the box finish, a grit, or polished
+        Button reset = UiKit.cancelPill(a, "Start over (logo above the fingers)");
+        sh.col.addView(reset, UiKit.gap(a, 6));
+        // the surface (2.0.1's grit): the box finish, a grit, or polished; and the RG / differential
+        sh.col.addView(UiKit.label(a, "SURFACE AND CORE", 11, UiKit.dim(0.55f), true), UiKit.gap(a, 14));
         final Button surface = UiKit.button(a, "Surface: " + st.optString("surfaceName", "Box finish") + " \u25BE", false, false);
-        sh.col.addView(surface, UiKit.gap(a, 10));
+        sh.col.addView(surface, UiKit.gap(a, 8));
+        Button rgB = UiKit.button(a, "RG / differential\u2026", false, false);
+        rgB.setOnClickListener(v -> openReleaseTap(a, "rg " + id));
+        sh.col.addView(rgB, UiKit.gap(a, 8));
         final TextView line = UiKit.label(a, st.optString("surfaceLine").isEmpty() ? st.optString("line") : st.optString("line") + "\n" + st.optString("surfaceLine"), 12, UiKit.dim(0.7f), false);
         line.setGravity(Gravity.CENTER_HORIZONTAL);
         sh.col.addView(line, UiKit.gap(a, 6));
@@ -1575,9 +1591,7 @@ public final class Menu {
         });
         pinDown.setOnClickListener(v -> show.accept(N.call("drillLayout", "0")));
         pinUp.setOnClickListener(v -> show.accept(N.call("drillLayout", "1")));
-        Button reset = UiKit.cancelPill(a, "Start over (logo above the fingers)");
         reset.setOnClickListener(v -> show.accept(N.call("drillReset", "")));
-        sh.col.addView(reset, UiKit.gap(a, 12));
         sh.add("Save", true, () -> {
             String msg;
             try {
@@ -1590,6 +1604,17 @@ public final class Menu {
         Button cancel = UiKit.cancelPill(a, "Cancel");
         cancel.setOnClickListener(v -> { N.call("drillClose", ""); sh.close(); });
         sh.col.addView(cancel, UiKit.gap(a, 10));
+        // out of your library for good (it used to be each row's Remove, with no question)
+        Button del = UiKit.cancelPill(a, "Delete from your library\u2026");
+        del.setTextColor(Color.rgb(255, 115, 115));
+        del.setOnClickListener(v -> UiKit.confirm(a, "Delete " + ballName + "?", "It leaves your library. You can import it again later.", "Delete", () -> {
+            N.call("drillClose", "");
+            N.call("ballRemove", String.valueOf(id));
+            sh.close();
+            setText(ballStatus, "Deleted " + ballName + ".");
+            refreshBallList();
+        }));
+        sh.col.addView(del, UiKit.gap(a, 6));
         sh.show(Gravity.CENTER);
         redraw.run();
     }
