@@ -1,5 +1,28 @@
 [
 {
+"id": "202612140119-3f2622b",
+"branch": "test",
+"date": "2026-12-14T01:19:37Z",
+"before": "caf41fcca0661996f68caa2cc847b6c23f6024ad",
+"after": "3f2622b1f1383563e78c3e62541cecf52ae5583c",
+"commits": [
+{
+"sha": "3f2622b1f1383563e78c3e62541cecf52ae5583c",
+"subject": "No thumb hole: plug the thumb instead of cutting the game's meshes (see-through hole fix)"
+}
+],
+"badges": {
+"copy-debug-info": 1
+},
+"summary": {
+"files": 8,
+"added": 329,
+"removed": 117,
+"features": 1,
+"other": 14
+}
+},
+{
 "id": "202612140046-caf41fc",
 "branch": "test",
 "date": "2026-12-14T00:46:39Z",
