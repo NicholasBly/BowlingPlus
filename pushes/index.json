@@ -1,5 +1,26 @@
 [
 {
+"id": "202612140754-94d73e6",
+"branch": "test",
+"date": "2026-12-14T07:54:00Z",
+"before": "570ee5cfd055a1d2c628a94eebd4ce65297e1649",
+"after": "94d73e6f481a888b5dd2f22dc9d8bffab19bf5d2",
+"commits": [
+{
+"sha": "94d73e6f481a888b5dd2f22dc9d8bffab19bf5d2",
+"subject": "Emulator trial: the held-ball menu check after the background (the guest account has no ball in the hand before it)"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 10,
+"removed": 10,
+"features": 0,
+"other": 2
+}
+},
+{
 "id": "202612140706-570ee5c",
 "branch": "test",
 "date": "2026-12-14T07:06:58Z",
