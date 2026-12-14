@@ -1,5 +1,44 @@
 [
 {
+"id": "202612140703-cbee2a0",
+"branch": "test",
+"date": "2026-12-14T07:03:41Z",
+"before": "df34fd8d4176af86e0490e9565e5b6f682bb5a8d",
+"after": "cbee2a0b24f7ec8f2007999a3b47fb40029e325e",
+"commits": [
+{
+"sha": "cbee2a0b24f7ec8f2007999a3b47fb40029e325e",
+"subject": "2.0.1: grit (surface) for custom balls, Lucid's shine, rack dial behind the Quick bar's RACKS, held ball first in the menu, release window fallback buttons"
+}
+],
+"badges": {
+"arsenal-order": 10,
+"real-core": 1,
+"keep-my-board": 8,
+"camera-stays-at-the-line": 8,
+"skip-the-pinsetter": 8,
+"quick-bar": 4,
+"tuck-it-away": 3,
+"realistic-oil": 7,
+"wear-speed": 10,
+"don-t-re-oil": 1,
+"re-oil-the-lane": 10,
+"oil-rings-on-the-ball": 4,
+"ball-type": 10,
+"match-up-skins": 3,
+"copy-debug-info": 14,
+"copy-log": 2,
+"run-connection-test": 6
+},
+"summary": {
+"files": 29,
+"added": 819,
+"removed": 294,
+"features": 17,
+"other": 93
+}
+},
+{
 "id": "202612140555-df34fd8",
 "branch": "test",
 "date": "2026-12-14T05:55:28Z",
