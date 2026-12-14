@@ -458,6 +458,16 @@ Read in the Android build (`libil2cpp.so` + 1.907 metadata v31, method addresses
   `Connector.get_IsConnected` and sends a Photon request (`PhotonBase.PrepareTransportProfileData`), the answer coming
   back through `ItemManager._Returned_Msg`. So the game's own way to change the rack is a server request per ball;
   setting `isEquip` and re-racking is local only.
+- **[files, December 2026: research runs 49204244052, 49214430983, 49214854544] The "Set up release" window** is
+  `ReleaseManager` (a `FloatinMenuWnd`: `_isWindowShow` 0x70; `ballItem` 0xC8, `Ball` 0x130 its 3D ball under
+  `ballParent` 0x88, the sliders `axisTits` / `rpm` / `axisRotation`, `applyBtn` 0x158 a GameObject, Power / Length /
+  Hook dots). The Arsenal's ball card `CurrentBaLLInformationArsenal` opens it with `_btnSetup`. The replays play the
+  ball in your hand (`ReplayerInterfaceManager.prepareBallAndGlove(recordId, sphere_render, mirrorRenderer, glove)`)
+  and ghost copies of it (`clones` / `clonesSecond`, `Clone.g`); `InventaryData` also has `mirrorRenderer` 0x28,
+  `ballRenderer` 0x50, `roolOutRenderer` 0x58. Kept by the build: `Object.Instantiate(Object, Transform, bool)` (and
+  the other plain forms), `RectTransform.GetWorldCorners` / `get_anchoredPosition` / `set_anchoredPosition` /
+  `get_sizeDelta`, `Canvas.get_renderMode` / `get_worldCamera` / `get_rootCanvas`, `Camera.WorldToScreenPoint`,
+  `Text.set_text`, `Selectable.set_interactable`, `Screen.get_width` / `get_height`.
 - **The game's buttons** (`UIButton`, a MonoBehaviour): `_button` (`UnityEngine.UI.Button`, 0x20), `_label` (`Text`,
   0x28), `_interactable` 0x61, **`public Action OnClick` (0x78)**: a cloned game button is wired by setting that delegate.
 

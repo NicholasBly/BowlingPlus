@@ -1,0 +1,156 @@
+// Shared by src/Game.mm and android/native/Game.cpp (each includes it after PinTap.inc). 2.0.1: Drill and RG / diff
+// inside the game's "Set up release" window for a custom ball (docs/superpowers/specs/2026-12-13-rack-presets-design.md).
+// The window is ReleaseManager (a FloatinMenuWnd: _isWindowShow, ballItem, applyBtn, its 3D Ball; research run
+// 49204244052). While it shows a live custom ball, its own Apply button is copied twice under the same parent
+// (Object.Instantiate(original, parent, false): the game's look, font and place), the copies relabelled "Drill" and
+// "RG / diff" and their UnityEngine.UI.Button switched off, so a tap on one can't Apply. The platforms' tap listener
+// asks BFReleaseTapAt where a tap landed and opens BowlingPlus's drill screen or RG panel for that ball. The copies go
+// when the window hides or shows another ball (AGENTS.md rule 11: the window is the game's).
+static Ref sRbWnd, sRbCopy[2];
+static int sRbFor = 0;                          // the library id the copies are for (0: none)
+static std::mutex sRbMx;                        // the copies' rectangles, read by the platforms' tap listeners
+static float sRbRect[2][4];
+static bool sRbHas[2] = { false, false };
+static int sRbId = 0;
+static int sRbMade = 0, sRbRemoved = 0, sRbFinds = 0, sRbTaps = 0;
+static const char *sRbWhy = "";
+
+// A field of an object by name (null when it isn't there).
+static void *RbField(void *obj, const char *name) { int o = obj ? CbOff(obj, name) : -1; return o >= 0 ? At<void *>(obj, o) : nullptr; }
+
+// The window's own 3D ball (CbGripTick gives it our drill).
+static void *RbWindowBall() { void *w = sRbWnd.get(); return w ? RbField(w, "Ball") : nullptr; }
+
+// The copies taken away (the window hid, or shows another ball).
+static void RbRemove() {
+    for (Ref &c : sRbCopy) {
+        if (void *go = c.get()) { if (X.obj_destroy) { void *a[] = { go }; Invoke(X.obj_destroy, nullptr, a); } sRbRemoved++; }
+        c.set(nullptr);
+    }
+    sRbFor = 0;
+    std::lock_guard<std::mutex> g(sRbMx);
+    sRbHas[0] = sRbHas[1] = false;
+    sRbId = 0;
+}
+
+// Two copies of the window's Apply button above it, side by side, "Drill" and "RG / diff". True when both were made.
+static bool RbMake(void *wnd) {
+    ExtraResolve();
+    static const MethodInfo *inst = nullptr, *setName = nullptr, *getPos = nullptr, *setPos = nullptr, *getSize = nullptr, *setScale = nullptr,
+                            *setText = nullptr, *setEnabled = nullptr, *inKids = nullptr;
+    static Il2CppObject *tText = nullptr, *tButton = nullptr;
+    if (!inst) {
+        inst = XM(X.Object, "Instantiate", 3, "UnityEngine.Object", "UnityEngine.Transform", "System.Boolean");
+        setName = XM(X.Object, "set_name", 1, "System.String");
+        Il2CppClass *rt = FindClass("UnityEngine", "RectTransform");
+        getPos = XM(rt, "get_anchoredPosition", 0); setPos = XM(rt, "set_anchoredPosition", 1, "UnityEngine.Vector2");
+        getSize = XM(rt, "get_sizeDelta", 0);
+        setScale = XM(X.Transform, "set_localScale", 1, "UnityEngine.Vector3");
+        Il2CppClass *tk = FindClass("UnityEngine.UI", "Text"), *bk = FindClass("UnityEngine.UI", "Button");
+        if (tk) { tText = TypeOf(tk); setText = XM(tk, "set_text", 1, "System.String"); }
+        if (bk) tButton = TypeOf(bk);
+        setEnabled = XM(FindClass("UnityEngine", "Behaviour"), "set_enabled", 1, "System.Boolean");
+        inKids = N.GameObject ? FindMethod(N.GameObject, "GetComponentsInChildren", 2, nullptr, nullptr) : nullptr;
+    }
+    if (!inst || !getPos || !setPos || !getSize || !setText || !tText || !inKids || !N.GO_getTransform || !X.tr_parent) { sRbWhy = "a Unity method is missing"; return false; }
+    void *apply = RbField(wnd, "applyBtn");
+    if (!Alive(apply)) { sRbWhy = "no Apply button"; return false; }
+    bool ok = false;
+    void *tr = Invoke(N.GO_getTransform, apply, nullptr, &ok);
+    void *parent = tr ? Invoke(X.tr_parent, tr, nullptr, &ok) : nullptr;
+    Il2CppObject *pb = tr ? Invoke(getPos, tr, nullptr, &ok) : nullptr;
+    Il2CppObject *sb = tr ? Invoke(getSize, tr, nullptr, &ok) : nullptr;
+    if (!Alive(parent) || !pb || !sb) { sRbWhy = "the Apply button has no place"; return false; }
+    float pos[2], size[2];
+    memcpy(pos, Unbox(pb), 8);
+    memcpy(size, Unbox(sb), 8);
+    const char *labels[2] = { "Drill", "RG / diff" };
+    for (int k = 0; k < 2; k++) {
+        bool world = false;
+        void *a[] = { apply, parent, &world };
+        void *copy = Invoke(inst, nullptr, a, &ok);
+        if (!ok || !Alive(copy)) { sRbWhy = "the copy wasn't made"; RbRemove(); return false; }
+        sRbCopy[k].set(copy);
+        if (setName) { void *na[] = { NewString(k ? "BowlingPlus RG" : "BowlingPlus Drill") }; Invoke(setName, copy, na); }
+        void *ct = Invoke(N.GO_getTransform, copy, nullptr, &ok);
+        float sc = 0.8f;
+        float p[2] = { pos[0] + (k ? 1 : -1) * (size[0] * sc * 0.5f + 6), pos[1] + size[1] + 12 };
+        void *pa[] = { p };
+        if (ct) Invoke(setPos, ct, pa);
+        float s3[3] = { sc, sc, 1 };
+        void *sa[] = { s3 };
+        if (ct && setScale) Invoke(setScale, ct, sa);
+        bool incl = true;
+        void *ta[] = { tText, &incl };
+        Il2CppArray *texts = (Il2CppArray *)Invoke(inKids, copy, ta, &ok);
+        for (size_t i = 0; texts && i < Len(texts) && i < 4; i++) {
+            void *t = ((void **)Data(texts))[i];
+            void *la[] = { NewString(labels[k]) };
+            if (t) Invoke(setText, t, la);
+        }
+        void *ba[] = { tButton, &incl };
+        Il2CppArray *buttons = tButton ? (Il2CppArray *)Invoke(inKids, copy, ba, &ok) : nullptr;
+        for (size_t i = 0; buttons && setEnabled && i < Len(buttons) && i < 4; i++) {   // (a tap on the copy can't Apply)
+            bool off = false;
+            void *ea[] = { &off };
+            if (void *b = ((void **)Data(buttons))[i]) Invoke(setEnabled, b, ea);
+        }
+        if (X.go_setActive) { bool on = true; void *oa[] = { &on }; Invoke(X.go_setActive, copy, oa); }
+    }
+    sRbMade++;
+    sRbWhy = "";
+    return true;
+}
+
+// Four times a second: the window found (every 2 s until it is), shown with one of ours, the copies and their places.
+static void ReleaseButtonsTick() {
+    if (!sSettled || sFrame % 15 != 3) return;
+    bool practice = InPracticeOil();
+    void *w = sRbWnd.get();
+    if (!w) {
+        if (sRbFor) RbRemove();
+        if (!practice || sFrame % 120 != 3) return;
+        static Il2CppObject *type = nullptr;
+        if (!type) { Il2CppClass *k = FindClass("", "ReleaseManager"); type = k ? TypeOf(k) : nullptr; }
+        w = type ? FirstAlive(FindAll(type)) : nullptr;   // (only while it shows: a hidden window isn't found)
+        if (!w) return;
+        sRbWnd.set(w);
+        sRbFinds++;
+    }
+    int so = CbOff(w, "_isWindowShow");
+    void *go = X.comp_go ? Invoke(X.comp_go, w, nullptr) : nullptr;
+    bool shown = practice && so >= 0 && At<bool>(w, so) && Alive(go) && N.GO_activeH && InvokeBool(N.GO_activeH, go, nullptr, false);
+    void *item = shown ? RbField(w, "ballItem") : nullptr;
+    CbLive *live = item && N.item_itemId >= 0 ? CbLiveByShopId(At<int>(item, N.item_itemId)) : nullptr;
+    if (!live) { if (sRbFor) RbRemove(); return; }
+    if (sRbFor != live->id || !sRbCopy[0].get() || !sRbCopy[1].get()) {
+        RbRemove();
+        if (!RbMake(w)) return;
+        sRbFor = live->id;
+    }
+    float r[2][4];
+    bool has[2];
+    for (int k = 0; k < 2; k++) has[k] = UiRectOnScreen(sRbCopy[k].get(), r[k]);
+    std::lock_guard<std::mutex> g(sRbMx);
+    memcpy(sRbRect, r, sizeof(r));
+    sRbHas[0] = has[0]; sRbHas[1] = has[1];
+    sRbId = sRbFor;
+}
+
+// A tap (0..1 of the screen, v up) on one of the copies: "drill <id>" or "rg <id>", else "" (any thread).
+Str BFReleaseTapAt(float u, float v) {
+    std::lock_guard<std::mutex> g(sRbMx);
+    for (int k = 0; k < 2; k++)
+        if (sRbHas[k] && sRbId && u >= sRbRect[k][0] && u <= sRbRect[k][2] && v >= sRbRect[k][1] && v <= sRbRect[k][3]) {
+            sRbTaps++;
+            return Fmt("%s %d", k ? "rg" : "drill", sRbId);
+        }
+    return "";
+}
+
+// Copy debug info's line.
+static Str ReleaseButtonsLine() {
+    std::lock_guard<std::mutex> g(sRbMx);
+    return Fmt("2.0.1 release window: found %d, ours %d, copies made %d, removed %d, on screen %d %d, taps %d%s%s", sRbFinds, sRbFor, sRbMade,
+               sRbRemoved, sRbHas[0], sRbHas[1], sRbTaps, *sRbWhy ? ", last: " : "", sRbWhy);
+}

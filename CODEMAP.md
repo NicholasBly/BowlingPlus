@@ -320,6 +320,11 @@ the game, what it undoes.
   `BFRackSaveCurrent` (the rack as it is as a new preset), `BFRackSet` (a preset's name and balls; -1 new),
   `BFRackRename`, `BFRackDelete` (the one on: back to your rack), `BFRackAddCustom` (Use with a preset on: the
   custom ball joins it).
+  **In the game's release window** (2.0.1, `src/shared/ReleaseButtons.inc`): `ReleaseButtonsTick` finds the "Set up
+  release" window (`ReleaseManager`), and while it shows a live custom ball copies its own Apply button twice under the
+  same parent ("Drill", "RG / diff"; their `Button` off so they can't Apply), keeping their places on screen; the
+  platforms' tap listeners ask `BFReleaseTapAt` and open the drill screen or the RG panel (iOS `openReleaseTap:`,
+  Android `Menu.openReleaseTap`). The window's 3D ball gets the drill through `RbWindowBall`.
   **Several at once** (2.0.1): the custom balls in the game are a list (`sCbLives`, at most 10: `CbWantedIdsLocked`,
   the ball in use or a rack preset's), each with its own store entry, owned ball, sheet and icon (`CbLiveFrom`,
   `CbLiveById` / `CbLiveByShopId` / `CbLiveByTex`); a library change keeps the game objects of the balls that stay and
@@ -572,6 +577,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `OwRingsTick` | `src/shared/RealisticOil.inc` | `Bp177Tick` |
 | `OwTextTick` | `src/shared/RealisticOil.inc` | `Bp177Tick` |
 | `OwWearTick` | `src/shared/RealisticOil.inc` | `Bp177Tick` |
+| `ReleaseButtonsTick` | `src/shared/ReleaseButtons.inc` | `TickAll` |
 | `InHandFallbackTick` | `src/shared/SkinInHand.inc` | `TickAll` |
 | `CurrentBallTick` | `src/shared/Skins.inc` | `TickAll` |
 | `SkinDataTick` | `src/shared/Skins.inc` | `TickAll` |
@@ -1169,6 +1175,18 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFWipeBall(void)` | - |
 | `float BFOilBallLevel(void)` | - |
 
+#### `src/shared/ReleaseButtons.inc` (7)
+
+| Function | What it does |
+|---|---|
+| `static void *RbField(void *obj, const char *name)` | A field of an object by name (null when it isn't there). |
+| `static void *RbWindowBall()` | The window's own 3D ball (CbGripTick gives it our drill). |
+| `static void RbRemove()` | The copies taken away (the window hid, or shows another ball). |
+| `static bool RbMake(void *wnd)` | Two copies of the window's Apply button above it, side by side, "Drill" and "RG / diff". |
+| `static void ReleaseButtonsTick()` | Four times a second: the window found (every 2 s until it is), shown with one of ours, the copies and their places. |
+| `Str BFReleaseTapAt(float u, float v)` | A tap (0..1 of the screen, v up) on one of the copies |
+| `static Str ReleaseButtonsLine()` | Copy debug info's line. |
+
 #### `src/shared/SkinInHand.inc` (7)
 
 | Function | What it does |
@@ -1566,7 +1584,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (179)
+#### `src/Menu.mm` (180)
 
 | Function | What it does |
 |---|---|
@@ -1703,6 +1721,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)askRgFor:(int)ballId name:(NSString *)name rg:(float)rg diff:(float)diff why:(NSString *)why` | - |
 | `- (void)drillTapped` | The drill screen for the ball in use: where its design sits under the finger holes, pin down or pin up. |
 | `- (void)useBallTapped:(UIButton *)b` | - |
+| `- (void)openReleaseTap:(NSString *)what` | The release window's Drill / RG / diff copies ("drill <id>" / "rg <id>", BFReleaseTapAt) |
 | `- (NSDictionary *)ballWithId:(NSInteger)ballId` | One ball's drill screen or RG / differential from its own row in Your balls (2.0.1: every ball, not only the one in use). |
 | `- (void)drillBallTapped:(UIButton *)b` | - |
 | `- (void)rgBallTapped:(UIButton *)b` | - |
@@ -2545,7 +2564,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int u16(byte[] b, int o) { return (b[o] & 0xff) \| (b[o + 1] & 0xff) << 8; }` | - |
 | `static long u32(byte[] b, int o) { return (b[o] & 0xffL) \| (b[o + 1] & 0xffL) << 8 \| (b[o + 2] & 0xffL) <...` | - |
 
-#### `android/java/com/bowlingplus/Menu.java` (81)
+#### `android/java/com/bowlingplus/Menu.java` (82)
 
 | Function | What it does |
 |---|---|
@@ -2611,6 +2630,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static byte[] httpPostJson(String url, String json, int max) throws Exception` | A JSON POST: a Storm-family store's product search (every weight's RG). |
 | `static byte[] httpGetOnce(String url, int max) throws Exception` | - |
 | `static void refreshBallList()` | The ball in use (its spinning preview, what was read from its page, its picture) and the library under it: each ball with Use and Remove. |
+| `static void openReleaseTap(final Activity a, String what)` | The release window's Drill / RG / diff copies ("drill <id>" / "rg <id>") |
 | `static void refreshRacks()` | ---- Racks (2.0.1): the presets, put on, edited, renamed, deleted; a new one from the rack as it is or picked |
 | `static void pickRack(final Activity a, final int index, final String name, final org.json.JSONArray current)` | The picker for a rack's balls: your game balls, then your custom balls, up to your rack's slots. |
 | `DrillPic(Context c, int side, int sizeDp)` | - |

@@ -301,6 +301,11 @@ static bool GameCmd(const Str &cmd, const Str &arg, Str &out) {
     if (cmd == "skipTutorial") { BFRequestSkipTutorial(); return true; }
     if (cmd == "applyHue") { BFOilApplyHue(); return true; }
     if (cmd == "gamePinPNG") { out = BFGamePinToFile(arg) ? arg : Str(); return true; }   // arg: the file to write
+    if (cmd == "releaseTap") {   // (answered at once: the copies' places are kept on the game's thread)
+        float u = 0, v = 0;
+        if (sscanf(arg.c_str(), "%f,%f", &u, &v) == 2) out = BFReleaseTapAt(u, v);
+        return true;
+    }
     if (cmd == "pinTap") {
         float u = 0, v = 0;
         if (sscanf(arg.c_str(), "%f,%f", &u, &v) == 2) BFPinTapAt(u, v);

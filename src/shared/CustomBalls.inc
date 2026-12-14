@@ -1816,6 +1816,8 @@ static void CbGripShow(void *go) {
     }
 }
 
+static void *RbWindowBall();   // (ReleaseButtons.inc: the "Set up release" window's own 3D ball)
+
 // Every ball the game draws, twice a second: in your hand (RunPsycsTest.sphere_render, which the replay plays too),
 // rolling (sphere), InventaryData's ballRenderer / roolOutRenderer / mirrorRenderer (the lane's reflection), the
 // rack's balls and the replay's ghost copies (ReplayerInterfaceManager.clones / clonesSecond). Each gets our drill
@@ -1848,6 +1850,7 @@ static void CbGripTick() {
     void *invd = ReadStaticObj(N.invd_instance, N.InventaryData, "_instance");
     if (invd) {
         add(field(invd, "ballRenderer")); add(field(invd, "roolOutRenderer")); add(field(invd, "mirrorRenderer"));
+        add(RbWindowBall());
         void *dict = field(invd, "_ballRenderersOnReturner");
         int eo = dict ? CbOff(dict, "_entries") : -1, co = dict ? CbOff(dict, "_count") : -1;
         Il2CppArray *ents = eo >= 0 ? At<Il2CppArray *>(dict, eo) : nullptr;

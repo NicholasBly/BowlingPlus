@@ -262,6 +262,7 @@ Str BFRackSaveCurrent(const Str &name);                        // the rack as it
 Str BFRackSet(int index, const Str &json);                     // a preset's name and balls (-1: new): list JSON
 Str BFRackRename(int index, const Str &name);                  // list JSON
 Str BFRackDelete(int index);                                   // list JSON
+Str BFReleaseTapAt(float u, float v);                          // a tap (0..1, v up) on the release window's Drill / RG copies: "drill id" / "rg id" / ""
 Str BFRackAddCustom(int id);                                   // Use with a preset on: added to it; its name ("" none on)
 Str BFBallDrillReset();                                        // where every ball starts: JSON state
 Str BFBallDrillSave();                                         // JSON {ok, error, line}

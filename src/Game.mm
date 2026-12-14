@@ -33,6 +33,7 @@
 #include "shared/YourShot.inc"
 #include "shared/OilLibrary.inc"
 #include "shared/PinTap.inc"
+#include "shared/ReleaseButtons.inc"
 #include "shared/MainLoop.inc"
 #include "shared/DebugInfo.inc"
 

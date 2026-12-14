@@ -176,6 +176,7 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic) uint16_t pickerMask;
 @property (nonatomic) BOOL pickerOneShot;
 + (instancetype)shared;
+- (void)openReleaseTap:(NSString *)what;   // the release window's Drill / RG / diff copies (BFReleaseTapAt)
 - (BOOL)menuVisible;
 - (void)showMenu;
 - (void)hideMenu;
@@ -1670,6 +1671,22 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
     else BFBallSelect((int)b.tag);
     [self refreshBallList];
 }
+// The release window's Drill / RG / diff copies ("drill <id>" / "rg <id>", BFReleaseTapAt): BowlingPlus's panel for that ball.
+- (void)openReleaseTap:(NSString *)what {
+    NSArray *w = [what componentsSeparatedByString:@" "];
+    if (w.count < 2) return;
+    int ballId = [w[1] intValue];
+    if ([w[0] isEqual:@"drill"]) {
+        __weak BFMenu *weak = self;
+        BFShowDrill(ballId, ^(NSString *m) { [weak refreshBallList]; });
+        return;
+    }
+    NSArray *a = [NSJSONSerialization JSONObjectWithData:[NS(BFBallListJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    if (![a isKindOfClass:[NSArray class]]) return;
+    for (NSDictionary *b in a)
+        if ([b isKindOfClass:[NSDictionary class]] && [b[@"id"] intValue] == ballId)
+            [self askRgFor:ballId name:b[@"name"] rg:[b[@"rg"] floatValue] diff:[b[@"diff"] floatValue] why:nil];
+}
 // One ball's drill screen or RG / differential from its own row in Your balls (2.0.1: every ball, not only the one in use).
 - (NSDictionary *)ballWithId:(NSInteger)ballId {
     for (NSDictionary *b in self.ballList) if ([b isKindOfClass:[NSDictionary class]] && [b[@"id"] integerValue] == ballId) return b;
@@ -2125,7 +2142,10 @@ static UIViewController *TopController(void) {
     UIView *w = g.view;
     CGPoint p = [g locationInView:w];
     if (w.bounds.size.width < 1 || w.bounds.size.height < 1) return;
-    BFPinTapAt((float)(p.x / w.bounds.size.width), (float)(1.0 - p.y / w.bounds.size.height));
+    float u = (float)(p.x / w.bounds.size.width), v = (float)(1.0 - p.y / w.bounds.size.height);
+    Str rel = BFReleaseTapAt(u, v);   // (2.0.1: the release window's Drill / RG / diff copies)
+    if (!rel.empty()) { [[BFMenu shared] openReleaseTap:NS(rel)]; return; }
+    BFPinTapAt(u, v);
 }
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)t {
     return !([[BFMenu shared] menuVisible] || [[BFMenu shared] pickerVisible]);

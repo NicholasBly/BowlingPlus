@@ -1295,6 +1295,27 @@ public final class Menu {
         });
     }
 
+    // The release window's Drill / RG / diff copies ("drill <id>" / "rg <id>"): BowlingPlus's panel for that ball.
+    static void openReleaseTap(final Activity a, String what) {
+        String[] w = what.split(" ");
+        if (a == null || w.length < 2) return;
+        final int id;
+        try { id = Integer.parseInt(w[1]); } catch (Throwable e) { return; }
+        if (w[0].equals("drill")) { drill(a, id); return; }
+        IO.execute(() -> {
+            String s = N.call("ballList", "");
+            BP.UI.post(() -> {
+                try {
+                    org.json.JSONArray arr = new org.json.JSONArray(s == null ? "[]" : s);
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject b = arr.getJSONObject(i);
+                        if (b.optInt("id") == id) askRg(a, id, b.optString("name"), b.optDouble("rg"), b.optDouble("diff"), null);
+                    }
+                } catch (Throwable ignored) {}
+            });
+        });
+    }
+
     // ---- Racks (2.0.1): the presets, put on, edited, renamed, deleted; a new one from the rack as it is or picked
     static void refreshRacks() {
         if (rackList == null) return;

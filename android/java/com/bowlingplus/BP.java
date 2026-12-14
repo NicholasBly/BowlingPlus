@@ -368,6 +368,8 @@ public final class BP {
             if (Math.abs(ev.getX() - downX) > slop || Math.abs(ev.getY() - downY) > slop || ev.getEventTime() - downAt > 600) return;   // a tap, not a swipe
             float u = ev.getX() / d.getWidth();
             float v = 1f - ev.getY() / d.getHeight();   // v up, like iOS
+            String rel = N.call("releaseTap", u + "," + v);   // (2.0.1: the release window's Drill / RG / diff copies; never blocks)
+            if (rel != null && !rel.isEmpty()) { Menu.openReleaseTap(activity, rel); return; }
             N.call("pinTap", u + "," + v);               // native decides if it's on a layout (never blocks)
         }
     }
