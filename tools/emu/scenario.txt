@@ -175,6 +175,7 @@ bp press Save
 sleep 2
 bp menu close
 expectbp drill:.pin.[0-9][0-9.]*.deg.past.the.fingers,.no.thumb.hole,.saves.2 120 the drill was saved pin up with no thumb hole (debug info)
+expectbp thumb.plugs.made.[1-9][0-9]*,.on 120 the rack's ball got its thumb plug (no thumb hole)
 
 # Found: offline (the game can't reach its server from here: debug info's offline=1) a new guest account has no ball
 # (keep board's `ball -1`), so the ball on the rack can't be picked and there's no throw yet. (December 2026: still
@@ -283,7 +284,8 @@ expectbp custom.balls:.in.use.[1-9][0-9]*.(.*).in.the.arsenal 240 the custom bal
 tap 105 265 custom-ball-after-background
 sleep 20
 shot custom-ball-after-background 640
-expectbp pin.turned.[1-9][0-9]*./.back.[0-9]*,.thumb.copies.[1-9][0-9]*,.swapped.[1-9] 60 the ball in your hand has our pin and no thumb hole (the game's meshes turned and swapped)
+expectbp pin.turned.[1-9][0-9]*./.back.[0-9]*,.thumb.plugs.made.[1-9] 60 our ball has our pin and its thumb plugged (no thumb hole; the rack's ball at least: the hand's needs a ball in it)
+shot thumb-plug 640
 expectbp keep.board.*|.ball.[0-9][0-9]*.(spots 60 a ball is in the hand for the throw after the background (else no throw happens and the next check means nothing)
 swipe 120 430 120 150 350 throw-after-background
 nolog getCenterMass 12 the custom ball rolls after the game came back from the background

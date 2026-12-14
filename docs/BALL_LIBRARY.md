@@ -180,9 +180,12 @@ logo and its own pin land against the grip.
   kind of ball: about half a point between pin down and pin up) and Length stays.
 - On the renderers showing our ball (`CbGripTick`: in your hand, our rack slot; the hand's renderer gets the game's
   back for other balls) the game's pin meshes are turned from (0, 0, 1) to our pin. **No thumb hole** (two-handed
-  bowlers) turns the thumb's insert ring off (`ball_holes_thumbs_one`) and swaps `ball_holes` / `cut_holes` for copies
-  with the thumb's triangles folded away (any corner more than 0.6 of the way towards the thumb, y in the mesh's frame;
-  the fingers and pin are below 0.1). The copies are made once per mesh; the game's own meshes aren't changed. Holes
-  don't change how the ball rolls (the game doesn't model them).
+  bowlers): the game's sphere (`bowling_ball`) is whole, and its holes are cut by a mask drawn before it (`cut_holes`,
+  queue 1999) over their insides (`ball_holes` 1998, the inserts). The phone can't read or edit those meshes (2.0.1's
+  first build tried: none copied, and turning the thumb's insert off left a see-through hole, seen on a device). So a
+  plug covers the thumb: our own mesh (`BPThumbPlug`: a 15-degree patch round the thumb at radius 0.1082, its UVs the
+  sheet's own, cut where the sheet's two discs meet) with a copy of the ball's material at queue 1997, under the
+  sphere's transform; the thumb's insert (`ball_holes_thumbs_one`, its rim at 0.1084) goes off only with the plug
+  there. Holes don't change how the ball rolls (the game doesn't model them).
 - Not done: the mirror and out-of-the-tube renderers keep the game's pin and thumb hole; the photo's own pin isn't
   found automatically (the player puts it there).

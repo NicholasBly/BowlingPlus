@@ -41,6 +41,87 @@ inline float BPV3Dot(const float a[3], const float b[3]) { return a[0] * b[0] + 
 inline void BPGripFinger(int i, float o[3]) { o[0] = i ? -0.19f : 0.19f; o[1] = -0.19f; o[2] = 0.963f; BPV3Norm(o); }
 inline void BPGripFingersMid(float o[3]) { o[0] = 0; o[1] = -0.19f; o[2] = 0.982f; BPV3Norm(o); }
 inline void BPGripThumb(float o[3]) { o[0] = 0.03f; o[1] = 0.906f; o[2] = 0.423f; BPV3Norm(o); }
+
+// No thumb hole: a patch of the ball's own surface over the thumb (the game cuts its holes with a mask the phone can't
+// edit; drawn before it, the patch hides the hole). Unity's frame of the ball mesh (x = -OBJ x).
+struct BPPlugMesh { std::vector<float> pos, nrm, uv; std::vector<int> tris; };
+
+// Where a direction (OBJ frame, unit) is on one chosen disc of the sheet (side 0: x < 0's, 1: x > 0's; a direction
+// just past the equator lands just outside that disc): BPBallUVAt with the disc picked.
+inline void BPBallUVOn(const float d[3], int side, float &u, float &v) {
+    const float R = 0.2467f, cu = 0.752f;
+    float lon = atan2f(d[2], d[1]);
+    float rho = acosf(std::max(-1.f, std::min(1.f, side ? d[0] : -d[0]))) / 1.5707963f * R;
+    if (!side) { u = cu - rho * cosf(lon); v = 0.753f + rho * sinf(lon); }
+    else { u = cu + rho * cosf(lon); v = 0.245f + rho * sinf(lon); }
+}
+
+// The plug: rings out to 15 degrees round the thumb (its mask is within 11) at radius 0.1082 (the ball's surface is
+// 0.108, the thumb insert's rim 0.1084), one vertex per triangle corner; triangles crossing the sheet discs' seam
+// (OBJ x = 0: the thumb sits on it) are cut there, so each piece takes its UVs from one disc; all face outwards (Unity's
+// front face: (b - a) x (c - a) away from the centre).
+inline void BPThumbPlug(BPPlugMesh &m) {
+    const int NR = 6, NS = 36;
+    const float R = 0.1082f, half = 15.f * 0.01745329f;
+    float t[3];
+    BPGripThumb(t);
+    float tu[3] = { -t[0], t[1], t[2] };
+    float ref[3] = { 1, 0, 0 }, e1[3], e2[3];
+    BPV3Cross(tu, ref, e1); BPV3Norm(e1);
+    BPV3Cross(tu, e1, e2); BPV3Norm(e2);
+    auto at = [&](int i, int j, float o[3]) {
+        float th = half * i / NR, ph = 6.2831853f * j / NS;
+        for (int k = 0; k < 3; k++) o[k] = cosf(th) * tu[k] + sinf(th) * (cosf(ph) * e1[k] + sinf(ph) * e2[k]);
+    };
+    m = BPPlugMesh();
+    auto emit = [&](const float *a, const float *b, const float *c, int side) {   // unit directions (Unity frame)
+        const float *p[3] = { a, b, c };
+        float e1v[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, e2v[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] }, n[3];
+        BPV3Cross(e1v, e2v, n);
+        float mid[3] = { a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2] };
+        if (BPV3Dot(n, mid) < 0) std::swap(p[1], p[2]);
+        for (int k = 0; k < 3; k++) {
+            float d[3] = { p[k][0], p[k][1], p[k][2] };
+            BPV3Norm(d);
+            m.tris.push_back((int)(m.pos.size() / 3));
+            for (int c2 = 0; c2 < 3; c2++) { m.pos.push_back(d[c2] * R); m.nrm.push_back(d[c2]); }
+            float obj[3] = { -d[0], d[1], d[2] }, u, v;
+            BPBallUVOn(obj, side, u, v);
+            m.uv.push_back(u); m.uv.push_back(v);
+        }
+    };
+    // a triangle, cut at x = 0 when it crosses (Unity x > 0 is OBJ x < 0: disc 0)
+    auto tri = [&](const float *a, const float *b, const float *c) {
+        const float *p[3] = { a, b, c };
+        int pos = (a[0] > 0) + (b[0] > 0) + (c[0] > 0);
+        if (pos == 3 || pos == 0) { emit(a, b, c, pos == 3 ? 0 : 1); return; }
+        // the lone vertex (on its own side) and the two others
+        int lone = 0;
+        for (int k = 0; k < 3; k++) if ((p[k][0] > 0) == (pos == 1)) lone = k;
+        const float *L = p[lone], *P1 = p[(lone + 1) % 3], *P2 = p[(lone + 2) % 3];
+        float q1[3], q2[3];
+        float s1 = L[0] / (L[0] - P1[0]), s2 = L[0] / (L[0] - P2[0]);
+        for (int k = 0; k < 3; k++) { q1[k] = L[k] + (P1[k] - L[k]) * s1; q2[k] = L[k] + (P2[k] - L[k]) * s2; }
+        q1[0] = q2[0] = 0;
+        int loneSide = L[0] > 0 ? 0 : 1;
+        emit(L, q1, q2, loneSide);
+        emit(q1, P1, P2, 1 - loneSide);
+        emit(q1, P2, q2, 1 - loneSide);
+    };
+    float c0[3];
+    at(0, 0, c0);
+    for (int j = 0; j < NS; j++) {
+        float a[3], b[3];
+        at(1, j, a); at(1, j + 1, b);
+        tri(c0, a, b);
+        for (int i = 1; i < NR; i++) {
+            float p00[3], p01[3], p10[3], p11[3];
+            at(i, j, p00); at(i, j + 1, p01); at(i + 1, j, p10); at(i + 1, j + 1, p11);
+            tri(p00, p10, p11);
+            tri(p00, p11, p01);
+        }
+    }
+}
 // pin down: the game's own pin, (0, 0, 1), about 11 degrees from the fingers' middle on the thumb's side; pin up: as
 // far the other way, 24 degrees from it, past the fingers (about 1.7 inches from the game's pin on a real ball)
 inline void BPGripPin(int layout, float o[3]) {

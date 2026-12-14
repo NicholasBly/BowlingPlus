@@ -718,6 +718,47 @@ int main() {
         ok(sh3.w == 512 && dark < 200, "...a photo that didn't come is left out (no black where it would have been)");
     }
 
+    {   // no thumb hole: the plug over the thumb (BPThumbPlug), in Unity's frame of the ball mesh (x = -OBJ x)
+        BPPlugMesh pm;
+        BPThumbPlug(pm);
+        float t[3];
+        BPGripThumb(t);
+        float tu[3] = { -t[0], t[1], t[2] };
+        size_t nv = pm.pos.size() / 3;
+        ok(nv >= 300 && pm.tris.size() == nv && pm.uv.size() == nv * 2 && pm.nrm.size() == nv * 3,
+           "plug: one vertex per triangle corner (each triangle on one sheet disc), with normals and UVs");
+        float maxA = 0, rMin = 9, rMax = 0, uvErr = 0, nErr = 0;
+        int outward = 0, both[2] = { 0, 0 };
+        for (size_t k = 0; k + 2 < pm.tris.size(); k += 3) {
+            const float *a = &pm.pos[3 * pm.tris[k]], *b = &pm.pos[3 * pm.tris[k + 1]], *c = &pm.pos[3 * pm.tris[k + 2]];
+            float e1[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, e2[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+            float n[3] = { e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0] };
+            float m[3] = { a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2] };
+            if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] > 0) outward++;   // Unity's front face (its own Quad's triangles give this)
+            both[m[0] > 0]++;
+        }
+        for (size_t i = 0; i < nv; i++) {
+            const float *q = &pm.pos[3 * i];
+            float r = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+            rMin = std::min(rMin, r); rMax = std::max(rMax, r);
+            float d[3] = { q[0] / r, q[1] / r, q[2] / r };
+            maxA = std::max(maxA, acosf(std::min(1.f, d[0] * tu[0] + d[1] * tu[1] + d[2] * tu[2])) * 57.29578f);
+            nErr = std::max(nErr, fabsf(pm.nrm[3 * i] - d[0]) + fabsf(pm.nrm[3 * i + 1] - d[1]) + fabsf(pm.nrm[3 * i + 2] - d[2]));
+            float back[3], obj[3] = { -d[0], d[1], d[2] };
+            if (BPBallDirAt(pm.uv[2 * i], pm.uv[2 * i + 1], back))   // the sheet shows this vertex's own spot of the ball
+                uvErr = std::max(uvErr, acosf(std::min(1.f, back[0] * obj[0] + back[1] * obj[1] + back[2] * obj[2])) * 57.29578f);
+            else uvErr = 99;
+        }
+        printf("  (plug: %zu vertices, %.1f deg round the thumb, radius %.4f..%.4f, UV off by %.2f deg, %d of %zu outward, %d / %d per disc)\n",
+               nv, maxA, rMin, rMax, uvErr, outward, pm.tris.size() / 3, both[0], both[1]);
+        ok(maxA > 14.5f && maxA < 15.5f, "plug: covers 15 degrees round the thumb (the thumb's mask is within 11)");
+        ok(rMin > 0.1080f && rMax < 0.1085f, "plug: just outside the ball's surface (0.108), inside the thumb insert's rim");
+        ok(uvErr < 1.5f, "plug: each corner's UV is its own spot on the sheet, across the two discs' seam too");
+        ok(nErr < 0.01f, "plug: normals point out from the ball's centre (lit like the ball)");
+        ok(outward == (int)(pm.tris.size() / 3), "plug: every triangle faces out (seen from outside the ball)");
+        ok(both[0] > 20 && both[1] > 20, "plug: the thumb sits on the seam, so both discs are used");
+    }
+
     printf("ball texture: %d/%d passed\n", checks - fails, checks);
     return fails ? 1 : 0;
 }

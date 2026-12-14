@@ -1480,98 +1480,177 @@ static void CbProbeTick() {
 }
 
 // Our ball's drill on the game's grip (BallDrill.h; VERIFIED_NOTES: the 3D ball's grip). The game draws its pin
-// (ball_pin1 / ball_pin2) at (0, 0, 1), just below the finger holes, and the thumb hole (its insert ring,
-// ball_holes_thumbs_one; its bottom in ball_holes and its wall in cut_holes, which hold the fingers' too) the same on
-// every ball. On the renderers showing our ball (in your hand, our rack slot): the pin turned to where the drill has it
-// (about the ball mesh's centre, from (0, 0, 1)); with no thumb hole, the ring off and those two meshes swapped for
-// copies whose thumb triangles are folded to nothing (cut once, kept). The game reuses the hand's renderer for every
-// ball, so there all of it is put back when another ball is shown; checked twice a second (AGENTS.md: the game
-// replaces its own things).
+// (ball_pin1 / ball_pin2) at (0, 0, 1), just below the finger holes, and its holes the same on every ball: the sphere
+// (bowling_ball) is whole, and a mask drawn before it (cut_holes, queue 1999) keeps it from drawing over the holes'
+// insides (ball_holes 1998: their bottoms; the inserts, the thumb's ball_holes_thumbs_one). On the renderers showing
+// our ball (in your hand, our rack slot): the pin turned to where the drill has it (about the ball mesh's centre, from
+// (0, 0, 1)); with no thumb hole, a plug (BPThumbPlug: a patch of the ball's own surface, our own mesh with a copy of
+// the ball's material) drawn before the mask (queue 1997) covers the thumb, and the thumb's insert is turned off. The
+// phone can't read or cut the game's hole meshes (2.0.1's first build tried: none copied, and the insert off showed a
+// see-through hole, seen on a device), so nothing of the game's is changed but the insert's switch and the pin's turn.
+// The game reuses the hand's renderer for every ball, so all of it goes back when another ball is shown; checked twice
+// a second (AGENTS.md: the game replaces its own things).
 struct CbGripOwn { Quat rot, set; float to[3] = { 0, 0, 1 }; };
 static std::map<void *, CbGripOwn> sCbPinOwn;     // each pin transform turned: its own rotation, ours, and where it's turned to
-static std::map<void *, Ref> sCbMeshOwn;          // each mesh filter swapped: its own mesh
-static std::map<void *, Ref> sCbThumbless;        // the game's hole mesh -> our copy without the thumb hole
-static std::set<void *> sCbThumbCant;             // hole meshes we couldn't cut (not readable): not copied again
-static std::vector<Ref> sCbThumbOff;              // the thumb rings turned off
-static int sCbPinSets = 0, sCbPinBacks = 0, sCbThumbCuts = 0, sCbThumbSwaps = 0, sCbThumbBacks = 0;
+struct CbPlug { Ref go, mat; void *srcMat = nullptr, *srcTex = nullptr; };
+static std::map<void *, CbPlug> sCbPlugs;         // each sphere renderer (bowling_ball) -> its thumb plug
+static Ref sCbPlugMesh;                           // the plug's mesh (the same under every sphere: the thumb is the same)
+static std::vector<Ref> sCbThumbOff;              // the thumb inserts turned off
+static int sCbPinSets = 0, sCbPinBacks = 0, sCbPlugsMade = 0, sCbPlugsOn = 0, sCbPlugsOff = 0;
+static const char *sCbPlugWhy = "";               // why a plug couldn't be made (debug info)
 
-// A copy of a hole mesh without the thumb hole's triangles (folded to a point: they draw nothing): those with a
-// corner towards the thumb (y over 0.6 of its distance from the centre; the fingers and the pin are below 0.1).
-static void *CbThumblessMesh(void *mesh) {
-    auto it = sCbThumbless.find(mesh);
-    if (it != sCbThumbless.end()) { void *c = it->second.get(); if (c) return c; }
-    static const MethodInfo *inst = nullptr, *verts = nullptr, *tris = nullptr, *setTris = nullptr;
-    static Il2CppClass *meshK = nullptr;
+// The plug's mesh, made once: BPThumbPlug's vertices, normals, UVs and triangles in a new Mesh.
+static void *CbPlugMesh() {
+    if (void *m = sCbPlugMesh.get()) return m;
+    static Il2CppClass *meshK = nullptr, *v3 = nullptr, *v2 = nullptr, *i32 = nullptr;
+    static const MethodInfo *ctor, *sv, *sn, *su, *st, *rb;
     if (!meshK) {
         meshK = FindClass("UnityEngine", "Mesh");
-        inst = XM(X.Object, "Instantiate", 1, "UnityEngine.Object");
-        if (meshK) {
-            verts = FindMethod(meshK, "get_vertices", 0, nullptr, nullptr);
-            tris = FindMethod(meshK, "get_triangles", 0, nullptr, nullptr);
-            setTris = FindMethod(meshK, "set_triangles", 1, nullptr, nullptr);
+        v3 = FindClass("UnityEngine", "Vector3"); v2 = FindClass("UnityEngine", "Vector2"); i32 = FindClass("System", "Int32");
+        ctor = XM(meshK, ".ctor", 0);
+        sv = XM(meshK, "set_vertices", 1, "UnityEngine.Vector3[]");
+        sn = XM(meshK, "set_normals", 1, "UnityEngine.Vector3[]");
+        su = XM(meshK, "set_uv", 1, "UnityEngine.Vector2[]");
+        st = XM(meshK, "set_triangles", 1, "System.Int32[]");
+        rb = XM(meshK, "RecalculateBounds", 0);
+    }
+    if (!meshK || !v3 || !v2 || !i32 || !ctor || !sv || !sn || !su || !st) { sCbPlugWhy = "no Mesh methods"; return nullptr; }
+    BPPlugMesh pm;
+    BPThumbPlug(pm);
+    size_t nv = pm.pos.size() / 3;
+    Il2CppObject *mesh = NewObject(meshK);
+    bool ok = false;
+    if (mesh) Invoke(ctor, mesh, nullptr, &ok);
+    Il2CppArray *pv = ok ? NewArray(v3, nv) : nullptr, *pn = pv ? NewArray(v3, nv) : nullptr, *pu = pn ? NewArray(v2, nv) : nullptr,
+                *pt = pu ? NewArray(i32, pm.tris.size()) : nullptr;
+    if (!pt) { sCbPlugWhy = "the mesh or its arrays weren't made"; return nullptr; }
+    memcpy(Data(pv), pm.pos.data(), nv * 12);
+    memcpy(Data(pn), pm.nrm.data(), nv * 12);
+    memcpy(Data(pu), pm.uv.data(), nv * 8);
+    memcpy(Data(pt), pm.tris.data(), pm.tris.size() * 4);
+    bool a1 = false, a2 = false, a3 = false, a4 = false;
+    void *x1[] = { pv }, *x2[] = { pn }, *x3[] = { pu }, *x4[] = { pt };
+    Invoke(sv, mesh, x1, &a1); Invoke(sn, mesh, x2, &a2); Invoke(su, mesh, x3, &a3); Invoke(st, mesh, x4, &a4);
+    if (!a1 || !a2 || !a3 || !a4) { sCbPlugWhy = "the mesh's arrays weren't taken"; return nullptr; }
+    if (rb) Invoke(rb, mesh, nullptr);
+    DontUnload(mesh);
+    sCbPlugMesh.set(mesh);
+    BFLog("custom balls: thumb plug mesh made, %zu vertices, %zu triangles", nv, pm.tris.size() / 3);
+    return mesh;
+}
+
+// The plug under a sphere renderer, made if it isn't there, shown or hidden; its material kept a copy of the sphere's
+// (our sheet, its offset, the reflection) drawn at queue 1997. True when it's there and showing as asked.
+static bool CbPlugShow(void *sphere, bool on) {
+    ExtraResolve();
+    static const MethodInfo *goCtor, *addComp, *setParent, *getLayer, *setLayer, *sharedMat, *setMat, *setQueue, *copyProps, *mainTex,
+                            *mfSet, *shadows, *receive;
+    static Il2CppClass *mfK = nullptr, *mrK = nullptr;
+    if (!mfK) {
+        mfK = FindClass("UnityEngine", "MeshFilter"); mrK = FindClass("UnityEngine", "MeshRenderer");
+        goCtor = XM(X.GameObject, ".ctor", 1, "System.String");
+        addComp = XM(X.GameObject, "AddComponent", 1, "System.Type");
+        setParent = XM(X.Transform, "SetParent", 2, "UnityEngine.Transform", "System.Boolean");
+        getLayer = XM(X.GameObject, "get_layer", 0); setLayer = XM(X.GameObject, "set_layer", 1, "System.Int32");
+        sharedMat = XM(N.Renderer, "get_sharedMaterial", 0); setMat = XM(N.Renderer, "set_sharedMaterial", 1, "UnityEngine.Material");
+        if (!setMat) setMat = XM(N.Renderer, "set_material", 1, "UnityEngine.Material");
+        setQueue = XM(X.Material, "set_renderQueue", 1, "System.Int32");
+        copyProps = XM(X.Material, "CopyPropertiesFromMaterial", 1, "UnityEngine.Material");
+        mainTex = XM(X.Material, "get_mainTexture", 0);
+        mfSet = XM(mfK, "set_sharedMesh", 1, "UnityEngine.Mesh");
+        shadows = XM(N.Renderer, "set_shadowCastingMode", 1); receive = XM(N.Renderer, "set_receiveShadows", 1, "System.Boolean");
+    }
+    auto it = sCbPlugs.find(sphere);
+    void *go = it != sCbPlugs.end() ? it->second.go.get() : nullptr;
+    if (!on) {
+        if (go && X.go_setActive && X.go_activeSelf && InvokeBool(X.go_activeSelf, go, nullptr, false)) {
+            bool off = false; void *a[] = { &off }; Invoke(X.go_setActive, go, a); sCbPlugsOff++;
+        }
+        return true;
+    }
+    if (!goCtor || !addComp || !setParent || !sharedMat || !setMat || !setQueue || !mfSet || !X.mat_ctor || !N.Comp_getTransform ||
+        !N.GO_getTransform || !N.GetGameObject || !X.go_setActive) { sCbPlugWhy = "a Unity method is missing"; return false; }
+    bool ok = false;
+    void *src = Invoke(sharedMat, sphere, nullptr, &ok);
+    if (!ok || !Alive(src)) { sCbPlugWhy = "the ball has no material"; return false; }
+    if (!go) {   // a new plug: a child of the sphere's transform (its frame), on its layer
+        void *mesh = CbPlugMesh();
+        if (!mesh) return false;
+        Il2CppObject *g = NewObject(X.GameObject);
+        void *na[] = { NewString("BowlingPlus thumb plug") };
+        if (g) Invoke(goCtor, g, na, &ok);
+        if (!ok || !Alive(g)) { sCbPlugWhy = "no GameObject"; return false; }
+        void *ta1[] = { TypeOf(mfK) }, *ta2[] = { TypeOf(mrK) };
+        void *mf = Invoke(addComp, g, ta1, &ok);
+        void *mr = ok ? Invoke(addComp, g, ta2, &ok) : nullptr;
+        Il2CppObject *mat = NewObject(X.Material);
+        void *ma[] = { src };
+        bool okm = false;
+        if (mat) Invoke(X.mat_ctor, mat, ma, &okm);
+        if (!Alive(mf) || !Alive(mr) || !okm) {
+            sCbPlugWhy = "its parts weren't made";
+            if (X.obj_destroy) { void *d[] = { g }; Invoke(X.obj_destroy, nullptr, d); }
+            return false;
+        }
+        int q = 1997;
+        void *qa[] = { &q };
+        Invoke(setQueue, mat, qa);
+        void *sm[] = { mesh }, *sa[] = { mat };
+        Invoke(mfSet, mf, sm);
+        Invoke(setMat, mr, sa);
+        if (shadows) { int none = 0; void *a[] = { &none }; Invoke(shadows, mr, a); }
+        if (receive) { bool no = false; void *a[] = { &no }; Invoke(receive, mr, a); }
+        void *sgo = Invoke(N.GetGameObject, sphere, nullptr, &ok);
+        if (sgo && getLayer && setLayer) { Il2CppObject *l = Invoke(getLayer, sgo, nullptr, &ok); if (ok && l) { int li = *(int *)Unbox(l); void *la[] = { &li }; Invoke(setLayer, g, la); } }
+        void *str = Invoke(N.Comp_getTransform, sphere, nullptr, &ok), *gtr = Invoke(N.GO_getTransform, g, nullptr, &ok);
+        bool keep = false;
+        void *pa[] = { str, &keep };
+        if (str && gtr) Invoke(setParent, gtr, pa, &ok);
+        if (!ok) { sCbPlugWhy = "not put under the ball"; void *d[] = { g }; if (X.obj_destroy) Invoke(X.obj_destroy, nullptr, d); return false; }
+        CbPlug &p = sCbPlugs[sphere];
+        p.go.set(g); p.mat.set(mat); p.srcMat = src; p.srcTex = mainTex ? Invoke(mainTex, src, nullptr) : nullptr;
+        go = g;
+        sCbPlugsMade++;
+        BFLog("custom balls: thumb plug made under %s (layer from the ball)", NameOf(sphere).c_str());
+    } else {     // the ball's material or its sheet changed since: ours follows (our look, the game's reload)
+        CbPlug &p = it->second;
+        void *tex = mainTex ? Invoke(mainTex, src, nullptr) : nullptr, *mat = p.mat.get();
+        if (mat && (src != p.srcMat || tex != p.srcTex)) {
+            if (copyProps) { void *a[] = { src }; Invoke(copyProps, mat, a); }
+            else if (X.mat_setTex) { void *a[] = { tex }; Invoke(X.mat_setTex, mat, a); }
+            int q = 1997;
+            void *qa[] = { &q };
+            Invoke(setQueue, mat, qa);
+            p.srcMat = src; p.srcTex = tex;
         }
     }
-    if (!Alive(mesh) || !inst || !verts || !tris || !setTris || sCbThumbCant.count(mesh)) return nullptr;
-    sCbThumbCant.insert(mesh);   // (until the copy below is done: a failure isn't copied again every half second)
-    bool ok = false;
-    void *a[] = { mesh };
-    void *copy = Invoke(inst, nullptr, a, &ok);
-    if (!ok || !Alive(copy)) return nullptr;
-    Il2CppArray *v = (Il2CppArray *)Invoke(verts, copy, nullptr, &ok);
-    Il2CppArray *t = ok ? (Il2CppArray *)Invoke(tris, copy, nullptr, &ok) : nullptr;
-    if (!ok || !v || !t) return nullptr;
-    const float *vp = (const float *)Data(v);
-    int *tp = (int *)Data(t);
-    size_t nv = Len(v), nt = Len(t) / 3, cut = 0;
-    auto thumb = [&](int i) {
-        if (i < 0 || (size_t)i >= nv) return false;
-        const float *q = vp + 3 * (size_t)i;
-        float r = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
-        return r > 1e-6f && q[1] / r > 0.6f;
-    };
-    for (size_t k = 0; k < nt; k++)
-        if (thumb(tp[3 * k]) || thumb(tp[3 * k + 1]) || thumb(tp[3 * k + 2])) { tp[3 * k + 1] = tp[3 * k + 2] = tp[3 * k]; cut++; }
-    if (!cut) {   // (a mesh the game didn't keep readable gives nothing: the thumb hole stays)
-        BFLog("custom balls: no thumb hole: %s gave %zu vertices, %zu triangles, none the thumb's", NameOf(mesh).c_str(), nv, nt);
-        return nullptr;
-    }
-    void *ta[] = { t };
-    Invoke(setTris, copy, ta, &ok);
-    if (!ok) return nullptr;
-    sCbThumbCant.erase(mesh);
-    sCbThumbless[mesh].set(copy);
-    sCbThumbCuts++;
-    BFLog("custom balls: no thumb hole: %s copied, %zu of %zu triangles folded", NameOf(mesh).c_str(), cut, nt);
-    return copy;
+    if (X.go_activeSelf && !InvokeBool(X.go_activeSelf, go, nullptr, true)) { bool t = true; void *a[] = { &t }; Invoke(X.go_setActive, go, a); sCbPlugsOn++; }
+    return true;
 }
 
 // Our drill on one ball's renderers (ours: the drill's pin and thumb), or the game's own back (not ours).
 static void CbGripShow(void *go, bool ours) {
-    static const MethodInfo *inKids = nullptr, *mfGet = nullptr, *mfSet = nullptr, *enabled = nullptr, *isOn = nullptr, *getComp = nullptr;
-    static Il2CppObject *tMeshFilter = nullptr;
+    static const MethodInfo *inKids = nullptr, *enabled = nullptr, *isOn = nullptr;
     if (!inKids && N.GameObject) {
         inKids = FindMethod(N.GameObject, "GetComponentsInChildren", 2, nullptr, nullptr);
-        Il2CppClass *mf = FindClass("UnityEngine", "MeshFilter");
-        if (mf) {
-            tMeshFilter = TypeOf(mf);
-            mfGet = FindMethod(mf, "get_sharedMesh", 0, nullptr, nullptr);
-            mfSet = FindMethod(mf, "set_sharedMesh", 1, nullptr, nullptr);
-        }
         if (N.Renderer) {
             enabled = FindMethod(N.Renderer, "set_enabled", 1, nullptr, nullptr);
             isOn = FindMethod(N.Renderer, "get_enabled", 0, nullptr, nullptr);
         }
-        getComp = N.GetComponent;
     }
     if (!Alive(go) || !inKids || !N.Comp_getTransform || !N.Tr_getLocalRot || !N.Tr_setLocalRot) return;
     bool ok = false, incl = true;
     void *a[] = { N.tRenderer, &incl };
     Il2CppArray *rs = (Il2CppArray *)Invoke(inKids, go, a, &ok);
-    const bool movePin = ours && sCbLive.pinMoved, noThumb = ours && sCbLive.noThumb;
+    const bool movePin = ours && sCbLive.pinMoved;
+    bool noThumb = ours && sCbLive.noThumb;
+    void *sphere = nullptr, *ring = nullptr;
     for (size_t i = 0; rs && i < Len(rs) && i < 24; i++) {
         void *r = ((void **)Data(rs))[i];
         Str n = r ? NameOf(r) : Str();
-        if (n == "ball_pin1" || n == "ball_pin2") {
+        if (n == "bowling_ball") sphere = r;
+        else if (n == "ball_holes_thumbs_one") ring = r;
+        else if (n == "ball_pin1" || n == "ball_pin2") {
             void *tr = Invoke(N.Comp_getTransform, r, nullptr, &ok);
             if (!ok || !tr) continue;
             auto it = sCbPinOwn.find(tr);
@@ -1603,49 +1682,34 @@ static void CbGripShow(void *go, bool ours) {
                 sCbPinOwn.erase(it);
                 sCbPinBacks++;
             }
-        } else if (n == "ball_holes_thumbs_one" && enabled) {   // (on again only if we turned it off)
-            size_t at = sCbThumbOff.size();
-            for (size_t k = 0; k < sCbThumbOff.size(); k++) if (sCbThumbOff[k].get() == r) at = k;
-            if (!noThumb && at == sCbThumbOff.size()) continue;   // the game's, as it should be
-            if (noThumb && at < sCbThumbOff.size()) {             // ours: still off? (the game may turn it on again)
-                if (!isOn || !InvokeBool(isOn, r, nullptr, false)) continue;
+        }
+    }
+    // the thumb: plug first; the insert goes off only with the plug there (never a see-through hole)
+    if (sphere) { if (!CbPlugShow(sphere, noThumb)) noThumb = false; }
+    else noThumb = false;
+    if (ring && enabled) {
+        size_t at = sCbThumbOff.size();
+        for (size_t k = 0; k < sCbThumbOff.size(); k++) if (sCbThumbOff[k].get() == ring) at = k;
+        if (noThumb) {
+            if (at == sCbThumbOff.size() || (isOn && InvokeBool(isOn, ring, nullptr, false))) {   // (the game may turn it on again)
                 bool off = false;
                 void *ea[] = { &off };
-                Invoke(enabled, r, ea, &ok);
-                continue;
+                Invoke(enabled, ring, ea, &ok);
+                if (at == sCbThumbOff.size()) { Ref k; k.set(ring); sCbThumbOff.push_back(k); }
             }
-            bool on = !noThumb;
+        } else if (at < sCbThumbOff.size()) {   // on again only if we turned it off
+            bool on = true;
             void *ea[] = { &on };
-            Invoke(enabled, r, ea, &ok);
-            if (!on) { Ref k; k.set(r); sCbThumbOff.push_back(k); }
-            else { sCbThumbOff[at].set(nullptr); sCbThumbOff.erase(sCbThumbOff.begin() + at); }
-        } else if ((n == "ball_holes" || n == "cut_holes") && getComp && mfGet && mfSet && tMeshFilter && N.GetGameObject) {
-            void *rgo = Invoke(N.GetGameObject, r, nullptr, &ok);
-            void *ga[] = { tMeshFilter };
-            void *mf = ok && rgo ? Invoke(getComp, rgo, ga, &ok) : nullptr;
-            if (!ok || !Alive(mf)) continue;
-            void *cur = Invoke(mfGet, mf, nullptr, &ok);
-            auto own = sCbMeshOwn.find(mf);
-            if (noThumb) {
-                if (own != sCbMeshOwn.end() && own->second.get() && cur != own->second.get()) continue;   // ours on it already
-                void *copy = CbThumblessMesh(cur);
-                if (!copy) continue;
-                void *sa[] = { copy };
-                Invoke(mfSet, mf, sa, &ok);
-                if (ok) { sCbMeshOwn[mf].set(cur); sCbThumbSwaps++; }
-            } else if (own != sCbMeshOwn.end()) {
-                void *back = own->second.get();
-                if (back) { void *sa[] = { back }; Invoke(mfSet, mf, sa, &ok); sCbThumbBacks++; }
-                own->second.set(nullptr);
-                sCbMeshOwn.erase(own);
-            }
+            Invoke(enabled, ring, ea, &ok);
+            sCbThumbOff[at].set(nullptr);
+            sCbThumbOff.erase(sCbThumbOff.begin() + at);
         }
     }
 }
 static void CbGripTick() {
     if (sFrame % 30 != 7) return;
     bool ours = sCbPresent && (sCbLive.pinMoved || sCbLive.noThumb);
-    if (sCbPinOwn.empty() && sCbMeshOwn.empty() && sCbThumbOff.empty() && !ours) return;   // nothing changed, nothing to change
+    if (sCbPinOwn.empty() && sCbPlugs.empty() && sCbThumbOff.empty() && !ours) return;   // nothing changed, nothing to change
     void *see = RgBallGo();
     void *cur = ReadStaticObj(N.inv_currentBall, N.InvHelper, "_currentBall");
     bool inHand = cur && N.item_itemId >= 0 && At<int>(cur, N.item_itemId) == CB_SHOP_BASE + sCbLive.id;
@@ -1671,22 +1735,32 @@ static void CbGripTick() {
         }
         sCbThumbOff.clear();
     }
-    if (!ours && sFrame % 600 == 7) {   // (left Practice: the rack's renderers are the game's again)
+    if (!ours && sFrame % 600 == 7) {   // (left Practice: the rack's renderers are the game's again; plugs hidden above)
         sCbPinOwn.clear();
-        for (auto &m : sCbMeshOwn) m.second.set(nullptr);
-        sCbMeshOwn.clear();
+        for (auto it = sCbPlugs.begin(); it != sCbPlugs.end();) {   // a plug whose ball the game destroyed went with it
+            if (!it->second.go.get()) { it->second.mat.set(nullptr); it = sCbPlugs.erase(it); } else ++it;
+        }
     }
 }
 
 // Copy debug info's line.
 static Str CustomBallsLine() {
+    // the drill of the ball in use (the library's: the one in the arsenal is only read again in Practice)
+    BPBallDrill dr;
+    for (int k = 0; k < 3; k++) dr.pin[k] = sCbLive.pin[k];
+    dr.noThumb = sCbLive.noThumb;
+    {
+        std::unique_lock<std::mutex> lk(sCbMx, std::try_to_lock);
+        if (lk.owns_lock()) if (const CbEntry *e = sCbActive ? CbFindLocked(sCbActive) : nullptr) if (e->drill.set) dr = e->drill;
+    }
     return Fmt("1.8.2 custom balls: in use %d (%s) %s, rack %s | added %d, taken out %d, left over %d, rack full %d, fails %d%s%s | "
                "put back after the game rebuilt its store %d, its inventory %d | in-game balls refused %d, store names %d, shine fixes %d | look: %s | "
-               "skin cache sets %d | drill: %s, saves %d, older balls given the default %d, pin turned %d / back %d, thumb copies %d, swapped %d / back %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
+               "skin cache sets %d | drill: %s, saves %d, older balls given the default %d, pin turned %d / back %d, thumb plugs made %d, on %d / off %d%s%s | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
                sCbLive.id, sCbLive.id ? sCbLive.spec.name.c_str() : "-", sCbPresent ? "in the arsenal" : "not in the arsenal",
                !sCbLive.rackChecked ? "not checked" : sCbLive.onRack ? "on it" : "full", sCbAdds, sCbRemovals, sCbLeftovers, sCbRackFulls,
                sCbFails, sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbStorePutBacks, sCbItemPutBacks, sCbRefused, (int)sCbStoreLive.size(), sCbShineFixes, sCbProbe.empty() ? "-" : sCbProbe.c_str(), sCbCacheSets,
-               Fmt("pin %.1f deg past the fingers%s", BPDrillPinPast(sCbLive.pin), sCbLive.noThumb ? ", no thumb hole" : "").c_str(),
-               sCbDrillSaves, sCbDrillFixes, sCbPinSets, sCbPinBacks, sCbThumbCuts, sCbThumbSwaps, sCbThumbBacks, gBF.realCore ? "on" : "off",
+               Fmt("pin %.1f deg past the fingers%s", BPDrillPinPast(dr.pin), dr.noThumb ? ", no thumb hole" : "").c_str(),
+               sCbDrillSaves, sCbDrillFixes, sCbPinSets, sCbPinBacks, sCbPlugsMade, sCbPlugsOn, sCbPlugsOff, *sCbPlugWhy ? ", last: " : "", sCbPlugWhy,
+               gBF.realCore ? "on" : "off",
                sCbCoreLine.c_str(), (int)sCbCoreOrig.size(), sCbCoreWrites, sCbTensorSets);
 }

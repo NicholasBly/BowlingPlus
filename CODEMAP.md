@@ -322,8 +322,9 @@ the game, what it undoes.
   `BFBallDrillSave` (the sheet, the numbers; the game reloads the look) and `BFBallDrillClose`; iOS `BFShowDrill`
   (OilUI.mm, the menu's look), Android `Menu.drill`. `CbGripTick` (twice a second, `CbGripShow` on each ball): under
   the renderer in your hand and our rack slot, the game's pin meshes (`ball_pin1` / `ball_pin2`) turned to our pin, and
-  with no thumb hole its ring (`ball_holes_thumbs_one`) off and copies of `ball_holes` / `cut_holes` without the thumb's
-  triangles swapped in (`CbThumblessMesh`); all put back when the hand's renderer shows another ball.
+  with no thumb hole a plug over the thumb (`CbPlugShow`: our own mesh, `CbPlugMesh` from `BPThumbPlug`, with a copy of
+  the ball's material drawn before the game's hole mask) and the thumb's insert (`ball_holes_thumbs_one`) off, only
+  with the plug there; all put back when the hand's renderer shows another ball.
 - **Arsenal**: `ArsenalTick` filters and orders the Arsenal list (`BFSetArsenalQuery`, `BFArsenalLine`).
 - **Startup and network**: `TutorialTick` (`BFRequestSkipTutorial`, `BFMenuSetSkipTutorialVisible`),
   `StuckTick`, `SpinnerTick`, `DiagTick`; `BFDnsHookStart` / `BFDnsHookSlots`; `BFNetMonitorStart`, `BFNetTest`;
@@ -647,7 +648,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SetCDM(void *rb, int mode)` | - |
 | `static void *BallBody()` | - |
 
-#### `src/shared/CustomBalls.inc` (80)
+#### `src/shared/CustomBalls.inc` (81)
 
 | Function | What it does |
 |---|---|
@@ -727,7 +728,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `Str BFBallTestStoreRebuild(int holdSeconds)` | - |
 | `static void CustomBallsTick()` | Every frame: the ball in use into the game in Practice, out of it otherwise; its look; Real core. |
 | `static void CbProbeTick()` | - |
-| `static void *CbThumblessMesh(void *mesh)` | A copy of a hole mesh without the thumb hole's triangles (folded to a point: they draw nothing): those with a corner towards the thumb (y... |
+| `static void *CbPlugMesh()` | The plug's mesh, made once |
+| `static bool CbPlugShow(void *sphere, bool on)` | The plug under a sphere renderer, made if it isn't there, shown or hidden; its material kept a copy of the sphere's (our sheet, its offse... |
 | `static void CbGripShow(void *go, bool ours)` | Our drill on one ball's renderers (ours: the drill's pin and thumb), or the game's own back (not ours). |
 | `static void CbGripTick()` | - |
 | `static Str CustomBallsLine()` | Copy debug info's line. |
@@ -1266,7 +1268,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline const char *BPCoverName(int cover)` | - |
 | `inline const char *BPCoverHow(int how)` | - |
 
-#### `src/BallDrill.h` (24)
+#### `src/BallDrill.h` (26)
 
 | Function | What it does |
 |---|---|
@@ -1276,6 +1278,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline void BPGripFinger(int i, float o[3])` | The grip as the game draws it (the meshes' parts, measured): the two finger holes, their middle, the thumb hole, and the pin for a layout. |
 | `inline void BPGripFingersMid(float o[3])` | - |
 | `inline void BPGripThumb(float o[3])` | - |
+| `inline void BPBallUVOn(const float d[3], int side, float &u, float &v)` | Where a direction (OBJ frame, unit) is on one chosen disc of the sheet (side 0: x < 0's, 1: x > 0's; a direction just past the equator la... |
+| `inline void BPThumbPlug(BPPlugMesh &m)` | The plug: rings out to 15 degrees round the thumb (its mask is within 11) at radius 0.1082 (the ball's surface is 0.108, the thumb insert... |
 | `inline void BPGripPin(int layout, float o[3])` | pin down: the game's own pin, (0, 0, 1), about 11 degrees from the fingers' middle on the thumb's side; pin up: as far the other way, 24... |
 | `inline void BPDrillDefault(BPBallDrill &d)` | Every custom ball's starting place: its photo's front (the logo) just above the finger holes, away from the thumb (50 degrees from the pi... |
 | `inline void BPDrillPinPreset(BPBallDrill &d, int layout)` | The pin put at a layout's spot (pin down: the game's own; pin up: past the fingers). |

@@ -1004,7 +1004,14 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   thumb's and nothing of the fingers' or the pin's. `ball_holes_thumbs` (the finger inserts, 396 vertices) has none
   there; `ball_holes_thumbs_one` (198) is the thumb's insert alone; `ball_pin1` / `ball_pin2` sit at 0.107 to 0.108
   from the centre, toward (0, 0, 1). Whether the phone can read their vertices (`m_IsReadable`) wasn't read (the
-  script asked the wrong object); the emulator trial's drill line says whether a copy was cut.
+  script asked the wrong object).
+- **[emulator run 49184980803 + device, December 2026] The phone can't copy or cut the hole meshes**: 2.0.1's first
+  build (fold the thumb's triangles in copies of `ball_holes` / `cut_holes`) made no copy on the emulator (debug info:
+  `thumb copies 0, swapped 0` with the drill saved with no thumb hole), and on an iPhone the ball in hand showed the
+  thumb as a hole through the ball to the lane: the thumb's insert had been turned off while the mask stayed. So the
+  sphere `bowling_ball` (a whole sphere, 580 vertices at 0.108) is kept from drawing over the holes by something drawn
+  before it that's still there with the insert off and the bottoms either way: `cut_holes` (queue 1999, out to 0.1099,
+  beyond the sphere) is the mask. 2.0.1 covers the thumb with a plug of its own drawn before it (queue 1997).
 - **[files, 1.907] The 3D ball's material**: every renderer drawing the mesh `bowling_ball` uses `cmyk_2_cubemaped`,
   shader **Legacy Shaders/Reflective/Diffuse** (`_Color` white, `_ReflectColor` (0.25, 0.25, 0.25), a `_Cube`), one
   `ball8_tex_dif_M` (Mobile/Diffuse 2040) and one `cmyk_2` (Mobile/Diffuse). In Reflective/Diffuse the cubemap's
