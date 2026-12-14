@@ -58,6 +58,207 @@
 }
 },
 {
+"id": "202612141406-8e92f6f",
+"branch": "main",
+"date": "2026-12-14T14:06:02-05:00",
+"before": "5d1f429b167e3ffb89de8cdb0c7a27038d6e97a6",
+"after": "8e92f6fdafdd23acc6a1a8993ef15c08522fc059",
+"commits": [
+{
+"sha": "131a0a8f531343813eb7490414ba76097b0a63b7",
+"subject": "Ball pipeline: probe prints a page as the parser reads it, and pictures"
+},
+{
+"sha": "b043f0660e1944c480a2229704344f85601b63e2",
+"subject": "Ball pipeline: Motiv's raw pages"
+},
+{
+"sha": "3f42a600431b8a1266db4a7b40db12713cd4ad65",
+"subject": "Ball pipeline: Motiv's ball index and product images"
+},
+{
+"sha": "a7a5b7522e5fcab99f858ca4c3a96af49ad21147",
+"subject": "Ball pipeline: Motiv's category pages"
+},
+{
+"sha": "a78d55f64f4a60ed1cf8e6a3c0891b5ff43551cc",
+"subject": "Ball pipeline: Motiv's product lists"
+},
+{
+"sha": "b033b88236501a1bec22f31b0a343e33e479fc31",
+"subject": "Ball catalog: Motiv's balls (its own site's categories, retired included)"
+},
+{
+"sha": "f9527c526d44d06bd1ba475ae775df8fbf4c8fdd",
+"subject": "Ready-made balls: Motiv Venom Shock and Storm Lucid (four photos of its sides), Motiv in Find a ball"
+},
+{
+"sha": "7167fb7ec05e7564228f6eaedfe6281f2ff49c12",
+"subject": "Ball pipeline: where Hammer's Zero Mercy pages went"
+},
+{
+"sha": "c6ce7ce81d9c6c8b1f70cc16474174d038e3d88b",
+"subject": "Ready-made balls dropdown: Venom Shock keeps its marbling, bold logos shown once; emulator imports both"
+},
+{
+"sha": "7e8152fd7151453dc74f8030b2c90842c3a994b1",
+"subject": "Ready-made balls: a pick list (the dropdown didn't open); Venom Shock's pale arch on its back"
+},
+{
+"sha": "c949ba97e6b15798360da275cba432fc54f1bd9a",
+"subject": "Ball pipeline: Venom Shock's other photos (research)"
+},
+{
+"sha": "7b96fe96a121949bf16920e35272b9432a78b17c",
+"subject": "Menu pop-ups in the menu's look; Venom Shock from its front and back, its pattern all round; emulator: background and checks"
+},
+{
+"sha": "16416f2371f47018c99ba36a1e8c1b319401e3dd",
+"subject": "AGENTS.md: the game replaces its own data (2.0.1's freeze); Android pop-ups dim the menu behind them more"
+},
+{
+"sha": "d3b6e692021e0685e8994c5ef3e8868a03c3f940",
+"subject": "Emulator trial: back into Practice after the background, honest checks (a ball in the hand before each throw), expectbp"
+},
+{
+"sha": "831e4c03a583225bb790f22edb7b237006ac2ab1",
+"subject": "Emulator trial: a ball-in-hand check that can't match by mistake; notes on what the checks found"
+},
+{
+"sha": "87a0d31e9cb2f389d93cc5be48aa13a191075f78",
+"subject": "Research: the 3D ball's finger holes, and the game's balls' pins and logos against them (ball_holes.py)"
+},
+{
+"sha": "41701ec57d445690e1a3e11db8f9678b81fcc658",
+"subject": "Notes: the 3D ball's finger holes and pin are meshes of their own, pin down at +z (research)"
+},
+{
+"sha": "cfd34ca130685f89a303b575055ca767530540c6",
+"subject": "Drill a custom ball: its design under the game's finger holes and pin, pin down or pin up"
+},
+{
+"sha": "4ac64c16aa2625f72a6256aef0e0fb61d1b876b1",
+"subject": "Drill screen: the other side under the grip's picture (side by side it was squeezed on a narrow phone); emulator: a generic arsenal check, the after-background throw noted"
+},
+{
+"sha": "914aa97497758dc0e90ac6d40a8053cf51501769",
+"subject": "Drill: move the pin anywhere, no thumb hole; spinning preview, Android gaps, oil buttons over the menu"
+},
+{
+"sha": "caf41fcca0661996f68caa2cc847b6c23f6024ad",
+"subject": "Drill: re-check the pin and thumb ring each time; rack research in the notes"
+},
+{
+"sha": "3f2622b1f1383563e78c3e62541cecf52ae5583c",
+"subject": "No thumb hole: plug the thumb instead of cutting the game's meshes (see-through hole fix)"
+},
+{
+"sha": "af2047cd141c1b4c337195d43c4225dca517aa60",
+"subject": "Thumb plug: use the Unity methods the game kept (none was made on the emulator)"
+},
+{
+"sha": "bb0db52a097bde63f6c7b8a0831b56bfc9d18196",
+"subject": "Drill: the pin and thumb on every ball the game draws with our sheet (replays too)"
+},
+{
+"sha": "4c41088c925cdab1552be951595742de5c4a79c7",
+"subject": "Design: rack presets, several custom balls at once, drilling in the release window"
+},
+{
+"sha": "22d57314fd0257e51d37cba56dc31de7c84cac4b",
+"subject": "Plan: rack presets, several custom balls, release window buttons"
+},
+{
+"sha": "590c50c9e0f28a79b8f0243f688f977fed16bdcd",
+"subject": "Rack presets: the pure logic and its tests"
+},
+{
+"sha": "a9daadc2ae25c0e375bb1df760e3e933a88bda1b",
+"subject": "Custom balls: several in the game at once (a list of live balls)"
+},
+{
+"sha": "4b10b9282d6c6276a443183966096be506c3f759",
+"subject": "Rack presets: the engine in the game (Practice only, no server requests)"
+},
+{
+"sha": "9bb082b098e529a3a0806fe07bcb8ae502ef39d7",
+"subject": "Menu: a Racks card, a picker, and Drill / RG / diff on every custom ball"
+},
+{
+"sha": "e23aa181c22200216050b1c6f64211d814c6a9ea",
+"subject": "Rack presets: the bar and the dial at the rack (iOS and Android)"
+},
+{
+"sha": "8e9b515474967f73675587b9005be64e6e3ec328",
+"subject": "Release window: Drill and RG / diff inside the game's Set up release window"
+},
+{
+"sha": "5f0edfd79a796fc098b8aca86d6f9d071553aacf",
+"subject": "Rack presets: docs and the emulator trial's steps"
+},
+{
+"sha": "36bd7f7f05cc78fc9f750bacc466aa40f61cea88",
+"subject": "Rack presets review fixes: put back only what BowlingPlus set; search for the release window less"
+},
+{
+"sha": "df34fd8d4176af86e0490e9565e5b6f682bb5a8d",
+"subject": "Emulator trial: press the ball in use's Drill button; say what debug info had when a check fails"
+},
+{
+"sha": "cbee2a0b24f7ec8f2007999a3b47fb40029e325e",
+"subject": "2.0.1: grit (surface) for custom balls, Lucid's shine, rack dial behind the Quick bar's RACKS, held ball first in the menu, release window fallback buttons"
+},
+{
+"sha": "570ee5cfd055a1d2c628a94eebd4ce65297e1649",
+"subject": "2.0.1: release window copies: not retried 4x a second after a failure; its shown counter under its lock"
+},
+{
+"sha": "94d73e6f481a888b5dd2f22dc9d8bffab19bf5d2",
+"subject": "Emulator trial: the held-ball menu check after the background (the guest account has no ball in the hand before it)"
+},
+{
+"sha": "e2a932aa6052fae68b51d18f22dfd4ae338680d6",
+"subject": "2.0.1: rack dial not on the home screen; release window found by class name (iOS FindClass misses it); the build's commit in debug info and the menu"
+},
+{
+"sha": "1762c4826ec568fbac735be502a1c2d530b42c8b",
+"subject": "2.0.1: tidier Custom balls menu (folded list, Add to / Remove from rack, Ball mods), Ball mods screen with RG and Delete, one release window button, rack Edit menu, shorter hints"
+},
+{
+"sha": "8e92f6fdafdd23acc6a1a8993ef15c08522fc059",
+"subject": "Merge pull request #13 from NicholasBly/test"
+}
+],
+"badges": {
+"arsenal-order": 38,
+"real-core": 4,
+"keep-my-board": 2,
+"camera-stays-at-the-line": 2,
+"skip-the-pinsetter": 2,
+"quick-bar": 4,
+"tuck-it-away": 3,
+"realistic-oil": 9,
+"wear-speed": 38,
+"don-t-re-oil": 2,
+"re-oil-the-lane": 37,
+"oil-rings-on-the-ball": 6,
+"ball-type": 38,
+"match-up-skins": 3,
+"alley-background": 2,
+"copy-debug-info": 19,
+"copy-log": 2,
+"run-connection-test": 11,
+"back-up-my-data": 6
+},
+"summary": {
+"files": 61,
+"added": 10071,
+"removed": 2586,
+"features": 19,
+"other": 166
+}
+},
+{
 "id": "202612140754-94d73e6",
 "branch": "test",
 "date": "2026-12-14T07:54:00Z",
