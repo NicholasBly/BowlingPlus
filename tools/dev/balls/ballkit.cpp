@@ -8,7 +8,12 @@
 //   ballkit lines PAGEFILE           a Shopify product's description as the parser sees it, line by line
 //   ballkit ingame BRAND NAME [URL]  the game's store name for that ball if the game has it (the phone refuses it), else
 //                                    nothing (exit 1)
-//   ballkit build DIR                DIR/photo.rgba and DIR/frame_NN.rgba (any present) into what the phone would make:
+//   ballkit views URL                a ready-made ball's own photos (any link: Venom Shock's front and back), as JSON
+//   ballkit readymade URL            a ready-made ball that carries its own numbers (src/BallReadyMade.h), as the phone
+//                                    reads it: the parse's JSON, plus views (its photos of its sides: url and where the
+//                                    ball is); exit 1 for any other link
+//   ballkit build DIR                DIR/photo.rgba and DIR/frame_NN.rgba (any present) into what the phone would make
+//                                    (with DIR/views.json and view_NN.rgba: a ready-made ball's sides, stitched):
 //                                    sheet.png (the game's 512 sheet), icon.png, views.png (the ball from 8 sides, the
 //                                    top and the bottom), camera.png (each 5th frame next to the sheet seen through
 //                                    the turntable's fitted camera: the marks should sit in the same places); prints
@@ -19,6 +24,7 @@
 //
 // Build: g++ -std=c++17 -O2 -Isrc src/Platform.cpp tools/dev/balls/ballkit.cpp -o ballkit
 #include "BallImport.h"
+#include "BallReadyMade.h"
 #include "BallStoreNames.h"
 #include "BallTexture.h"
 #include "TinyPng.h"
@@ -105,19 +111,50 @@ static std::vector<std::pair<int, BPImage>> Frames(const std::string &dir, int &
     return out;
 }
 
+// A ready-made ball's sides (DIR/views.json: the readymade command's views; DIR/view_NN.rgba: the photos that came).
+static std::vector<BPBallView> Views(const std::string &dir, int &came) {
+    std::vector<BPBallView> out;
+    came = 0;
+    std::string t = ReadText((dir + "/views.json").c_str());
+    if (t.empty()) return out;
+    bool ok = false;
+    Json j = Json::Parse(t, &ok);
+    for (const Json &e : j.items()) {
+        BPBallView v;
+        v.cx = e["cx"].f(); v.cy = e["cy"].f(); v.r = e["r"].f(); v.yaw = e["yaw"].f(); v.pitch = e["pitch"].f(); v.roll = e["roll"].f();
+        if (e["dist"].f() > 1.5f) v.dist = e["dist"].f();
+        for (const Json &m : e["erase"].items()) v.erase.push_back({ m[0].f(), m[1].f(), m[2].f() });
+        char nm[32];
+        snprintf(nm, sizeof nm, "/view_%02d.rgba", (int)out.size());
+        if (ReadRgba(dir + nm, v.photo)) came++;
+        out.push_back(v);
+    }
+    return out;
+}
+
 static int Build(const std::string &dir) {
     BPImage photo;
     bool havePhoto = ReadRgba(dir + "/photo.rgba", photo);
+    int viewsCame = 0;
+    std::vector<BPBallView> sides = Views(dir, viewsCame);
+    bool fromViews = viewsCame >= 2;   // as BFBallBuild
     int count = 0;
     std::vector<std::pair<int, BPImage>> raw = Frames(dir, count);
     BPBallTurntable T;
     for (auto &f : raw) BPTurntableAdd(T, f.second, f.first, count);
-    bool turn = count > 0 && (int)T.frames.size() >= count * 9 / 10;   // as BFBallBuild
+    bool turn = !fromViews && count > 0 && (int)T.frames.size() >= count * 9 / 10;   // as BFBallBuild
     float fitErr = turn ? BPTurntableFit(T) : -1;
     BPBallLook look;
-    bool lookOk = havePhoto && BPBallLookFrom(photo, look);
-    if (!turn && !lookOk) { printf("{\"ok\": false, \"error\": \"no turntable and the ball wasn't found in the photo\"}\n"); return 1; }
-    BPImage sheet = turn ? BPBallSheetFromTurntable(T, kFront, kUp, false) : BPBallSheet(look, kFront, kUp, false);
+    std::string sjp = ReadText((dir + "/spec.json").c_str());
+    bool okjp = false;
+    bool pattern = !sjp.empty() && BPReadyMadePattern(Json::Parse(sjp, &okjp)["url"].str());
+    bool frontBack = pattern && BPBallLookFrontBack(sides, look);   // as BFBallBuild: Venom Shock's front and back
+    if (frontBack) { fromViews = false; turn = false; }
+    bool lookOk = frontBack || (havePhoto && BPBallLookFrom(photo, look));
+    if (lookOk && !frontBack && look.solid && pattern) BPBallLookFaint(photo, look);   // as BFBallBuild: its faint pattern kept
+    if (!turn && !lookOk && !fromViews) { printf("{\"ok\": false, \"error\": \"no turntable and the ball wasn't found in the photo\"}\n"); return 1; }
+    BPImage sheet = fromViews ? BPBallSheetFromViews(sides, kFront, kUp, false)
+                  : turn ? BPBallSheetFromTurntable(T, kFront, kUp, false) : BPBallSheet(look, kFront, kUp, false);
     {   // the shine from the finish, as BFBallBuild does (spec.json from fetch_ball.py: the page as read)
         std::string sj = ReadText((dir + "/spec.json").c_str());
         if (!sj.empty()) { bool okj = false; BPSheetSetShine(sheet, BPBallShine(BPBallSpecFrom(Json::Parse(sj, &okj)))); }
@@ -169,8 +206,9 @@ static int Build(const std::string &dir) {
         WritePng(dir + "/camera.png", cam);
     }
 
-    printf("{\"ok\": true, \"made_from\": \"%s\", \"frames\": %d, \"frames_used\": %d, \"solid\": %s, \"camera\": {\"dist\": %.2f, \"height_deg\": %.1f, \"scale\": %.3f, \"frames_apart\": %.2f}}\n",
-           turn ? "turntable" : lookOk && look.solid ? "photo (one colour)" : "photo (pattern)", count, (int)T.frames.size(),
+    printf("{\"ok\": true, \"made_from\": \"%s\", \"views\": %d, \"frames\": %d, \"frames_used\": %d, \"solid\": %s, \"camera\": {\"dist\": %.2f, \"height_deg\": %.1f, \"scale\": %.3f, \"frames_apart\": %.2f}}\n",
+           fromViews ? "photos of its sides" : frontBack ? "photos of its front and back (pattern)" : turn ? "turntable" : lookOk && look.solid ? "photo (one colour)" : "photo (pattern)",
+           fromViews || frontBack ? viewsCame : 0, count, (int)T.frames.size(),
            !turn && look.solid ? "true" : "false", T.cam.dist, T.cam.elev * 57.29578f, T.cam.scale, fitErr);
     return 0;
 }
@@ -322,6 +360,47 @@ int main(int argc, char **argv) {
         Str m = BPBallInGame(b, BPStoreBallNames());
         if (!m.empty()) printf("%s\n", m.c_str());
         return m.empty() ? 1 : 0;
+    }
+    if (cmd == "views" && argc == 3) {   // a ready-made ball's own photos for any link (its page read or not): as the readymade command's "views"
+        std::vector<BPBallView> vs;
+        Json fj = Json::Obj();
+        if (!BPReadyMadeViewsInto(argv[2], fj, vs)) { printf("[]\n"); return 0; }
+        Json a = Json::Arr();
+        for (size_t i = 0; i < vs.size(); i++) {
+            Json v = Json::Obj();
+            v.set("url", fj["frameUrls"].items()[i].str()); v.set("cx", vs[i].cx); v.set("cy", vs[i].cy); v.set("r", vs[i].r);
+            v.set("yaw", vs[i].yaw); v.set("pitch", vs[i].pitch); v.set("roll", vs[i].roll); v.set("dist", vs[i].dist);
+            a.push(v);
+        }
+        printf("%s\n", a.Dump().c_str());
+        return 0;
+    }
+    if (cmd == "readymade" && argc == 3) {   // a ready-made ball with its own numbers: the parse's JSON and its photos
+        const BPReadyMade *r = BPReadyMadeFor(argv[2]);
+        BPBallSpec s;
+        if (!r || !BPReadyMadeSpec(*r, s)) return 1;
+        std::vector<Str> urls;
+        std::vector<BPBallView> vs = BPReadyMadeViews(*r, urls);
+        Json j = BPBallSpecJson(s);
+        BPBallGame g = BPBallMap(s);
+        j.set("ok", Json::Bool_(true));
+        j.set("error", "");
+        j.set("hook", g.hook); j.set("length", g.length); j.set("power", g.power); j.set("polishing", g.polishing);
+        j.set("hookRaw", g.hookRaw); j.set("lengthRaw", g.lengthRaw);
+        j.set("cover", BPCoverName(g.cover));
+        Json a = Json::Arr();
+        for (size_t i = 0; i < vs.size(); i++) {
+            Json v = Json::Obj();
+            v.set("url", urls[i]); v.set("cx", vs[i].cx); v.set("cy", vs[i].cy); v.set("r", vs[i].r);
+            v.set("yaw", vs[i].yaw); v.set("pitch", vs[i].pitch); v.set("roll", vs[i].roll); v.set("dist", vs[i].dist);
+            Json er = Json::Arr();
+            for (auto &e : vs[i].erase) { Json m = Json::Arr(); m.push(Json::Num_(e[0])); m.push(Json::Num_(e[1])); m.push(Json::Num_(e[2])); er.push(m); }
+            v.set("erase", er);
+            a.push(v);
+        }
+        j.set("views", a);
+        printf("%s\n", j.Dump().c_str());
+        return 0;
     }
     if (cmd == "build" && argc == 3) return Build(argv[2]);
     if (cmd == "fit" && argc == 3) return Fit(argv[2]);

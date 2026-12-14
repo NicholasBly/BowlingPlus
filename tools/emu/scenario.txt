@@ -13,6 +13,13 @@
 #   launch                    start the game
 #   waitui <text> <s>         wait for a button (name or label, a grep pattern: \| for or)
 #   when <text> <step...>     the step only if the last bp answer has the text; unless: only if it doesn't
+#   background <s>            the game to the background (Home) for <s> s, then back (a player switching apps)
+#   nolog <text> <s> [what]   a check: no new <text> in the game's log for <s> s (e.g. getCenterMass: a ball stuck)
+#   expect <text> <what...>   a check: the last bp answer has <text>
+#   expectbp <text> <s> <what...>  a check: Copy debug info has <text> within <s> s (asked every 10 s; one ask can time out)
+#   (checks print "===== CHECK ok|FAIL", a failed one is also a warning on the run's page; all listed at the end)
+#   bp press <text>           presses BowlingPlus's own button (menu, panels) whose text has <text>
+#   bp show <text>            scrolls the menu to the first text that has <text> (for a shot of it)
 
 # Before it starts: the tutorial marked done (what the game's own SkipTutorial saves: TutorialComplete, and the game
 # mode out of the tutorial's 5), so it should start past the tutorial's lane.
@@ -54,6 +61,21 @@ shot after-close 640
 bp menu 0
 sleep 4
 shot menu-play 640
+# 2.0.1: the menu's pop-ups in the menu's own look (not the system's dialogs): Ready-made balls, Find a ball, a
+# maker's list with its box; each closed by its Cancel
+bp press Ready-made balls
+sleep 3
+shot popup-ready-made 640
+expect pressed the Ready-made balls button is on the menu
+bp press Cancel
+bp press Find a ball
+sleep 3
+shot popup-find-a-ball 640
+bp press Motiv
+sleep 4
+shot popup-motiv-balls 640
+expect pressed the Find a ball list has Motiv
+bp press Cancel
 bp menu close
 bp menu 3
 sleep 4
@@ -74,6 +96,43 @@ bp storeBalls
 # grey circle on the top or bottom).
 bp importBall https://hammerbowling.com/products/zero-mercy-solid
 bp importBall https://hammerbowling.com/products/zero-mercy-tour
+# 2.0.1 ready-made: Motiv Venom Shock (Motiv's own page: the 15 lb line; its look from bowling.com's photos of its
+# front and back, the log's "look: pattern, photos of its front and back": VENOM on the front, MOTIV on the back) and Storm Lucid by name (the built-in list gives bowlingball.com's link, a ready-made ball
+# with its own numbers: no page, its four side photos stitched; the log's "look: 4 photos of its sides (of 4)"). On
+# the trial's machine Hammer's store answers 403 (it blocks cloud machines), so the Zero Mercys above don't come and
+# these two take ids 1 and 2, as they did.
+bp importBall https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html
+bp ballPreview
+# 2.0.1: the drill screen (the ball in use): the grip and the other side, pin down, then pin up; saved, the preview
+# shows the game's holes and pin on it (its logo just above the fingers)
+bp menu 0
+sleep 4
+bp press Ball mods (
+sleep 3
+shot drill-pin-down 640
+expect pressed the Ball mods button is on the ball in use (2.0.1: "Ball mods (": every ball in the list has its own "Ball mods...")
+bp press Pin up
+sleep 2
+shot drill-pin-up 640
+bp press Save
+sleep 2
+# the custom balls section with a ball in use; Your balls folded, then opened (2.0.1: two buttons a ball)
+bp show Your balls
+sleep 2
+shot custom-balls-section 640
+bp press Your balls
+sleep 2
+expect pressed Your balls opens
+bp show Remove from rack
+sleep 2
+expect shown the ball in use says Remove from rack
+shot custom-balls-buttons 640
+bp menu close
+expectbp drill:.pin.[0-9][0-9.]*.deg.past.the.fingers,.saves.1 120 the drill was saved pin up: the pin past the fingers (debug info)
+bp ballPreview
+bp importBall Storm Lucid
+bp ballPreview
+bp log
 bp importBall https://www.stormbowling.com/storm-pitch-black-bowling-ball
 bp importBall https://www.stormbowling.com/storm-ion-max-pearl-bowling-ball
 bp ballPreview
@@ -105,14 +164,60 @@ bp ballList
 bp ballSelect 2
 sleep 30
 bp debug
+# 2.0.1: the ball in use drilled pin up with no thumb hole (two-handed): in Practice after the background, the ball in
+# your hand has the game's pin turned to ours and its thumb hole cut (checked there)
+bp menu 0
+sleep 4
+bp press Ball mods (
+sleep 3
+bp press No thumb hole
+sleep 2
+bp press Pin up
+sleep 2
+shot drill-no-thumb 640
+# 2.0.1: its surface (grit) changed on the drill screen: 1000 grit, saved with the drill
+bp press Surface
+sleep 2
+shot drill-surface-list 640
+bp press 1000 grit
+sleep 2
+shot drill-surface 640
+bp press Save
+sleep 2
+bp menu close
+expectbp drill:.pin.[0-9][0-9.]*.deg.past.the.fingers,.no.thumb.hole,.saves.2 120 the drill was saved pin up with no thumb hole (debug info)
+expectbp surface.1000.grit 60 the surface was saved: 1000 grit (debug info)
+expectbp thumb.plugs.made.[1-9][0-9]*,.on 120 the rack's ball got its thumb plug (no thumb hole)
 
 # Found: offline (the game can't reach its server from here: debug info's offline=1) a new guest account has no ball
-# (keep board's `ball -1`), so the ball on the rack can't be picked and there's no throw yet.
+# (keep board's `ball -1`), so the ball on the rack can't be picked and there's no throw yet. (December 2026: still
+# `ball -1` through the whole run, so none of the throws below has happened; the checks before them say so. After the
+# background the game reconnects, and back in Practice the rack's ball does come to the hand: run 49138176365 held
+# our ball, 900002, threw it and scored 9.)
 # The rack (loc 1), seen from above. The game's first-time tutorial still runs here on a new account (a hand points at
 # the green ball, then Jason's bubble), even with TutorialComplete saved: its own "Tap to continue" (PopupClick), then
 # closeTutorial, then the ball (a 3D ball: tapped, not a button) and a throw.
 sleep 25
 shot rack 640
+# 2.0.1: rack presets (Practice, at the rack): the rack as it is saved, a second with two custom balls, that one put on
+# (both custom balls in the game at once; the bar and the dial photographed), then back to your rack (the game's own
+# flags put back)
+bp rackSaveCurrent Game balls
+bp rackSet -1 {"name":"Custom balls","balls":[{"kind":"custom","id":1},{"kind":"custom","id":2}]}
+bp rackList
+bp rackSelect 2
+expectbp rack.presets:.2.saved,.on:.Custom.balls 60 the Custom balls rack is on (debug info)
+expectbp live.2.*,.2.in.the.game 180 two custom balls are in the game at once
+sleep 3
+shot rack-quickbar 640
+# 2.0.1: the dial is off until the Quick bar's RACKS turns it on (at the rack only)
+bp press RACKS
+expect pressed the Quick bar's RACKS button is there at the rack
+expectbp overlay.on 30 the dial is on (debug info)
+sleep 3
+shot rack-dial 640
+bp rackSelect 0
+expectbp on:.your.rack.*put.back.[1-9] 90 back to your rack: the game's own flags put back
 bp tutorial state
 bp tutorial popup
 sleep 6
@@ -180,10 +285,51 @@ sleep 4
 shot store-put-back 640
 sleep 12
 shot store-put-back-16s 640
+expectbp keep.board.*|.ball.[0-9][0-9]*.(spots 60 a ball is in the hand for the throw after the store's rebuild (else no throw happens and the next check means nothing)
 swipe 120 430 120 150 350 throw-after-put-back
-sleep 3
-shot after-put-back-3s 640
+nolog getCenterMass 12 the custom ball rolls once it's put back in the store (no getCenterMass errors)
+shot after-put-back-12s 640
+expectbp its.store.[1-9] 240 debug info counts the put-back
+
+# 2.0.1's lesson (the freeze came from what the game does coming back from the background, which this trial had never
+# done): the game in the background for 45 s and back. Here it doesn't carry on where it was: it reloads to its main
+# screen, reconnects (offline=0) and rebuilds its store (seen December 2026), and BowlingPlus takes the custom ball out
+# of the arsenal while it's out of Practice. So back into Practice as at the start, the custom ball from the rack's
+# second slot (put back in), and thrown: it must roll. Each step checked, so a throw that never happened can't pass.
+sleep 15
+background 45
+sleep 20
+shot after-background 640
+waitui Practice\|BtnApply 150
+when Practice bp click Practice
+waitui Continue\|BtnApply 60
+unless BtnApply bp click Continue
+waitui BtnApply 120
+bp click Apply
+sleep 20
+bp click Close
+sleep 15
+shot back-in-practice 640
+expectbp mode=0.*loc=1 240 the game is back in Practice, at the rack, after the background
+expectbp custom.balls:.in.use.[1-9][0-9]*.(.*).in.the.arsenal 240 the custom ball is back in the arsenal after the background
+tap 105 265 custom-ball-after-background
+sleep 20
+shot custom-ball-after-background 640
+expectbp pin.turned.[1-9][0-9]*./.back.[0-9]*,.thumb.plugs.made.[1-9] 60 our ball has our pin and its thumb plugged (no thumb hole; the rack's ball at least: the hand's needs a ball in it)
+shot thumb-plug 640
+expectbp keep.board.*|.ball.[0-9][0-9]*.(spots 60 a ball is in the hand for the throw after the background (else no throw happens and the next check means nothing)
+# 2.0.1: the menu shows the custom ball in your hand first (its spinning preview and drill). Here, after the
+# background: before it the trial's guest account has no ball in the hand (debug info's ball -1; run 49232110967)
+expectbp in.your.hand.[1-9] 30 the custom ball in the hand is known (debug info)
+bp menu 0
 sleep 4
-shot after-put-back-7s 640
-bp debug
+bp show in your hand
+expect shown the menu marks the ball in your hand
+shot menu-held-ball 640
+bp menu close
+sleep 3
+swipe 120 430 120 150 350 throw-after-background
+nolog getCenterMass 12 the custom ball rolls after the game came back from the background
+sleep 2
+shot after-background-throw-14s 640
 

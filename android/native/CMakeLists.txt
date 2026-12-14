@@ -33,3 +33,8 @@ target_compile_options(main PRIVATE
 target_link_options(main PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
 
 target_link_libraries(main log android)
+
+# the build's commit for debug info's first line (android/build.sh passes -DBP_BUILD=...): which test build is running
+if(BP_BUILD)
+  target_compile_definitions(main PRIVATE BP_BUILD_C="${BP_BUILD}")
+endif()

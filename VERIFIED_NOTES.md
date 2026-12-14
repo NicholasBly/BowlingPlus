@@ -445,6 +445,32 @@ Read in the Android build (`libil2cpp.so` + 1.907 metadata v31, method addresses
 
 ## 8. Arsenal list [files]
 
+- **[files, December 2026: research runs 49185076601, 49185860404, 49186271960] The ball rack is the owned balls with
+  `isEquip`.** `mdl_Item` (`base_ide` 0x10, `item_id` 0x14, `item_count` 0x18, `user_item_id` 0x1C, `item_type` 0x20,
+  **`isEquip` 0x24**). `InventaryData.InitBallsOnReturner` takes `ItemHolder.GetCastedItemsOfType<mdl_Item_Ball>`,
+  keeps those with `isEquip` (`ldrb [x, #0x24]`) in a `Dictionary<int, ...>`, compares its keys with the rack's
+  (`HashSet.SetEquals`) and, when they differ, rebuilds the rack: each ball's renderer `SetActive`, placed,
+  `BallOnReturnerInfo.SetBallID`, `LoadDLCContentTexture.loadTextureForItem`, `BallDescription.colorFingers`, the
+  Rigidbody's mass. How many fit: `InventoryHelper.GetAvailableRackspotSlotCount()` (a `Client.Core.Constants` base
+  plus the owned `mdl_Item_RackSpot` items; the Arsenal greys out the rest, `SetupLockedSlots`). The Arsenal's drag onto
+  the rack (`ArsenalBallManager.HandleDragHandlerEndDrag`) calls **`ItemManager.EquipItem(int invId)`** or
+  **`PullOffItem(int invId)`** (static), then sets `isEquip` (`strb [x, #0x24]`) and re-sorts; `EquipItem` checks
+  `Connector.get_IsConnected` and sends a Photon request (`PhotonBase.PrepareTransportProfileData`), the answer coming
+  back through `ItemManager._Returned_Msg`. So the game's own way to change the rack is a server request per ball;
+  setting `isEquip` and re-racking is local only.
+- **[files, December 2026: research runs 49204244052, 49214430983, 49214854544] The "Set up release" window** is
+  `ReleaseManager` (a `FloatinMenuWnd`: `_isWindowShow` 0x70; `ballItem` 0xC8, `Ball` 0x130 its 3D ball under
+  `ballParent` 0x88, the sliders `axisTits` / `rpm` / `axisRotation`, `applyBtn` 0x158 a GameObject, Power / Length /
+  Hook dots). The Arsenal's ball card `CurrentBaLLInformationArsenal` opens it with `_btnSetup`. The replays play the
+  ball in your hand (`ReplayerInterfaceManager.prepareBallAndGlove(recordId, sphere_render, mirrorRenderer, glove)`)
+  and ghost copies of it (`clones` / `clonesSecond`, `Clone.g`); `InventaryData` also has `mirrorRenderer` 0x28,
+  `ballRenderer` 0x50, `roolOutRenderer` 0x58. Kept by the build: `Object.Instantiate(Object, Transform, bool)` (and
+  the other plain forms), `RectTransform.GetWorldCorners` / `get_anchoredPosition` / `set_anchoredPosition` /
+  `get_sizeDelta`, `Canvas.get_renderMode` / `get_worldCamera` / `get_rootCanvas`, `Camera.WorldToScreenPoint`,
+  `Text.set_text`, `Selectable.set_interactable`, `Screen.get_width` / `get_height`.
+- **The game's buttons** (`UIButton`, a MonoBehaviour): `_button` (`UnityEngine.UI.Button`, 0x20), `_label` (`Text`,
+  0x28), `_interactable` 0x61, **`public Action OnClick` (0x78)**: a cloned game button is wired by setting that delegate.
+
 - `Bowling.GUI.ArsenalBallManager` has `_ballsData` (`List<mdl_Item_Ball>`, `0x90`) and `_ballsScroll` (`UISystem.UIDynamicScrollView`, `0x88`).
 - `Init()` (RVA `0x1E0E9C8`) calls `InitScrollData()` (rebuilds and sorts `_ballsData`), then `_ballsScroll.ResetScroll()`. `GetCellsCount` returns `_ballsData` size.
 - **Sort keys** [files, 1.7.5]: `mdl_Item_Ball` fields `power`, `extraPower`, `hook`, `lenght` (sic), `RPM`, `conditionCurrent`, `conditionMax`, `axisTilt`, `axisRotation` (plus the "C" fields: `drillingRotationC`, `polishingC`...). BowlingPlus reads them by name and type (`System.Single` or `System.Int32`) and sorts power by `power + extraPower`. `BallCell.SetupInventoryBall` shows the name, the weight and the condition (`GameParams.getBallValueDurability`). The game's own order is `ArsenalBallManager.BallComparer` (shop data from `ItemHolder`, then two floats, then the id).
@@ -962,6 +988,48 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   frames with the cameras the computer fitted (5.2 radii / -3.8 degrees / outline 0.999, frames apart 7.0; 5.0 / -4.1
   / 0.994, 2.8), the menu preview with each logo once and sharp and no grey circle, the ball in use on the rack; the
   live store gave 284 names. Ion Max Pearl took about 23 s on the emulator's translated ARM code, pictures included.
+- **[web, December 2026] Pin up / pin down** (Storm, "Pin Buffer Layout System", part 3 on bowlersmart.com): a modelled
+  15 lb core of differential 0.051 drilled pin up (2 in pin buffer) came out at about 0.057, pin down (4.5 in) at about
+  0.035, with the same pin-to-PAP and mass bias distances; Storm says pin up going longer and pin down rolling sooner no
+  longer holds with modern cores when the other distances are kept. Other sources (bowlingball.com, above180) still
+  describe pin up as more length and a sharper backend, pin down earlier and smoother, about a board or two apart.
+- **[files, December 2026: `tools/dev/balls/ball_holes.py`, research run 49135773654] The 3D ball's grip and pin are
+  their own meshes**, siblings of `bowling_ball` under every ball renderer (the rack's `SelectionBalls/Balls/ballN`,
+  `BallRenderersAll/BallRenderers/ball` and its mirror, `BallRenderersOutOfTheTube/ball`, `Ball1/ball`, `Ball/`), at the
+  ball's centre with the same rotation: `ball_holes` (`BALL_THUMBS_1998`), `ball_holes_thumbs` (the coloured inserts,
+  `BALL_THUMBS_COLORED_1998`), `ball_holes_thumbs_one` (the thumb's, turned -90 degrees about x in some trees),
+  `cut_holes` (`BALL_THUMBS_UP_1999`), and the pin, `ball_pin1` (50 vertices) / `ball_pin2` (100), material
+  `07 - Default`. `bowling_ball` itself is a plain sphere (580 vertices, all at 0.1080). In the ball mesh's frame (the
+  OBJ frame of `BPBallDirAt`): **the pin at (0, 0, 1)**; the two finger holes toward about (+-0.21, -0.17, 0.96), their
+  middle about 10 degrees from the pin; the thumb toward (0.00, 0.91, 0.42), about 65 degrees from the pin the other way.
+  So every ball is drawn pin down, the pin just under the fingers on the thumb's side, the same on every ball. The
+  game's ball sheets paint no pin of their own (no strong small dot in any of 209 halves). A custom ball's photo front
+  (`kCbFront` (0, 0, -1)) is opposite the grip; 2.0.1's Venom Shock back photo, at +z, put Motiv's logo under it.
+- **[files, December 2026: research run 49184919566] The thumb hole in the hole meshes**, in each mesh's own frame
+  (before its transform; `ball_holes` and `cut_holes` sit at the ball's centre, with no rotation in most trees and
+  (-0.707, 0, 0, 0.707) in some, the pin's the same): `ball_holes` 54 vertices, 48 triangles, of which 16 have a corner
+  more than 0.6 of the way towards +y (`y / r`), their corners at 0.84 to 0.96, toward (0.00, 0.90, 0.42) (the thumb);
+  every other corner is at -0.04 or less. `cut_holes` 432 vertices, 312 triangles: 104 such, 0.82 to 0.97, the rest
+  at 0.00 or less. So 2.0.1's no thumb hole (`CbThumblessMesh`: fold the triangles with a corner over 0.6) takes the
+  thumb's and nothing of the fingers' or the pin's. `ball_holes_thumbs` (the finger inserts, 396 vertices) has none
+  there; `ball_holes_thumbs_one` (198) is the thumb's insert alone; `ball_pin1` / `ball_pin2` sit at 0.107 to 0.108
+  from the centre, toward (0, 0, 1). Whether the phone can read their vertices (`m_IsReadable`) wasn't read (the
+  script asked the wrong object).
+- **[emulator run 49184980803 + device, December 2026] The phone can't copy or cut the hole meshes**: 2.0.1's first
+  build (fold the thumb's triangles in copies of `ball_holes` / `cut_holes`) made no copy on the emulator (debug info:
+  `thumb copies 0, swapped 0` with the drill saved with no thumb hole), and on an iPhone the ball in hand showed the
+  thumb as a hole through the ball to the lane: the thumb's insert had been turned off while the mask stayed. So the
+  sphere `bowling_ball` (a whole sphere, 580 vertices at 0.108) is kept from drawing over the holes by something drawn
+  before it that's still there with the insert off and the bottoms either way: `cut_holes` (queue 1999, out to 0.1099,
+  beyond the sphere) is the mask. 2.0.1 covers the thumb with a plug of its own drawn before it (queue 1997).
+- **[files, December 2026: research run 49196650637] Unity methods the game's build kept** (the rest are stripped, so
+  `FindMethod` finds nothing): `GameObject(string)`, `GameObject()`, `CreatePrimitive`, `AddComponent(Type)`;
+  `Transform.SetParent(Transform)` (no `worldPositionStays` form) and `set_parent`; `set_localPosition` /
+  `set_localRotation` / `set_localScale`; `MeshFilter.set_mesh` (no `set_sharedMesh`); `Renderer.set_material` and
+  `get_sharedMaterial` (no `set_sharedMaterial`, no `set_shadowCastingMode` / `set_receiveShadows`); `Mesh()`,
+  `set_vertices` / `set_normals` / `set_uv` / `set_triangles`, `RecalculateBounds`. 2.0.1's first plug looked for
+  `MeshFilter.set_sharedMesh` and `SetParent(Transform, bool)` and made none on the emulator ("a Unity method is
+  missing").
 - **[files, 1.907] The 3D ball's material**: every renderer drawing the mesh `bowling_ball` uses `cmyk_2_cubemaped`,
   shader **Legacy Shaders/Reflective/Diffuse** (`_Color` white, `_ReflectColor` (0.25, 0.25, 0.25), a `_Cube`), one
   `ball8_tex_dif_M` (Mobile/Diffuse 2040) and one `cmyk_2` (Mobile/Diffuse). In Reflective/Diffuse the cubemap's
@@ -982,6 +1050,43 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   (the page's carousel shows the same). Same site and request for Roto Grip and 900 Global: Gremlin 15 lb 2.50 / 0.058
   PSA 0.010, Portal 2.59 / 0.050 PSA 0.019, Ion Max Pearl 2.47 / 0.055 PSA 0.014. Older balls whose page has no spec
   table (Idol Helios, Rubicon UC3, Hyped Pearl...) got no weights from it either (why not looked into).
+- **[web, December 2026: Motiv's site, CI]** motivbowling.com is its own platform (not Shopify; it answers 403 to a
+  bare "Mozilla/5.0" and 200 to the phone's browser signature). A ball's page: `<h1>` name, `data-product-variant-
+  item-number`, a spec table (`<th>Weight Block</th><td>Gear™ Symmetric</td>`, Cover Stock, Finish "4000 Grit LSS",
+  Flare Potential), the RG and Max Differential by weight in `product-specifications-by-weight` (`<h3 class="weight">`
+  then heading / value spans; Venom Shock 15 lb 2.48 / .034, 12 lb 2.65 / .016), the product photos as slides
+  (`data-url="./userfiles/filemanager/<id>"`: #1 the ball on a transparent background, 900 px; #2 the core, also the
+  weight slides' background). The ball index `/products/balls/` links categories (light-oil ... heavy-oil, exclusives,
+  retired-balls, spare); a category lists `<a href="./n_<id>">` cards (`<span class="title">`) that redirect to the
+  ball's page: 209 balls, 153 retired, 5 spare.
+- **[web, December 2026]** bowlingball.com answers scripts (and so the phone's import) with Cloudflare's "Just a
+  moment..." check (403); its product photos (`images1.bowlingball.com/images/Product/medium/<id>.jpg`, 300 px, a
+  faint watermark) and eBay's (`i.ebayimg.com/images/g/<id>/s-l1600.jpg`, 1200 x 1600) load. Storm Lucid (product
+  10588): RG 2.52, differential .050, mass bias .017, ERG Pearl Reactive, 4000-grit Abralon, M.A.D. asymmetric core
+  (bowlingball.com); the seller's box label of the 15 lb ball (part BBMTLU15L) shows the same three numbers.
+- **[web, December 2026]** Hammer's store (Shopify) answers 403 to GitHub's machines for every page and its product
+  list (the pipeline and the emulator trial); it served them earlier the same month and serves phones.
+- **[web, December 2026: CI]** bowling.com's product photos load for scripts (`cdn-images.bowling.com/productimages/
+  <slug>-<n>.jpg`, 900 x 901, a white background; the page names them MAIN, CORE and BACK). Motiv Venom Shock: 20401
+  the front (the snake and VENOM, orange), 20402 the back (Motiv's M in orange, MOTIV in green): the real ball has
+  Motiv's logo on its back. The two are one studio shoot (the same framing and light). BowlerX's copies don't load.
+- **[web, December 2026] Lucid's box finish** is 4000-grit Abralon by bowlingball.com, Bowling This Month's review and
+  sellers' listings alike (a shiny-looking pearl out of the box). The game's own balls are all drawn with full
+  reflection (sheet alpha 1, `_ReflectColor` 0.25), whatever their store grit; 2.0.1's first test build gave a
+  4000-grit custom ball 0.55 and Lucid looked dead on a device, so sanded finishes now keep most of their shine.
+- **[web, December 2026] How grit changes a ball** (2.0.1's Surface): Storm (lower grit = earlier, smoother friction;
+  polish = delayed response and more energy kept for the back end), the National Bowling Academy's demonstration
+  (one ball resurfaced: broke at board 7 polished, 9 at 1000 grit, 10 at 500, 12 at 360), the USBC's ball motion study
+  (coverstock and its surface and oil absorption are the major factors; friction and absorption both significant),
+  and pro shop guides (500 to 1000 grit for heavy oil, 2000 to 3000 medium, 4000 and polish light and dry). The game
+  already models grit as one friction column per grit (§ 11c's PROACTIVE table), so the Surface picks the column and
+  Length's fit term; Realistic oil adds the absorption side (`ow::ParamsFor`).
+
+- **[device, December 2026] iOS: `FindClass("", "ReleaseManager")` fails** ("class not found: .ReleaseManager", build
+  _0003's debug info); the windows scan (FindAll of FloatinMenuWnd, ClassName) is how 2.0.1 finds it now. On the home
+  screen the game's `MonoCoreLoop` stays in MainMenuState the whole session (Practice too: no later core change is
+  logged), and mode / loc keep their Practice values (mode=0 loc=1/3), so the home screen is told by its own window,
+  `MainLobbyManager` (open there, "(none)" in Practice).
 
 ## 12. Not verified yet
 

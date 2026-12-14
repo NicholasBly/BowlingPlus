@@ -69,19 +69,34 @@ def one(outdir, link):
     d = os.path.join(outdir, slug(link))
     os.makedirs(d, exist_ok=True)
     res = {'link': link, 'dir': os.path.basename(d)}
-    rc, fetch_url, _ = kit('fetchurl', link)
-    page = get(fetch_url)
-    if page is None:
-        res['error'] = 'page not found'
-        return res
-    with open(os.path.join(d, 'page.txt'), 'wb') as f:
-        f.write(page)
-    rc, out, err = kit('parse', link, os.path.join(d, 'page.txt'))
-    try:
+    rc, out, err = kit('readymade', link)   # a ready-made ball with its own numbers and photos of its sides: no page
+    page = b''
+    if rc == 0:
         spec = json.loads(out)
-    except ValueError:
-        res['error'] = 'parse failed: ' + (err or out)[:200]
-        return res
+        views = spec.pop('views', [])
+        with open(os.path.join(d, 'views.json'), 'w') as f:
+            json.dump(views, f, indent=1)
+        came = 0
+        for i, v in enumerate(views):
+            data = get(v['url'], tries=3)
+            if data:
+                save_rgba(data, os.path.join(d, 'view_%02d.png' % i), os.path.join(d, 'view_%02d.rgba' % i))
+                came += 1
+        res['views'] = '%d of %d' % (came, len(views))
+    else:
+        rc, fetch_url, _ = kit('fetchurl', link)
+        page = get(fetch_url)
+        if page is None:
+            res['error'] = 'page not found'
+            return res
+        with open(os.path.join(d, 'page.txt'), 'wb') as f:
+            f.write(page)
+        rc, out, err = kit('parse', link, os.path.join(d, 'page.txt'))
+        try:
+            spec = json.loads(out)
+        except ValueError:
+            res['error'] = 'parse failed: ' + (err or out)[:200]
+            return res
     if spec.get('weightsUrl'):   # Storm-family: every weight's RG from the store's product search, as the phone does
         try:
             req = urllib.request.Request(spec['weightsUrl'], data=spec['weightsBody'].encode(), headers={
@@ -92,6 +107,19 @@ def one(outdir, link):
             spec = json.loads(out)
         except Exception as e:
             print('weights for %s: %s' % (link, e))
+    if not os.path.exists(os.path.join(d, 'views.json')):   # a read page's ready-made photos (Venom Shock's front and back)
+        rc3, vout, _ = kit('views', link)
+        views = json.loads(vout) if rc3 == 0 and vout.strip() else []
+        if views:
+            with open(os.path.join(d, 'views.json'), 'w') as f:
+                json.dump(views, f, indent=1)
+            came = 0
+            for i, v in enumerate(views):
+                data = get(v['url'], tries=3)
+                if data:
+                    save_rgba(data, os.path.join(d, 'view_%02d.png' % i), os.path.join(d, 'view_%02d.rgba' % i))
+                    came += 1
+            res['views'] = '%d of %d' % (came, len(views))
     with open(os.path.join(d, 'spec.json'), 'w') as f:
         json.dump(spec, f, indent=1)
     print('===== WEIGHTS %s: %s lb, RG %s, diff %s, asym %s, from the store: %s, hook %s, length %s, %s' % (

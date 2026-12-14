@@ -31,13 +31,14 @@ final class OilTab {
     private static LinearLayout loftBox;
     private static LoftSlider loftSlider;
     private static TextView loftValue;
-    private static Button statsBtn, backupBtn, reoilBtn, wipeBtn, pinsBtn;   // the Quick bar's buttons
+    private static Button statsBtn, backupBtn, reoilBtn, wipeBtn, pinsBtn, racksBtn;   // the Quick bar's buttons (racks: 2.0.1, at the rack)
     private static TextView loftTitle;
     private static long reoilAt;                   // "DONE" for a moment after Re-oil now
     private static TextView closeBtn;
     private static Grip grip;                // "Swipe in from the right": the strip at the edge while the panel is tucked away
     private static boolean loftOut;          // ...swiped in (until swiped away, or the ball is thrown)
     private static boolean lobby, holding;  // the last answers from the game
+    private static boolean atRack, dialOn;   // 2.0.1: at the rack with rack presets saved; the presets' dial on
     private static boolean modeDialog;
     private static Thread poller;
 
@@ -56,8 +57,9 @@ final class OilTab {
                     String r = N.call("hud");
                     if (r == null || r.length() < 2) continue;   // Unity didn't answer in time (loading, paused): keep what we know
                     final boolean l = r.charAt(0) == '1', h = r.charAt(1) == '1';
-                    busy = l || h || (r.length() > 2 && r.charAt(2) == '1');   // the pattern screen, the ball in hand, Practice
-                    BP.UI.post(() -> { lobby = l; holding = h; update(); });
+                    final boolean k = r.length() > 3 && r.charAt(3) == '1', dl = r.length() > 4 && r.charAt(4) == '1';
+                    busy = l || h || k || (r.length() > 2 && r.charAt(2) == '1');   // the pattern screen, the ball in hand, Practice
+                    BP.UI.post(() -> { lobby = l; holding = h; atRack = k; dialOn = dl; update(); });
                 } catch (InterruptedException e) {
                     return;
                 } catch (Throwable ignored) {}
@@ -78,7 +80,7 @@ final class OilTab {
         Activity a = BP.activity;
         FrameLayout root = UiKit.content(a);
         boolean overlay = Oil.showing || Menu.visible() || Menu.pickerVisible() || modeDialog;
-        updateLoft(a, root, holding && root != null && !overlay);
+        updateLoft(a, root, (holding || atRack) && root != null && !overlay);
         boolean show = lobby && root != null && !overlay;
         if (!show) { remove(); return; }
         if (tab != null && tab.getContext() != a) { remove(); tab = null; modeTab = null; }   // a new activity: build again
@@ -213,11 +215,16 @@ final class OilTab {
                 final int fm = mask;
                 BP.UI.post(() -> Menu.showPicker(a, fm, true));
             }));
+            racksBtn = quickButton(a, v -> {                    // 2.0.1, at the rack: the rack presets' dial on / off
+                String on = N.call("rackDialToggle", "");
+                dialOn = "1".equals(on);
+                syncStats();
+            });
             grip = new Grip(a);
         }
         syncStats();
-        int items = quickShown();
-        if (items == 0) { removeLoft(); loftOut = false; return; }       // nothing chosen can show: no bar
+        int items = atRack ? 0 : quickShown();                       // at the rack: only RACKS
+        if (items == 0 && !atRack) { removeLoft(); loftOut = false; return; }   // nothing chosen can show: no bar
         boolean loft = (items & 1) != 0;                                // BP_QB_* (src/QuickBar.h)
         loftTitle.setVisibility(loft ? View.VISIBLE : View.GONE);
         loftValue.setVisibility(loft ? View.VISIBLE : View.GONE);
@@ -227,6 +234,7 @@ final class OilTab {
         reoilBtn.setVisibility((items & 8) != 0 ? View.VISIBLE : View.GONE);
         wipeBtn.setVisibility((items & 16) != 0 ? View.VISIBLE : View.GONE);
         pinsBtn.setVisibility((items & 32) != 0 ? View.VISIBLE : View.GONE);
+        racksBtn.setVisibility(atRack ? View.VISIBLE : View.GONE);
         double ft = Math.max(0, Math.min(BF.MAX_LOFT, Config.d("loftFt", 0)));
         if (!loftSlider.touching && Math.abs(loftSlider.value - ft) > 0.01) { loftSlider.value = ft; loftSlider.invalidate(); }
         loftValue.setText(loftText(loftSlider.touching ? loftSlider.value : ft));
@@ -357,6 +365,11 @@ final class OilTab {
         if (grip != null) grip.setVisibility(View.INVISIBLE);
     }
 
+    // (x, y) on the Quick bar (its own buttons don't hide the rack dial)
+    static boolean onBar(float x, float y) {
+        return loftBox != null && loftBox.getParent() != null && loftBox.getVisibility() == View.VISIBLE && inside(loftBox, x, y);
+    }
+
     private static boolean inside(View v, float x, float y) {
         int[] at = new int[2];
         v.getLocationInWindow(at);
@@ -381,6 +394,11 @@ final class OilTab {
         backupBtn.setText(hand == 1 ? "HAND\nLEFT" : hand == 0 ? "HAND\nRIGHT" : "HAND\n-");
         backupBtn.setTextColor(bk ? Color.rgb(20, 20, 20) : UiKit.dim(0.6f));
         backupBtn.setBackground(UiKit.round(bk ? UiKit.YELLOW : UiKit.dim(0.10f), 9, backupBtn.getContext()));
+        if (racksBtn != null) {                          // the rack presets' dial: on (yellow) or off
+            racksBtn.setText(dialOn ? "RACKS\nON" : "RACKS\nOFF");
+            racksBtn.setTextColor(dialOn ? Color.rgb(20, 20, 20) : Color.WHITE);
+            racksBtn.setBackground(UiKit.round(dialOn ? UiKit.YELLOW : UiKit.dim(0.14f), 9, racksBtn.getContext()));
+        }
         if (reoilBtn == null) return;
         boolean done = android.os.SystemClock.uptimeMillis() - reoilAt < 1200;   // Re-oil says DONE for a moment
         reoilBtn.setText(done ? "DONE" : "RE-OIL");

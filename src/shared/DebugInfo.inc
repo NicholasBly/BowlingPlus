@@ -39,7 +39,10 @@ static void LaneDebug(char *buf, size_t size) {
 
 Str BFDebugInfo(void) {
     Str s;
-    s += Fmt("BowlingPlus v%s (%s) | %s\n", BF_VERSION_C, BF_PLATFORM_VERSION, BFDeviceLine());
+#ifndef BP_BUILD_C
+#define BP_BUILD_C "local"   // the build's commit (the Makefile / android/build.sh pass it): which test build is running
+#endif
+    s += Fmt("BowlingPlus v%s build %s (%s) | %s\n", BF_VERSION_C, BP_BUILD_C, BF_PLATFORM_VERSION, BFDeviceLine());
     s += Fmt("engine=%d settled=%d safe=%d mode=%d loc=%d offline=%d tutorial=%d frame=%d\n",
         gBFStatus.engineReady, sSettled, gBFSafeMode, sMode, sLoc, gBFStatus.offline, sInTutorial, sFrame);
     s += Fmt("tick: BowlingPlus's own work each frame, avg %.0f us, slowest %.0f us (last %d frames), slowest since start %.0f us, %d frames timed\n",
@@ -67,6 +70,8 @@ Str BFDebugInfo(void) {
         s += Fmt("%s: skin %s texc=%d\n", b.name, live ? PathInfo(SkinDlcOf(it)) : Str("-"), TexcOf(it));
     }
     s += CustomBallsLine() + "\n";
+    s += RackPresetsLine() + "\n";
+    s += ReleaseButtonsLine() + "\n";
     s += Fmt("arsenal: query=%s shown=%d total=%d\n", sQuery.empty() ? Str("-") : sQuery, sShown, sTotal);
     int tgt = live && N.App_getFps ? InvokeInt(N.App_getFps, nullptr, nullptr, -1) : -1;
     s += Fmt("fps: on=%d applied=%d target=%d table(orig)=%d/%d allowed=%d screenMax=%d panelCap=%d | %s\n",

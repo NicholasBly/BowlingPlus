@@ -43,7 +43,8 @@ ls -la "$OUT/bowlingplus.dex"
 echo "== 2/3 native library -> libmain.so (arm64-v8a)"
 cmake -S "$HERE/native" -B "$OUT/native" \
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-23 -DCMAKE_BUILD_TYPE=Release
+    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-23 -DCMAKE_BUILD_TYPE=Release \
+    -DBP_BUILD="$(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo local)"   # (debug info: which build)
 cmake --build "$OUT/native" -j "$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
 cp "$OUT/native/libmain.so" "$OUT/libmain.so"
 STRIP="$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip 2>/dev/null | head -n1 || true)"

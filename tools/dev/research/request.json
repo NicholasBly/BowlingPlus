@@ -1,7 +1,8 @@
 {
- "why": "Custom balls: which shader the 3D ball (mesh bowling_ball) draws with (Reflective/Diffuse: the texture's alpha sets the reflection), so a custom ball's shine can follow its finish",
+ "why": "Custom balls, no thumb hole (2.0.1): whether the phone can read the hole meshes, and which triangles the 0.6 rule cuts (the thumb's only?)",
  "pages": [],
- "game": true,
+ "game": false,
+ "holes": true,
  "code_classes": [],
- "dump_classes": ""
+ "dump_classes": "^(LoadDLCContentTexture|BallHoles?|FingerHoles?|BallGrip|BallDrill.*|BallVisual.*)$"
 }

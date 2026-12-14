@@ -163,6 +163,7 @@ public final class BP {
                 Oil.start();                                  // the custom pattern you had on last time
                 Pins.migrate();                               // 1.6.8: your pin picture joins the pin library
                 OilTab.start();                               // the "Custom oil" tab on the practice pattern screen
+                RackDial.start();                             // (2.0.1: the rack presets' dial at the rack)
                 MenuButton.start();                           // optional draggable on-screen button to open the menu
                 FbLogin.start();                              // force the browser login flow + watch for a Facebook login
                 Privacy.start();
@@ -359,14 +360,16 @@ public final class BP {
                 if (ev.getEventTime() - triAt < 800) { Log.i(TAG, "three-finger tap"); handleShake(); }
             } else if (a == MotionEvent.ACTION_CANCEL) triOn = false;
 
-            if (a == MotionEvent.ACTION_DOWN) OilTab.touchDown(ev.getX(), ev.getY());   // the LOFT panel hides as a swipe starts
-            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) OilTab.touchUp();
+            if (a == MotionEvent.ACTION_DOWN) { OilTab.touchDown(ev.getX(), ev.getY()); if (!OilTab.onBar(ev.getX(), ev.getY())) RackDial.touchDown(ev.getX(), ev.getY()); }   // the LOFT panel and the rack dial hide as a swipe starts
+            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { OilTab.touchUp(); RackDial.touchUp(); }
             if (a == MotionEvent.ACTION_DOWN) { downX = ev.getX(); downY = ev.getY(); downAt = ev.getEventTime(); multi = false; return; }
             if (a == MotionEvent.ACTION_POINTER_DOWN) { multi = true; return; }
             if (a != MotionEvent.ACTION_UP || multi || Menu.visible() || Menu.pickerVisible()) return;
             if (Math.abs(ev.getX() - downX) > slop || Math.abs(ev.getY() - downY) > slop || ev.getEventTime() - downAt > 600) return;   // a tap, not a swipe
             float u = ev.getX() / d.getWidth();
             float v = 1f - ev.getY() / d.getHeight();   // v up, like iOS
+            String rel = N.call("releaseTap", u + "," + v);   // (2.0.1: the release window's Drill / RG / diff copies; never blocks)
+            if (rel != null && !rel.isEmpty()) { Menu.openReleaseTap(activity, rel); return; }
             N.call("pinTap", u + "," + v);               // native decides if it's on a layout (never blocks)
         }
     }

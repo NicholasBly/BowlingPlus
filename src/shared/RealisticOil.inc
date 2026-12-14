@@ -126,7 +126,8 @@ static bool OwLiveGrid(OilGrid &g) {
 }
 
 // ---- each ball's oil, and its type
-struct OwBall { ow::BallOil oil; int cover = BP_REACTIVE, how = BP_HOW_DEFAULT; bool known = false; std::string name; };
+struct OwBall { ow::BallOil oil; int cover = BP_REACTIVE, how = BP_HOW_DEFAULT; bool known = false; std::string name;
+                float smooth = 0.5f; int smoothVer = -1; };   // 2.0.1: its surface (BPBallSmooth / the store's grit column)
 static std::map<int, OwBall> sOwBalls;      // by item id; the oil on each ball stays with it when you switch
 static std::map<std::string, int> sOwYours; // ball name -> the type you set (ball_covers.txt)
 static bool sOwYoursLoaded = false;
@@ -174,17 +175,27 @@ static OwBall *OwCurrentBall() {
         ow::BallOilClear(it->second.oil);
     }
     OwBall &b = it->second;
-    bool custom = sCbLive.id && id == CB_SHOP_BASE + sCbLive.id;   // the custom ball in use: its name from its spec sheet
-    if (b.known && custom && b.name != sCbLive.spec.name) {
+    CbLive *cl = CbLiveByShopId(id);
+    bool custom = cl != nullptr;                    // a live custom ball: its name from its spec sheet
+    if (b.known && custom && b.name != cl->spec.name) {
         // a custom ball under an id another custom ball had (a library from before ids stopped being reused): not
         // that ball's name, type or oil
-        OwLog("ball oil: %s is a different custom ball from %s (same id): starts clean", sCbLive.spec.name.c_str(), b.name.c_str());
+        OwLog("ball oil: %s is a different custom ball from %s (same id): starts clean", cl->spec.name.c_str(), b.name.c_str());
         b = OwBall();
         ow::BallOilClear(b.oil);
         sNames.erase(id);
     }
+    int sv = sCbLookVersion.load() * 1000 + sCbVersion.load();
+    if (b.smoothVer != sv) {                       // its surface: a custom ball's (its drill's grit), else the store's column
+        b.smoothVer = sv;
+        static const float kCol[5] = { 0.f, 0.3f, 0.6f, 0.78f, 0.95f };   // 500, 1000, 2000, 3000, 4000 / polished
+        void *shop = custom ? nullptr : ShopItemOf(item);
+        int po = shop ? CbOff(shop, "polishing") : -1;
+        int col = po >= 0 ? At<int>(shop, po) : 2;
+        b.smooth = custom ? BPBallSmooth(cl->spec) : kCol[col >= 0 && col <= 4 ? col : 2];
+    }
     if (!b.known) {
-        b.name = custom ? sCbLive.spec.name : ItemName(item);
+        b.name = custom ? cl->spec.name : ItemName(item);
         if (!b.name.empty()) {                              // the store data may not be ready yet: try again later
             OwYoursLoad();
             auto y = sOwYours.find(b.name);
@@ -274,7 +285,7 @@ static void OwWearTick() {
         if (sOwHavePrev && OwLiveGrid(g)) {
             sOwPrev.dt = (float)(now - sOwPrevT);
             ow::Lane lane = { g.data, g.w, g.h, sOwLaneW, sOwLaneL };
-            ow::Totals t = ow::Step(lane, b->oil, b->cover, kOwWearScale[gBF.oilWearX >= 0 && gBF.oilWearX <= 2 ? gBF.oilWearX : 0], sOwPrev, f);
+            ow::Totals t = ow::Step(lane, b->oil, b->cover, kOwWearScale[gBF.oilWearX >= 0 && gBF.oilWearX <= 2 ? gBF.oilWearX : 0], sOwPrev, f, b->smooth);
             sOwThrow.picked += t.picked; sOwThrow.absorbed += t.absorbed; sOwThrow.laid += t.laid; sOwThrow.steps += t.steps;
             if (t.steps) sOwWornFrames++;
         } else if (sOwHavePrev) sOwNoGrid++;

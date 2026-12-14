@@ -101,16 +101,22 @@ static UIView *OCard(void) {
     return c;
 }
 
-// a full-window dimmed layer with a scrolling card; returns the card's content stack
-static UIStackView *OSheet(UIView **overlayOut, UIView **cardOut, BOOL top) {
+// a full-window dimmed layer with a scrolling card; returns the card's content stack. menu: the BowlingPlus menu's
+// look (frosted glass with a cyan edge and glow, Theme.h) rather than the oil editor's dark panel
+static UIStackView *OSheetLook(UIView **overlayOut, UIView **cardOut, BOOL top, BOOL menu) {
     UIWindow *w = OHostWindow();
     UIView *overlay = [[UIView alloc] initWithFrame:w.bounds];
     overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    overlay.backgroundColor = [UIColor colorWithWhite:0 alpha:0.5];
+    overlay.backgroundColor = [UIColor colorWithWhite:0 alpha:menu ? 0.45 : 0.5];
     UIView *card = OCard();
+    if (menu) {
+        card.layer.borderWidth = 0;
+        BPFrost(card, 20);                           // (doesn't clip, for its glow: the scroll clips instead)
+    }
     [overlay addSubview:card];
     UIScrollView *scroll = [UIScrollView new];
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    if (menu) { scroll.layer.cornerRadius = 20; scroll.clipsToBounds = YES; }
     scroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
     scroll.alwaysBounceVertical = YES;
     [card addSubview:scroll];
@@ -143,6 +149,7 @@ static UIStackView *OSheet(UIView **overlayOut, UIView **cardOut, BOOL top) {
     if (cardOut) *cardOut = card;
     return stack;
 }
+static UIStackView *OSheet(UIView **overlayOut, UIView **cardOut, BOOL top) { return OSheetLook(overlayOut, cardOut, top, NO); }
 
 static void OPresent(UIView *overlay, UIView *card, BOOL fromTop) {
     UIWindow *w = OHostWindow();
@@ -186,18 +193,82 @@ static void OToast(NSString *text) {
 
 #pragma mark - our own choice panel (iOS pop-up menus don't open inside the game)
 
-// items: [{title, action (block), primary?, destructive?, confirm? (second tap needed)}]
-static void OChoose(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items) {
+// The menu's pieces for its pop-ups (Menu.mm draws the same): a cyan pill (filled: the current or main choice), the
+// grey pill Cancel, a title, a dim line under it and a dark rounded text box.
+static UIButton *OMenuButton(NSString *title, BOOL filled) {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    [b setTitle:title forState:UIControlStateNormal];
+    [b setTitleColor:filled ? UIColor.whiteColor : OAccent() forState:UIControlStateNormal];
+    b.titleLabel.font = OFont(15, UIFontWeightSemibold);
+    b.titleLabel.adjustsFontSizeToFitWidth = YES;
+    b.titleLabel.minimumScaleFactor = 0.7;
+    b.backgroundColor = filled ? OAccent() : UIColor.clearColor;
+    b.layer.cornerRadius = 20;
+    b.layer.borderWidth = filled ? 0 : 1;
+    b.layer.borderColor = OAccent().CGColor;
+    if (filled) BPGlow(b, 8, 0.5);
+    b.contentEdgeInsets = UIEdgeInsetsMake(10, 16, 10, 16);
+    return b;
+}
+static UIButton *OMenuCancel(NSString *title) {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    [b setTitle:title forState:UIControlStateNormal];
+    [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    b.titleLabel.font = OFont(15, UIFontWeightSemibold);
+    b.backgroundColor = ODim(0.1);
+    b.layer.cornerRadius = 20;
+    b.contentEdgeInsets = UIEdgeInsetsMake(10, 16, 10, 16);
+    return b;
+}
+static void OMenuHeader(UIStackView *stack, NSString *title, NSString *subtitle) {
+    UILabel *t = OLabel(title, 19, UIFontWeightSemibold, UIColor.whiteColor);
+    t.textAlignment = NSTextAlignmentCenter;
+    [stack addArrangedSubview:t];
+    if (subtitle.length) {
+        UILabel *s = OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.6));
+        s.textAlignment = NSTextAlignmentCenter;
+        [stack addArrangedSubview:s];
+    }
+}
+static UITextField *OMenuField(NSString *placeholder, NSString *text) {
+    UITextField *f = [UITextField new];
+    f.text = text ?: @"";
+    f.attributedPlaceholder = [[NSAttributedString alloc] initWithString:placeholder ?: @"" attributes:@{ NSForegroundColorAttributeName: ODim(0.35) }];
+    f.font = OFont(16, UIFontWeightRegular);
+    f.textColor = UIColor.whiteColor;
+    f.backgroundColor = [UIColor colorWithWhite:0 alpha:0.3];
+    f.layer.cornerRadius = 20;
+    f.layer.borderWidth = 1;
+    f.layer.borderColor = ODim(0.15).CGColor;
+    f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 14, 10)];
+    f.leftViewMode = UITextFieldViewModeAlways;
+    f.clearButtonMode = UITextFieldViewModeWhileEditing;
+    f.autocorrectionType = UITextAutocorrectionTypeNo;
+    f.keyboardAppearance = UIKeyboardAppearanceDark;
+    [f.heightAnchor constraintEqualToConstant:44].active = YES;
+    return f;
+}
+
+// items: [{title, action (block), primary?, destructive?, confirm? (second tap needed)}]. menu: the menu's look.
+static void OChooseLook(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items, BOOL menu) {
     UIView *overlay, *card;
-    UIStackView *stack = OSheet(&overlay, &card, NO);
+    UIStackView *stack = OSheetLook(&overlay, &card, NO, menu);
     if (!overlay) return;
-    [stack addArrangedSubview:OLabel(title, 19, UIFontWeightHeavy, UIColor.whiteColor)];
-    if (subtitle.length) [stack addArrangedSubview:OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.55))];
+    if (menu) OMenuHeader(stack, title, subtitle);
+    else {
+        [stack addArrangedSubview:OLabel(title, 19, UIFontWeightHeavy, UIColor.whiteColor)];
+        if (subtitle.length) [stack addArrangedSubview:OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.55))];
+    }
     __weak UIView *weakOverlay = overlay;
     for (NSDictionary *it in items) {
-        UIButton *b = OButton(it[@"title"], [it[@"primary"] boolValue], nil, nil);
-        b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-        if ([it[@"destructive"] boolValue]) [b setTitleColor:[UIColor colorWithRed:1 green:0.4 blue:0.35 alpha:1] forState:UIControlStateNormal];
+        BOOL primary = [it[@"primary"] boolValue], destructive = [it[@"destructive"] boolValue];
+        UIButton *b = menu ? OMenuButton(it[@"title"], primary) : OButton(it[@"title"], primary, nil, nil);
+        if (!menu) b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        if (destructive) {
+            UIColor *red = [UIColor colorWithRed:1 green:0.4 blue:0.35 alpha:1];
+            [b setTitleColor:red forState:UIControlStateNormal];
+            if (menu) b.layer.borderColor = red.CGColor;
+        }
         void (^action)(void) = it[@"action"];
         BOOL confirm = [it[@"confirm"] boolValue];
         __block BOOL armed = NO;
@@ -213,20 +284,285 @@ static void OChoose(NSString *title, NSString *subtitle, NSArray<NSDictionary *>
         }] forControlEvents:UIControlEventTouchUpInside];
         [stack addArrangedSubview:b];
     }
-    UIButton *cancel = OButton(@"Cancel", NO, nil, nil);
+    NSString *cancelTitle = items.count ? @"Cancel" : @"OK";
+    UIButton *cancel = menu ? OMenuCancel(cancelTitle) : OButton(cancelTitle, NO, nil, nil);
     [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
     [stack addArrangedSubview:cancel];
     OPresent(overlay, card, NO);
 }
+static void OChoose(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items) { OChooseLook(title, subtitle, items, NO); }
 
-// For the menu (Menu.mm): a list of choices on our own panel, the current one marked
+// For the menu (Menu.mm): a list of choices on our own panel in the menu's look, the current one filled and ticked
 void BFShowChoices(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSInteger current, void (^picked)(NSInteger index)) {
     NSMutableArray *items = [NSMutableArray array];
     for (NSInteger i = 0; i < (NSInteger)titles.count; i++) {
-        NSString *t = i == current ? [titles[i] stringByAppendingString:@"  \u2713"] : titles[i];
+        NSString *t = i == current ? [titles[i] stringByAppendingString:@"  ✓"] : titles[i];
         [items addObject:@{ @"title": t, @"primary": @(i == current), @"action": ^{ if (picked) picked(i); } }];
     }
-    OChoose(title, subtitle, items);
+    OChooseLook(title, subtitle, items, YES);
+}
+
+static void OMenuSetFilled(UIButton *b, BOOL filled);   // (below, with the drill screen)
+
+// For the menu (Menu.mm): pick up to max of a list (a rack preset's balls), each a pill that fills when picked, with a
+// dim line under its title; Save gives the picked indexes in list order. items: [{title, sub, on}].
+void BFShowPick(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items, NSInteger max, void (^done)(NSArray<NSNumber *> *picked)) {
+    UIView *overlay, *card;
+    UIStackView *stack = OSheetLook(&overlay, &card, NO, YES);
+    if (!overlay) return;
+    OMenuHeader(stack, title, subtitle);
+    __weak UIView *weakOverlay = overlay;
+    NSMutableArray<NSNumber *> *picked = [NSMutableArray array];
+    for (NSInteger i = 0; i < (NSInteger)items.count; i++) if ([items[i][@"on"] boolValue] && (NSInteger)picked.count < max) [picked addObject:@(i)];
+    UILabel *count = OLabel(@"", 12, UIFontWeightRegular, ODim(0.6));
+    count.textAlignment = NSTextAlignmentCenter;
+    [stack addArrangedSubview:count];
+    NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+    void (^show)(void) = ^{
+        for (NSInteger i = 0; i < (NSInteger)buttons.count; i++) OMenuSetFilled(buttons[i], [picked containsObject:@(i)]);
+        count.text = [NSString stringWithFormat:@"%lu of %ld picked", (unsigned long)picked.count, (long)max];
+    };
+    for (NSInteger i = 0; i < (NSInteger)items.count; i++) {
+        NSString *t = items[i][@"title"] ?: @"", *sub = items[i][@"sub"];
+        UIButton *b = OMenuButton(sub.length ? [NSString stringWithFormat:@"%@\n%@", t, sub] : t, NO);
+        b.titleLabel.numberOfLines = 2;
+        b.titleLabel.textAlignment = NSTextAlignmentCenter;
+        [b addAction:[UIAction actionWithHandler:^(UIAction *a) {
+            if ([picked containsObject:@(i)]) [picked removeObject:@(i)];
+            else if ((NSInteger)picked.count < max) [picked addObject:@(i)];
+            show();
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [buttons addObject:b];
+        [stack addArrangedSubview:b];
+    }
+    show();
+    UIButton *save = OMenuButton(@"Save", YES);
+    [save addAction:[UIAction actionWithHandler:^(UIAction *a) {
+        ODismiss(weakOverlay);
+        if (done) done([picked sortedArrayUsingSelector:@selector(compare:)]);
+    }] forControlEvents:UIControlEventTouchUpInside];
+    UIButton *cancel = OMenuCancel(@"Cancel");
+    [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:save];
+    [stack addArrangedSubview:cancel];
+    OPresent(overlay, card, NO);
+}
+
+// For the menu (Menu.mm): a question in the menu's look, its one action (a cyan pill) and Cancel; with no action
+// title, just a message and OK.
+void BFConfirm(NSString *title, NSString *message, NSString *actionTitle, void (^action)(void)) {
+    NSArray *items = actionTitle.length ? @[ @{ @"title": actionTitle, @"primary": @YES, @"action": action ?: ^{} } ] : @[];
+    OChooseLook(title, message, items, YES);
+}
+
+// ---- the drill screen (BFShowDrill): a custom ball's design under the game's finger holes and pin (BallDrill.h, the
+// work kept in CustomBalls.inc until Save)
+
+// A pill's look switched between filled (the current choice) and outlined.
+static void OMenuSetFilled(UIButton *b, BOOL filled) {
+    [b setTitleColor:filled ? UIColor.whiteColor : OAccent() forState:UIControlStateNormal];
+    b.backgroundColor = filled ? OAccent() : UIColor.clearColor;
+    b.layer.borderWidth = filled ? 0 : 1;
+    if (filled) BPGlow(b, 8, 0.5); else b.layer.shadowOpacity = 0;
+}
+
+static NSDictionary *ODict(const Str &json) {
+    NSData *d = [[NSString stringWithUTF8String:json.c_str()] dataUsingEncoding:NSUTF8StringEncoding];
+    id o = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+    return [o isKindOfClass:[NSDictionary class]] ? o : @{};
+}
+
+// One side of the ball being drilled (0 the grip, 1 the other side), redrawn after each drag on it.
+@interface BFDrillPic : UIImageView
+@property (nonatomic) int side;
+@property (nonatomic) CGFloat points;
+@property (nonatomic, copy) void (^changed)(void);
+@property (nonatomic, copy) void (^dragEnded)(void);   // (the pin's line updated once a drag ends)
+- (void)redraw;
+@end
+@implementation BFDrillPic {
+    std::vector<uint8_t> _px;
+}
+- (instancetype)initWithSide:(int)side points:(CGFloat)pts {
+    if ((self = [super initWithFrame:CGRectMake(0, 0, pts, pts)])) {
+        _side = side;
+        _points = pts;
+        self.userInteractionEnabled = YES;
+        self.contentMode = UIViewContentModeScaleAspectFit;
+        self.translatesAutoresizingMaskIntoConstraints = NO;
+        [self.widthAnchor constraintEqualToConstant:pts].active = YES;
+        [self.heightAnchor constraintEqualToConstant:pts].active = YES;
+        [self addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(pan:)]];
+    }
+    return self;
+}
+- (int)pixels { return (int)MIN(360, lround(self.points * UIScreen.mainScreen.scale)); }
+- (void)pan:(UIPanGestureRecognizer *)g {
+    CGPoint t = [g translationInView:self];
+    [g setTranslation:CGPointZero inView:self];
+    int n = [self pixels];
+    float k = n / (float)self.points;
+    BFBallDrillDrag(self.side, (float)t.x * k, (float)t.y * k, BFBallDrillRadius(n, n));
+    if (self.changed) self.changed();
+    if ((g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) && self.dragEnded) self.dragEnded();
+}
+- (void)redraw {
+    int n = [self pixels];
+    _px.assign((size_t)n * n * 4, 0);
+    if (!BFBallDrillRender(self.side, _px.data(), n, n)) return;
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(_px.data(), n, n, 8, n * 4, cs, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGImageRef cg = ctx ? CGBitmapContextCreateImage(ctx) : NULL;
+    if (cg) self.image = [UIImage imageWithCGImage:cg scale:UIScreen.mainScreen.scale orientation:UIImageOrientationUp];
+    if (cg) CGImageRelease(cg);
+    if (ctx) CGContextRelease(ctx);
+    CGColorSpaceRelease(cs);
+}
+@end
+
+// A small section title on our panels (the Ball mods screen's Drilling / Surface and RG).
+static UILabel *OSectionTitle(NSString *t) {
+    UILabel *l = OLabel(t.uppercaseString, 11, UIFontWeightBold, ODim(0.55));
+    return l;
+}
+
+// For the menu (Menu.mm): the Ball mods screen for a library ball (2.0.1: drilling, surface and RG / differential in
+// one place). Drag either picture to move the design under the holes, twist it round the pin, pick pin down or pin
+// up; its surface; its RG; Save keeps it (done gets a line for the menu); Delete takes it out of your library.
+void BFShowDrill(int ballId, void (^done)(NSString *message)) {
+    NSDictionary *st = ODict(BFBallDrillOpen(ballId));
+    if (![st[@"ok"] boolValue]) {
+        if (done) done([NSString stringWithFormat:@"Couldn't open the drill: %@.", st[@"error"] ?: @"?"]);
+        return;
+    }
+    UIView *overlay, *card;
+    UIStackView *stack = OSheetLook(&overlay, &card, NO, YES);
+    if (!overlay) return;
+    OMenuHeader(stack, [NSString stringWithFormat:@"Ball mods: %@", st[@"name"] ?: @""], nil);
+    __weak UIView *weakOverlay = overlay;
+    [stack addArrangedSubview:OSectionTitle(@"Drilling")];
+    UILabel *how = OLabel(@"Drag the ball to move its design under the finger holes. The red dot is the pin: move it (Move: Pin) onto the ball's own pin, or put it where you'd drill it.", 12, UIFontWeightRegular, ODim(0.6));
+    how.textAlignment = NSTextAlignmentCenter;
+    [stack addArrangedSubview:how];
+    // the grip's side big, the other side small under it (side by side they don't fit a narrow phone)
+    BFDrillPic *grip = [[BFDrillPic alloc] initWithSide:0 points:200];
+    BFDrillPic *other = [[BFDrillPic alloc] initWithSide:1 points:84];
+    UILabel *otherLabel = OLabel(@"The other side\n(drag it too)", 11, UIFontWeightRegular, ODim(0.6));
+    otherLabel.numberOfLines = 2;
+    UIStackView *otherRow = [[UIStackView alloc] initWithArrangedSubviews:@[ other, otherLabel ]];
+    otherRow.axis = UILayoutConstraintAxisHorizontal;
+    otherRow.spacing = 10;
+    otherRow.alignment = UIStackViewAlignmentCenter;
+    UIStackView *picsCol = [[UIStackView alloc] initWithArrangedSubviews:@[ grip, otherRow ]];
+    picsCol.axis = UILayoutConstraintAxisVertical;
+    picsCol.spacing = 6;
+    picsCol.alignment = UIStackViewAlignmentCenter;
+    [stack addArrangedSubview:picsCol];
+    __weak BFDrillPic *wg = grip, *wo = other;
+    void (^redraw)(void) = ^{ [wg redraw]; [wo redraw]; };
+    grip.changed = redraw;
+    other.changed = redraw;
+
+    // what a drag moves: the design under the grip, or the pin
+    UIButton *moveBall = OMenuButton(@"Move: Ball", ![st[@"movePin"] boolValue]), *movePin = OMenuButton(@"Move: Pin", [st[@"movePin"] boolValue]);
+    UIStackView *moves = [[UIStackView alloc] initWithArrangedSubviews:@[ moveBall, movePin ]];
+    moves.spacing = 8;
+    moves.distribution = UIStackViewDistributionFillEqually;
+    [stack addArrangedSubview:moves];
+    UIButton *twL = OMenuButton(@"↺ Twist", NO), *twR = OMenuButton(@"Twist ↻", NO);
+    [twL addAction:[UIAction actionWithHandler:^(UIAction *a) { BFBallDrillTwist(-15); redraw(); }] forControlEvents:UIControlEventTouchUpInside];
+    [twR addAction:[UIAction actionWithHandler:^(UIAction *a) { BFBallDrillTwist(15); redraw(); }] forControlEvents:UIControlEventTouchUpInside];
+    UIStackView *twists = [[UIStackView alloc] initWithArrangedSubviews:@[ twL, twR ]];
+    twists.spacing = 8;
+    twists.distribution = UIStackViewDistributionFillEqually;
+    [stack addArrangedSubview:twists];
+
+    BOOL up = [st[@"layout"] isEqual:@"up"];
+    UIButton *pinDown = OMenuButton(@"Pin down", !up), *pinUp = OMenuButton(@"Pin up", up);
+    UIStackView *layouts = [[UIStackView alloc] initWithArrangedSubviews:@[ pinDown, pinUp ]];
+    layouts.spacing = 8;
+    layouts.distribution = UIStackViewDistributionFillEqually;
+    [stack addArrangedSubview:layouts];
+    BOOL nt0 = [st[@"noThumb"] boolValue];
+    UIButton *thumb = OMenuButton(nt0 ? @"No thumb hole (two-handed) \u2713" : @"No thumb hole (two-handed)", nt0);
+    [stack addArrangedSubview:thumb];
+    UIButton *reset = OMenuCancel(@"Start over (logo above the fingers)");
+    [stack addArrangedSubview:reset];
+    // the surface (2.0.1's grit): the box finish, a grit, or polished; and the RG / differential
+    [stack addArrangedSubview:OSectionTitle(@"Surface and core")];
+    UIButton *surface = OMenuButton([NSString stringWithFormat:@"Surface: %@ \u25BE", st[@"surfaceName"] ?: @"Box finish"], NO);
+    [stack addArrangedSubview:surface];
+    UIButton *rg = OMenuButton(@"RG / differential\u2026", NO);
+    [rg addAction:[UIAction actionWithHandler:^(UIAction *a) { BFMenuOpenRelease([NSString stringWithFormat:@"rg %d", ballId].UTF8String); }]
+        forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:rg];
+    UILabel *line = OLabel([st[@"surfaceLine"] length] ? [NSString stringWithFormat:@"%@\n%@", st[@"line"] ?: @"", st[@"surfaceLine"]] : st[@"line"] ?: @"", 12, UIFontWeightRegular, ODim(0.7));
+    line.textAlignment = NSTextAlignmentCenter;
+    [stack addArrangedSubview:line];
+    __weak UIButton *wd = pinDown, *wu = pinUp, *wmb = moveBall, *wmp = movePin, *wt = thumb, *ws = surface;
+    __weak UILabel *wl = line;
+    void (^show)(NSDictionary *) = ^(NSDictionary *s) {
+        BOOL u = [s[@"layout"] isEqual:@"up"], mp = [s[@"movePin"] boolValue], nt = [s[@"noThumb"] boolValue];
+        OMenuSetFilled(wd, !u);
+        OMenuSetFilled(wu, u);
+        OMenuSetFilled(wmb, !mp);
+        OMenuSetFilled(wmp, mp);
+        OMenuSetFilled(wt, nt);
+        [wt setTitle:nt ? @"No thumb hole (two-handed) \u2713" : @"No thumb hole (two-handed)" forState:UIControlStateNormal];
+        if (s[@"surfaceName"]) [ws setTitle:[NSString stringWithFormat:@"Surface: %@ \u25BE", s[@"surfaceName"]] forState:UIControlStateNormal];
+        if (s[@"line"]) wl.text = [s[@"surfaceLine"] length] ? [NSString stringWithFormat:@"%@\n%@", s[@"line"], s[@"surfaceLine"]] : s[@"line"];
+        redraw();
+    };
+    grip.dragEnded = ^{ show(ODict(BFBallDrillState())); };
+    other.dragEnded = ^{ show(ODict(BFBallDrillState())); };
+    [moveBall addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillMovePin(false))); }] forControlEvents:UIControlEventTouchUpInside];
+    [movePin addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillMovePin(true))); }] forControlEvents:UIControlEventTouchUpInside];
+    [thumb addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillThumb(![ODict(BFBallDrillState())[@"noThumb"] boolValue]))); }]
+        forControlEvents:UIControlEventTouchUpInside];
+    [surface addAction:[UIAction actionWithHandler:^(UIAction *a) {
+        NSDictionary *now = ODict(BFBallDrillState());
+        NSArray *opts = [now[@"surfaces"] isKindOfClass:[NSArray class]] ? now[@"surfaces"] : @[];
+        NSMutableArray *names = [NSMutableArray array];
+        NSInteger cur = -1;
+        for (NSDictionary *o in opts) {
+            if ([o[@"v"] integerValue] == [now[@"surface"] integerValue]) cur = (NSInteger)names.count;
+            [names addObject:o[@"name"] ?: @""];
+        }
+        BFShowChoices(@"Surface", @"Rougher (lower grit) grips the oil sooner: earlier, smoother hook, less length, duller. Smoother (higher grit, polish) skids further and turns harder late, and shines.",
+                      names, cur, ^(NSInteger i) {
+            if (i >= 0 && i < (NSInteger)opts.count) show(ODict(BFBallDrillSurface([opts[i][@"v"] intValue])));
+        });
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [pinDown addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillLayout(0))); }] forControlEvents:UIControlEventTouchUpInside];
+    [pinUp addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillLayout(1))); }] forControlEvents:UIControlEventTouchUpInside];
+
+    [reset addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillReset())); }] forControlEvents:UIControlEventTouchUpInside];
+    UIButton *save = OMenuButton(@"Save", YES);
+    [save addAction:[UIAction actionWithHandler:^(UIAction *a) {
+        NSDictionary *r = ODict(BFBallDrillSave());
+        ODismiss(weakOverlay);
+        if (done) done([r[@"ok"] boolValue] ? [NSString stringWithFormat:@"Drilled: %@.", r[@"line"] ?: @""]
+                                            : [NSString stringWithFormat:@"Couldn't save the drill: %@.", r[@"error"] ?: @"?"]);
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:save];
+    UIButton *cancel = OMenuCancel(@"Cancel");
+    [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { BFBallDrillClose(); ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:cancel];
+    // out of your library for good (it used to be each row's Remove, with no question)
+    UIButton *del = OMenuCancel(@"Delete from your library\u2026");
+    [del setTitleColor:[UIColor colorWithRed:1 green:0.45 blue:0.45 alpha:1] forState:UIControlStateNormal];
+    NSString *ballName = st[@"name"] ?: @"this ball";
+    [del addAction:[UIAction actionWithHandler:^(UIAction *a) {
+        BFConfirm([NSString stringWithFormat:@"Delete %@?", ballName], @"It leaves your library. You can import it again later.", @"Delete", ^{
+            BFBallDrillClose();
+            BFBallRemove(ballId);
+            ODismiss(weakOverlay);
+            if (done) done([NSString stringWithFormat:@"Deleted %@.", ballName]);
+        });
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:del];
+    OPresent(overlay, card, NO);
+    redraw();
 }
 
 // A list's text reduced for the filter box: lower case, letters and digits only, "!q" as "iq" (Storm's !Q balls).
@@ -244,35 +580,20 @@ static NSString *OFilterKey(NSString *t) {
 // doesn't cover it), with a box that narrows it as you type.
 void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSString *filter, void (^picked)(NSInteger index)) {
     UIView *overlay, *card;
-    UIStackView *stack = OSheet(&overlay, &card, YES);
+    UIStackView *stack = OSheetLook(&overlay, &card, YES, YES);
     if (!overlay) return;
-    [stack addArrangedSubview:OLabel(title, 19, UIFontWeightHeavy, UIColor.whiteColor)];
-    if (subtitle.length) [stack addArrangedSubview:OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.55))];
+    OMenuHeader(stack, title, subtitle);
     __weak UIView *weakOverlay = overlay;
-    UITextField *f = [UITextField new];
-    f.text = filter ?: @"";
-    f.placeholder = @"Type to narrow the list";
-    f.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Type to narrow the list" attributes:@{ NSForegroundColorAttributeName: ODim(0.4) }];
-    f.font = OFont(16, UIFontWeightRegular);
-    f.textColor = UIColor.whiteColor;
-    f.backgroundColor = ODim(0.08);
-    f.layer.cornerRadius = 12;
-    f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 12, 10)];
-    f.leftViewMode = UITextFieldViewModeAlways;
-    f.clearButtonMode = UITextFieldViewModeWhileEditing;
+    UITextField *f = OMenuField(@"Type to narrow the list", filter);
     f.returnKeyType = UIReturnKeyDone;
-    f.autocorrectionType = UITextAutocorrectionTypeNo;
-    f.keyboardAppearance = UIKeyboardAppearanceDark;
-    [f.heightAnchor constraintEqualToConstant:44].active = YES;
     [stack addArrangedSubview:f];
-    UILabel *none = OLabel(@"No ball by that name in the list. You can still paste its page's link in the menu.", 12, UIFontWeightRegular, ODim(0.55));
+    UILabel *none = OLabel(@"No ball by that name in the list. You can still paste its page's link in the menu.", 12, UIFontWeightRegular, ODim(0.6));
     none.hidden = YES;
     [stack addArrangedSubview:none];
     NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
     NSMutableArray<NSString *> *keys = [NSMutableArray array];
     for (NSInteger i = 0; i < (NSInteger)titles.count; i++) {
-        UIButton *b = OButton(titles[i], NO, nil, nil);
-        b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        UIButton *b = OMenuButton(titles[i], NO);
         [b addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); if (picked) picked(i); }] forControlEvents:UIControlEventTouchUpInside];
         [stack addArrangedSubview:b];
         [buttons addObject:b];
@@ -292,52 +613,54 @@ void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *
     [f addAction:[UIAction actionWithHandler:^(UIAction *a) { narrow(); }] forControlEvents:UIControlEventEditingChanged];
     [f addAction:[UIAction actionWithHandler:^(UIAction *a) { [wf resignFirstResponder]; }] forControlEvents:UIControlEventEditingDidEndOnExit];
     narrow();
-    UIButton *cancel = OButton(@"Cancel", NO, nil, nil);
+    UIButton *cancel = OMenuCancel(@"Cancel");
     [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
     [stack addArrangedSubview:cancel];
     OPresent(overlay, card, YES);
 }
 
-// For the menu (Menu.mm): a few numbers to type (decimal keypad), on our own panel at the top of the screen (the
-// keyboard below it); Save hands back what's in the boxes, Cancel nothing.
-void BFAskNumbers(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *> *values, void (^done)(NSArray<NSString *> *values)) {
+// For the menu (Menu.mm): a few things to type on our own panel in the menu's look, at the top of the screen (the
+// keyboard below it); the main button hands back what's in the boxes, Cancel nothing.
+static void OAskFields(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *> *values, NSArray<NSString *> *placeholders,
+                       UIKeyboardType keyboard, NSString *actionTitle, void (^done)(NSArray<NSString *> *values)) {
     UIView *overlay, *card;
-    UIStackView *stack = OSheet(&overlay, &card, YES);
+    UIStackView *stack = OSheetLook(&overlay, &card, YES, YES);
     if (!overlay) return;
-    [stack addArrangedSubview:OLabel(title, 19, UIFontWeightHeavy, UIColor.whiteColor)];
-    if (subtitle.length) [stack addArrangedSubview:OLabel(subtitle, 12, UIFontWeightRegular, ODim(0.55))];
+    OMenuHeader(stack, title, subtitle);
     __weak UIView *weakOverlay = overlay;
     NSMutableArray<UITextField *> *fields = [NSMutableArray array];
     for (NSUInteger i = 0; i < labels.count; i++) {
-        UILabel *l = OLabel(labels[i], 13, UIFontWeightSemibold, ODim(0.8));
-        UITextField *f = [UITextField new];
-        f.text = i < values.count ? values[i] : @"";
+        if (labels[i].length) [stack addArrangedSubview:OLabel(labels[i], 13, UIFontWeightSemibold, ODim(0.8))];
+        UITextField *f = OMenuField(i < placeholders.count ? placeholders[i] : @"", i < values.count ? values[i] : @"");
         f.font = OFont(17, UIFontWeightRegular);
-        f.textColor = UIColor.whiteColor;
-        f.backgroundColor = ODim(0.08);
-        f.layer.cornerRadius = 12;
-        f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 12, 10)];
-        f.leftViewMode = UITextFieldViewModeAlways;
-        f.keyboardType = UIKeyboardTypeDecimalPad;
-        f.keyboardAppearance = UIKeyboardAppearanceDark;
-        [f.heightAnchor constraintEqualToConstant:44].active = YES;
-        [stack addArrangedSubview:l];
+        f.keyboardType = keyboard;
         [stack addArrangedSubview:f];
         [fields addObject:f];
     }
-    UIButton *save = OButton(@"Save", YES, nil, nil);
+    UIButton *save = OMenuButton(actionTitle, YES);
     [save addAction:[UIAction actionWithHandler:^(UIAction *a) {
         NSMutableArray<NSString *> *out = [NSMutableArray array];
         for (UITextField *f in fields) [out addObject:[f.text stringByReplacingOccurrencesOfString:@"," withString:@"."] ?: @""];
         ODismiss(weakOverlay);
         if (done) done(out);
     }] forControlEvents:UIControlEventTouchUpInside];
-    UIButton *cancel = OButton(@"Cancel", NO, nil, nil);
+    UIButton *cancel = OMenuCancel(@"Cancel");
     [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
     [stack addArrangedSubview:save];
     [stack addArrangedSubview:cancel];
     OPresent(overlay, card, YES);
     if (fields.count) [fields[0] becomeFirstResponder];
+}
+
+// For the menu (Menu.mm): a few numbers to type (decimal keypad); Save hands back what's in the boxes, Cancel nothing.
+void BFAskNumbers(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *> *values, void (^done)(NSArray<NSString *> *values)) {
+    OAskFields(title, subtitle, labels, values, @[], UIKeyboardTypeDecimalPad, @"Save", done);
+}
+
+// For the menu (Menu.mm): one line to type (numbers and punctuation keyboard); the action button hands it back.
+void BFAskText(NSString *title, NSString *subtitle, NSString *placeholder, NSString *value, NSString *actionTitle, void (^done)(NSString *text)) {
+    OAskFields(title, subtitle, @[ @"" ], value ? @[ value ] : @[], @[ placeholder ?: @"" ], UIKeyboardTypeNumbersAndPunctuation, actionTitle,
+               ^(NSArray<NSString *> *v) { if (done) done(v.firstObject ?: @""); });
 }
 
 // Show a system screen (share sheet, photo picker) from a small window of our own, so it doesn't
@@ -1467,7 +1790,8 @@ static UIButton *TabButton(NSString *title, BOOL filled, id target, SEL action) 
 @implementation BFOilTab
 - (void)tick {
     UIWindow *w = OHostWindow();
-    BOOL show = w && BFPracticeLobbyOpen() && ![BFOilLibrary shared].showing && !sEditor && ![BFModeSheet shared].showing;
+    // not while the menu or its pickers are open: it would sit over them (it comes to the front every half second)
+    BOOL show = w && BFPracticeLobbyOpen() && !BFMenuVisible() && !BFMenuPickerVisible() && ![BFOilLibrary shared].showing && !sEditor && ![BFModeSheet shared].showing;
     if (!show) { [self.tab removeFromSuperview]; [self.modeTab removeFromSuperview]; return; }
     if (!self.tab) {
         self.tab = TabButton(@"\U0001F6E2 Custom oil ▾", YES, self, @selector(open));
@@ -1608,7 +1932,7 @@ static UIButton *TabButton(NSString *title, BOOL filled, id target, SEL action) 
 @property (nonatomic, strong) BFTouchWatch *watch;
 @property (nonatomic) BOOL fingerDown;
 @property (nonatomic) CFTimeInterval fingerUpAt;
-@property (nonatomic, strong) UIButton *stats, *backup, *close, *reoil, *wipe, *pins;   // the Quick bar's buttons (src/QuickBar.h)
+@property (nonatomic, strong) UIButton *stats, *backup, *close, *reoil, *wipe, *pins, *racks;   // the Quick bar's buttons (src/QuickBar.h; racks: 2.0.1, at the rack)
 @property (nonatomic, strong) UIView *loftTitle;
 @property (nonatomic) CFTimeInterval reoilAt;   // "DONE" for a moment after Re-oil now
 @property (nonatomic) CFTimeInterval panAt;
@@ -1653,6 +1977,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     self.reoil = [self quickButton:@selector(reoilTapped)];          // fresh oil now
     self.wipe = [self quickButton:@selector(wipeTapped)];            // wipe the ball (and how oily it is)
     self.pins = [self quickButton:@selector(pinsTapped)];            // pick pins for this shot
+    self.racks = [self quickButton:@selector(racksTapped)];          // 2.0.1, at the rack: the rack presets' dial on / off
     [self syncStats];
     self.close = [UIButton buttonWithType:UIButtonTypeSystem];       // "Swipe in from the right": put it away
     [self.close setTitle:@"\u203A\u203A" forState:UIControlStateNormal];
@@ -1660,7 +1985,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     [self.close setTitleColor:ODim(0.55) forState:UIControlStateNormal];
     [self.close addTarget:self action:@selector(swipedAway) forControlEvents:UIControlEventTouchUpInside];
     self.loftTitle = title;
-    UIStackView *col = OStack(@[self.close, title, self.value, self.slider, self.stats, self.backup, self.reoil, self.wipe, self.pins], UILayoutConstraintAxisVertical, 3);
+    UIStackView *col = OStack(@[self.close, title, self.value, self.slider, self.stats, self.backup, self.reoil, self.wipe, self.pins, self.racks], UILayoutConstraintAxisVertical, 3);
     col.translatesAutoresizingMaskIntoConstraints = NO;
     [box addSubview:col];
     [NSLayoutConstraint activateConstraints:@[
@@ -1671,6 +1996,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
         [self.reoil.heightAnchor constraintEqualToConstant:26],
         [self.wipe.heightAnchor constraintEqualToConstant:26],
         [self.pins.heightAnchor constraintEqualToConstant:26],
+        [self.racks.heightAnchor constraintEqualToConstant:30],
         [col.topAnchor constraintEqualToAnchor:box.topAnchor constant:8],
         [col.bottomAnchor constraintEqualToAnchor:box.bottomAnchor constant:-4],
         [col.leadingAnchor constraintEqualToAnchor:box.leadingAnchor constant:2],
@@ -1784,16 +2110,23 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     [self.wipe setTitle:[NSString stringWithFormat:@"WIPE\n%d%%", pct] forState:UIControlStateNormal];
     [self.wipe setTitleColor:pct > 0 ? UIColor.whiteColor : ODim(0.55) forState:UIControlStateNormal];
     [self.pins setTitle:@"PINS" forState:UIControlStateNormal];
+    BOOL dial = gBF.rackDial;                          // the rack presets' dial: on (yellow) or off
+    [self.racks setTitle:dial ? @"RACKS\nON" : @"RACKS\nOFF" forState:UIControlStateNormal];
+    self.racks.backgroundColor = dial ? OYellow() : ODim(0.14);
+    [self.racks setTitleColor:dial ? [UIColor colorWithWhite:0.08 alpha:1] : UIColor.whiteColor forState:UIControlStateNormal];
 }
 - (void)reoilTapped { BFReoilNow(); self.reoilAt = CACurrentMediaTime(); [self syncActions]; }
 - (void)wipeTapped { BFWipeBall(); [self syncActions]; }
 - (void)pinsTapped { BFMenuShowPinPickerOneShot(BFStandingMask()); [self tick]; }
+- (void)racksTapped { BFRackDialToggle(); [self syncActions]; }
 - (void)statsTapped { gBF.hideBallStats = !gBF.hideBallStats; BFSaveConfig(); [self syncStats]; }
 - (void)backupTapped { int h = BFLeftHand(); if (h >= 0) BFRequestLeftHand(h == 1 ? 0 : 1); [self syncStats]; }   // the game's own setting
 - (void)tick {
     UIWindow *w = OHostWindow();
     int items = BPQuickShown(gBF.quickItems, gBF.oilReal);
-    BOOL show = w && items && BFLoftHudVisible() && !BFMenuVisible() && !BFMenuPickerVisible() && ![BFOilLibrary shared].showing && !sEditor && ![BFModeSheet shared].showing;
+    BOOL atRack = gBF.loftHud && BFRackBarVisible();   // 2.0.1: at the rack, only RACKS (the presets' dial on / off)
+    if (atRack) items = 0;
+    BOOL show = w && ((items && BFLoftHudVisible()) || atRack) && !BFMenuVisible() && !BFMenuPickerVisible() && ![BFOilLibrary shared].showing && !sEditor && ![BFModeSheet shared].showing;
     if (!show) { [self.box removeFromSuperview]; [self.handle removeFromSuperview]; self.out = NO; return; }
     if (!self.box) [self build];
     if (self.watch.view != w) {                     // watch the window's touches (see BFTouchWatch)
@@ -1802,6 +2135,8 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
         __weak BFLoftHud *weak = self;
         self.watch.down = ^(UITouch *t) {
             BFLoftHud *me = weak;
+            if (!(me.box.superview && !me.box.hidden && [me.box pointInside:[t locationInView:me.box] withEvent:nil]))
+                { CGPoint p = [t locationInView:t.window]; BFRackDialTouch(p.x, p.y); }   // the rack dial goes at once too (not for the bar's own buttons)
             BOOL boxUp = me.box.superview && !me.box.hidden, gripUp = me.handle.superview && !me.handle.hidden;
             if (!boxUp && !gripUp) return;
             if (boxUp && [me.box pointInside:[t locationInView:me.box] withEvent:nil]) return;   // on the panel itself
@@ -1810,7 +2145,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
             me.box.hidden = YES;                          // at once, like the game's own buttons
             me.handle.hidden = YES;
         };
-        self.watch.up = ^{ BFLoftHud *me = weak; if (me.fingerDown) { me.fingerDown = NO; me.fingerUpAt = CACurrentMediaTime(); } };
+        self.watch.up = ^{ BFLoftHud *me = weak; BFRackDialTouchUp(); if (me.fingerDown) { me.fingerDown = NO; me.fingerUpAt = CACurrentMediaTime(); } };
         [w addGestureRecognizer:self.watch];
     }
     if (self.box.superview != w) {
@@ -1846,6 +2181,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     self.reoil.hidden = !(items & BP_QB_REOIL);
     self.wipe.hidden = !(items & BP_QB_WIPE);
     self.pins.hidden = !(items & BP_QB_PINS);
+    self.racks.hidden = !atRack;
     self.close.hidden = !gBF.loftSwipe;
     // hidden while a finger is down on the game (a throw's swipe) and for a moment after: if it was a throw, the game
     // has left "holding the ball" by then and the panel stays away; if it was a tap, it comes back
@@ -1871,6 +2207,7 @@ void BFOilUIStart(void) {
     sTab.timer = [NSTimer scheduledTimerWithTimeInterval:0.5 target:sTab selector:@selector(tick) userInfo:nil repeats:YES];
     sLoftHud = [BFLoftHud new];
     sLoftHud.timer = [NSTimer scheduledTimerWithTimeInterval:0.25 target:sLoftHud selector:@selector(tick) userInfo:nil repeats:YES];
+    BFRackDialStart();                             // (2.0.1: the rack presets' bar and dial)
 }
 
 void BFOilShowLibrary(void) { [[BFOilLibrary shared] show]; }

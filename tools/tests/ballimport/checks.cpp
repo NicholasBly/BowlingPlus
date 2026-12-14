@@ -2,6 +2,7 @@
 // Shopify .json) and the fit in tools/dev/balls/fit_balls.py (Zero Mercy Solid 9.5 / 6, Tour 6.5 / 5.5).
 #include "BallCores.h"
 #include "BallImport.h"
+#include "BallReadyMade.h"
 #include "BallStoreNames.h"
 #include <math.h>
 #include <stdio.h>
@@ -127,13 +128,17 @@ int main() {
     auto shine = [](const char *finish, const char *coverType) { BPBallSpec b; b.finish = finish; b.coverType = coverType; return BPBallShine(b); };
     ok(near(shine("Reacta Gloss", "Pearl Reactive"), 1.f), "a polished ball shines like the game's own balls");
     ok(near(shine("Factory Compound", "Solid Reactive"), 1.f) && near(shine("Power Edge", "Pearl"), 1.f), "compound and Power Edge are polishes");
-    ok(shine("1000 Grit", "Urethane") < 0.3f, "a 1000 grit urethane (Pitch Black) is dull");
-    ok(shine("500, 1500 Siaair Micro Pad", "Solid Reactive") < 0.35f, "Zero Mercy Solid's sanded box finish is dull");
-    float s2 = shine("2000 Grit", "Solid"), s4 = shine("4000 Abralon", "Solid");
-    ok(s2 < s4 && s4 < 0.7f && s2 > 0.15f, "finer sanding shines a little more (2000 < 4000 Abralon), still short of a polish");
-    ok(shine("", "Pearl Reactive") > 0.7f && shine("", "Solid Reactive") < 0.6f, "no finish given: a pearl shinier than a solid");
+    // 2.0.1 (seen on a device: Lucid, a 4000 Abralon pearl, had no shine next to the game's balls, which all reflect
+    // fully): sanded balls keep most of the game's reflection, a rough sanding less, pearls a little more
+    ok(shine("1000 Grit", "Urethane") < 0.6f && shine("1000 Grit", "Urethane") > 0.35f, "a 1000 grit urethane (Pitch Black) is duller, not dead");
+    ok(shine("500, 1500 Siaair Micro Pad", "Solid Reactive") < 0.65f, "Zero Mercy Solid's sanded box finish is duller than a polish");
+    float s2 = shine("2000 Grit", "Solid"), s4 = shine("4000 Abralon", "Solid"), s5 = shine("500 Grit", "Solid");
+    ok(s5 < s2 && s2 < s4 && s4 < 0.9f && s5 >= 0.35f, "finer sanding shines more (500 < 2000 < 4000 Abralon), still short of a polish");
+    float lucid = shine("4000-grit Abralon", "Pearl Reactive");
+    ok(lucid >= 0.85f && lucid < 1.f && lucid > s4, "Lucid (4000 Abralon pearl) shines nearly like the game's balls, a pearl more than a solid");
+    ok(shine("", "Pearl Reactive") > 0.85f && shine("", "Solid Reactive") < 0.8f, "no finish given: a pearl shinier than a solid");
     ok(shine("Sheen", "Hybrid") > s4 && shine("Sheen", "Hybrid") < 1.f, "a sheen between sanded and polished");
-    { BPBallSpec b; b.name = "Black Pearl Urethane"; ok(BPBallShine(b) < 0.35f, "no finish or cover on the page, 'Urethane' in the name: dull like a urethane"); }
+    { BPBallSpec b; b.name = "Black Pearl Urethane"; ok(BPBallShine(b) < 0.6f, "no finish or cover on the page, 'Urethane' in the name: duller like a urethane"); }
 
     // ---- balls the game already has can't be imported (the player might not have them unlocked)
     std::vector<Str> store = BPStoreBallNames();
@@ -259,6 +264,17 @@ int main() {
     for (const BPFoundBall &b : f) allHammer = allHammer && b.brand == "Hammer" && StrHas(StrLower(b.name), "black widow");
     ok(allHammer, "a search within one brand stays in it");
     ok(BPCatalogFind("", "no such ball xyzzy").empty(), "nothing for a name that isn't there");
+    f = BPCatalogFind("", "lucid");
+    ok(!f.empty() && f[0].brand == "Storm" && f[0].name == "Lucid" && f[0].checked && f[0].exact && BPReadyMadeFor(f[0].url),
+       "'lucid' finds Storm Lucid, ready-made (its link the ready-made one's)");
+    int motivCount = 0;
+    for (const BPCatalogBrand &b : BPCatalogBrands()) if (b.name == "Motiv") motivCount = b.count;
+    ok(motivCount > 150, "Motiv is in Find a ball, retired balls too");
+    f = BPCatalogFind("Motiv", "venom shock");
+    ok(!f.empty() && f[0].name == "Venom Shock" && f[0].checked && f[0].url == "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html",
+       "Motiv Venom Shock: its page, ready-made");
+    f = BPCatalogFind("Motiv", "aspire");
+    ok(f.empty() && !BPCatalogFind("Motiv", "max thrill").empty(), "...Motiv's spare balls (Aspire) left out, as the other makers'; its light-oil reactives listed");
     std::vector<BPCatalogBrand> brands = BPCatalogBrands();
     ok(brands.size() >= 5 && brands[0].name == "Storm" && brands[0].count == (int)storm.size() && brands[0].turntables > 10, "the brands, Storm first, with counts");
 
@@ -312,6 +328,100 @@ int main() {
         BPBallSpec h;
         BPParseBallPage(shopify("Black Pearl Urethane", "Hammer", "<p>COVERSTOCK Urethane</p><p>15 lb - RG (2.650) DIFF (0.015)</p>"), "https://hammerbowling.com/products/black-pearl-urethane", h);
         ok(BPStormWeightsUrl(h).empty(), "...not for other makers' pages (they list every weight already)");
+    }
+    {   // Motiv's own site (motivbowling.com, December 2026): a spec table (th / td), the RG and max differential by
+        // weight in a slide list, the product photos as slides (the second is the core's picture)
+        const char *kMotiv =
+            "<html><head><meta name=\"description\" content=\"The Venom Shock produces a violent reaction\"></head><body>"
+            "<div class=\"image-scroll-wrapper\"><ul><li class=\"slide\" data-url=\"./userfiles/filemanager/914di90r67hkdqr3eivn\">"
+            "<a href=\"javascript:;\" style=\"background-image: url(./userfiles/filemanager/914di90r67hkdqr3eivn)\">Product Image #1</a></li>"
+            "<li class=\"slide\" data-url=\"./userfiles/filemanager/t8878aoctpvvyc2phpd1\"><a href=\"javascript:;\">Product Image #2</a></li></ul></div>"
+            "<h2 class=\"item-number\">Item Number: <span data-product-variant-item-number>MTVBVSPPS</span></h2>"
+            "<div class=\"item-name-plus-release-date\"><h1>Venom Shock</h1><span class=\"release-date\">3/28/2014</span></div>"
+            "<section class=\"product-specifications\"><h2>Specifications</h2><div class=\"wrapper\"><table><tr><th>Length</th><td>60</td></tr>"
+            "<tr><th>Backend</th><td>75</td></tr><tr><th>Hook</th><td>55</td></tr><tr><th>Flare Potential</th><td>3&quot;+</td></tr></table>"
+            "<table><tr><th>Weight Block</th><td>Gear\xE2\x84\xA2 Symmetric</td></tr><tr><th>Cover Stock</th><td>Turmoil\xE2\x84\xA2 MFS Solid Reactive</td></tr>"
+            "<tr><th>Finish</th><td>4000 Grit LSS</td></tr><tr><th>Weight Range</th><td>12, 13, 14, 15, 16</td></tr></table></div></section>"
+            "<div class=\"products-scroller product-specifications-by-weight\"><div class=\"products-scroller-wrapper\"><ul class=\"scroll\">"
+            "<li class=\"slide\"><div class=\"image\" style=\"background-image: url(./userfiles/filemanager-format/core-image/t8878aoctpvvyc2phpd1)\"></div>"
+            "<h3 class=\"weight\">16</h3><span class=\"heading\">Radius of Gyration</span> <span class=\"value\">2.48</span><span class=\"heading\">Max Differential</span> <span class=\"value\">.031</span>"
+            "<li class=\"slide\"><h3 class=\"weight\">15</h3><span class=\"heading\">Radius of Gyration</span> <span class=\"value\">2.48</span><span class=\"heading\">Max Differential</span> <span class=\"value\">.034</span>"
+            "<li class=\"slide\"><h3 class=\"weight\">14</h3><span class=\"heading\">Radius of Gyration</span> <span class=\"value\">2.52</span><span class=\"heading\">Max Differential</span> <span class=\"value\">.029</span>"
+            "<li class=\"slide\"><h3 class=\"weight\">12</h3><span class=\"heading\">Radius of Gyration</span> <span class=\"value\">2.65</span><span class=\"heading\">Max Differential</span> <span class=\"value\">.016</span>"
+            "</ul></div></div><section class=\"feature-core\"><h2>Gear Symmetrical</h2></section>"
+            "<section class=\"feature-coverstock\"><h2>Turmoil\xE2\x84\xA2 MFS Solid</h2></section></body></html>";
+        const char *url = "https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html";
+        ok(BPBallFetchUrl(url) == url, "Motiv: the page itself is fetched (not a Shopify .json)");
+        BPBallSpec m;
+        ok(BPParseBallPage(kMotiv, url, m), "Motiv: the page is read");
+        ok(m.name == "Venom Shock" && m.brand == "Motiv" && m.sku == "MTVBVSPPS", "...its name, maker and item number");
+        ok(m.coverstock == "Turmoil\xE2\x84\xA2 MFS Solid Reactive" && m.finish == "4000 Grit LSS" && m.core == "Gear\xE2\x84\xA2 Symmetric" && !m.asymmetric,
+           "...its cover, finish and core (symmetric)");
+        ok(m.specLb == 15 && near(m.rg, 2.48f) && near(m.diff, 0.034f) && !m.rgAssumed && !BPBallAskRg(m), "...the 15 lb ball's RG and differential");
+        ok(m.image == "https://www.motivbowling.com/userfiles/filemanager/914di90r67hkdqr3eivn", "...its first product photo, not the core's picture");
+        BPBallGame g = BPBallMap(m);
+        ok(g.cover == BP_REACTIVE && g.hook >= 4 && g.hook <= 9 && g.length >= 3 && g.length <= 9, "...a solid reactive with game numbers in range");
+        Str asym = Str(kMotiv);
+        asym.replace(asym.find("Gear\xE2\x84\xA2 Symmetric"), strlen("Gear\xE2\x84\xA2 Symmetric"), "Sinister\xE2\x84\xA2 Asymmetric");
+        size_t at = asym.find("<span class=\"value\">.034</span>") + strlen("<span class=\"value\">.034</span>");
+        asym.insert(at, "<span class=\"heading\">Intermediate Differential</span> <span class=\"value\">.013</span>");
+        BPBallSpec ma;
+        ok(BPParseBallPage(asym, url, ma) && ma.asymmetric && near(ma.asym, 0.013f), "Motiv: an asymmetric ball's intermediate differential");
+        Str only12 = Str(kMotiv);
+        size_t a0 = only12.find("<li class=\"slide\"><div class=\"image\""), a1 = only12.find("<li class=\"slide\"><h3 class=\"weight\">12</h3>");
+        only12.erase(a0, a1 - a0);
+        BPBallSpec m12;
+        ok(BPParseBallPage(only12, url, m12) && m12.specLb == 12 && BPBallAskRg(m12), "Motiv: only a 12 lb line: used, and the app asks for the 15 lb");
+    }
+    {   // the ready-made list (src/BallReadyMade.h): the menu's four, in order; links the import reads, and Storm's
+        // Lucid, which carries its own numbers and photos (bowlingball.com answers scripts with a robot check)
+        Str names;
+        for (const BPReadyMade &r : kBPReadyMade) names += Str(r.name) + "|";
+        ok(names == "Hammer Zero Mercy Solid|Hammer Zero Mercy Tour|Motiv Venom Shock|Storm Lucid|", "ready-made: the four, in the menu's order");
+        const BPReadyMade *lu = BPReadyMadeFor("https://www.bowlingball.com/products/bowling-balls/storm/10588/lucid.html");
+        ok(lu && Str(lu->name) == "Storm Lucid", "ready-made: found by its link");
+        ok(BPReadyMadeFor("http://bowlingball.com/products/bowling-balls/storm/10588/lucid.html/") == lu &&
+           BPReadyMadeFor("HTTPS://WWW.BOWLINGBALL.COM/products/bowling-balls/storm/10588/lucid.html") == lu, "...with or without www, http, a slash, any case");
+        ok(BPReadyMadeFor("https://hammerbowling.com/products/zero-mercy-tour") && !BPReadyMadeFor("https://example.com/ball"), "...and only its own");
+        BPBallSpec ls;
+        ok(lu && BPReadyMadeSpec(*lu, ls), "Storm Lucid: its own numbers");
+        ok(ls.name == "Lucid" && ls.brand == "Storm" && near(ls.rg, 2.52f) && near(ls.diff, 0.050f) && near(ls.asym, 0.017f) && ls.asymmetric && ls.specLb == 15,
+           "...RG 2.52, differential .050, mass bias .017 (the 15 lb ball's box), asymmetric");
+        BPBallGame lg = BPBallMap(ls);
+        ok(lg.cover == BP_REACTIVE && lg.hook >= 6 && lg.hook <= 10 && lg.length >= 3 && lg.length <= 9 && BPBallInGame(ls, BPStoreBallNames()).empty(),
+           "...a strong pearl reactive the game doesn't have");
+        std::vector<Str> urls;
+        std::vector<BPBallView> vs = lu ? BPReadyMadeViews(*lu, urls) : std::vector<BPBallView>();
+        bool sane = vs.size() == 4 && urls.size() == 4;
+        for (size_t i = 0; i < vs.size(); i++)
+            sane = sane && vs[i].cx > 0.3f && vs[i].cx < 0.7f && vs[i].cy > 0.3f && vs[i].cy < 0.7f && vs[i].r > 0.3f && vs[i].r < 0.6f &&
+                   fabsf(vs[i].yaw - 90.f * i) < 1 && urls[i].compare(0, 8, "https://") == 0;
+        ok(sane, "...four photos of its sides, a quarter turn apart, each with where the ball is");
+        ok(vs.size() == 4 && vs[3].erase.size() == 1, "...the pin the fourth photo shares with the second painted out there");
+        ok(lu && lu->photo && Str(lu->photo).compare(0, 8, "https://") == 0, "...and one photo to fall back on");
+        // Venom Shock: its page is read (Motiv's numbers and photo), plus bowling.com's photos of its front and back
+        const BPReadyMade *vn = BPReadyMadeFor("https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html");
+        BPBallSpec vspec;
+        std::vector<Str> vurls;
+        std::vector<BPBallView> vv = vn ? BPReadyMadeViews(*vn, vurls) : std::vector<BPBallView>();
+        ok(vn && vn->pattern && !BPReadyMadeSpec(*vn, vspec), "Motiv Venom Shock: its page is read, its faint pattern kept");
+        ok(vv.size() == 2 && vurls.size() == 2 && fabsf(vv[0].yaw) < 1 && fabsf(vv[1].yaw - 180) < 1 &&
+           vurls[0].find("cdn-images.bowling.com") != Str::npos && vurls[1].find("cdn-images.bowling.com") != Str::npos &&
+           vv[0].r > 0.4f && vv[1].r > 0.4f, "...and photos of its front and back (bowling.com's, a half turn apart)");
+        {   // the page's parse hands them to the phone to fetch (frameUrls, frames), as a ready-made ball's own photos
+            std::vector<BPBallView> got;
+            Json pj = Json::Obj();
+            int n = BPReadyMadeViewsInto("https://www.motivbowling.com/products/balls/light-medium-oil/venom-shock.html", pj, got);
+            ok(n == 2 && got.size() == 2 && pj["frameUrls"].items().size() == 2 && pj["frames"].i() == 2,
+               "...which the page's parse hands to the phone to fetch");
+            Json none = Json::Obj();
+            ok(BPReadyMadeViewsInto("https://hammerbowling.com/products/zero-mercy-tour", none, got) == 0 && got.empty() && none["frameUrls"].items().empty(),
+               "...and a link with no photos of its own, none");
+        }
+        for (const BPReadyMade &r : kBPReadyMade) {
+            if (r.spec) continue;
+            ok(Str(r.url).compare(0, 8, "https://") == 0, "a link ready-made is a web address");
+        }
     }
     {   // Storm's Rubicon UC3: "Tour-ethane" is its urethane
         BPBallSpec b; b.name = "Rubicon UC3"; b.rg = 2.55f; b.diff = 0.02f;

@@ -106,7 +106,8 @@ waitbp() {
         [ "$BPFRESH" = 1 ] && printf '%s' "$BPOUT" | grep -q -- "$1" && { echo "== $(el) debug info has: $1"; return 0; }
         sleep 10
     done
-    echo "== $(el) debug info didn't have within $2 s: $1"
+    echo "== $(el) debug info didn't have within $2 s: $1 (last answer $([ "$BPFRESH" = 1 ] && echo fresh || echo "not fresh"))"
+    printf '%s\n' "$BPOUT" | grep -E "custom balls:|rack presets:|release window:|^mode=|keep board" | cut -c1-400 | sed 's/^/   last: /'
     return 1
 }
 # The game's consent dialog (terms and privacy; Korean here): once it's in the log, "agree to all", "continue" and
@@ -182,6 +183,36 @@ watch() {
     done
 }
 
+# Checks: what the trial expects, each one a line "===== CHECK ok|FAIL <what>", the failed ones also a GitHub warning
+# on the run's page and all of them listed again at the end (the trial watches; these say what it found wrong).
+CHECKS_OK=0
+CHECKS_FAILED=()
+check() {   # check <0 ok | 1 failed> <what>
+    if [ "$1" = 0 ]; then CHECKS_OK=$(( CHECKS_OK + 1 )); echo "===== CHECK ok $2"
+    else CHECKS_FAILED+=("$2"); echo "===== CHECK FAIL $2"; echo "::warning title=Emulator check failed::$2"; fi
+}
+# The game to the background (Home) for $1 seconds and back, as a player switching apps: the game pauses, and coming
+# back (online) reconnects and refreshes what it has from its server.
+background() {
+    adb shell input keyevent KEYCODE_HOME
+    echo "== $(el) the game in the background for $1 s"
+    sleep "$1"
+    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null
+    echo "== $(el) back"
+}
+# A check that a line does NOT come into the game's log within $2 seconds (from now: lines already there don't count).
+nolog() {
+    local before after until
+    before=$(adb logcat -d -s Unity:V BowlingPlus:V | grep -c -- "$1")
+    until=$(( $(date +%s) + $2 ))
+    while [ "$(date +%s)" -lt "$until" ]; do
+        after=$(adb logcat -d -s Unity:V BowlingPlus:V | grep -c -- "$1")
+        [ "$after" -gt "$before" ] && { check 1 "${3:-no '$1' in the log} (seen $(( after - before )) times)"; return 1; }
+        sleep 3
+    done
+    check 0 "${3:-no '$1' in the log for $2 s}"
+}
+
 # One scenario step (its words in w).
 step() {
     case "${w[0]}" in
@@ -204,6 +235,12 @@ step() {
                  if printf '%s' "$BPOUT" | grep -q -- "${w[1]}"; then echo "== $(el) ${w[1]}: skipped ${w[*]:2}"
                  else echo "== $(el) not ${w[1]}: ${w[*]:2}"; w=("${w[@]:2}"); step; fi ;;
         waitui)  waitui "${w[1]}" "${w[2]}" ;;
+        background) background "${w[1]}" ;;
+        nolog)   nolog "${w[1]}" "${w[2]}" "${w[*]:3}" ;;
+        expectbp) # expectbp <text> <s> <what...>: a check that Copy debug info has the text within <s> s (asked every 10 s)
+                 if waitbp "${w[1]}" "${w[2]}"; then check 0 "${w[*]:3}"; else check 1 "${w[*]:3} (no '${w[1]}' in debug info within ${w[2]} s)"; fi ;;
+        expect)  # expect <text> <what...>: a check that the last BowlingPlus answer has the text (grep, no spaces)
+                 if printf '%s' "$BPOUT" | grep -q -- "${w[1]}"; then check 0 "${w[*]:2}"; else check 1 "${w[*]:2} (no '${w[1]}' in: $(printf '%s' "$BPOUT" | head -c 200))"; fi ;;
         *)       echo "== unknown scenario step: ${w[*]}" ;;
     esac
 }
@@ -217,6 +254,8 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do        # fd 3: adb reads stdin
 done 3< "$SCENARIO"
 echo "== $(el) scenario done"
 bp debug
+echo "===== CHECKS: $CHECKS_OK ok, ${#CHECKS_FAILED[@]} failed"
+for c in "${CHECKS_FAILED[@]}"; do echo "  FAIL $c"; done
 
 echo "===== LOGCAT BEGIN"
 adb logcat -d -v brief BowlingPlus:V BowlingPlusTest:I AndroidRuntime:E DEBUG:V libc:F ActivityManager:I \

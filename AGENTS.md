@@ -27,6 +27,16 @@ function. Facts about the game (classes, fields, what was seen on a device) are 
    both `BFShared.h`, `android/java/com/bowlingplus/BF.java`, `CHANGELOG.md` and `README.md`.
 10. **Debug info**: anything that runs per throw gets a counter or a line in `BFDebugInfo` (Copy debug info), so a
     device test can show whether it ran.
+11. **The game replaces its own data**: coming back from the background it reconnects and rebuilds its store and
+    inventory from its server, and leaving Practice reloads the lane. Anything BowlingPlus puts into the game's data
+    (a store entry, an inventory ball, a skin, a setting the game also writes) must be checked while it's needed and
+    put back if it's gone, with a count in debug info (`CbKeepInGame` is the pattern: 2.0.1's custom ball froze at
+    the line when the store was rebuilt without it). The emulator trial is offline, so it can't see the server's
+    rebuild: give it a test command that does what the game does (`ballTestStoreRebuild`) and a scenario step that
+    uses it, then a `nolog` / `expect` check that the thing still works afterwards, and a check first that what it
+    needs happened (a ball in the hand before a throw), so a check can't pass for nothing. The trial's new guest
+    account has no ball in the hand (`ball -1`) until the game reconnects; after its `background` step it does (the
+    custom ball, thrown): put throw checks after that.
 
 ## Commands
 

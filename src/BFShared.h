@@ -49,6 +49,7 @@ typedef struct {
     int      rampsBest;    // ...the best game played in it
     bool     roRamps, roStools, roGates;   // ...which obstacles it uses (all on by default, set in BFLoadConfig)
     bool     loftSwipe;    // ...the LOFT slider hides at the right edge until swiped in
+    bool     rackDial;     // 2.0.1: the rack presets' dial at the rack (the Quick bar's RACKS toggle; off by default)
     bool     oilReal;      // Practice: realistic oil (src/OilWear.h): the ball wears the lane by its cover, speed and revs
     int      oilWearX;     // ...wear speed: 0 Real (x1), 1 Faster (x2), 2 Fastest (x4)
     bool     keepOil;      // Practice: don't re-oil: a new game keeps the worn lane until you change patterns or re-oil
@@ -136,6 +137,8 @@ void BFOilApplyHue(void);                         // Game.mm: push gBF.oilHue to
 NSArray<UIColor *> *BFOilColors(int n, float *maxHeight);                       // the game's oil color gradient
 NSArray<NSDictionary *> *BFOilCollection(void);   // OilCollection.mm: built-in BowlingPlus patterns
 bool BFPracticeLobbyOpen(void);
+bool BFRackBarVisible(void);                         // RackPresets.inc: Practice, at the rack, rack presets saved (the Quick bar's RACKS)
+void BFRackDialToggle(void);                         // the RACKS toggle: the dial on / off (saved)
 bool BFLoftHudVisible(void);                         // Game.mm: holding the ball in Practice with the loft slider on
 int BFGameModeNow(void);                             // Game.mm: 0 normal, 1 invisible oil, 2 9-pin no-tap, 3 ramps & obstacles
 void BFGameModeSelect(int mode);                     // Game.mm: sets it, saves, and restarts the game at frame 1 (next frames)
@@ -143,6 +146,14 @@ int BFRampsLastScore(void);                          // Game.mm: the last finish
 void BFShowChoices(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSInteger current, void (^picked)(NSInteger index));   // OilUI.mm: our own choice panel
 void BFAskNumbers(NSString *title, NSString *subtitle, NSArray<NSString *> *labels, NSArray<NSString *> *values, void (^done)(NSArray<NSString *> *values));   // OilUI.mm: numbers to type
 void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSString *filter, void (^picked)(NSInteger index));   // OilUI.mm: a long list with a box that narrows it
+void BFConfirm(NSString *title, NSString *message, NSString *actionTitle, void (^action)(void));   // OilUI.mm: a question and its one action (no action title: a message and OK)
+void BFAskText(NSString *title, NSString *subtitle, NSString *placeholder, NSString *value, NSString *actionTitle, void (^done)(NSString *text));   // OilUI.mm: one line to type
+void BFShowDrill(int ballId, void (^done)(NSString *message));   // OilUI.mm: the drill screen for a library ball
+void BFRackDialStart(void);   // RackDial.mm: the rack presets' dial at the rack (started with the oil tab)
+void BFRackDialTouch(float x, float y);   // RackDial.mm: a finger down at (x, y) window points: off the dial, it goes at once
+void BFRackDialTouchUp(void);             // ...all fingers up: it may come back half a second later
+void BFMenuOpenRelease(const char *what); // Menu.mm: "mods <id>" (or "drill" / "rg <id>"): the Ball mods screen or RG panel for that ball
+void BFShowPick(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items, NSInteger max, void (^done)(NSArray<NSNumber *> *picked));   // OilUI.mm: pick up to max
 
 // OilUI.mm - custom oil pattern library
 void BFOilUIStart(void);
@@ -222,6 +233,7 @@ Str BFArsenalLine(void);
 // bottom; JSON: ok, error, id, summary), the library ([{id, name, line, ...}]) and removing a ball.
 Str BFBallFetchUrl(const Str &link);
 Str BFBallParse(const Str &url, const Str &body);
+Str BFBallReadyMade(const Str &url);   // a ready-made ball with its own numbers: BFBallParse without the page ("" for other links)
 Str BFBallWeights(const Str &reply);
 Str BFBallTestStoreRebuild(int holdSeconds);   // emulator trial: the game's store rebuilt without ours (as on a reconnect)   // the store's product search reply (BFBallParse's weightsUrl / weightsBody)
 Str BFBallBuild(const uint8_t *rgba, int w, int h);
@@ -237,6 +249,34 @@ void BFBallUseSitePicture(int id);                            // back to the web
 void BFBallSelect(int id);                                    // the ball in use (0: none)
 Str BFBallStatus(void);                                       // a line about the ball in use (rack full...)
 bool BFBallPreview(float angle, uint8_t *out, int w, int h);  // one frame of the menu's spinning ball in use
+// The drill screen (CustomBalls.inc): a library ball's design under the game's grip, and its layout
+Str BFBallDrillOpen(int id);                                   // JSON {ok, error, id, name, layout, hookDown, hookUp, line}
+bool BFBallDrillRender(int side, uint8_t *out, int w, int h);  // side 0 the grip, 1 the other side (RGBA)
+float BFBallDrillRadius(int w, int h);                          // the ball's radius in such a picture
+void BFBallDrillDrag(int side, float dx, float dy, float R);    // a drag on a picture (dx right, dy down)
+void BFBallDrillTwist(float degrees);                          // round the pin
+Str BFBallDrillLayout(int layout);                             // the pin to pin down's spot (0) or pin up's (1): JSON state
+Str BFBallDrillMovePin(bool pin);                              // drags move the pin (true) or the design: JSON state
+Str BFBallDrillThumb(bool none);                               // no thumb hole (two-handed): JSON state
+Str BFBallDrillState();                                        // JSON state as it is (after drags)
+Str BFBallDrillSurface(int surface);                           // the surface (grit): 0 box, a grit, -1 polished: JSON state
+Str BFRackStateJson();                                          // the rack overlay: shown, position, names (Your rack first), note
+Str BFRackSelect(int pos);                                     // 0 your rack, n preset n: state JSON
+Str BFRackStep(int dir);                                       // next (1) / previous (-1) round the dial: state JSON
+Str BFRackListJson();                                          // the presets with their balls' names
+Str BFRackChoicesJson();                                       // the picker: owned game balls, custom balls, slots
+Str BFRackSaveCurrent(const Str &name);                        // the rack as it is as a new preset: list JSON
+Str BFRackSet(int index, const Str &json);                     // a preset's name and balls (-1: new): list JSON
+Str BFRackRename(int index, const Str &name);                  // list JSON
+Str BFRackDelete(int index);                                   // list JSON
+Str BFReleaseTapAt(float u, float v);                          // a tap (0..1, v up) on the release window's Ball mods copy: "mods id" / ""
+Str BFReleaseStateJson();                                      // the release window for the platforms' own Drill / RG buttons (when the copies aren't there)
+Str BFRackAddCustom(int id);                                   // Use with a preset on: added to it; its name ("" none on)
+int BFRackHasCustom(int id);                                   // RackPresets.inc: on the rack preset that's on (1/0), -1 none on
+Str BFRackRemoveCustom(int id);                                // ...off it again (the menu's "Remove from rack"); the rack's name
+Str BFBallDrillReset();                                        // where every ball starts: JSON state
+Str BFBallDrillSave();                                         // JSON {ok, error, line}
+void BFBallDrillClose();
 void BFSetArsenalQuery(const Str &query);         // "" = no search
 Str BFPinImagePath(void);                         // Documents/BowlingPlus/pin_image.png
 Str BFPinImageStatus(void);                       // what the pins show right now

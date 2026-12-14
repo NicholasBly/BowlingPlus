@@ -4,6 +4,7 @@
 # as the inputs below; a workflow started by hand has to be on the default branch first), or by hand:
 #   pages        product pages to read the way the custom ball import would (tools/dev/balls/ball_pages.py)
 #   game         the game's balls measured from its files: texture layout, sheets, friction tables (ball_assets.py)
+#   holes        where the 3D ball's finger holes are, and the game's balls' pins and logos against them (ball_holes.py)
 #   code_classes classes or Class$$Method to disassemble with their callers (tools/dev/disasm_report.py)
 #   dump_classes a regex of class names to print in full (tools/dev/dump_classes.py)
 #   field_scan   offsets of float fields: which methods read them (tools/dev/field_scan.py; 0xe8 0x68+0x6c ...)
@@ -75,6 +76,7 @@ jobs:
               o.write(f"dump_classes={r.get('dump_classes') or ''}\n")
               o.write(f"specs={';'.join(r.get('specs') or [])}\n")   # in-game ball names (they have spaces)
               o.write(f"game={'true' if r.get('game') else 'false'}\n")
+              o.write(f"holes={'true' if r.get('holes') else 'false'}\n")
           print(json.dumps(r, indent=1))
           PY
 
@@ -103,7 +105,7 @@ jobs:
         run: set -f; python3 tools/dev/balls/image_peek.py $IMAGES || echo "(failed)"   # (no globbing: the addresses have "?")
 
       - name: Get the game
-        if: ${{ steps.req.outputs.game == 'true' || steps.req.outputs.code_classes != '' || steps.req.outputs.dump_classes != '' || steps.req.outputs.field_scan != '' }}
+        if: ${{ steps.req.outputs.game == 'true' || steps.req.outputs.holes == 'true' || steps.req.outputs.code_classes != '' || steps.req.outputs.dump_classes != '' || steps.req.outputs.field_scan != '' }}
         env:
           GAME_IPA_URL: ${{ secrets.GAME_IPA_URL }}
         run: |
@@ -117,6 +119,13 @@ jobs:
           echo "===== BALL ASSETS BEGIN"
           python3 tools/dev/balls/ball_assets.py "$RUNNER_TEMP/game.ipa" || echo "(failed)"
           echo "===== BALL ASSETS END"
+
+      - name: The game's finger holes, and its balls' pins and logos
+        if: ${{ steps.req.outputs.holes == 'true' }}
+        run: |
+          echo "===== BALL HOLES BEGIN"
+          python3 tools/dev/balls/ball_holes.py "$RUNNER_TEMP/game.ipa" || echo "(failed)"
+          echo "===== BALL HOLES END"
 
       - name: The game's code
         if: ${{ steps.req.outputs.code_classes != '' || steps.req.outputs.dump_classes != '' || steps.req.outputs.field_scan != '' }}
