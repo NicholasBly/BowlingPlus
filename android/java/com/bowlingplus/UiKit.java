@@ -339,6 +339,51 @@ final class UiKit {
         sh.show(Gravity.CENTER);
     }
 
+    interface Picked { void done(int[] picked); }
+
+    // pick up to max of a list (a rack's balls): each a pill that fills when picked, its dim line under its title;
+    // Save hands back the picked indexes in list order. titles / subs: one each; on: picked at the start.
+    static void pick(Activity a, String title, String subtitle, String[] titles, String[] subs, boolean[] on, int max, Picked done) {
+        if (a == null) return;
+        Sheet sh = sheet(a, title, subtitle);
+        final boolean[] p = new boolean[titles.length];
+        int n0 = 0;
+        for (int i = 0; i < titles.length; i++) if (on[i] && n0 < max) { p[i] = true; n0++; }
+        final TextView count = label(a, "", 12, dim(0.6f), false);
+        count.setGravity(Gravity.CENTER_HORIZONTAL);
+        sh.col.addView(count, gap(a, 6));
+        final Button[] bs = new Button[titles.length];
+        final Runnable show = new Runnable() {
+            @Override public void run() {
+                int n = 0;
+                for (int i = 0; i < bs.length; i++) { setFilled(a, bs[i], p[i]); if (p[i]) n++; }
+                count.setText(n + " of " + max + " picked");
+            }
+        };
+        for (int i = 0; i < titles.length; i++) {
+            final int k = i;
+            Button b = button(a, subs[i] == null || subs[i].isEmpty() ? titles[i] : titles[i] + "\n" + subs[i], false, false);
+            b.setOnClickListener(v -> {
+                int n = 0;
+                for (boolean x : p) if (x) n++;
+                if (p[k]) p[k] = false; else if (n < max) p[k] = true;
+                show.run();
+            });
+            bs[i] = b;
+            sh.col.addView(b, gap(a, 8));
+        }
+        show.run();
+        sh.add("Save", true, () -> {
+            int n = 0;
+            for (boolean x : p) if (x) n++;
+            int[] out = new int[n];
+            for (int i = 0, j = 0; i < p.length; i++) if (p[i]) out[j++] = i;
+            if (done != null) done.done(out);
+        });
+        sh.cancel("Cancel");
+        sh.show(Gravity.CENTER);
+    }
+
     // a question and its one action (a filled pill) and Cancel; with no action title, a message and OK
     static void confirm(Activity a, String title, String message, String action, Runnable done) {
         if (a == null) return;

@@ -350,7 +350,8 @@ the game, what it undoes.
   panels in the menu's look (frosted glass, cyan pills; `OSheetLook` / `OChooseLook` with menu set, in `OilUI.mm`;
   Android: `UiKit.choices` / `confirm` / `ask`), not the system's: `BFShowChoices` (a list, the current one filled),
   `BFConfirm` (a question and its one action, or a message and OK: Skip the tutorial?, Backup failed), `BFAskText`
-  (one line to type: Ball spin), `BFAskNumbers` and `BFShowFilterList`. The oil editor's own panels keep its look.
+  (one line to type: Ball spin), `BFAskNumbers`, `BFShowPick` (pick up to a number of a list: a rack's balls;
+  Android `UiKit.pick`) and `BFShowFilterList`. The oil editor's own panels keep its look.
 - **Diagnostics**: `BFDebugInfo` (Copy debug info: one line per feature, the place to check anything after a
   device test; its `tick:` line is BowlingPlus's own time per frame, `BFEngineTick` timed into `src/TickTime.h`, and the
   `tick slowest parts` line names the slowest ticks: `TIMED(...)` wraps every call in `BFEngineTick` and its groups), `BFLog` / `BFLogLine` / `BFLogEvent` / `BFLogText` (Copy log), `BFDeviceLine`, `BFAppAssetList`,
@@ -1562,7 +1563,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (168)
+#### `src/Menu.mm` (179)
 
 | Function | What it does |
 |---|---|
@@ -1699,6 +1700,17 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)askRgFor:(int)ballId name:(NSString *)name rg:(float)rg diff:(float)diff why:(NSString *)why` | - |
 | `- (void)drillTapped` | The drill screen for the ball in use: where its design sits under the finger holes, pin down or pin up. |
 | `- (void)useBallTapped:(UIButton *)b` | - |
+| `- (NSDictionary *)ballWithId:(NSInteger)ballId` | One ball's drill screen or RG / differential from its own row in Your balls (2.0.1: every ball, not only the one in use). |
+| `- (void)drillBallTapped:(UIButton *)b` | - |
+| `- (void)rgBallTapped:(UIButton *)b` | - |
+| `- (void)refreshRacks` | ---- Racks (2.0.1): the presets, put on, edited, renamed, deleted; a new one from the rack as it is or picked |
+| `- (void)rackPutOnTapped:(UIButton *)b` | - |
+| `- (void)rackSaveTapped` | - |
+| `- (void)rackNewTapped` | - |
+| `- (void)rackEditTapped:(UIButton *)b` | - |
+| `- (void)rackRenameTapped:(UIButton *)b` | - |
+| `- (void)rackDeleteTapped:(UIButton *)b` | - |
+| `- (void)pickRack:(NSInteger)index name:(NSString *)name current:(NSArray *)current` | The picker for a preset's balls: your game balls, then your custom balls, up to your rack's slots. |
 | `- (void)removeBallTapped:(UIButton *)b` | - |
 | `- (void)sitePictureTapped` | - |
 | `- (void)ownPictureTapped` | - |
@@ -1760,7 +1772,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static NSArray *B(int a, int b, int loads, int speed, double ft)` | - |
 | `NSArray<NSDictionary *> *BFOilCollection(void)` | - |
 
-#### `src/OilUI.mm` (230)
+#### `src/OilUI.mm` (231)
 
 | Function | What it does |
 |---|---|
@@ -1790,6 +1802,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void OChooseLook(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items, BOOL menu)` | items: [{title, action (block), primary?, destructive?, confirm? |
 | `static void OChoose(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items)` | - |
 | `void BFShowChoices(NSString *title, NSString *subtitle, NSArray<NSString *> *titles, NSInteger current, voi...` | For the menu (Menu.mm): a list of choices on our own panel in the menu's look, the current one filled and ticked |
+| `void BFShowPick(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items, NSInteger max, void (^...` | For the menu (Menu.mm): pick up to max of a list (a rack preset's balls), each a pill that fills when picked, with a dim line under its t... |
 | `void BFConfirm(NSString *title, NSString *message, NSString *actionTitle, void (^action)(void))` | For the menu (Menu.mm): a question in the menu's look, its one action (a cyan pill) and Cancel; with no action title, just a message and OK. |
 | `static void OMenuSetFilled(UIButton *b, BOOL filled)` | A pill's look switched between filled (the current choice) and outlined. |
 | `static NSDictionary *ODict(const Str &json)` | - |
@@ -2510,7 +2523,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int u16(byte[] b, int o) { return (b[o] & 0xff) \| (b[o + 1] & 0xff) << 8; }` | - |
 | `static long u32(byte[] b, int o) { return (b[o] & 0xffL) \| (b[o + 1] & 0xffL) << 8 \| (b[o + 2] & 0xffL) <...` | - |
 
-#### `android/java/com/bowlingplus/Menu.java` (79)
+#### `android/java/com/bowlingplus/Menu.java` (81)
 
 | Function | What it does |
 |---|---|
@@ -2576,6 +2589,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static byte[] httpPostJson(String url, String json, int max) throws Exception` | A JSON POST: a Storm-family store's product search (every weight's RG). |
 | `static byte[] httpGetOnce(String url, int max) throws Exception` | - |
 | `static void refreshBallList()` | The ball in use (its spinning preview, what was read from its page, its picture) and the library under it: each ball with Use and Remove. |
+| `static void refreshRacks()` | ---- Racks (2.0.1): the presets, put on, edited, renamed, deleted; a new one from the rack as it is or picked |
+| `static void pickRack(final Activity a, final int index, final String name, final org.json.JSONArray current)` | The picker for a rack's balls: your game balls, then your custom balls, up to your rack's slots. |
 | `DrillPic(Context c, int side, int sizeDp)` | - |
 | `void redraw()` | - |
 | `static void drill(final Activity a, int id)` | The drill screen for a library ball. |
@@ -2802,7 +2817,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `private static android.view.View findAnyText(android.view.View v, String t)` | The first shown text view under v (in drawing order) whose text has t, clickable or not. |
 | `private static void print(String cmd, String text)` | logcat keeps a line to about 4 KB: the answer in pieces, line by line. |
 
-#### `android/java/com/bowlingplus/UiKit.java` (37)
+#### `android/java/com/bowlingplus/UiKit.java` (38)
 
 | Function | What it does |
 |---|---|
@@ -2839,6 +2854,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static Button cancelPill(Context c, String title)` | - |
 | `static Sheet sheet(Activity a, String title, String subtitle)` | - |
 | `static void choices(Activity a, String title, String subtitle, String[] titles, int current, IntPick picked)` | a list of choices, the current one (or none: -1) filled and ticked |
+| `static void pick(Activity a, String title, String subtitle, String[] titles, String[] subs, boolean[] on, i...` | pick up to max of a list (a rack's balls): each a pill that fills when picked, its dim line under its title; Save hands back the picked i... |
 | `static void confirm(Activity a, String title, String message, String action, Runnable done)` | a question and its one action (a filled pill) and Cancel; with no action title, a message and OK |
 | `static void ask(Activity a, String title, String subtitle, String[] labels, String[] values, String[] hints...` | a few boxes to type in (at the top, the keyboard below); the action hands back what's in them, Cancel nothing |
 | `static void toast(Activity act, String text)` | - |

@@ -146,6 +146,7 @@ void BFShowFilterList(NSString *title, NSString *subtitle, NSArray<NSString *> *
 void BFConfirm(NSString *title, NSString *message, NSString *actionTitle, void (^action)(void));   // OilUI.mm: a question and its one action (no action title: a message and OK)
 void BFAskText(NSString *title, NSString *subtitle, NSString *placeholder, NSString *value, NSString *actionTitle, void (^done)(NSString *text));   // OilUI.mm: one line to type
 void BFShowDrill(int ballId, void (^done)(NSString *message));   // OilUI.mm: the drill screen for a library ball
+void BFShowPick(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items, NSInteger max, void (^done)(NSArray<NSNumber *> *picked));   // OilUI.mm: pick up to max
 
 // OilUI.mm - custom oil pattern library
 void BFOilUIStart(void);

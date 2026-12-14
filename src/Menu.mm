@@ -157,7 +157,9 @@ static UIWindow *HostWindow(void) {
 @property (nonatomic, strong) UIButton *arsSortButton;
 @property (nonatomic, strong) UITextField *searchField, *ballField;
 @property (nonatomic, strong) UILabel *ballStatus;
-@property (nonatomic, strong) UIStackView *ballListStack, *ballPicStack;
+@property (nonatomic, strong) UIStackView *ballListStack, *ballPicStack, *rackStack;
+@property (nonatomic, strong) NSArray *ballList;   // BFBallListJson's balls (each ball's own Drill and RG / diff)
+@property (nonatomic, strong) NSArray *racks;      // BFRackListJson's presets
 @property (nonatomic, strong) NSDictionary *ballRgFor;   // the ball in use, for the RG / diff button
 @property (nonatomic, strong) UILabel *ballRackLabel, *ballDetails;
 @property (nonatomic, strong) UIView *ballSpin;
@@ -708,6 +710,13 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     [self card:[self group:@"Custom balls" icon:@"\U0001F3B3" key:@"customBalls" open:YES cells:@[[self cell:ballCell],
         [self cell:[self row:@"Real core" help:@"Every ball whose real specs BowlingPlus knows (your custom balls and 107 of the game's Storm and Roto Grip balls) rolls with its real RG, differential and, for an asymmetric core, its intermediate differential. The game itself gives every ball the same core (RG 2.53, differential 0.04). Practice only." control:self.realCoreSwitch]]]] tab:0 in:stack];
     [self refreshBallList];
+
+    // ---- Racks (2.0.1): sets of balls to swap onto the rack in Practice (src/shared/RackPresets.inc)
+    self.rackStack = [[UIStackView alloc] init];
+    self.rackStack.axis = UILayoutConstraintAxisVertical;
+    self.rackStack.spacing = 8;
+    [self card:[self group:@"Racks" icon:@"\U0001F504" key:@"racks" open:YES cells:@[[self cell:self.rackStack]]] tab:0 in:stack];
+    [self refreshRacks];
 
     // ---- Practice fun
     self.speedLabel = [self label:@"" size:16 weight:UIFontWeightBold color:Accent()];
@@ -1577,6 +1586,11 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
     NSArray *a = [NSJSONSerialization JSONObjectWithData:[NS(BFBallListJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
     if (![a isKindOfClass:[NSArray class]]) a = @[];
     NSDictionary *active = nil;
+    self.ballList = a;
+    NSDictionary *rs = [NSJSONSerialization JSONObjectWithData:[NS(BFRackStateJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    NSInteger ra = [rs[@"active"] integerValue];
+    NSArray *rn = rs[@"names"];
+    NSString *rackOn = ra > 0 && [rn isKindOfClass:[NSArray class]] && ra < (NSInteger)rn.count ? rn[ra] : @"";
     if (a.count) [self.ballListStack addArrangedSubview:[self label:[NSString stringWithFormat:@"Your balls (%lu)", (unsigned long)a.count] size:13 weight:UIFontWeightBold color:UIColor.whiteColor]];
     for (NSDictionary *b in a) {
         if (![b isKindOfClass:[NSDictionary class]]) continue;
@@ -1588,15 +1602,17 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
         UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[name, line]];
         text.axis = UILayoutConstraintAxisVertical;
         text.spacing = 2;
-        UIButton *use = [self button:on ? @"In use" : @"Use" filled:!on small:YES action:@selector(useBallTapped:)];
-        use.tag = on ? 0 : [b[@"id"] integerValue];
+        // with a rack preset on, Use adds the ball to that preset (2.0.1)
+        UIButton *use = [self button:rackOn.length ? @"Add to rack" : on ? @"In use" : @"Use" filled:!on || rackOn.length small:YES action:@selector(useBallTapped:)];
+        use.tag = on && !rackOn.length ? 0 : [b[@"id"] integerValue];
+        UIButton *drill = [self button:@"Drill\u2026" filled:NO small:YES action:@selector(drillBallTapped:)];
+        drill.tag = [b[@"id"] integerValue];
+        UIButton *rg = [self button:@"RG / diff\u2026" filled:[b[@"rgAsk"] boolValue] small:YES action:@selector(rgBallTapped:)];
+        rg.tag = [b[@"id"] integerValue];
         UIButton *rm = [self button:@"Remove" filled:NO small:YES action:@selector(removeBallTapped:)];
         rm.tag = [b[@"id"] integerValue];
-        for (UIButton *x in @[use, rm]) {
-            [x setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-            [x setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-        }
-        [self.ballListStack addArrangedSubview:[self hstack:@[text, use, rm] spacing:8]];
+        [self.ballListStack addArrangedSubview:text];
+        [self.ballListStack addArrangedSubview:[self hstack:@[use, drill, rg, rm] spacing:6]];
     }
     BOOL has = active != nil;
     self.ballSpin.hidden = self.ballDetails.hidden = self.ballPicStack.hidden = !has;
@@ -1648,7 +1664,134 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
     });
 }
 
-- (void)useBallTapped:(UIButton *)b { BFBallSelect((int)b.tag); [self refreshBallList]; }
+- (void)useBallTapped:(UIButton *)b {
+    Str rack = b.tag ? BFRackAddCustom((int)b.tag) : Str();   // a rack preset on: the ball joins it
+    if (!rack.empty()) { self.ballStatus.text = [NSString stringWithFormat:@"Added to %@.", NS(rack)]; [self refreshRacks]; }
+    else BFBallSelect((int)b.tag);
+    [self refreshBallList];
+}
+// One ball's drill screen or RG / differential from its own row in Your balls (2.0.1: every ball, not only the one in use).
+- (NSDictionary *)ballWithId:(NSInteger)ballId {
+    for (NSDictionary *b in self.ballList) if ([b isKindOfClass:[NSDictionary class]] && [b[@"id"] integerValue] == ballId) return b;
+    return nil;
+}
+- (void)drillBallTapped:(UIButton *)b {
+    __weak BFMenu *weak = self;
+    BFShowDrill((int)b.tag, ^(NSString *m) { BFMenu *me = weak; if (!me) return; if (m.length) me.ballStatus.text = m; [me refreshBallList]; });
+}
+- (void)rgBallTapped:(UIButton *)b {
+    NSDictionary *x = [self ballWithId:b.tag];
+    if (x) [self askRgFor:(int)b.tag name:x[@"name"] rg:[x[@"rg"] floatValue] diff:[x[@"diff"] floatValue] why:nil];
+}
+
+// ---- Racks (2.0.1): the presets, put on, edited, renamed, deleted; a new one from the rack as it is or picked
+- (void)refreshRacks {
+    ClearStack(self.rackStack);
+    NSDictionary *d = [NSJSONSerialization JSONObjectWithData:[NS(BFRackListJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    if (![d isKindOfClass:[NSDictionary class]]) d = @{};
+    NSArray *racks = [d[@"racks"] isKindOfClass:[NSArray class]] ? d[@"racks"] : @[];
+    NSInteger active = [d[@"active"] integerValue];
+    UILabel *help = [self label:@"Up to 10 sets of balls to swap onto your rack in Practice: turn the dial at the bottom right of the rack, or swipe the name over it. Your rack is the game's own, and leaving Practice puts it back." size:12 weight:UIFontWeightRegular color:Dim(0.6)];
+    help.numberOfLines = 0;
+    [self.rackStack addArrangedSubview:help];
+    if (![d[@"ready"] boolValue]) {
+        UILabel *n = [self label:@"Open Practice once so BowlingPlus can list your balls." size:12 weight:UIFontWeightRegular color:Accent()];
+        n.numberOfLines = 0;
+        [self.rackStack addArrangedSubview:n];
+    }
+    for (NSDictionary *r in racks) {
+        if (![r isKindOfClass:[NSDictionary class]]) continue;
+        NSInteger i = [r[@"index"] integerValue];
+        BOOL on = active == i + 1;
+        NSMutableArray *names = [NSMutableArray array];
+        for (NSDictionary *b in r[@"balls"]) if ([b isKindOfClass:[NSDictionary class]]) [names addObject:b[@"name"] ?: @""];
+        UILabel *name = [self label:[NSString stringWithFormat:@"%@%@", r[@"name"], on ? @"  (on the rack)" : @""] size:14 weight:UIFontWeightBold color:on ? Accent() : UIColor.whiteColor];
+        UILabel *line = [self label:names.count ? [names componentsJoinedByString:@", "] : @"No balls yet" size:12 weight:UIFontWeightRegular color:Dim(0.6)];
+        line.numberOfLines = 0;
+        UIButton *put = [self button:on ? @"On" : @"Put on" filled:!on small:YES action:@selector(rackPutOnTapped:)];
+        put.tag = i + 1;
+        UIButton *edit = [self button:@"Edit\u2026" filled:NO small:YES action:@selector(rackEditTapped:)];
+        edit.tag = i;
+        UIButton *ren = [self button:@"Rename\u2026" filled:NO small:YES action:@selector(rackRenameTapped:)];
+        ren.tag = i;
+        UIButton *del = [self button:@"Delete" filled:NO small:YES action:@selector(rackDeleteTapped:)];
+        del.tag = i;
+        [self.rackStack addArrangedSubview:name];
+        [self.rackStack addArrangedSubview:line];
+        [self.rackStack addArrangedSubview:[self hstack:@[put, edit, ren, del] spacing:6]];
+    }
+    if (active > 0) {
+        UIButton *mine = [self button:@"Back to your rack" filled:NO small:YES action:@selector(rackPutOnTapped:)];
+        mine.tag = 0;
+        [self.rackStack addArrangedSubview:mine];
+    }
+    if (racks.count < 10) {
+        UIButton *save = [self button:@"Save this rack as\u2026" filled:YES small:YES action:@selector(rackSaveTapped)];
+        UIButton *pick = [self button:@"New rack\u2026" filled:NO small:YES action:@selector(rackNewTapped)];
+        [self.rackStack addArrangedSubview:[self hstack:@[save, pick] spacing:8]];
+    }
+    self.racks = racks;
+}
+- (void)rackPutOnTapped:(UIButton *)b { BFRackSelect((int)b.tag); [self refreshRacks]; [self refreshBallList]; }
+- (void)rackSaveTapped {
+    __weak BFMenu *weak = self;
+    BFAskText(@"Save this rack", @"The balls on your rack now (Practice), as a rack to swap back to.", @"Name", [NSString stringWithFormat:@"Rack %lu", (unsigned long)self.racks.count + 1], @"Save", ^(NSString *t) {
+        BFRackSaveCurrent(Str(t.UTF8String ?: ""));
+        [weak refreshRacks];
+    });
+}
+- (void)rackNewTapped {
+    __weak BFMenu *weak = self;
+    BFAskText(@"New rack", @"Name it, then pick its balls.", @"Name", [NSString stringWithFormat:@"Rack %lu", (unsigned long)self.racks.count + 1], @"Next", ^(NSString *t) {
+        [weak pickRack:-1 name:t current:@[]];
+    });
+}
+- (void)rackEditTapped:(UIButton *)b {
+    for (NSDictionary *r in self.racks)
+        if ([r isKindOfClass:[NSDictionary class]] && [r[@"index"] integerValue] == b.tag) [self pickRack:b.tag name:r[@"name"] current:r[@"balls"]];
+}
+- (void)rackRenameTapped:(UIButton *)b {
+    __weak BFMenu *weak = self;
+    NSInteger i = b.tag;
+    NSString *cur = @"";
+    for (NSDictionary *r in self.racks) if ([r isKindOfClass:[NSDictionary class]] && [r[@"index"] integerValue] == i) cur = r[@"name"];
+    BFAskText(@"Rename", nil, @"Name", cur, @"Save", ^(NSString *t) { BFRackRename((int)i, Str(t.UTF8String ?: "")); [weak refreshRacks]; });
+}
+- (void)rackDeleteTapped:(UIButton *)b {
+    __weak BFMenu *weak = self;
+    NSInteger i = b.tag;
+    BFConfirm(@"Delete this rack?", @"Your balls stay; only this set goes.", @"Delete", ^{ BFRackDelete((int)i); [weak refreshRacks]; [weak refreshBallList]; });
+}
+// The picker for a preset's balls: your game balls, then your custom balls, up to your rack's slots.
+- (void)pickRack:(NSInteger)index name:(NSString *)name current:(NSArray *)current {
+    NSDictionary *c = [NSJSONSerialization JSONObjectWithData:[NS(BFRackChoicesJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    if (![c isKindOfClass:[NSDictionary class]]) return;
+    NSMutableArray *items = [NSMutableArray array], *keys = [NSMutableArray array];
+    BOOL (^had)(NSString *, NSInteger) = ^BOOL(NSString *kind, NSInteger ballId) {
+        for (NSDictionary *b in current) if ([b isKindOfClass:[NSDictionary class]] && [b[@"kind"] isEqual:kind] && [b[@"id"] integerValue] == ballId) return YES;
+        return NO;
+    };
+    for (NSDictionary *g in c[@"game"]) {
+        [items addObject:@{ @"title": g[@"name"] ?: @"", @"sub": @"A ball you own", @"on": @(had(@"game", [g[@"id"] integerValue])) }];
+        [keys addObject:@{ @"kind": @"game", @"id": g[@"id"] ?: @0 }];
+    }
+    for (NSDictionary *g in c[@"custom"]) {
+        [items addObject:@{ @"title": g[@"name"] ?: @"", @"sub": @"Your custom ball", @"on": @(had(@"custom", [g[@"id"] integerValue])) }];
+        [keys addObject:@{ @"kind": @"custom", @"id": g[@"id"] ?: @0 }];
+    }
+    NSInteger slots = MAX(1, MIN(10, [c[@"slots"] integerValue] ?: 10));
+    __weak BFMenu *weak = self;
+    BFShowPick(name ?: @"Rack", [NSString stringWithFormat:@"Up to %ld balls (your rack's slots).%@", (long)slots, [c[@"ready"] boolValue] ? @"" : @" Open Practice once to list the balls you own."],
+               items, slots, ^(NSArray<NSNumber *> *picked) {
+        NSMutableArray *balls = [NSMutableArray array];
+        for (NSNumber *n in picked) [balls addObject:keys[n.integerValue]];
+        NSData *j = [NSJSONSerialization dataWithJSONObject:@{ @"name": name ?: @"Rack", @"balls": balls } options:0 error:nil];
+        NSString *js = [[NSString alloc] initWithData:j encoding:NSUTF8StringEncoding] ?: @"{}";
+        BFRackSet((int)index, Str(js.UTF8String));
+        [weak refreshRacks];
+        [weak refreshBallList];
+    });
+}
 - (void)removeBallTapped:(UIButton *)b { BFBallRemove((int)b.tag); [self refreshBallList]; }
 - (void)sitePictureTapped { BFBallUseSitePicture((int)self.ballPicStack.tag); self.ballStatus.text = @"Back to the website's picture."; [self refreshBallList]; }
 - (void)ownPictureTapped {

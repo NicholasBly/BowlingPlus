@@ -302,6 +302,52 @@ void BFShowChoices(NSString *title, NSString *subtitle, NSArray<NSString *> *tit
     OChooseLook(title, subtitle, items, YES);
 }
 
+static void OMenuSetFilled(UIButton *b, BOOL filled);   // (below, with the drill screen)
+
+// For the menu (Menu.mm): pick up to max of a list (a rack preset's balls), each a pill that fills when picked, with a
+// dim line under its title; Save gives the picked indexes in list order. items: [{title, sub, on}].
+void BFShowPick(NSString *title, NSString *subtitle, NSArray<NSDictionary *> *items, NSInteger max, void (^done)(NSArray<NSNumber *> *picked)) {
+    UIView *overlay, *card;
+    UIStackView *stack = OSheetLook(&overlay, &card, NO, YES);
+    if (!overlay) return;
+    OMenuHeader(stack, title, subtitle);
+    __weak UIView *weakOverlay = overlay;
+    NSMutableArray<NSNumber *> *picked = [NSMutableArray array];
+    for (NSInteger i = 0; i < (NSInteger)items.count; i++) if ([items[i][@"on"] boolValue] && (NSInteger)picked.count < max) [picked addObject:@(i)];
+    UILabel *count = OLabel(@"", 12, UIFontWeightRegular, ODim(0.6));
+    count.textAlignment = NSTextAlignmentCenter;
+    [stack addArrangedSubview:count];
+    NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+    void (^show)(void) = ^{
+        for (NSInteger i = 0; i < (NSInteger)buttons.count; i++) OMenuSetFilled(buttons[i], [picked containsObject:@(i)]);
+        count.text = [NSString stringWithFormat:@"%lu of %ld picked", (unsigned long)picked.count, (long)max];
+    };
+    for (NSInteger i = 0; i < (NSInteger)items.count; i++) {
+        NSString *t = items[i][@"title"] ?: @"", *sub = items[i][@"sub"];
+        UIButton *b = OMenuButton(sub.length ? [NSString stringWithFormat:@"%@\n%@", t, sub] : t, NO);
+        b.titleLabel.numberOfLines = 2;
+        b.titleLabel.textAlignment = NSTextAlignmentCenter;
+        [b addAction:[UIAction actionWithHandler:^(UIAction *a) {
+            if ([picked containsObject:@(i)]) [picked removeObject:@(i)];
+            else if ((NSInteger)picked.count < max) [picked addObject:@(i)];
+            show();
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [buttons addObject:b];
+        [stack addArrangedSubview:b];
+    }
+    show();
+    UIButton *save = OMenuButton(@"Save", YES);
+    [save addAction:[UIAction actionWithHandler:^(UIAction *a) {
+        ODismiss(weakOverlay);
+        if (done) done([picked sortedArrayUsingSelector:@selector(compare:)]);
+    }] forControlEvents:UIControlEventTouchUpInside];
+    UIButton *cancel = OMenuCancel(@"Cancel");
+    [cancel addAction:[UIAction actionWithHandler:^(UIAction *a) { ODismiss(weakOverlay); }] forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:save];
+    [stack addArrangedSubview:cancel];
+    OPresent(overlay, card, NO);
+}
+
 // For the menu (Menu.mm): a question in the menu's look, its one action (a cyan pill) and Cancel; with no action
 // title, just a message and OK.
 void BFConfirm(NSString *title, NSString *message, NSString *actionTitle, void (^action)(void)) {

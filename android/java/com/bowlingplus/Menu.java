@@ -41,7 +41,8 @@ public final class Menu {
     static Button oilWearButton;
     static EditText ballField;
     static TextView ballStatus;
-    static LinearLayout ballList, ballPicRow;
+    static LinearLayout ballList, ballPicRow, rackList;
+    static org.json.JSONArray racks = new org.json.JSONArray();   // rackList's presets (BFRackListJson)
     static TextView ballRackLabel, ballDetails;
     static BallSpin ballSpin;
     static android.widget.FrameLayout ballSpinHolder;
@@ -236,6 +237,11 @@ public final class Menu {
         stack.addView(card(0, group(c, "\uD83C\uDFB3", "Custom balls", "customBalls", true, new View[]{ cell(c, ballCell),
                 cell(c, rowView(c, "Real core", "Every ball whose real specs BowlingPlus knows (your custom balls and 107 of the game's Storm and Roto Grip balls) rolls with its real RG, differential and, for an asymmetric core, its intermediate differential. The game itself gives every ball the same core (RG 2.53, differential 0.04). Practice only.", toggle(c, "realCore", null))) })));
         refreshBallList();
+
+        // ---- Racks (2.0.1): sets of balls to swap onto the rack in Practice (src/shared/RackPresets.inc)
+        rackList = UiKit.row(c, false);
+        stack.addView(card(0, group(c, "\uD83D\uDD04", "Racks", "racks", true, new View[]{ cell(c, rackList) })));
+        refreshRacks();
 
         // ---- Practice fun
         speedLabel = UiKit.label(c, "", 16, UiKit.ACCENT, true);
@@ -1200,6 +1206,9 @@ public final class Menu {
         if (ballList == null) return;
         IO.execute(() -> {
             String s = N.call("ballList", "");
+            boolean rackOn0 = false;
+            try { rackOn0 = new JSONObject(N.call("rackState", "")).optInt("active") > 0; } catch (Throwable ignored) {}
+            final boolean rackOn = rackOn0;
             BP.UI.post(() -> {
                 ballList.removeAllViews();
                 ballPicRow.removeAllViews();
@@ -1213,18 +1222,32 @@ public final class Menu {
                         final int id = b.optInt("id");
                         final boolean on = b.optBoolean("active");
                         if (on) active = b;
-                        LinearLayout row = UiKit.row(c, true);
                         LinearLayout text = UiKit.row(c, false);
                         text.addView(UiKit.label(c, b.optString("brand") + " " + b.optString("name") + (b.optBoolean("custom") ? " (your picture)" : ""), 14, on ? UiKit.ACCENT : Color.WHITE, true));
                         text.addView(UiKit.label(c, b.optString("line"), 12, UiKit.dim(0.6f), false));
-                        row.addView(text, UiKit.lpWeight(1));
-                        Button use = UiKit.button(c, on ? "In use" : "Use", !on, true);
-                        use.setOnClickListener(v -> { N.call("ballSelect", String.valueOf(on ? 0 : id)); refreshBallList(); });
-                        row.addView(use, mlH(c, 8));
+                        ballList.addView(text, mt(c, 8));
+                        // its own buttons under it (2.0.1: Drill and RG / diff for every ball; with a rack preset on,
+                        // Use adds the ball to that preset)
+                        LinearLayout row = UiKit.row(c, true);
+                        Button use = UiKit.button(c, rackOn ? "Add to rack" : on ? "In use" : "Use", !on || rackOn, true);
+                        use.setOnClickListener(v -> {
+                            String added = rackOn ? N.call("rackAddCustom", String.valueOf(id)) : "";
+                            if (added != null && !added.isEmpty()) { setText(ballStatus, "Added to " + added + "."); refreshRacks(); }
+                            else N.call("ballSelect", String.valueOf(on ? 0 : id));
+                            refreshBallList();
+                        });
+                        row.addView(use);
+                        Button dr = UiKit.button(c, "Drill\u2026", false, true);
+                        dr.setOnClickListener(v -> drill(act, id));
+                        row.addView(dr, mlH(c, 6));
+                        final JSONObject bb = b;
+                        Button rgB1 = UiKit.button(c, "RG / diff\u2026", b.optBoolean("rgAsk"), true);
+                        rgB1.setOnClickListener(v -> askRg(act, id, bb.optString("name"), bb.optDouble("rg"), bb.optDouble("diff"), null));
+                        row.addView(rgB1, mlH(c, 6));
                         Button rm = UiKit.button(c, "Remove", false, true);
                         rm.setOnClickListener(v -> { N.call("ballRemove", String.valueOf(id)); refreshBallList(); });
                         row.addView(rm, mlH(c, 6));
-                        ballList.addView(row, mt(c, 8));
+                        ballList.addView(row, mt(c, 4));
                     }
                 } catch (Throwable ignored) {}
                 boolean has = active != null;
@@ -1268,6 +1291,113 @@ public final class Menu {
                 drillRow.addView(drillB, mlH(c, 8));
                 ballPicRow.addView(drillRow, mt(c, 6));
                 ballPicRow.addView(UiKit.label(c, "Your own picture: a ball photo, or any picture to wrap round it.", 11, UiKit.dim(0.5f), false), mt(c, 6));
+            });
+        });
+    }
+
+    // ---- Racks (2.0.1): the presets, put on, edited, renamed, deleted; a new one from the rack as it is or picked
+    static void refreshRacks() {
+        if (rackList == null) return;
+        IO.execute(() -> {
+            String s = N.call("rackList", "");
+            BP.UI.post(() -> {
+                rackList.removeAllViews();
+                Context c = rackList.getContext();
+                JSONObject d;
+                try { d = new JSONObject(s == null ? "{}" : s); } catch (Throwable e) { d = new JSONObject(); }
+                org.json.JSONArray rs = d.optJSONArray("racks");
+                if (rs == null) rs = new org.json.JSONArray();
+                racks = rs;
+                int active = d.optInt("active");
+                rackList.addView(UiKit.label(c, "Up to 10 sets of balls to swap onto your rack in Practice: turn the dial at the bottom right of the rack, or swipe the name over it. Your rack is the game's own, and leaving Practice puts it back.", 12, UiKit.dim(0.6f), false));
+                if (!d.optBoolean("ready")) rackList.addView(UiKit.label(c, "Open Practice once so BowlingPlus can list your balls.", 12, UiKit.ACCENT, false), mt(c, 6));
+                for (int i = 0; i < rs.length(); i++) {
+                    JSONObject r = rs.optJSONObject(i);
+                    if (r == null) continue;
+                    final int idx = r.optInt("index");
+                    final boolean on = active == idx + 1;
+                    StringBuilder names = new StringBuilder();
+                    org.json.JSONArray bl = r.optJSONArray("balls");
+                    for (int k = 0; bl != null && k < bl.length(); k++) { if (k > 0) names.append(", "); names.append(bl.optJSONObject(k) == null ? "" : bl.optJSONObject(k).optString("name")); }
+                    rackList.addView(UiKit.label(c, r.optString("name") + (on ? "  (on the rack)" : ""), 14, on ? UiKit.ACCENT : Color.WHITE, true), mt(c, 10));
+                    rackList.addView(UiKit.label(c, names.length() > 0 ? names.toString() : "No balls yet", 12, UiKit.dim(0.6f), false));
+                    LinearLayout row = UiKit.row(c, true);
+                    Button put = UiKit.button(c, on ? "On" : "Put on", !on, true);
+                    put.setOnClickListener(v -> { N.call("rackSelect", String.valueOf(idx + 1)); refreshRacks(); refreshBallList(); });
+                    row.addView(put);
+                    final JSONObject rr = r;
+                    Button edit = UiKit.button(c, "Edit\u2026", false, true);
+                    edit.setOnClickListener(v -> pickRack(act, idx, rr.optString("name"), rr.optJSONArray("balls")));
+                    row.addView(edit, mlH(c, 6));
+                    Button ren = UiKit.button(c, "Rename\u2026", false, true);
+                    ren.setOnClickListener(v -> UiKit.ask(act, "Rename", null, new String[]{ "Name" }, new String[]{ rr.optString("name") }, new String[]{ "Name" },
+                            android.text.InputType.TYPE_CLASS_TEXT, "Save", vals -> { N.call("rackRename", idx + " " + vals[0]); refreshRacks(); }));
+                    row.addView(ren, mlH(c, 6));
+                    Button del = UiKit.button(c, "Delete", false, true);
+                    del.setOnClickListener(v -> UiKit.confirm(act, "Delete this rack?", "Your balls stay; only this set goes.", "Delete",
+                            () -> { N.call("rackDelete", String.valueOf(idx)); refreshRacks(); refreshBallList(); }));
+                    row.addView(del, mlH(c, 6));
+                    rackList.addView(row, mt(c, 4));
+                }
+                if (active > 0) {
+                    Button mine = UiKit.button(c, "Back to your rack", false, true);
+                    mine.setOnClickListener(v -> { N.call("rackSelect", "0"); refreshRacks(); refreshBallList(); });
+                    rackList.addView(mine, mt(c, 10));
+                }
+                if (rs.length() < 10) {
+                    LinearLayout row = UiKit.row(c, true);
+                    final int n = rs.length() + 1;
+                    Button save = UiKit.button(c, "Save this rack as\u2026", true, true);
+                    save.setOnClickListener(v -> UiKit.ask(act, "Save this rack", "The balls on your rack now (Practice), as a rack to swap back to.", new String[]{ "Name" },
+                            new String[]{ "Rack " + n }, new String[]{ "Name" }, android.text.InputType.TYPE_CLASS_TEXT, "Save",
+                            vals -> IO.execute(() -> { N.call("rackSaveCurrent", vals[0]); BP.UI.post(Menu::refreshRacks); })));
+                    row.addView(save);
+                    Button pick = UiKit.button(c, "New rack\u2026", false, true);
+                    pick.setOnClickListener(v -> UiKit.ask(act, "New rack", "Name it, then pick its balls.", new String[]{ "Name" }, new String[]{ "Rack " + n },
+                            new String[]{ "Name" }, android.text.InputType.TYPE_CLASS_TEXT, "Next", vals -> pickRack(act, -1, vals[0], null)));
+                    row.addView(pick, mlH(c, 8));
+                    rackList.addView(row, mt(c, 10));
+                }
+            });
+        });
+    }
+
+    // The picker for a rack's balls: your game balls, then your custom balls, up to your rack's slots.
+    static void pickRack(final Activity a, final int index, final String name, final org.json.JSONArray current) {
+        IO.execute(() -> {
+            String s = N.call("rackChoices", "");
+            BP.UI.post(() -> {
+                JSONObject c;
+                try { c = new JSONObject(s == null ? "{}" : s); } catch (Throwable e) { return; }
+                org.json.JSONArray game = c.optJSONArray("game"), custom = c.optJSONArray("custom");
+                int ng = game == null ? 0 : game.length(), nc = custom == null ? 0 : custom.length();
+                final String[] titles = new String[ng + nc], subs = new String[ng + nc], kinds = new String[ng + nc];
+                final int[] ids = new int[ng + nc];
+                boolean[] on = new boolean[ng + nc];
+                for (int i = 0; i < ng + nc; i++) {
+                    JSONObject g = i < ng ? game.optJSONObject(i) : custom.optJSONObject(i - ng);
+                    titles[i] = g == null ? "" : g.optString("name");
+                    subs[i] = i < ng ? "A ball you own" : "Your custom ball";
+                    kinds[i] = i < ng ? "game" : "custom";
+                    ids[i] = g == null ? 0 : g.optInt("id");
+                    for (int k = 0; current != null && k < current.length(); k++) {
+                        JSONObject b = current.optJSONObject(k);
+                        if (b != null && kinds[i].equals(b.optString("kind")) && b.optInt("id") == ids[i]) on[i] = true;
+                    }
+                }
+                int slots = Math.max(1, Math.min(10, c.optInt("slots", 10)));
+                UiKit.pick(a, name, "Up to " + slots + " balls (your rack's slots)." + (c.optBoolean("ready") ? "" : " Open Practice once to list the balls you own."),
+                        titles, subs, on, slots, picked -> {
+                    try {
+                        JSONObject j = new JSONObject();
+                        j.put("name", name);
+                        org.json.JSONArray balls = new org.json.JSONArray();
+                        for (int p : picked) { JSONObject b = new JSONObject(); b.put("kind", kinds[p]); b.put("id", ids[p]); balls.put(b); }
+                        j.put("balls", balls);
+                        final String js = j.toString();
+                        IO.execute(() -> { N.call("rackSet", index + " " + js); BP.UI.post(() -> { refreshRacks(); refreshBallList(); }); });
+                    } catch (Throwable ignored) {}
+                });
             });
         });
     }
