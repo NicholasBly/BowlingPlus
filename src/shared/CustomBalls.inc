@@ -1646,8 +1646,10 @@ static bool CbPlugShow(void *sphere, bool on) {
     return true;
 }
 
-// Our drill on one ball's renderers (ours: the drill's pin and thumb), or the game's own back (not ours).
-static void CbGripShow(void *go, bool ours) {
+// Our drill on one ball's renderers when its sphere wears our sheet (tex), else the game's own back. The sheet says
+// whose ball it is wherever the game draws it: in your hand, on the rack, rolling, in its mirror and in a replay.
+static int sCbGripOurs = 0;                        // trees seen wearing our sheet (debug info)
+static void CbGripShow(void *go, void *tex) {
     static const MethodInfo *inKids = nullptr, *enabled = nullptr, *isOn = nullptr;
     if (!inKids && N.GameObject) {
         inKids = FindMethod(N.GameObject, "GetComponentsInChildren", 2, nullptr, nullptr);
@@ -1660,46 +1662,64 @@ static void CbGripShow(void *go, bool ours) {
     bool ok = false, incl = true;
     void *a[] = { N.tRenderer, &incl };
     Il2CppArray *rs = (Il2CppArray *)Invoke(inKids, go, a, &ok);
-    const bool movePin = ours && sCbLive.pinMoved;
-    bool noThumb = ours && sCbLive.noThumb;
-    void *sphere = nullptr, *ring = nullptr;
+    void *sphere = nullptr, *ring = nullptr, *pins[4], *plugs[4];
+    int np = 0, nplug = 0;
     for (size_t i = 0; rs && i < Len(rs) && i < 24; i++) {
         void *r = ((void **)Data(rs))[i];
         Str n = r ? NameOf(r) : Str();
-        if (n == "bowling_ball") sphere = r;
-        else if (n == "ball_holes_thumbs_one") ring = r;
-        else if (n == "ball_pin1" || n == "ball_pin2") {
-            void *tr = Invoke(N.Comp_getTransform, r, nullptr, &ok);
-            if (!ok || !tr) continue;
-            auto it = sCbPinOwn.find(tr);
-            if (movePin) {
-                Il2CppObject *b = Invoke(N.Tr_getLocalRot, tr, nullptr, &ok);
-                if (!ok || !b) continue;
-                Quat now = *(Quat *)Unbox(b);
-                CbGripOwn own;
-                if (it != sCbPinOwn.end()) {
-                    own = it->second;
-                    float d = fabsf(now.x * own.set.x + now.y * own.set.y + now.z * own.set.z + now.w * own.set.w);
-                    if (d < 0.9999f) own.rot = now;   // the game set its own since: that's its own now
-                    else if (BPV3Dot(own.to, sCbLive.pin) > 0.99999f) continue;   // there already
-                } else own.rot = now;
-                // from (0, 0, 1) to the pin, in Unity's frame (the OBJ frame with x flipped): about (0, 0, 1) x pin
-                float p[3] = { -sCbLive.pin[0], sCbLive.pin[1], sCbLive.pin[2] };
-                float ax[3] = { -p[1], p[0], 0 }, s2 = sqrtf(ax[0] * ax[0] + ax[1] * ax[1]);
-                float ang = acosf(std::max(-1.f, std::min(1.f, p[2])));
-                Quat q = { 0, 0, 0, 1 };
-                if (s2 > 1e-6f) { float sh = sinf(ang * 0.5f) / s2; q = { ax[0] * sh, ax[1] * sh, 0, cosf(ang * 0.5f) }; }
-                Quat set = QMul(own.rot, q);
-                void *qa[] = { &set };
-                Invoke(N.Tr_setLocalRot, tr, qa, &ok);
-                if (ok) { own.set = set; for (int k = 0; k < 3; k++) own.to[k] = sCbLive.pin[k]; sCbPinOwn[tr] = own; sCbPinSets++; }
-            } else if (it != sCbPinOwn.end()) {
-                Quat q = it->second.rot;
-                void *qa[] = { &q };
-                Invoke(N.Tr_setLocalRot, tr, qa, &ok);
-                sCbPinOwn.erase(it);
-                sCbPinBacks++;
-            }
+        if (n == "bowling_ball" && !sphere) sphere = r;
+        else if (n == "ball_holes_thumbs_one" && !ring) ring = r;
+        else if ((n == "ball_pin1" || n == "ball_pin2") && np < 4) pins[np++] = r;
+        else if (n == "BowlingPlus thumb plug" && nplug < 4) plugs[nplug++] = r;
+    }
+    bool ours = false;
+    if (tex && sphere && N.R_getSharedMat && N.M_getMainTex) {
+        void *mat = Invoke(N.R_getSharedMat, sphere, nullptr, &ok);
+        ours = ok && mat && Invoke(N.M_getMainTex, mat, nullptr, &ok) == tex;
+    }
+    if (ours) sCbGripOurs++;
+    const bool movePin = ours && sCbLive.pinMoved;
+    bool noThumb = ours && sCbLive.noThumb;
+    for (int i = 0; i < np; i++) {
+        void *tr = Invoke(N.Comp_getTransform, pins[i], nullptr, &ok);
+        if (!ok || !tr) continue;
+        auto it = sCbPinOwn.find(tr);
+        if (movePin) {
+            Il2CppObject *b = Invoke(N.Tr_getLocalRot, tr, nullptr, &ok);
+            if (!ok || !b) continue;
+            Quat now = *(Quat *)Unbox(b);
+            CbGripOwn own;
+            if (it != sCbPinOwn.end()) {
+                own = it->second;
+                float d = fabsf(now.x * own.set.x + now.y * own.set.y + now.z * own.set.z + now.w * own.set.w);
+                if (d < 0.9999f) own.rot = now;   // the game set its own since: that's its own now
+                else if (BPV3Dot(own.to, sCbLive.pin) > 0.99999f) continue;   // there already
+            } else own.rot = now;
+            // from (0, 0, 1) to the pin, in Unity's frame (the OBJ frame with x flipped): about (0, 0, 1) x pin
+            float p[3] = { -sCbLive.pin[0], sCbLive.pin[1], sCbLive.pin[2] };
+            float ax[3] = { -p[1], p[0], 0 }, s2 = sqrtf(ax[0] * ax[0] + ax[1] * ax[1]);
+            float ang = acosf(std::max(-1.f, std::min(1.f, p[2])));
+            Quat q = { 0, 0, 0, 1 };
+            if (s2 > 1e-6f) { float sh = sinf(ang * 0.5f) / s2; q = { ax[0] * sh, ax[1] * sh, 0, cosf(ang * 0.5f) }; }
+            Quat set = QMul(own.rot, q);
+            void *qa[] = { &set };
+            Invoke(N.Tr_setLocalRot, tr, qa, &ok);
+            if (ok) { own.set = set; for (int k = 0; k < 3; k++) own.to[k] = sCbLive.pin[k]; sCbPinOwn[tr] = own; sCbPinSets++; }
+        } else if (it != sCbPinOwn.end()) {
+            Quat q = it->second.rot;
+            void *qa[] = { &q };
+            Invoke(N.Tr_setLocalRot, tr, qa, &ok);
+            sCbPinOwn.erase(it);
+            sCbPinBacks++;
+        }
+    }
+    // a plug the game copied with the ball (a replay's ghost copy) isn't ours to keep: off
+    auto mine = sphere ? sCbPlugs.find(sphere) : sCbPlugs.end();
+    void *myPlug = mine != sCbPlugs.end() ? mine->second.go.get() : nullptr;
+    for (int i = 0; i < nplug; i++) {
+        void *pg = N.GetGameObject ? Invoke(N.GetGameObject, plugs[i], nullptr, &ok) : nullptr;
+        if (ok && pg && pg != myPlug && X.go_setActive && X.go_activeSelf && InvokeBool(X.go_activeSelf, pg, nullptr, false)) {
+            bool off = false; void *oa[] = { &off }; Invoke(X.go_setActive, pg, oa);
         }
     }
     // the thumb: plug first; the insert goes off only with the plug there (never a see-through hole)
@@ -1724,26 +1744,49 @@ static void CbGripShow(void *go, bool ours) {
         }
     }
 }
+
+// Every ball the game draws, twice a second: in your hand (RunPsycsTest.sphere_render, which the replay plays too),
+// rolling (sphere), InventaryData's ballRenderer / roolOutRenderer / mirrorRenderer (the lane's reflection), the
+// rack's balls and the replay's ghost copies (ReplayerInterfaceManager.clones / clonesSecond). Each gets our drill
+// when it wears our sheet, the game's own back when it doesn't (2.0.1's first build looked only at the ball in your
+// hand by its item and the rack's slot by its id: the replay still showed the game's pin and thumb, seen on a device).
 static void CbGripTick() {
     if (sFrame % 30 != 7) return;
     bool ours = sCbPresent && (sCbLive.pinMoved || sCbLive.noThumb);
     if (sCbPinOwn.empty() && sCbPlugs.empty() && sCbThumbOff.empty() && !ours) return;   // nothing changed, nothing to change
-    void *see = RgBallGo();
-    void *cur = ReadStaticObj(N.inv_currentBall, N.InvHelper, "_currentBall");
-    bool inHand = cur && N.item_itemId >= 0 && At<int>(cur, N.item_itemId) == CB_SHOP_BASE + sCbLive.id;
-    if (see) CbGripShow(see, ours && inHand);
-    void *invd = ReadStaticObj(N.invd_instance, N.InventaryData, "_instance"), *item = sCbLive.item.get();
-    int ro = invd ? CbOff(invd, "_ballRenderersOnReturner") : -1;
-    void *dict = ro >= 0 ? At<void *>(invd, ro) : nullptr;
-    int eo = dict ? CbOff(dict, "_entries") : -1, co = dict ? CbOff(dict, "_count") : -1;
-    Il2CppArray *ents = eo >= 0 ? At<Il2CppArray *>(dict, eo) : nullptr;
-    for (int i = 0; item && ents && co >= 0 && i < At<int>(dict, co) && (size_t)i < Len(ents); i++) {
-        const unsigned char *e = (const unsigned char *)Data(ents) + 24 * i;   // Entry<int, GameObject>
-        int key = *(const int *)(e + 8);
-        if (*(const int *)e < 0 || (key != At<int>(item, N.item_baseId) && key != At<int>(item, N.item_itemId))) continue;
-        CbGripShow(*(void *const *)(e + 16), ours);
-        break;
+    void *tex = ours ? sCbLive.tex.get() : nullptr;
+    void *trees[48];
+    int nt = 0;
+    auto add = [&](void *g) {
+        if (!Alive(g) || nt >= 48) return;
+        for (int i = 0; i < nt; i++) if (trees[i] == g) return;
+        trees[nt++] = g;
+    };
+    auto field = [&](void *obj, const char *name) -> void * { int o = CbOff(obj, name); return o >= 0 ? At<void *>(obj, o) : nullptr; };
+    auto list = [&](void *lst) {   // List<Clone>: each clone's GameObject (g)
+        Il2CppArray *items = lst ? (Il2CppArray *)field(lst, "_items") : nullptr;
+        int so = lst ? CbOff(lst, "_size") : -1, n = so >= 0 ? At<int>(lst, so) : 0;
+        for (int i = 0; items && i < n && (size_t)i < Len(items) && i < 16; i++)
+            if (void *c = ((void **)Data(items))[i]) add(field(c, "g"));
+    };
+    if (void *rpt = sRPT.get()) {
+        if (N.rpt_sphereRender >= 0) add(At<void *>(rpt, N.rpt_sphereRender));
+        if (N.rpt_sphere >= 0) add(At<void *>(rpt, N.rpt_sphere));
+        if (void *rim = field(rpt, "manReplayInterface")) { list(field(rim, "clones")); list(field(rim, "clonesSecond")); }
     }
+    void *invd = ReadStaticObj(N.invd_instance, N.InventaryData, "_instance");
+    if (invd) {
+        add(field(invd, "ballRenderer")); add(field(invd, "roolOutRenderer")); add(field(invd, "mirrorRenderer"));
+        void *dict = field(invd, "_ballRenderersOnReturner");
+        int eo = dict ? CbOff(dict, "_entries") : -1, co = dict ? CbOff(dict, "_count") : -1;
+        Il2CppArray *ents = eo >= 0 ? At<Il2CppArray *>(dict, eo) : nullptr;
+        for (int i = 0; ents && co >= 0 && i < At<int>(dict, co) && (size_t)i < Len(ents) && i < 16; i++) {
+            const unsigned char *e = (const unsigned char *)Data(ents) + 24 * i;   // Entry<int, GameObject>
+            if (*(const int *)e >= 0) add(*(void *const *)(e + 16));
+        }
+    }
+    sCbGripOurs = 0;
+    for (int i = 0; i < nt; i++) CbGripShow(trees[i], tex);
     if (!ours) {   // the thumb rings turned off, back on wherever they are
         static const MethodInfo *enabled = N.Renderer ? FindMethod(N.Renderer, "set_enabled", 1, nullptr, nullptr) : nullptr;
         bool on = true, ok = false;
@@ -1773,12 +1816,12 @@ static Str CustomBallsLine() {
     }
     return Fmt("1.8.2 custom balls: in use %d (%s) %s, rack %s | added %d, taken out %d, left over %d, rack full %d, fails %d%s%s | "
                "put back after the game rebuilt its store %d, its inventory %d | in-game balls refused %d, store names %d, shine fixes %d | look: %s | "
-               "skin cache sets %d | drill: %s, saves %d, older balls given the default %d, pin turned %d / back %d, thumb plugs made %d, on %d / off %d%s%s | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
+               "skin cache sets %d | drill: %s, saves %d, older balls given the default %d, pin turned %d / back %d, thumb plugs made %d, on %d / off %d%s%s, balls drawn ours %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
                sCbLive.id, sCbLive.id ? sCbLive.spec.name.c_str() : "-", sCbPresent ? "in the arsenal" : "not in the arsenal",
                !sCbLive.rackChecked ? "not checked" : sCbLive.onRack ? "on it" : "full", sCbAdds, sCbRemovals, sCbLeftovers, sCbRackFulls,
                sCbFails, sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbStorePutBacks, sCbItemPutBacks, sCbRefused, (int)sCbStoreLive.size(), sCbShineFixes, sCbProbe.empty() ? "-" : sCbProbe.c_str(), sCbCacheSets,
                Fmt("pin %.1f deg past the fingers%s", BPDrillPinPast(dr.pin), dr.noThumb ? ", no thumb hole" : "").c_str(),
-               sCbDrillSaves, sCbDrillFixes, sCbPinSets, sCbPinBacks, sCbPlugsMade, sCbPlugsOn, sCbPlugsOff, *sCbPlugWhy ? ", last: " : "", sCbPlugWhy,
+               sCbDrillSaves, sCbDrillFixes, sCbPinSets, sCbPinBacks, sCbPlugsMade, sCbPlugsOn, sCbPlugsOff, *sCbPlugWhy ? ", last: " : "", sCbPlugWhy, sCbGripOurs,
                gBF.realCore ? "on" : "off",
                sCbCoreLine.c_str(), (int)sCbCoreOrig.size(), sCbCoreWrites, sCbTensorSets);
 }

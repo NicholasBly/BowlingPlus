@@ -320,11 +320,12 @@ the game, what it undoes.
   the pin), `BFBallDrillLayout` (the pin to pin down's or pin up's spot), `BFBallDrillThumb` (no thumb hole, for
   two-handed bowlers), `BFBallDrillState` (the screen's buttons and line after a drag), `BFBallDrillReset`,
   `BFBallDrillSave` (the sheet, the numbers; the game reloads the look) and `BFBallDrillClose`; iOS `BFShowDrill`
-  (OilUI.mm, the menu's look), Android `Menu.drill`. `CbGripTick` (twice a second, `CbGripShow` on each ball): under
-  the renderer in your hand and our rack slot, the game's pin meshes (`ball_pin1` / `ball_pin2`) turned to our pin, and
+  (OilUI.mm, the menu's look), Android `Menu.drill`. `CbGripTick` (twice a second, `CbGripShow` on each ball the game draws: in
+  your hand, rolling, its mirror, `InventaryData`'s renderers, the rack, a replay's ghost copies): on each wearing our
+  sheet, the game's pin meshes (`ball_pin1` / `ball_pin2`) turned to our pin, and
   with no thumb hole a plug over the thumb (`CbPlugShow`: our own mesh, `CbPlugMesh` from `BPThumbPlug`, with a copy of
   the ball's material drawn before the game's hole mask) and the thumb's insert (`ball_holes_thumbs_one`) off, only
-  with the plug there; all put back when the hand's renderer shows another ball.
+  with the plug there; all put back on one that shows another ball.
 - **Arsenal**: `ArsenalTick` filters and orders the Arsenal list (`BFSetArsenalQuery`, `BFArsenalLine`).
 - **Startup and network**: `TutorialTick` (`BFRequestSkipTutorial`, `BFMenuSetSkipTutorialVisible`),
   `StuckTick`, `SpinnerTick`, `DiagTick`; `BFDnsHookStart` / `BFDnsHookSlots`; `BFNetMonitorStart`, `BFNetTest`;
@@ -730,8 +731,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void CbProbeTick()` | - |
 | `static void *CbPlugMesh()` | The plug's mesh, made once |
 | `static bool CbPlugShow(void *sphere, bool on)` | The plug under a sphere renderer, made if it isn't there, shown or hidden; its material kept a copy of the sphere's (our sheet, its offse... |
-| `static void CbGripShow(void *go, bool ours)` | Our drill on one ball's renderers (ours: the drill's pin and thumb), or the game's own back (not ours). |
-| `static void CbGripTick()` | - |
+| `static void CbGripShow(void *go, void *tex)` | - |
+| `static void CbGripTick()` | Every ball the game draws, twice a second: in your hand (RunPsycsTest.sphere_render, which the replay plays too), rolling (sphere), Inven... |
 | `static Str CustomBallsLine()` | Copy debug info's line. |
 
 #### `src/shared/DebugInfo.inc` (3)

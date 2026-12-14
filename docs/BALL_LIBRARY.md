@@ -178,8 +178,8 @@ logo and its own pin land against the grip.
   sits (`BPDrillPinPast`: about -11 degrees at the game's spot, +13 at pin up), and a pin nearer the thumb than the
   game's keeps the box's (`BPBallLayoutSpec`). So Hook follows the differential through the fit (Zero Mercy Solid's
   kind of ball: about half a point between pin down and pin up) and Length stays.
-- On the renderers showing our ball (`CbGripTick`: in your hand, our rack slot; the hand's renderer gets the game's
-  back for other balls) the game's pin meshes are turned from (0, 0, 1) to our pin. **No thumb hole** (two-handed
+- On every renderer wearing our ball's sheet (`CbGripTick`: in your hand, which replays play too, rolling, its mirror,
+  `InventaryData`'s renderers, the rack, a replay's ghost copies; any of them gets the game's back for other balls) the game's pin meshes are turned from (0, 0, 1) to our pin. **No thumb hole** (two-handed
   bowlers): the game's sphere (`bowling_ball`) is whole, and its holes are cut by a mask drawn before it (`cut_holes`,
   queue 1999) over their insides (`ball_holes` 1998, the inserts). The phone can't read or edit those meshes (2.0.1's
   first build tried: none copied, and turning the thumb's insert off left a see-through hole, seen on a device). So a
@@ -187,5 +187,4 @@ logo and its own pin land against the grip.
   sheet's own, cut where the sheet's two discs meet) with a copy of the ball's material at queue 1997, under the
   sphere's transform; the thumb's insert (`ball_holes_thumbs_one`, its rim at 0.1084) goes off only with the plug
   there. Holes don't change how the ball rolls (the game doesn't model them).
-- Not done: the mirror and out-of-the-tube renderers keep the game's pin and thumb hole; the photo's own pin isn't
-  found automatically (the player puts it there).
+- Not done: the photo's own pin isn't found automatically (the player puts it there).
