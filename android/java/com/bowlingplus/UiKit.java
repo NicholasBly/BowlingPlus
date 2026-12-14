@@ -206,6 +206,15 @@ final class UiKit {
 
     // Build a dimmed overlay with the card inside it, tap-outside dismisses, and add it to the activity.
     // Returns the overlay (remove it to dismiss). The card scrolls and is height-capped.
+    static final String PRESENTED = "BowlingPlus card";   // the tag on every card present() puts up
+
+    // One of our cards (a sheet, a question, the drill screen) is up over the game.
+    static boolean presentOpen(Activity act) {
+        FrameLayout root = content(act);
+        for (int i = 0; root != null && i < root.getChildCount(); i++) if (PRESENTED.equals(root.getChildAt(i).getTag())) return true;
+        return false;
+    }
+
     static FrameLayout present(Activity act, LinearLayout content, int gravity, int maxWidthDp, OnDismiss onOutside) {
         final FrameLayout[] ovh = new FrameLayout[1];
         FrameLayout ov = overlay(act, () -> {
@@ -214,6 +223,7 @@ final class UiKit {
             if (onOutside != null) onOutside.run();
         });
         ovh[0] = ov;
+        ov.setTag(PRESENTED);
         ov.addView(cardScroll(act, content, gravity, maxWidthDp));
         FrameLayout root = content(act);
         if (root != null) root.addView(ov);

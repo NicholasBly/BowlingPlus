@@ -128,13 +128,17 @@ int main() {
     auto shine = [](const char *finish, const char *coverType) { BPBallSpec b; b.finish = finish; b.coverType = coverType; return BPBallShine(b); };
     ok(near(shine("Reacta Gloss", "Pearl Reactive"), 1.f), "a polished ball shines like the game's own balls");
     ok(near(shine("Factory Compound", "Solid Reactive"), 1.f) && near(shine("Power Edge", "Pearl"), 1.f), "compound and Power Edge are polishes");
-    ok(shine("1000 Grit", "Urethane") < 0.3f, "a 1000 grit urethane (Pitch Black) is dull");
-    ok(shine("500, 1500 Siaair Micro Pad", "Solid Reactive") < 0.35f, "Zero Mercy Solid's sanded box finish is dull");
-    float s2 = shine("2000 Grit", "Solid"), s4 = shine("4000 Abralon", "Solid");
-    ok(s2 < s4 && s4 < 0.7f && s2 > 0.15f, "finer sanding shines a little more (2000 < 4000 Abralon), still short of a polish");
-    ok(shine("", "Pearl Reactive") > 0.7f && shine("", "Solid Reactive") < 0.6f, "no finish given: a pearl shinier than a solid");
+    // 2.0.1 (seen on a device: Lucid, a 4000 Abralon pearl, had no shine next to the game's balls, which all reflect
+    // fully): sanded balls keep most of the game's reflection, a rough sanding less, pearls a little more
+    ok(shine("1000 Grit", "Urethane") < 0.6f && shine("1000 Grit", "Urethane") > 0.35f, "a 1000 grit urethane (Pitch Black) is duller, not dead");
+    ok(shine("500, 1500 Siaair Micro Pad", "Solid Reactive") < 0.65f, "Zero Mercy Solid's sanded box finish is duller than a polish");
+    float s2 = shine("2000 Grit", "Solid"), s4 = shine("4000 Abralon", "Solid"), s5 = shine("500 Grit", "Solid");
+    ok(s5 < s2 && s2 < s4 && s4 < 0.9f && s5 >= 0.35f, "finer sanding shines more (500 < 2000 < 4000 Abralon), still short of a polish");
+    float lucid = shine("4000-grit Abralon", "Pearl Reactive");
+    ok(lucid >= 0.85f && lucid < 1.f && lucid > s4, "Lucid (4000 Abralon pearl) shines nearly like the game's balls, a pearl more than a solid");
+    ok(shine("", "Pearl Reactive") > 0.85f && shine("", "Solid Reactive") < 0.8f, "no finish given: a pearl shinier than a solid");
     ok(shine("Sheen", "Hybrid") > s4 && shine("Sheen", "Hybrid") < 1.f, "a sheen between sanded and polished");
-    { BPBallSpec b; b.name = "Black Pearl Urethane"; ok(BPBallShine(b) < 0.35f, "no finish or cover on the page, 'Urethane' in the name: dull like a urethane"); }
+    { BPBallSpec b; b.name = "Black Pearl Urethane"; ok(BPBallShine(b) < 0.6f, "no finish or cover on the page, 'Urethane' in the name: duller like a urethane"); }
 
     // ---- balls the game already has can't be imported (the player might not have them unlocked)
     std::vector<Str> store = BPStoreBallNames();

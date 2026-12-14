@@ -259,6 +259,23 @@ int main(int argc, char **argv) {
         Check(ow::BallSum(w) == 0 && w.grip == 1, "wiping clears the ball");
     }
 
+    printf("surface (grit):\n");
+    {   // 2.0.1: a rough (sanded) cover reads the oil sooner, picks up and soaks more of it and grips through it better;
+        // a polished one skids on it (Storm: "lower grit = earlier friction, polish = delayed response"); the tuning
+        // above (a 1500-2000 grit reactive) is the middle
+        const ow::CoverParams &P = ow::Params(ow::REACTIVE);
+        ow::CoverParams m = ow::ParamsFor(ow::REACTIVE, 0.5f), r = ow::ParamsFor(ow::REACTIVE, 0.f), p = ow::ParamsFor(ow::REACTIVE, 1.f);
+        Check(fabsf(m.pick - P.pick) < 1e-6f && fabsf(m.absorb - P.absorb) < 1e-6f && fabsf(m.gripLoss - P.gripLoss) < 1e-6f,
+              "the middle surface is the tuned cover (nothing else changes)");
+        Check(r.pick > m.pick && m.pick > p.pick, "a rough surface lifts more oil off the lane than a polished one");
+        Check(r.absorb > m.absorb && m.absorb > p.absorb, "...and soaks more of it in");
+        Check(r.gripLoss < m.gripLoss && m.gripLoss < p.gripLoss, "...and loses less grip when it's oily (its teeth cut through)");
+        Check(r.capacity == P.capacity && p.soak == P.soak && p.flareDegPerRev == P.flareDegPerRev, "the cover's other numbers stay");
+        Check(r.pick <= P.pick * 1.3f && p.pick >= P.pick * 0.7f, "within 30 % of the tuned cover either way");
+        ow::CoverParams u = ow::ParamsFor(ow::URETHANE, 0.f);
+        Check(u.pick > ow::Params(ow::URETHANE).pick, "the same for urethane");
+    }
+
     printf("realistic oil: %d/%d passed\n", gChecks - gBad, gChecks);
     return gBad ? 1 : 0;
 }

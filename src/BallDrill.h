@@ -25,7 +25,9 @@ struct BPBallDrill {
     float front[3] = { 0, 0, -1 }, up[3] = { 0, 1, 0 };
     float pin[3] = { 0, 0, 1 };
     bool noThumb = false;
+    int surface = 0;   // 2.0.1: 0 its box finish, a grit (360 to 5000, Abralon), or BP_SURFACE_POLISHED
 };
+enum { BP_SURFACE_BOX = 0, BP_SURFACE_POLISHED = -1 };
 
 inline void BPV3Norm(float v[3]) {
     float l = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
@@ -326,6 +328,21 @@ inline BPBallSpec BPBallLayoutSpec(const BPBallSpec &s, const float pin[3]) {
 
 // Kept with each ball in balls.json: {"front": [x, y, z], "up": [...], "pin": [...], "layout": "down" | "up" (its
 // name), "noThumb": true (only when so)}. A drill saved before the pin could move has only "layout".
+// The spec a drilled ball rolls with: its pin's layout (BPBallLayoutSpec) and its surface in place of the box finish.
+inline BPBallSpec BPBallDrillSpec(const BPBallSpec &spec, const BPBallDrill &d) {
+    BPBallSpec s = BPBallLayoutSpec(spec, d.pin);
+    if (d.surface == BP_SURFACE_POLISHED) s.finish = "Polished";
+    else if (d.surface > 0) s.finish = Fmt("%d-grit Abralon", d.surface);
+    return s;
+}
+
+// The drill screen's name for a surface ("Box (3000-grit Abralon)", "1000 grit", "Polished").
+inline Str BPSurfaceName(int surface, const Str &boxFinish) {
+    if (surface == BP_SURFACE_POLISHED) return "Polished";
+    if (surface > 0) return Fmt("%d grit", surface);
+    return boxFinish.empty() ? Str("Box finish") : "Box (" + boxFinish + ")";
+}
+
 inline Json BPDrillJson(const BPBallDrill &d) {
     Json j = Json::Obj(), f = Json::Arr(), u = Json::Arr(), p = Json::Arr();
     for (int i = 0; i < 3; i++) { f.push(Json::Num_(d.front[i])); u.push(Json::Num_(d.up[i])); p.push(Json::Num_(d.pin[i])); }
@@ -334,6 +351,7 @@ inline Json BPDrillJson(const BPBallDrill &d) {
     j.set("pin", p);
     j.set("layout", BPDrillLayout(d) == BP_PIN_UP ? "up" : "down");
     if (d.noThumb) j.set("noThumb", Json::Bool_(true));
+    if (d.surface) j.set("surface", (double)d.surface);
     return j;
 }
 inline BPBallDrill BPDrillFrom(const Json &j) {
@@ -349,6 +367,8 @@ inline BPBallDrill BPDrillFrom(const Json &j) {
         BPV3Norm(d.pin);
     } else BPGripPin(j["layout"].str() == "up" ? BP_PIN_UP : BP_PIN_DOWN, d.pin);
     d.noThumb = j["noThumb"].truthy();
+    d.surface = j["surface"].i();
+    if (d.surface != BP_SURFACE_POLISHED && (d.surface < 0 || (d.surface > 0 && (d.surface < 100 || d.surface > 10000)))) d.surface = 0;
     d.set = true;
     return d;
 }

@@ -1579,14 +1579,14 @@ static NSArray *BallJson(const Str &s) {
 
 static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) { [s removeArrangedSubview:v]; [v removeFromSuperview]; } }
 
-// The ball in use (its spinning preview, what was read from its page, its picture) and the library under it:
-// each ball with Use and Remove.
+// The ball in your hand (2.0.1; else the one in use): its spinning preview, what was read from its page, its picture,
+// drill and RG; the library under it: each ball with Use, Drill, RG and Remove.
 - (void)refreshBallList {
     ClearStack(self.ballListStack);
     ClearStack(self.ballPicStack);
     NSArray *a = [NSJSONSerialization JSONObjectWithData:[NS(BFBallListJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
     if (![a isKindOfClass:[NSArray class]]) a = @[];
-    NSDictionary *active = nil;
+    NSDictionary *active = nil, *held = nil;
     self.ballList = a;
     NSDictionary *rs = [NSJSONSerialization JSONObjectWithData:[NS(BFRackStateJson()) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
     NSInteger ra = [rs[@"active"] integerValue];
@@ -1595,9 +1595,10 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
     if (a.count) [self.ballListStack addArrangedSubview:[self label:[NSString stringWithFormat:@"Your balls (%lu)", (unsigned long)a.count] size:13 weight:UIFontWeightBold color:UIColor.whiteColor]];
     for (NSDictionary *b in a) {
         if (![b isKindOfClass:[NSDictionary class]]) continue;
-        BOOL on = [b[@"active"] boolValue];
+        BOOL on = [b[@"active"] boolValue], inHand = [b[@"held"] boolValue];
         if (on) active = b;
-        UILabel *name = [self label:[NSString stringWithFormat:@"%@ %@%@", b[@"brand"], b[@"name"], [b[@"custom"] boolValue] ? @" (your picture)" : @""] size:14 weight:UIFontWeightBold color:on ? Accent() : UIColor.whiteColor];
+        if (inHand) held = b;
+        UILabel *name = [self label:[NSString stringWithFormat:@"%@ %@%@%@", b[@"brand"], b[@"name"], [b[@"custom"] boolValue] ? @" (your picture)" : @"", inHand ? @"  \u270B in your hand" : @""] size:14 weight:UIFontWeightBold color:on || inHand ? Accent() : UIColor.whiteColor];
         UILabel *line = [self label:b[@"line"] size:12 weight:UIFontWeightRegular color:Dim(0.6)];
         line.numberOfLines = 0;
         UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[name, line]];
@@ -1615,11 +1616,14 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
         [self.ballListStack addArrangedSubview:text];
         [self.ballListStack addArrangedSubview:[self hstack:@[use, drill, rg, rm] spacing:6]];
     }
-    BOOL has = active != nil;
+    NSDictionary *shown = held ?: active;              // the spinning ball (BFBallPreview picks the same one)
+    BOOL has = shown != nil;
     self.ballSpin.hidden = self.ballDetails.hidden = self.ballPicStack.hidden = !has;
     [(BFBallSpin *)self.ballSpin reload];
     if (!has) return;
-    self.ballDetails.text = [NSString stringWithFormat:@"%@ %@ (in use; tap In use to put none in your arsenal)\n%@", active[@"brand"], active[@"name"], active[@"details"]];
+    self.ballDetails.text = [NSString stringWithFormat:@"%@ %@ (%@)\n%@", shown[@"brand"], shown[@"name"],
+                             held ? @"in your hand" : @"in use; tap In use to put none in your arsenal", shown[@"details"]];
+    active = shown;
     self.ballPicStack.tag = [active[@"id"] integerValue];
     UIButton *own = [self button:@"Use my own picture" filled:NO small:YES action:@selector(ownPictureTapped)];
     NSMutableArray *pics = [NSMutableArray arrayWithObject:own];
@@ -1708,9 +1712,11 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
     if (![d isKindOfClass:[NSDictionary class]]) d = @{};
     NSArray *racks = [d[@"racks"] isKindOfClass:[NSArray class]] ? d[@"racks"] : @[];
     NSInteger active = [d[@"active"] integerValue];
-    UILabel *help = [self label:@"Up to 10 sets of balls to swap onto your rack in Practice: turn the dial at the bottom right of the rack, or swipe the name over it. Your rack is the game's own, and leaving Practice puts it back." size:12 weight:UIFontWeightRegular color:Dim(0.6)];
+    UILabel *help = [self label:@"Up to 10 sets of balls to swap onto your rack in Practice. At the rack, the Quick bar's RACKS button shows a dial at the right: tap it for the next rack, or turn it. Rack 1 is your own (the game's), and leaving Practice puts it back." size:12 weight:UIFontWeightRegular color:Dim(0.6)];
     help.numberOfLines = 0;
     [self.rackStack addArrangedSubview:help];
+    UISwitch *dial = [self switchOn:gBF.rackDial action:@selector(rackDialChanged:)];   // the same as the Quick bar's RACKS
+    [self.rackStack addArrangedSubview:[self row:@"Dial at the rack" help:@"Also the Quick bar's RACKS button." control:dial]];
     if (![d[@"ready"] boolValue]) {
         UILabel *n = [self label:@"Open Practice once so BowlingPlus can list your balls." size:12 weight:UIFontWeightRegular color:Accent()];
         n.numberOfLines = 0;
@@ -1749,17 +1755,18 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
     }
     self.racks = racks;
 }
+- (void)rackDialChanged:(UISwitch *)s { if (s.on != gBF.rackDial) BFRackDialToggle(); }
 - (void)rackPutOnTapped:(UIButton *)b { BFRackSelect((int)b.tag); [self refreshRacks]; [self refreshBallList]; }
 - (void)rackSaveTapped {
     __weak BFMenu *weak = self;
-    BFAskText(@"Save this rack", @"The balls on your rack now (Practice), as a rack to swap back to.", @"Name", [NSString stringWithFormat:@"Rack %lu", (unsigned long)self.racks.count + 1], @"Save", ^(NSString *t) {
+    BFAskText(@"Save this rack", @"The balls on your rack now (Practice), as a rack to swap back to.", @"Name", [NSString stringWithFormat:@"Rack %lu", (unsigned long)self.racks.count + 2], @"Save", ^(NSString *t) {
         BFRackSaveCurrent(Str(t.UTF8String ?: ""));
         [weak refreshRacks];
     });
 }
 - (void)rackNewTapped {
     __weak BFMenu *weak = self;
-    BFAskText(@"New rack", @"Name it, then pick its balls.", @"Name", [NSString stringWithFormat:@"Rack %lu", (unsigned long)self.racks.count + 1], @"Next", ^(NSString *t) {
+    BFAskText(@"New rack", @"Name it, then pick its balls.", @"Name", [NSString stringWithFormat:@"Rack %lu", (unsigned long)self.racks.count + 2], @"Next", ^(NSString *t) {
         [weak pickRack:-1 name:t current:@[]];
     });
 }
@@ -2189,4 +2196,5 @@ void BFMenuHidePinPicker(void) { [[BFMenu shared] hidePicker]; }
 bool BFMenuPickerVisible(void) { return [[BFMenu shared] pickerVisible]; }
 bool BFMenuPickerOneShot(void) { return [[BFMenu shared] pickerVisible] && [BFMenu shared].pickerOneShot; }
 bool BFMenuVisible(void) { return [[BFMenu shared] menuVisible]; }
+void BFMenuOpenRelease(const char *what) { [[BFMenu shared] openReleaseTap:@(what ?: "")]; }
 void BFMenuSetSkipTutorialVisible(bool visible) { [[BFMenu shared] setSkipVisible:visible]; }

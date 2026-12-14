@@ -47,7 +47,10 @@ with 360 frames show 360°, rows marked `won't work` and balls the game has are 
      place, fine pattern from the one that sees it best; the top and bottom carry on the pattern next to them, with
      the orange logos and pin painted out of what's carried. A pure white mark would be taken for a reflection.
 4. **Shine from the finish** (`BPBallShine`): the game's ball shader (Legacy Reflective/Diffuse) reflects by the
-   texture's alpha. Polished = the game's own balls (full); sanded less, finer sanding a bit more.
+   texture's alpha (times `_ReflectColor` 0.25). The game's own balls are all full (alpha 1), whatever their grit, so
+   a sanded custom ball keeps most of it: 0.55 at 1000 grit plus 0.10 a doubling of grit (0.35 to 0.8), a pearl 0.12
+   more, a urethane 0.05 less; polished 1, a "sheen" finish 0.93. Storm Lucid (4000-grit Abralon, a pearl) is 0.87.
+   (2.0.1's first test build had 4000 grit at 0.55: Lucid looked dead, seen on a device.)
 
 ## The pipeline (`.github/workflows/balls.yml`)
 
@@ -167,12 +170,16 @@ its server per ball (`ItemManager.EquipItem`). BowlingPlus's racks are Practice 
   on the balls still as BowlingPlus set them (`BPRackRestorePlan`): a change you made yourself in the Arsenal stays.
 - The game rebuilding its inventory (it reconnects: new item objects) gets the rack again; your own change in the
   Arsenal stops it until the dial turns.
-- The overlay at the rack (iOS `src/RackDial.mm`, Android `RackDial.java`) and the menu's Racks card use the
-  `BFRack*` functions; Copy debug info's `rack presets:` line says what's on and what was put back.
+- The dial at the rack (iOS `src/RackDial.mm`, Android `RackDial.java`; off until the Quick bar's RACKS or the Racks
+  card's switch turns it on) and the menu's Racks card use the `BFRack*` functions; Copy debug info's `rack presets:`
+  line says what's on, what was put back and whether the dial shows (`overlay on`). Rack 1 is your own; new racks
+  are named for their place on the dial.
 
-The "Set up release" window (`ReleaseManager`) gets two copies of its own Apply button for a custom ball, Drill and
-RG / diff (`src/shared/ReleaseButtons.inc`); a tap on one opens BowlingPlus's panel for that ball (the copies' own
-`Button` is off, so it can't Apply). Copy debug info's `release window:` line says whether they were made.
+The "Set up release" window (`ReleaseManager`, opened from the Arsenal's ball card) gets two copies of its own Apply
+button for a custom ball, "Drill / grit" and "RG / diff" (`src/shared/ReleaseButtons.inc`); a tap on one opens
+BowlingPlus's panel for that ball (the copies' own `Button` is off, so it can't Apply). If the copies can't be made or
+aren't on screen, the platforms put their own two buttons just above Apply (`BFReleaseStateJson`). Copy debug info's
+`release window:` line says whether it was found (and where), whether the copies were made and which ball it shows.
 
 ## Drilling (where the design sits under the finger holes)
 
@@ -209,4 +216,16 @@ logo and its own pin land against the grip.
   sheet's own, cut where the sheet's two discs meet) with a copy of the ball's material at queue 1997, under the
   sphere's transform; the thumb's insert (`ball_holes_thumbs_one`, its rim at 0.1084) goes off only with the plug
   there. Holes don't change how the ball rolls (the game doesn't model them).
+- **Surface (grit)** (the drill screen's Surface, `BPBallDrill::surface`, 2.0.1): the box finish, 500 to 4000 grit or
+  polished, as a pro shop resurfaces a ball. `BPBallDrillSpec` gives the ball's spec that finish, and everything that
+  reads the finish follows: Length (the fit's grit term, `0.2357 x log2(grit / 1000)`, and polish's `0.8053`), the
+  game's friction column (`polishing` / `polishingC`, `BPGritColumn`: the game's own lane friction table has one
+  column per grit, 500 to 4000, dry boards 0.573 down to 0.376 and oil 0.020 down to 0, so a rough ball grabs the dry
+  sooner and keeps some grip in oil), the look's shine (`BPBallShine`) and, with Realistic oil, how fast it picks up
+  and soaks oil and how much grip it loses when oily (`BPBallSmooth` into `ow::ParamsFor`: rough soaks more, polish
+  sheds it). Hook doesn't change with grit (in the fit, the game's own balls don't). The research: Storm (lower grit =
+  earlier friction; polish = a delayed, stronger response), the National Bowling Academy's test (one ball broke at
+  board 7 polished, 9 at 1000 grit, 10 at 500, 12 at 360), the USBC's ball motion study (the coverstock, its surface
+  and its oil absorption are the major factors). Low grit suits heavy oil, 2000 to 3000 medium, polish and 4000 light
+  oil and dry lanes.
 - Not done: the photo's own pin isn't found automatically (the player puts it there).

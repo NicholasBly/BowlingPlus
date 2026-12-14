@@ -5,15 +5,22 @@
 // (Object.Instantiate(original, parent, false): the game's look, font and place), the copies relabelled "Drill" and
 // "RG / diff" and their UnityEngine.UI.Button switched off, so a tap on one can't Apply. The platforms' tap listener
 // asks BFReleaseTapAt where a tap landed and opens BowlingPlus's drill screen or RG panel for that ball. The copies go
-// when the window hides or shows another ball (AGENTS.md rule 11: the window is the game's).
+// when the window hides or shows another ball (AGENTS.md rule 11: the window is the game's). If the copies can't be
+// made or aren't on screen, BFReleaseStateJson tells the platforms to put their own two buttons over the window
+// instead (the window opens from the Arsenal's ball card, so it's looked for once a second anywhere in Practice).
 static Ref sRbWnd, sRbCopy[2];
 static int sRbFor = 0;                          // the library id the copies are for (0: none)
 static std::mutex sRbMx;                        // the copies' rectangles, read by the platforms' tap listeners
 static float sRbRect[2][4];
 static bool sRbHas[2] = { false, false };
 static int sRbId = 0;
-static int sRbMade = 0, sRbRemoved = 0, sRbFinds = 0, sRbTaps = 0;
+static int sRbMade = 0, sRbRemoved = 0, sRbFinds = 0, sRbTaps = 0, sRbFoundLoc = -1;
 static const char *sRbWhy = "";
+static int sRbShownId = 0;                      // the window shows this live custom ball (0: hidden, or not ours)
+static Str sRbShownName;
+static float sRbApply[4];                       // the window's Apply button on screen (0..1, v up), when sRbApplyHas
+static bool sRbApplyHas = false;
+static int sRbShownFrames = 0;                  // ticks it has shown ours (the copies get a moment before the overlay)
 
 // A field of an object by name (null when it isn't there).
 static void *RbField(void *obj, const char *name) { int o = obj ? CbOff(obj, name) : -1; return o >= 0 ? At<void *>(obj, o) : nullptr; }
@@ -64,7 +71,7 @@ static bool RbMake(void *wnd) {
     float pos[2], size[2];
     memcpy(pos, Unbox(pb), 8);
     memcpy(size, Unbox(sb), 8);
-    const char *labels[2] = { "Drill", "RG / diff" };
+    const char *labels[2] = { "Drill / grit", "RG / diff" };
     for (int k = 0; k < 2; k++) {
         bool world = false;
         void *a[] = { apply, parent, &world };
@@ -102,30 +109,51 @@ static bool RbMake(void *wnd) {
     return true;
 }
 
-// Four times a second: the window found (every 4 s at the rack until it is), shown with one of ours, the copies and
-// their places.
+// What the platforms' overlay shows: none (the window hidden or not ours).
+static void RbShownNone() {
+    sRbShownFrames = 0;
+    std::lock_guard<std::mutex> g(sRbMx);
+    sRbShownId = 0;
+    sRbApplyHas = false;
+}
+
+// Four times a second: the window found (once a second in Practice until it is), shown with one of ours, the copies
+// and their places, and what the platforms' overlay needs.
 static void ReleaseButtonsTick() {
     if (!sSettled || sFrame % 15 != 3) return;
     bool practice = InPracticeOil();
     void *w = sRbWnd.get();
+    if (w && !Alive(w)) { sRbWnd.set(nullptr); w = nullptr; }   // (a new scene: look again)
     if (!w) {
         if (sRbFor) RbRemove();
-        // (a search of the scene: only at the rack or the screen above it, where the window opens, every 4 s until
-        // it's found once; the Ref keeps it after)
-        if (!practice || (sLoc != LOC_UPPER_SCREEN && sLoc != LOC_BALL_RETURNER) || sFrame % 240 != 3) return;
+        RbShownNone();
+        // (a search of the scene's active objects, once a second in Practice until it's found once; the Ref keeps
+        // it after. A hidden window isn't found, so this finds it the first time it opens)
+        if (!practice || sLoc == LOC_THROWING || sFrame % 60 != 3) return;
         static Il2CppObject *type = nullptr;
         if (!type) { Il2CppClass *k = FindClass("", "ReleaseManager"); type = k ? TypeOf(k) : nullptr; }
-        w = type ? FirstAlive(FindAll(type)) : nullptr;   // (only while it shows: a hidden window isn't found)
+        w = type ? FirstAlive(FindAll(type)) : nullptr;
         if (!w) return;
         sRbWnd.set(w);
         sRbFinds++;
+        sRbFoundLoc = sLoc;
     }
     int so = CbOff(w, "_isWindowShow");
     void *go = X.comp_go ? Invoke(X.comp_go, w, nullptr) : nullptr;
     bool shown = practice && so >= 0 && At<bool>(w, so) && Alive(go) && N.GO_activeH && InvokeBool(N.GO_activeH, go, nullptr, false);
     void *item = shown ? RbField(w, "ballItem") : nullptr;
     CbLive *live = item && N.item_itemId >= 0 ? CbLiveByShopId(At<int>(item, N.item_itemId)) : nullptr;
-    if (!live) { if (sRbFor) RbRemove(); return; }
+    if (!live) { if (sRbFor) RbRemove(); RbShownNone(); return; }
+    float ap[4];
+    bool apHas = UiRectOnScreen(RbField(w, "applyBtn"), ap);
+    sRbShownFrames++;
+    {
+        std::lock_guard<std::mutex> g(sRbMx);
+        sRbShownId = live->id;
+        sRbShownName = live->spec.name;
+        sRbApplyHas = apHas;
+        if (apHas) memcpy(sRbApply, ap, sizeof(ap));
+    }
     if (sRbFor != live->id || !sRbCopy[0].get() || !sRbCopy[1].get()) {
         RbRemove();
         if (!RbMake(w)) return;
@@ -138,6 +166,23 @@ static void ReleaseButtonsTick() {
     memcpy(sRbRect, r, sizeof(r));
     sRbHas[0] = has[0]; sRbHas[1] = has[1];
     sRbId = sRbFor;
+}
+
+// The release window for the platforms' overlay (any thread): {show, id, name, apply [u0, v0, u1, v1] (v up) when
+// known}. show: the window shows one of your custom balls and the game-side copies aren't on screen half a second on.
+Str BFReleaseStateJson() {
+    std::lock_guard<std::mutex> g(sRbMx);
+    bool native = sRbId && sRbId == sRbShownId && sRbHas[0] && sRbHas[1];
+    Json j = Json::Obj();
+    j.set("show", Json::Bool_(sRbShownId && !native && sRbShownFrames >= 2));
+    j.set("id", (double)sRbShownId);
+    j.set("name", sRbShownName);
+    if (sRbApplyHas) {
+        Json a = Json::Arr();
+        for (float f : sRbApply) a.push(Json::Num_((double)f));
+        j.set("apply", a);
+    }
+    return j.Dump();
 }
 
 // A tap (0..1 of the screen, v up) on one of the copies: "drill <id>" or "rg <id>", else "" (any thread).
@@ -154,6 +199,6 @@ Str BFReleaseTapAt(float u, float v) {
 // Copy debug info's line.
 static Str ReleaseButtonsLine() {
     std::lock_guard<std::mutex> g(sRbMx);
-    return Fmt("2.0.1 release window: found %d, ours %d, copies made %d, removed %d, on screen %d %d, taps %d%s%s", sRbFinds, sRbFor, sRbMade,
-               sRbRemoved, sRbHas[0], sRbHas[1], sRbTaps, *sRbWhy ? ", last: " : "", sRbWhy);
+    return Fmt("2.0.1 release window: found %d (at loc %d), ours %d, copies made %d, removed %d, on screen %d %d, taps %d, shows %d%s%s", sRbFinds,
+               sRbFoundLoc, sRbFor, sRbMade, sRbRemoved, sRbHas[0], sRbHas[1], sRbTaps, sRbShownId, *sRbWhy ? ", last: " : "", sRbWhy);
 }

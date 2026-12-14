@@ -1200,8 +1200,8 @@ public final class Menu {
         return out.toByteArray();
     }
 
-    // The ball in use (its spinning preview, what was read from its page, its picture) and the library under it:
-    // each ball with Use and Remove.
+    // The ball in your hand (2.0.1; else the one in use): its spinning preview, what was read from its page, its
+    // picture, drill and RG; the library under it: each ball with Use, Drill, RG and Remove.
     static void refreshBallList() {
         if (ballList == null) return;
         IO.execute(() -> {
@@ -1213,17 +1213,18 @@ public final class Menu {
                 ballList.removeAllViews();
                 ballPicRow.removeAllViews();
                 Context c = ballList.getContext();
-                JSONObject active = null;
+                JSONObject active = null, held = null;
                 try {
                     org.json.JSONArray a = new org.json.JSONArray(s == null ? "[]" : s);
                     if (a.length() > 0) ballList.addView(UiKit.label(c, "Your balls (" + a.length() + ")", 13, Color.WHITE, true));
                     for (int i = 0; i < a.length(); i++) {
                         JSONObject b = a.getJSONObject(i);
                         final int id = b.optInt("id");
-                        final boolean on = b.optBoolean("active");
+                        final boolean on = b.optBoolean("active"), inHand = b.optBoolean("held");
                         if (on) active = b;
+                        if (inHand) held = b;
                         LinearLayout text = UiKit.row(c, false);
-                        text.addView(UiKit.label(c, b.optString("brand") + " " + b.optString("name") + (b.optBoolean("custom") ? " (your picture)" : ""), 14, on ? UiKit.ACCENT : Color.WHITE, true));
+                        text.addView(UiKit.label(c, b.optString("brand") + " " + b.optString("name") + (b.optBoolean("custom") ? " (your picture)" : "") + (inHand ? "  \u270B in your hand" : ""), 14, on || inHand ? UiKit.ACCENT : Color.WHITE, true));
                         text.addView(UiKit.label(c, b.optString("line"), 12, UiKit.dim(0.6f), false));
                         ballList.addView(text, mt(c, 8));
                         // its own buttons under it (2.0.1: Drill and RG / diff for every ball; with a rack preset on,
@@ -1250,13 +1251,15 @@ public final class Menu {
                         ballList.addView(row, mt(c, 4));
                     }
                 } catch (Throwable ignored) {}
+                final boolean inHand = held != null;
+                if (held != null) active = held;              // the spinning ball (ballPreview picks the same one)
                 boolean has = active != null;
                 ballSpinHolder.setVisibility(has ? View.VISIBLE : View.GONE);
                 ballDetails.setVisibility(has ? View.VISIBLE : View.GONE);
                 ballPicRow.setVisibility(has ? View.VISIBLE : View.GONE);
                 ballSpin.reload();
                 if (!has) return;
-                ballDetails.setText(active.optString("brand") + " " + active.optString("name") + " (in use; tap In use to put none in your arsenal)\n" + active.optString("details"));
+                ballDetails.setText(active.optString("brand") + " " + active.optString("name") + (inHand ? " (in your hand)" : " (in use; tap In use to put none in your arsenal)") + "\n" + active.optString("details"));
                 final int id = active.optInt("id");
                 Button own = UiKit.button(c, "Use my own picture", false, true);
                 own.setOnClickListener(v -> Pickers.pickImage(act, bmp -> {
@@ -1330,7 +1333,11 @@ public final class Menu {
                 if (rs == null) rs = new org.json.JSONArray();
                 racks = rs;
                 int active = d.optInt("active");
-                rackList.addView(UiKit.label(c, "Up to 10 sets of balls to swap onto your rack in Practice: turn the dial at the bottom right of the rack, or swipe the name over it. Your rack is the game's own, and leaving Practice puts it back.", 12, UiKit.dim(0.6f), false));
+                rackList.addView(UiKit.label(c, "Up to 10 sets of balls to swap onto your rack in Practice. At the rack, the Quick bar's RACKS button shows a dial at the right: tap it for the next rack, or turn it. Rack 1 is your own (the game's), and leaving Practice puts it back.", 12, UiKit.dim(0.6f), false));
+                final boolean dialOn = d.optBoolean("dial");                       // the same as the Quick bar's RACKS
+                Switch dialSw = UiKit.sw(c, dialOn);
+                dialSw.setOnCheckedChangeListener((bv, on) -> { if (on != dialOn) IO.execute(() -> { N.call("rackDialToggle", ""); BP.UI.post(Menu::refreshRacks); }); });
+                rackList.addView(rowView(c, "Dial at the rack", "Also the Quick bar's RACKS button.", dialSw), mt(c, 6));
                 if (!d.optBoolean("ready")) rackList.addView(UiKit.label(c, "Open Practice once so BowlingPlus can list your balls.", 12, UiKit.ACCENT, false), mt(c, 6));
                 for (int i = 0; i < rs.length(); i++) {
                     JSONObject r = rs.optJSONObject(i);
@@ -1367,7 +1374,7 @@ public final class Menu {
                 }
                 if (rs.length() < 10) {
                     LinearLayout row = UiKit.row(c, true);
-                    final int n = rs.length() + 1;
+                    final int n = rs.length() + 2;                 // the dial's number: Rack 1 is your own
                     Button save = UiKit.button(c, "Save this rack as\u2026", true, true);
                     save.setOnClickListener(v -> UiKit.ask(act, "Save this rack", "The balls on your rack now (Practice), as a rack to swap back to.", new String[]{ "Name" },
                             new String[]{ "Rack " + n }, new String[]{ "Name" }, android.text.InputType.TYPE_CLASS_TEXT, "Save",
@@ -1521,7 +1528,10 @@ public final class Menu {
         boolean nt0 = st.optBoolean("noThumb");
         final Button thumb = UiKit.button(a, nt0 ? "No thumb hole (two-handed) \u2713" : "No thumb hole (two-handed)", nt0, false);
         sh.col.addView(thumb, UiKit.gap(a, 10));
-        final TextView line = UiKit.label(a, st.optString("line"), 12, UiKit.dim(0.7f), false);
+        // the surface (2.0.1's grit): the box finish, a grit, or polished
+        final Button surface = UiKit.button(a, "Surface: " + st.optString("surfaceName", "Box finish") + " \u25BE", false, false);
+        sh.col.addView(surface, UiKit.gap(a, 10));
+        final TextView line = UiKit.label(a, st.optString("surfaceLine").isEmpty() ? st.optString("line") : st.optString("line") + "\n" + st.optString("surfaceLine"), 12, UiKit.dim(0.7f), false);
         line.setGravity(Gravity.CENTER_HORIZONTAL);
         sh.col.addView(line, UiKit.gap(a, 6));
         final Shown show = json -> {
@@ -1534,7 +1544,8 @@ public final class Menu {
                 UiKit.setFilled(a, movePin, mp);
                 UiKit.setFilled(a, thumb, nt);
                 thumb.setText(nt ? "No thumb hole (two-handed) \u2713" : "No thumb hole (two-handed)");
-                if (j.has("line")) line.setText(j.optString("line"));
+                if (j.has("surfaceName")) surface.setText("Surface: " + j.optString("surfaceName") + " \u25BE");
+                if (j.has("line")) line.setText(j.optString("surfaceLine").isEmpty() ? j.optString("line") : j.optString("line") + "\n" + j.optString("surfaceLine"));
             } catch (Throwable ignored) {}
             redraw.run();
         };
@@ -1546,6 +1557,21 @@ public final class Menu {
             boolean nt = false;
             try { nt = new JSONObject(N.call("drillState", "")).optBoolean("noThumb"); } catch (Throwable ignored) {}
             show.accept(N.call("drillThumb", nt ? "0" : "1"));
+        });
+        surface.setOnClickListener(v -> {
+            try {
+                JSONObject now = new JSONObject(N.call("drillState", ""));
+                final org.json.JSONArray opts = now.optJSONArray("surfaces");
+                if (opts == null) return;
+                String[] names = new String[opts.length()];
+                int cur = -1;
+                for (int i = 0; i < opts.length(); i++) {
+                    names[i] = opts.getJSONObject(i).optString("name");
+                    if (opts.getJSONObject(i).optInt("v") == now.optInt("surface")) cur = i;
+                }
+                UiKit.choices(a, "Surface", "Rougher (lower grit) grips the oil sooner: earlier, smoother hook, less length, duller. Smoother (higher grit, polish) skids further and turns harder late, and shines.",
+                        names, cur, i -> { try { show.accept(N.call("drillSurface", String.valueOf(opts.getJSONObject(i).optInt("v")))); } catch (Throwable ignored) {} });
+            } catch (Throwable ignored) {}
         });
         pinDown.setOnClickListener(v -> show.accept(N.call("drillLayout", "0")));
         pinUp.setOnClickListener(v -> show.accept(N.call("drillLayout", "1")));

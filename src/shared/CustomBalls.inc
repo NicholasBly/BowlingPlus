@@ -35,12 +35,16 @@ enum { CB_SHOP_BASE = 900000, CB_MAX = 24, CB_DLC_BASE = 991000 };
 struct CbRelease { bool set = false; int spin = 0; float tilt = 0, rot = 0, rpm = 0; };
 struct CbEntry { int id = 0; BPBallSpec spec; BPBallGame game; bool custom = false, turntable = false; CbRelease rel; BPBallDrill drill; };
 
-// A ball's game numbers: from its spec as its layout leaves it (pin up: the core's differential raised, BallDrill.h).
-static BPBallGame CbGameOf(const CbEntry &e) { return BPBallMap(BPBallLayoutSpec(e.spec, e.drill.pin)); }
+// The spec a ball rolls with: its pin's layout (the core's differential, BallDrill.h) and its surface (2.0.1's grit, in
+// place of the box finish: the game's friction column, Length, the shine, realistic oil's grip).
+static BPBallSpec CbSpecOf(const CbEntry &e) { return BPBallDrillSpec(e.spec, e.drill); }
+// A ball's game numbers: from that spec.
+static BPBallGame CbGameOf(const CbEntry &e) { return BPBallMap(CbSpecOf(e)); }
 
 static std::mutex sCbMx;                      // the library, shared with the menu's thread
 static std::vector<CbEntry> sCbList;
 static int sCbActive = 0;                     // the ball in use (0 = none)
+static std::atomic<int> sCbHeld{ 0 };        // 2.0.1: the custom ball the game has as your current ball (Practice; 0 none)
 static int sCbNextId = 0;                     // the next library id (never one handed out before: BPNextBallId)
 static bool sCbListRead = false;
 static std::atomic<int> sCbVersion{ 1 };     // bumped by every change to the library
@@ -350,7 +354,7 @@ static bool CbShineCheckLocked(int id) {
     const CbEntry *e = nullptr;
     for (const CbEntry &x : sCbList) if (x.id == id) e = &x;
     if (!e) return false;
-    uint8_t want = (uint8_t)std::min(255.f, std::max(0.f, BPBallShine(e->spec) * 255.f + 0.5f));
+    uint8_t want = (uint8_t)std::min(255.f, std::max(0.f, BPBallShine(CbSpecOf(*e)) * 255.f + 0.5f));
     bool changed = false;
     for (const char *base : { "sheet", "site", "base" }) {
         std::vector<uint8_t> raw;
@@ -381,6 +385,7 @@ static bool CbSetBaseLocked(CbEntry &e, const BPImage &base) {
     if (base.w != 512 || base.h != 512) return false;
     if (!WriteFile(CbFile(e.id, "base.rgba"), base.px.data(), base.px.size())) return false;
     BPImage sheet = BPDrillSheet(base, e.drill);
+    BPSheetSetShine(sheet, BPBallShine(CbSpecOf(e)));   // (its surface's shine)
     return CbSaveSheetLocked(e.id, sheet, "sheet");
 }
 
@@ -561,9 +566,11 @@ Str BFBallListJson() {
         Json j = CbSummary(e.spec, e.game);
         j.set("id", e.id);
         j.set("active", Json::Bool_(e.id == sCbActive));
+        j.set("held", Json::Bool_(e.id == sCbHeld.load()));   // the menu shows this one first
         j.set("custom", Json::Bool_(e.custom));
         j.set("turntable", Json::Bool_(e.turntable));
-        j.set("layout", Str(BPDrillLayout(e.drill) == BP_PIN_UP ? "pin up" : "pin down") + (e.drill.noThumb ? ", no thumb" : ""));
+        j.set("layout", Str(BPDrillLayout(e.drill) == BP_PIN_UP ? "pin up" : "pin down") + (e.drill.noThumb ? ", no thumb" : "") +
+                        (e.drill.surface ? ", " + BPSurfaceName(e.drill.surface, e.spec.finish) : Str()));
         Str m = CbInGameLocked(e.spec);
         if (!m.empty()) j.set("inGame", m);
         arr.push(j);
@@ -602,7 +609,13 @@ Str BFBallStatus() {
     return sCbStatus;
 }
 
-// One frame of the menu's spinning ball in use (RGBA, w x h). False if none is in use.
+// The ball the menu shows first: the custom ball in your hand (Practice), else the one in use; 0 none.
+static int CbShownIdLocked() {
+    int h = sCbHeld.load();
+    return h && CbFindLocked(h) ? h : sCbActive;
+}
+
+// One frame of the menu's spinning ball (the one in your hand, else the one in use; RGBA, w x h). False if none.
 bool BFBallPreview(float angle, uint8_t *out, int w, int h) {
     std::vector<uint8_t> sheet;
     BPBallDrill drill;
@@ -610,15 +623,16 @@ bool BFBallPreview(float angle, uint8_t *out, int w, int h) {
     {
         std::lock_guard<std::mutex> g(sCbMx);
         CbReadLocked();
-        if (!sCbActive || !out || w <= 0 || h <= 0) return false;
-        if (CbShineCheckLocked(sCbActive)) sCbLookVersion++;   // an older import: the game reloads it too
-        if (CbDrillCheckLocked(sCbActive)) sCbLookVersion++;
-        const CbEntry *pe = CbFindLocked(sCbActive);
+        int id = CbShownIdLocked();
+        if (!id || !out || w <= 0 || h <= 0) return false;
+        if (CbShineCheckLocked(id)) sCbLookVersion++;   // an older import: the game reloads it too
+        if (CbDrillCheckLocked(id)) sCbLookVersion++;
+        const CbEntry *pe = CbFindLocked(id);
         if (pe && pe->drill.set) drill = pe->drill;
-        if (sCbPrevId != sCbActive || sCbPrevLook != sCbLookVersion.load()) {
-            sCbPrevId = sCbActive;
+        if (sCbPrevId != id || sCbPrevLook != sCbLookVersion.load()) {
+            sCbPrevId = id;
             sCbPrevLook = sCbLookVersion.load();
-            if (!ReadFile(CbFile(sCbActive, "sheet.rgba"), sCbPrev) || sCbPrev.size() != 512u * 512u * 4u) sCbPrev.clear();
+            if (!ReadFile(CbFile(id, "sheet.rgba"), sCbPrev) || sCbPrev.size() != 512u * 512u * 4u) sCbPrev.clear();
         }
         if (sCbPrev.empty()) return false;
         sheet = sCbPrev;
@@ -662,6 +676,25 @@ static Str CbDrillStateLocked(const CbEntry &e, const BPBallDrill &d) {
     j.set("hook", h);
     j.set("hookDown", hd);
     j.set("hookUp", hu);
+    // the surface (2.0.1): its name, the choices, and what it does (Length and the game's grit column; Hook is the core's)
+    CbEntry boxE = e;
+    boxE.drill = d;
+    boxE.drill.surface = 0;
+    BPBallGame gNow = CbGameOf(now), gBox = CbGameOf(boxE);
+    j.set("surface", (double)d.surface);
+    j.set("surfaceName", BPSurfaceName(d.surface, e.spec.finish));
+    Json sl = Json::Arr();
+    for (int v : { 0, 500, 1000, 1500, 2000, 3000, 4000, (int)BP_SURFACE_POLISHED }) {
+        Json o = Json::Obj();
+        o.set("v", (double)v);
+        o.set("name", BPSurfaceName(v, e.spec.finish));
+        sl.push(o);
+    }
+    j.set("surfaces", sl);
+    static const char *const kCols[] = { "500", "1000", "2000", "3000", "4000" };
+    j.set("surfaceLine", Fmt("Surface %s: Length %g (box %g), the game's %s-grit friction, shine %d%%.", BPSurfaceName(d.surface, e.spec.finish).c_str(),
+                             gNow.length, gBox.length, kCols[gNow.polishing >= 0 && gNow.polishing <= 4 ? gNow.polishing : 2],
+                             (int)(BPBallShine(BPBallDrillSpec(e.spec, d)) * 100 + 0.5f)));
     Str where = fabsf(past - BPDrillPinPast(down.drill.pin)) < 1.f ? "the pin where the game draws it, just below the fingers: the box's numbers"
               : Fmt("the pin %.1f in %s the fingers", fabsf(past) * 0.0174533f * 4.25f, past > 0 ? "past" : "below");
     j.set("line", Fmt("%s: %s; differential %.3f (box %.3f), Hook %g (pin down %g, pin up %g).%s", isUp ? "Pin up" : "Pin down", where.c_str(),
@@ -731,6 +764,16 @@ Str BFBallDrillThumb(bool none) {
 }
 
 // The state as it is (after drags: the line follows the pin). JSON state.
+// The surface (2.0.1's grit): 0 the box finish, a grit, or -1 polished. JSON state.
+Str BFBallDrillSurface(int surface) {
+    std::lock_guard<std::mutex> g(sCbMx);
+    std::lock_guard<std::mutex> dg(sCbDrillMx);
+    CbEntry *e = sCbDrillId ? CbFindLocked(sCbDrillId) : nullptr;
+    if (!e) return "{\"ok\": false, \"error\": \"no ball open\"}";
+    sCbDrillD.surface = surface == BP_SURFACE_POLISHED || (surface >= 100 && surface <= 10000) ? surface : 0;
+    return CbDrillStateLocked(*e, sCbDrillD);
+}
+
 Str BFBallDrillState() {
     std::lock_guard<std::mutex> g(sCbMx);
     std::lock_guard<std::mutex> dg(sCbDrillMx);
@@ -775,10 +818,13 @@ Str BFBallDrillSave() {
     Json j = Json::Obj();
     CbEntry *e = sCbDrillId ? CbFindLocked(sCbDrillId) : nullptr;
     if (!e || sCbDrillBase.w != 512) { j.set("ok", Json::Bool_(false)); j.set("error", "no ball open"); return j.Dump(); }
-    bool gripChanged = BPV3Dot(e->drill.pin, sCbDrillD.pin) < 0.99999f || e->drill.noThumb != sCbDrillD.noThumb;
+    bool gripChanged = BPV3Dot(e->drill.pin, sCbDrillD.pin) < 0.99999f || e->drill.noThumb != sCbDrillD.noThumb ||
+                       e->drill.surface != sCbDrillD.surface;
     e->drill = sCbDrillD;
     e->drill.set = true;
-    if (!CbSaveSheetLocked(e->id, BPDrillSheet(sCbDrillBase, e->drill), "sheet")) {
+    BPImage turned = BPDrillSheet(sCbDrillBase, e->drill);
+    BPSheetSetShine(turned, BPBallShine(CbSpecOf(*e)));   // (its surface's shine)
+    if (!CbSaveSheetLocked(e->id, turned, "sheet")) {
         j.set("ok", Json::Bool_(false)); j.set("error", "couldn't save its picture"); return j.Dump();
     }
     e->game = CbGameOf(*e);
@@ -786,11 +832,12 @@ Str BFBallDrillSave() {
     sCbLookVersion++;
     if (gripChanged) sCbVersion++;   // the game takes it out and puts it back: its numbers, its pin and thumb
     sCbDrillSaves++;
-    BFLog("custom ball %d drilled: pin %s (%.1f deg past the fingers)%s, its logo toward (%.2f, %.2f, %.2f), Hook %g", e->id,
+    BFLog("custom ball %d drilled: pin %s (%.1f deg past the fingers)%s, surface %s, its logo toward (%.2f, %.2f, %.2f), Hook %g, Length %g, grit column %d", e->id,
           BPDrillLayout(e->drill) == BP_PIN_UP ? "up" : "down", BPDrillPinPast(e->drill.pin), e->drill.noThumb ? ", no thumb hole" : "",
-          e->drill.front[0], e->drill.front[1], e->drill.front[2], e->game.hook);
+          BPSurfaceName(e->drill.surface, e->spec.finish).c_str(), e->drill.front[0], e->drill.front[1], e->drill.front[2], e->game.hook,
+          e->game.length, e->game.polishing);
     j.set("ok", Json::Bool_(true));
-    j.set("line", CbSummary(e->spec, e->game)["line"].str());
+    j.set("line", CbSummary(CbSpecOf(*e), e->game)["line"].str());
     sCbDrillId = 0;
     return j.Dump();
 }
@@ -1359,7 +1406,7 @@ static std::vector<int> CbWantedIdsLocked() {
 
 // A library entry's numbers and drill into a live ball (the game objects it has stay).
 static void CbLiveFrom(CbLive &l, const CbEntry &e) {
-    l.id = e.id; l.spec = BPBallLayoutSpec(e.spec, e.drill.pin); l.game = e.game; l.rel = e.rel;
+    l.id = e.id; l.spec = CbSpecOf(e); l.game = e.game; l.rel = e.rel;
     for (int q = 0; q < 3; q++) l.pin[q] = e.drill.pin[q];
     l.pinMoved = e.drill.pin[2] < 0.99999f;   // (the game's own spot is (0, 0, 1))
     l.noThumb = e.drill.noThumb;
@@ -1372,6 +1419,15 @@ static void CustomBallsTick() {
     bool practice = InPracticeOil();
     CbTestRebuildTick();
     CbCoreTick(practice);
+    if (sFrame % 15 == 7) {                        // which custom ball is your current ball (the menu shows it first)
+        int held = 0;
+        if (practice && N.item_itemId >= 0) {
+            void *item = ReadStaticObj(N.inv_currentBall, N.InvHelper, "_currentBall");
+            int sid = item ? At<int>(item, N.item_itemId) : 0;
+            if (CbLive *l = sid ? CbLiveByShopId(sid) : nullptr) held = l->id;
+        }
+        sCbHeld = held;
+    }
     int ver = sCbVersion.load(), look = sCbLookVersion.load();
     if (ver != sCbLiveVersion) {                   // the library changed: which balls are live, and their numbers
         std::vector<CbLive> want;
@@ -1893,12 +1949,13 @@ static Str CustomBallsLine() {
     }
     return Fmt("1.8.2 custom balls: in use %d (%s) %s, rack %s | live %d [%s], %d in the game | added %d, taken out %d, left over %d, rack full %d, fails %d%s%s | "
                "put back after the game rebuilt its store %d, its inventory %d | in-game balls refused %d, store names %d, shine fixes %d | look: %s | "
-               "skin cache sets %d | drill: %s, saves %d, older balls given the default %d, pin turned %d / back %d, thumb plugs made %d, on %d / off %d%s%s, balls drawn ours %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
+               "skin cache sets %d | drill: %s, saves %d, older balls given the default %d, pin turned %d / back %d, thumb plugs made %d, on %d / off %d%s%s, balls drawn ours %d, surface %s, in your hand %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
                L ? L->id : 0, L ? L->spec.name.c_str() : "-", sCbPresent ? "in the arsenal" : "not in the arsenal",
                !L || !L->rackChecked ? "not checked" : L->onRack ? "on it" : "full", (int)sCbLives.size(), lives.c_str(), added, sCbAdds, sCbRemovals, sCbLeftovers, sCbRackFulls,
                sCbFails, sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbStorePutBacks, sCbItemPutBacks, sCbRefused, (int)sCbStoreLive.size(), sCbShineFixes, sCbProbe.empty() ? "-" : sCbProbe.c_str(), sCbCacheSets,
                Fmt("pin %.1f deg past the fingers%s", BPDrillPinPast(dr.pin), dr.noThumb ? ", no thumb hole" : "").c_str(),
                sCbDrillSaves, sCbDrillFixes, sCbPinSets, sCbPinBacks, sCbPlugsMade, sCbPlugsOn, sCbPlugsOff, *sCbPlugWhy ? ", last: " : "", sCbPlugWhy, sCbGripOurs,
+               dr.surface == BP_SURFACE_BOX ? "box" : dr.surface == BP_SURFACE_POLISHED ? "polished" : Fmt("%d grit", dr.surface).c_str(), sCbHeld.load(),
                gBF.realCore ? "on" : "off",
                sCbCoreLine.c_str(), (int)sCbCoreOrig.size(), sCbCoreWrites, sCbTensorSets);
 }

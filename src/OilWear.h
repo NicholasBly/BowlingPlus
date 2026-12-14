@@ -49,6 +49,19 @@ inline const CoverParams &Params(int cover) {
     return k[cover >= 0 && cover <= 2 ? cover : 0];
 }
 
+// A cover with its surface (2.0.1's grit): smooth 0 a 500-grit sanding, 1 polished, 0.5 the middle the tuning above
+// had (1500-2000 grit). A rougher surface lifts more oil off the lane and soaks more in (bigger "teeth", more surface)
+// and grips through oil better; a polished one skids on it, carries less and loses more grip when it's oily (Storm:
+// "lower grit = earlier friction, polish = delayed response"). Up to 25-30 % either way.
+inline CoverParams ParamsFor(int cover, float smooth) {
+    CoverParams p = Params(cover);
+    float k = fminf(1.f, fmaxf(0.f, smooth)) - 0.5f;   // -0.5 rough .. +0.5 polished
+    p.pick *= 1.f - 0.5f * k;                          // 1.25 .. 0.75
+    p.absorb *= 1.f - 0.6f * k;                        // 1.3 .. 0.7
+    p.gripLoss *= 1.f + 0.4f * k;                      // 0.8 .. 1.2
+    return p;
+}
+
 enum { RING_LON = 32, RING_LAT = 16, RING_CELLS = RING_LON * RING_LAT, MAX_RING_STEPS = 36, MAX_SAMPLES = 128 };
 
 struct Lane { float *cells; int boards, rows; float width, length; };   // cells: the game's OilMatrix data
@@ -122,11 +135,11 @@ inline bool OnLane(const Lane &l, const Frame &f, float r) {
 }
 
 // The ball's contact from frame a to frame b: wears the lane and the ball (see the top of the file).
-inline Totals Step(Lane &lane, BallOil &ball, int cover, float wearScale, const Frame &a, const Frame &b) {
+inline Totals Step(Lane &lane, BallOil &ball, int cover, float wearScale, const Frame &a, const Frame &b, float smooth = 0.5f) {
     Totals t;
     t.grip = ball.grip;
     if (!lane.cells || lane.boards <= 0 || lane.rows <= 0 || lane.width <= 0 || lane.length <= 0) return t;
-    const CoverParams &P = Params(cover);
+    const CoverParams P = ParamsFor(cover, smooth);
     const float PI2 = 6.2831853f;
     float r = b.radius > 0.05f ? b.radius : 0.1085f;
     if (!OnLane(lane, a, r) || !OnLane(lane, b, r)) return t;       // in the air, in the gutter, off either end

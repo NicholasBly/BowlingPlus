@@ -159,6 +159,7 @@ void BFLoadConfig(void) {
     if (d[@"roStools"]) gBF.roStools = [d[@"roStools"] boolValue];
     if (d[@"roGates"])  gBF.roGates = [d[@"roGates"] boolValue];
     if (d[@"loftSwipe"]) gBF.loftSwipe = [d[@"loftSwipe"] boolValue];
+    if (d[@"rackDial"]) gBF.rackDial = [d[@"rackDial"] boolValue];
     if (d[@"oilReal"])  gBF.oilReal = [d[@"oilReal"] boolValue];
     if (d[@"oilWearX"]) gBF.oilWearX = [d[@"oilWearX"] intValue];
     if (d[@"keepOil"])  gBF.keepOil = [d[@"keepOil"] boolValue];
@@ -207,7 +208,7 @@ void BFSaveConfig(void) {
                          @"fps120": @(gBF.fps120), @"privacyOK": @(gBF.privacyOK),
                          @"unstick": @(gBF.unstick), @"ipv4": @(gBF.gameIPv4),
                          @"oilMirror": @(gBF.oilMirrorFix), @"oilBreak": @(gBF.oilBreakdown), @"oilInvis": @(gBF.oilInvisible), @"oilThick2": @(gBF.oilThickness), @"oilHue": @(gBF.oilHue), @"pinImage": @(gBF.pinImage), @"bgImage": @(gBF.bgImage), @"bgTitle": @(gBF.bgTitle), @"pinPhys": @(gBF.pinPhys), @"pinFric": @(gBF.pinFric), @"pinRate2x": @(gBF.pinRate2x), @"oilShowOrig": @(gBF.oilShowOrig), @"noTap9": @(gBF.noTap9),
-                         @"hideBallStats": @(gBF.hideBallStats), @"loftHud": @(gBF.loftHud), @"loftFt": @(gBF.loftFt), @"arsSort": @(gBF.arsSort), @"arsDesc": @(gBF.arsDesc), @"rampsMode": @(gBF.rampsMode), @"rampsBest": @(gBF.rampsBest), @"roRamps": @(gBF.roRamps), @"roStools": @(gBF.roStools), @"roGates": @(gBF.roGates), @"loftSwipe": @(gBF.loftSwipe),
+                         @"hideBallStats": @(gBF.hideBallStats), @"loftHud": @(gBF.loftHud), @"loftFt": @(gBF.loftFt), @"arsSort": @(gBF.arsSort), @"arsDesc": @(gBF.arsDesc), @"rampsMode": @(gBF.rampsMode), @"rampsBest": @(gBF.rampsBest), @"roRamps": @(gBF.roRamps), @"roStools": @(gBF.roStools), @"roGates": @(gBF.roGates), @"loftSwipe": @(gBF.loftSwipe), @"rackDial": @(gBF.rackDial),
                          @"oilReal": @(gBF.oilReal), @"oilWearX": @(gBF.oilWearX), @"keepOil": @(gBF.keepOil), @"oilRings": @(gBF.oilRings), @"wipeAuto": @(gBF.wipeAuto),
                          @"quickItems": @(gBF.quickItems), @"menuTab": @(gBF.menuTab),
                          @"trajCustom": @(gBF.trajCustom), @"trajColor": @(gBF.trajColor), @"trajAlpha": @(gBF.trajAlpha), @"trajWidth": @(gBF.trajWidth), @"trajFade": @(gBF.trajFade), @"trajLength": @(gBF.trajLength), @"replayNotch": @(gBF.replayNotch), @"keepBoard": @(gBF.keepBoard), @"camStill": @(gBF.camStill), @"autoAdvance": @(gBF.autoAdvance), @"ringerOff": @(gBF.ringerOff), @"realCore": @(gBF.realCore), @"pinFricV2": @1 };

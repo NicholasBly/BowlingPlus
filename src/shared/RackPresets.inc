@@ -13,7 +13,9 @@ static std::mutex sRkMx;                        // the presets and the snapshot,
 static BPRacks sRk;
 static bool sRkLoaded = false;
 static std::atomic<int> sRkWantPos{ -1 };       // a position asked for from the menu / the dial (game thread applies)
-static std::atomic<bool> sRkShow{ false };      // the overlay's moment: Practice, at the rack, a preset saved
+static std::atomic<bool> sRkShow{ false };      // the dial shows: the RACKS moment and the toggle on (debug info)
+static std::atomic<bool> sRkBar{ false };       // the RACKS moment, worked out on the game's thread (RkBarCheck)
+static bool RkBarCheck();
 struct RkBallInfo { int id; Str name; bool on; };
 static std::vector<RkBallInfo> sRkOwnedSnap;    // your owned game balls with names (the menu's picker), every 2 s
 static std::vector<int> sRkLiveSnap;            // the live custom balls on the rack now
@@ -167,6 +169,7 @@ static void RkSnapshot() {
 
 // Every frame: Practice in and out, a position asked for, the rack kept as the preset has it.
 static void RackPresetsTick() {
+    if (sFrame % 6 == 2) { bool bar = RkBarCheck(); sRkBar = bar; sRkShow = bar && gBF.rackDial; }   // (the dial: quick to go)
     if (!sSettled || !CbHolder()) return;
     bool practice = InPracticeOil();
     if (!sRkStarted) {                           // a crash in Practice left the game's flags changed: put them back
@@ -217,11 +220,6 @@ static void RackPresetsTick() {
         if (customsChanged) sCbVersion++;        // (the live custom balls follow the preset)
         sRkNeedApply = true;
     }
-    if (sFrame % 30 == 11) {
-        bool has;
-        { std::lock_guard<std::mutex> g(sRkMx); has = !sRk.racks.empty(); }
-        sRkShow = has && sLoc == LOC_BALL_RETURNER;
-    }
     if (sRkNeedApply && (sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER)) {
         bool ready = true;                       // the preset's custom balls in the game first (a few seconds at most)
         static int waited = 0;
@@ -251,15 +249,34 @@ static void RackPresetsTick() {
     }
 }
 
-// The overlay's state: shown or not, the position, the names (Your rack first), the note.
+// The Quick bar's RACKS moment, worked out (the game's thread: the pattern screen check reads the game): Practice, at
+// the rack (not the oil pattern screen over it), presets saved.
+static bool RkBarCheck() {
+    if (!N.ok || !sSettled || !gBFStatus.offline || sMode != MODE_FUN || sLoc != LOC_BALL_RETURNER || BFPracticeLobbyOpen()) return false;
+    std::lock_guard<std::mutex> g(sRkMx);
+    RkLoadLocked();
+    return !sRk.racks.empty();
+}
+
+// The Quick bar's RACKS moment (any thread: the game's tick keeps it up to date, every tenth of a second).
+bool BFRackBarVisible(void) { return sRkBar.load(); }
+
+// The RACKS toggle: the dial at the rack on or off (saved with the settings).
+void BFRackDialToggle(void) { gBF.rackDial = !gBF.rackDial; BFSaveConfig(); }
+
+// The overlay's state: shown or not (the RACKS moment and the toggle on), the position, the names (Your rack first),
+// the note; bar: the RACKS moment, dial: the toggle.
 Str BFRackStateJson() {
+    bool bar = sRkBar.load();
     std::lock_guard<std::mutex> g(sRkMx);
     RkLoadLocked();
     Json j = Json::Obj(), names = Json::Arr();
     names.push(Json::Str_("Your rack"));
     for (const BPRack &k : sRk.racks) names.push(Json::Str_(k.name));
     int pos = sRkWantPos.load();
-    j.set("show", Json::Bool_(sRkShow.load()));
+    j.set("show", Json::Bool_(bar && gBF.rackDial));
+    j.set("bar", Json::Bool_(bar));
+    j.set("dial", Json::Bool_(gBF.rackDial));
     j.set("active", (double)(pos >= 0 ? pos : sRk.active));
     j.set("names", names);
     j.set("note", sRkNote);
@@ -329,6 +346,7 @@ Str BFRackListJson() {
     j.set("racks", list);
     j.set("active", (double)sRk.active);
     j.set("ready", Json::Bool_(sRkSnapReady));
+    j.set("dial", Json::Bool_(gBF.rackDial));   // the dial at the rack (the Quick bar's RACKS)
     return j.Dump();
 }
 
@@ -358,7 +376,7 @@ Str BFRackSaveCurrent(const Str &name) {
         if ((int)sRk.racks.size() < BP_RACK_MAX && sRkSnapReady) {
             std::vector<BPRackOwned> owned;
             for (const RkBallInfo &o : sRkOwnedSnap) owned.push_back({ o.id, o.on });
-            sRk.racks.push_back(BPRackFromCurrent(name.empty() ? Fmt("Rack %d", (int)sRk.racks.size() + 1) : name, owned, sRkLiveSnap));
+            sRk.racks.push_back(BPRackFromCurrent(name.empty() ? Fmt("Rack %d", (int)sRk.racks.size() + 2) : name, owned, sRkLiveSnap));   // the dial's number
             RkSaveLocked();
         }
     }

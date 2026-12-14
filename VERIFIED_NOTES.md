@@ -1070,6 +1070,17 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   <slug>-<n>.jpg`, 900 x 901, a white background; the page names them MAIN, CORE and BACK). Motiv Venom Shock: 20401
   the front (the snake and VENOM, orange), 20402 the back (Motiv's M in orange, MOTIV in green): the real ball has
   Motiv's logo on its back. The two are one studio shoot (the same framing and light). BowlerX's copies don't load.
+- **[web, December 2026] Lucid's box finish** is 4000-grit Abralon by bowlingball.com, Bowling This Month's review and
+  sellers' listings alike (a shiny-looking pearl out of the box). The game's own balls are all drawn with full
+  reflection (sheet alpha 1, `_ReflectColor` 0.25), whatever their store grit; 2.0.1's first test build gave a
+  4000-grit custom ball 0.55 and Lucid looked dead on a device, so sanded finishes now keep most of their shine.
+- **[web, December 2026] How grit changes a ball** (2.0.1's Surface): Storm (lower grit = earlier, smoother friction;
+  polish = delayed response and more energy kept for the back end), the National Bowling Academy's demonstration
+  (one ball resurfaced: broke at board 7 polished, 9 at 1000 grit, 10 at 500, 12 at 360), the USBC's ball motion study
+  (coverstock and its surface and oil absorption are the major factors; friction and absorption both significant),
+  and pro shop guides (500 to 1000 grit for heavy oil, 2000 to 3000 medium, 4000 and polish light and dry). The game
+  already models grit as one friction column per grit (§ 11c's PROACTIVE table), so the Surface picks the column and
+  Length's fit term; Realistic oil adds the absorption side (`ow::ParamsFor`).
 
 ## 12. Not verified yet
 

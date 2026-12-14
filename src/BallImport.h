@@ -501,22 +501,40 @@ inline bool BPStormWeightsApply(BPBallSpec &s, const Str &reply) {
     return true;
 }
 
-// How shiny the ball is, 0..1, from its box finish: the game's 3D ball draws with Legacy Reflective/Diffuse (material
+// How shiny the ball is, 0..1, from its finish: the game's 3D ball draws with Legacy Reflective/Diffuse (material
 // cmyk_2_cubemaped, _ReflectColor 0.25), whose reflection is multiplied by the texture's alpha. The game's own sheets
-// have no alpha (PVRTC RGB), so every store ball reflects fully: a polished custom ball gets 1 (the same), a sanded
-// one less (a matte cover hardly mirrors anything), finer sanding a little more. VERIFIED_NOTES.md 11c.
+// have no alpha (PVRTC RGB), so every store ball reflects fully, whatever its real finish. A polished custom ball gets 1
+// (the same); a sanded one keeps most of it (2.0.1: 1.8.2's matte 0.18 to 0.55 looked dead next to the game's balls,
+// seen on a device with Lucid, a 4000 Abralon pearl): rougher less, finer more, a pearl's mica a little more again.
+// VERIFIED_NOTES.md 11c.
 inline float BPBallShine(const BPBallSpec &s) {
-    if (s.finish.empty()) {   // no finish on the page: by the cover (or the name: Black Pearl Urethane)
-        Str c = StrLower(s.coverType + " " + s.coverstock);
-        int kind = BPBallCoverOf(s);
-        return kind == BP_URETHANE ? 0.3f : kind == BP_PLASTIC ? 0.9f : StrHas(c, "pearl") ? 0.85f : StrHas(c, "hybrid") ? 0.6f : 0.45f;
-    }
+    Str c = StrLower(s.coverType + " " + s.coverstock);
+    int kind = BPBallCoverOf(s);
+    bool pearl = kind != BP_URETHANE && StrHas(c, "pearl");
+    if (s.finish.empty())   // no finish on the page: by the cover (or the name: Black Pearl Urethane)
+        return kind == BP_URETHANE ? 0.5f : kind == BP_PLASTIC ? 0.95f : pearl ? 0.92f : StrHas(c, "hybrid") ? 0.8f : 0.72f;
     float grit;
     bool polished, sheen;
     BPFinishTerms(s.finish, grit, polished, sheen);
     if (polished) return 1.f;
-    if (sheen) return 0.75f;
-    return grit >= 4000 ? 0.55f : grit >= 3000 ? 0.45f : grit >= 2000 ? 0.35f : grit >= 1000 ? 0.25f : 0.18f;
+    if (sheen) return 0.93f;
+    // 360 grit 0.38 ... 500 0.45, 1000 0.55, 2000 0.65, 3000 0.71, 4000 0.75, 5000+ 0.8 (log scale), a pearl +0.12
+    float v = 0.55f + 0.10f * log2f(fmaxf(grit, 300.f) / 1000.f);
+    v = fminf(0.8f, fmaxf(0.35f, v)) + (pearl ? 0.12f : 0.f);
+    if (kind == BP_URETHANE) v -= 0.05f;   // urethane's softer, duller cover
+    return fminf(0.95f, v);
+}
+
+// How smooth the ball's surface is, 0..1: 0 a 500-grit sanding (or rougher), 1 polished, by grit on a log scale
+// (1000: 0.3, 2000: 0.6, 4000: 0.9); a sheen 0.95. The realistic oil model's grip and pick-up follow it (ow::ParamsFor).
+inline float BPBallSmooth(const BPBallSpec &s) {
+    if (s.finish.empty()) return 0.5f;
+    float grit;
+    bool polished, sheen;
+    BPFinishTerms(s.finish, grit, polished, sheen);
+    if (polished) return 1.f;
+    if (sheen) return 0.95f;
+    return fminf(0.9f, fmaxf(0.f, log2f(fmaxf(grit, 1.f) / 500.f) * 0.3f));
 }
 
 // ---- balls the game already has (refused: the player might not have them unlocked)

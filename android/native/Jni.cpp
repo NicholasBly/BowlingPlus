@@ -289,7 +289,8 @@ static bool GameCmd(const Str &cmd, const Str &arg, Str &out) {
     if (cmd == "storeBalls") { out = BFTestStoreBalls(); return true; }   // ...and every store ball's data (research)
     if (cmd == "lobby") { out = BFPracticeLobbyOpen() ? "1" : "0"; return true; }   // the practice pattern screen is open
     if (cmd == "hud") {          // flags: the practice pattern screen is open, the loft slider should show (holding the ball), in Practice
-        out = Str(BFPracticeLobbyOpen() ? "1" : "0") + (BFLoftHudVisible() ? "1" : "0") + (gBFStatus.offline ? "1" : "0");
+        out = Str(BFPracticeLobbyOpen() ? "1" : "0") + (BFLoftHudVisible() ? "1" : "0") + (gBFStatus.offline ? "1" : "0") +
+              (BFRackBarVisible() ? "1" : "0") + (gBF.rackDial ? "1" : "0");   // (2.0.1: at the rack with presets; the RACKS toggle)
         return true;
     }
     if (cmd == "mode") { BFGameModeSelect(atoi(arg.c_str())); out = Fmt("%d", BFGameModeNow()); return true; }   // game mode: set + restart
@@ -301,6 +302,8 @@ static bool GameCmd(const Str &cmd, const Str &arg, Str &out) {
     if (cmd == "skipTutorial") { BFRequestSkipTutorial(); return true; }
     if (cmd == "applyHue") { BFOilApplyHue(); return true; }
     if (cmd == "gamePinPNG") { out = BFGamePinToFile(arg) ? arg : Str(); return true; }   // arg: the file to write
+    if (cmd == "releaseState") { out = BFReleaseStateJson(); return true; }
+    if (cmd == "rackDialToggle") { BFRackDialToggle(); out = gBF.rackDial ? "1" : "0"; return true; }
     if (cmd == "releaseTap") {   // (answered at once: the copies' places are kept on the game's thread)
         float u = 0, v = 0;
         if (sscanf(arg.c_str(), "%f,%f", &u, &v) == 2) out = BFReleaseTapAt(u, v);
@@ -421,6 +424,7 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "drillMovePin") return NewJStr(env, BFBallDrillMovePin(arg == "1"));
     if (cmd == "drillThumb") return NewJStr(env, BFBallDrillThumb(arg == "1"));
     if (cmd == "drillState") return NewJStr(env, BFBallDrillState());
+    if (cmd == "drillSurface") return NewJStr(env, BFBallDrillSurface(atoi(arg.c_str())));
     if (cmd == "rackState") return NewJStr(env, BFRackStateJson());
     if (cmd == "rackSelect") return NewJStr(env, BFRackSelect(atoi(arg.c_str())));
     if (cmd == "rackStep") return NewJStr(env, BFRackStep(atoi(arg.c_str())));

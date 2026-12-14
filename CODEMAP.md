@@ -311,10 +311,14 @@ the game, what it undoes.
   (`RkApply`: `BPRackPlanFor` over your owned balls, the library and your slots; its custom balls become the live ones
   through `RkWantedCustomLocked`), sees a rebuilt inventory (new item objects: applied again) or your own change in the
   Arsenal (stops enforcing), and puts the game's flags back leaving Practice or at Your rack (`BPRackRestorePlan`).
-  The overlay (iOS `src/RackDial.mm`, started by `BFRackDialStart` with the oil tab; Android `RackDial.java`): a name
-  bar over the bottom of the rack (swipe it, or its arrows) and the dial at the bottom right (a ball from the grip side,
-  its grip turned to the rack that's on, ten pin-shaped notches; tap: next, drag round: pick). It shows on
-  `BFRackStateJson`'s `show`; the dial turns with `BFRackStep` (next / previous) and
+  The overlay (iOS `src/RackDial.mm`, started by `BFRackDialStart` with the oil tab; Android `RackDial.java`): the dial
+  at the right, well above the game's replay button (a ball from the grip side, its grip turned to the rack that's on,
+  ten pin-shaped notches; tap: next, drag round: pick) with a plain "Rack 2/3" label over it. It's off until the Quick
+  bar's RACKS button (at the rack only: `BFRackBarVisible`, which the game's tick works out every tenth of a second in
+  `RkBarCheck`, not on the oil pattern screen) or the Racks card's switch turns it on (`BFRackDialToggle`, saved as
+  `rackDial`); it shows on `BFRackStateJson`'s `show`, polled four times a second, and a finger down anywhere else
+  hides it at once (`BFRackDialTouch` / `BFRackDialTouchUp` from the Quick bar's touch watcher; Android
+  `RackDial.touchDown` from BP's touch spy). The dial turns with `BFRackStep` (next / previous) and
   `BFRackSelect` (a position: 0 your rack). The menu: `BFRackListJson` (the presets with their balls' names),
   `BFRackChoicesJson` (the picker: your owned game balls from Practice's snapshot, your custom balls, your slots),
   `BFRackSaveCurrent` (the rack as it is as a new preset), `BFRackSet` (a preset's name and balls; -1 new),
@@ -323,12 +327,17 @@ the game, what it undoes.
   **In the game's release window** (2.0.1, `src/shared/ReleaseButtons.inc`): `ReleaseButtonsTick` finds the "Set up
   release" window (`ReleaseManager`), and while it shows a live custom ball copies its own Apply button twice under the
   same parent ("Drill", "RG / diff"; their `Button` off so they can't Apply), keeping their places on screen; the
-  platforms' tap listeners ask `BFReleaseTapAt` and open the drill screen or the RG panel (iOS `openReleaseTap:`,
-  Android `Menu.openReleaseTap`). The window's 3D ball gets the drill through `RbWindowBall`.
+  platforms' tap listeners ask `BFReleaseTapAt` and open the drill screen or the RG panel (iOS `openReleaseTap:` /
+  `BFMenuOpenRelease`, Android `Menu.openReleaseTap`). The window is looked for once a second anywhere in Practice (it
+  opens from the Arsenal's ball card). When the copies can't be made or aren't on screen, `BFReleaseStateJson` tells the
+  platforms to put their own "Drill / grit" and "RG / diff" buttons just above its Apply button (iOS
+  `BFReleaseOverlay` in RackDial.mm, Android `RackDial.release`). The window's 3D ball gets the drill through `RbWindowBall`.
   **Several at once** (2.0.1): the custom balls in the game are a list (`sCbLives`, at most 10: `CbWantedIdsLocked`,
   the ball in use or a rack preset's), each with its own store entry, owned ball, sheet and icon (`CbLiveFrom`,
   `CbLiveById` / `CbLiveByShopId` / `CbLiveByTex`); a library change keeps the game objects of the balls that stay and
   takes the others out (`CbRemove`); the keep-alive (`CbKeepOneInGame`), Real core, the looks and the grip go over it.
+  `sCbHeld` is the custom ball that's your current ball (`InventoryHelper._currentBall`); the menu's ball list marks it
+  ("in your hand") and shows it first, and `BFBallPreview` spins it (`CbShownIdLocked`).
   **Drilling** (`src/BallDrill.h`, pure): the game draws its finger holes and pin as meshes of their own, pin down at
   (0, 0, 1) (`BPGripPin`, `BPGripFinger`, `BPGripThumb`); a ball's `base.rgba` is its sheet with the photo's front at
   (0, 0, -1), and its game sheet is that turned by its drill (`BPBallDrill`: where the photo's front and up go, where
@@ -342,7 +351,10 @@ the game, what it undoes.
   finger: `BPDrillDrag`, `BPDrillDragPin`), `BFBallDrillMovePin` (which of them drags move), `BFBallDrillTwist` (round
   the pin), `BFBallDrillLayout` (the pin to pin down's or pin up's spot), `BFBallDrillThumb` (no thumb hole, for
   two-handed bowlers), `BFBallDrillState` (the screen's buttons and line after a drag), `BFBallDrillReset`,
-  `BFBallDrillSave` (the sheet, the numbers; the game reloads the look) and `BFBallDrillClose`; iOS `BFShowDrill`
+  `BFBallDrillSave` (the sheet, the numbers; the game reloads the look) and `BFBallDrillClose`; `BFBallDrillSurface`
+  (2.0.1, its surface: the box finish, 500 to 4000 grit, or polished, `BPBallDrill::surface`): `BPBallDrillSpec` is the
+  spec with that finish, so Length (`BPBallMap`'s grit term), the game's friction column (`BPGritColumn`), the look's
+  shine (`BPBallShine`) and Realistic oil's pickup and grip (`BPBallSmooth` into `ow::ParamsFor`) all follow it; iOS `BFShowDrill`
   (OilUI.mm, the menu's look), Android `Menu.drill`. `CbGripTick` (twice a second, `CbGripShow` on each ball the game draws: in
   your hand, rolling, its mirror, `InventaryData`'s renderers, the rack, a replay's ghost copies): on each wearing our
   sheet, the game's pin meshes (`ball_pin1` / `ball_pin2`) turned to our pin, and
@@ -501,6 +513,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `roStools` | `roStools` | ...which obstacles it uses (all on by default, set in BFLoadConfig) |
 | `roGates` | `roGates` | ...which obstacles it uses (all on by default, set in BFLoadConfig) |
 | `loftSwipe` | `loftSwipe` | ...the LOFT slider hides at the right edge until swiped in |
+| `rackDial` | `rackDial` | 2.0.1: the rack presets' dial at the rack (the Quick bar's RACKS toggle; off by default) |
 | `oilReal` | `oilReal` | Practice: realistic oil (src/OilWear.h): the ball wears the lane by its cover, speed and revs |
 | `oilWearX` | `oilWearX` | ...wear speed: 0 Real (x1), 1 Faster (x2), 2 Fastest (x4) |
 | `keepOil` | `keepOil` | Practice: don't re-oil: a new game keeps the worn lane until you change patterns or re-oil |
@@ -675,11 +688,12 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SetCDM(void *rb, int mode)` | - |
 | `static void *BallBody()` | - |
 
-#### `src/shared/CustomBalls.inc` (89)
+#### `src/shared/CustomBalls.inc` (92)
 
 | Function | What it does |
 |---|---|
-| `static BPBallGame CbGameOf(const CbEntry &e)` | A ball's game numbers: from its spec as its layout leaves it (pin up: the core's differential raised, BallDrill.h). |
+| `static BPBallSpec CbSpecOf(const CbEntry &e)` | The spec a ball rolls with: its pin's layout (the core's differential, BallDrill.h) and its surface (2.0.1's grit, in place of the box fi... |
+| `static BPBallGame CbGameOf(const CbEntry &e)` | A ball's game numbers: from that spec. |
 | `static Str CbInGameLocked(const BPBallSpec &s)` | The store's name for the ball when the game already has it (else ""): such a ball isn't imported or used, since the player might not have... |
 | `static Str CbInGameText(const BPBallSpec &s, const Str &match)` | What the menu says when a ball is refused for being in the game. |
 | `static Str CbDir()` | - |
@@ -709,7 +723,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFBallSelect(int id)` | - |
 | `void BFBallRemove(int id)` | - |
 | `Str BFBallStatus()` | - |
-| `bool BFBallPreview(float angle, uint8_t *out, int w, int h)` | One frame of the menu's spinning ball in use (RGBA, w x h). |
+| `static int CbShownIdLocked()` | The ball the menu shows first: the custom ball in your hand (Practice), else the one in use; 0 none. |
+| `bool BFBallPreview(float angle, uint8_t *out, int w, int h)` | One frame of the menu's spinning ball (the one in your hand, else the one in use; RGBA, w x h). |
 | `static Str CbDrillStateLocked(const CbEntry &e, const BPBallDrill &d)` | - |
 | `Str BFBallDrillOpen(int id)` | Opens the work on a library ball: its drill as saved and its undrilled sheet. |
 | `bool BFBallDrillRender(int side, uint8_t *out, int w, int h)` | One picture of the work (RGBA, w x h): side 0 the grip (fingers at the top), 1 the other side. |
@@ -717,7 +732,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFBallDrillDrag(int side, float dx, float dy, float R)` | A drag on a picture (dx right, dy down, pixels; R |
 | `Str BFBallDrillMovePin(bool pin)` | What drags move: the pin (true) or the design. |
 | `Str BFBallDrillThumb(bool none)` | No thumb hole (two-handed) or the game's. |
-| `Str BFBallDrillState()` | The state as it is (after drags: the line follows the pin). |
+| `Str BFBallDrillSurface(int surface)` | The state as it is (after drags: the line follows the pin). |
+| `Str BFBallDrillState()` | - |
 | `void BFBallDrillTwist(float degrees)` | The design turned round the pin (degrees). |
 | `Str BFBallDrillLayout(int layout)` | The pin put at pin down's spot (0: the game's own) or pin up's (1). |
 | `Str BFBallDrillReset()` | The design back to where every ball starts (the logo just above the finger holes), the pin and thumb kept. |
@@ -1097,7 +1113,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void Bp175Tick()` | after SpeedTick and SpinTick |
 | `static void Bp175Debug(char *buf, size_t size)` | - |
 
-#### `src/shared/RackPresets.inc` (25)
+#### `src/shared/RackPresets.inc` (28)
 
 | Function | What it does |
 |---|---|
@@ -1113,7 +1129,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void RkApply()` | The active preset on the rack now: owned balls' flags, its custom balls on (the rest of ours off), a re-rack. |
 | `static void RkSnapshot()` | The snapshot the menu reads: your owned balls with names, the live custom balls on the rack, the slots. |
 | `static void RackPresetsTick()` | Every frame |
-| `Str BFRackStateJson()` | The overlay's state: shown or not, the position, the names (Your rack first), the note. |
+| `static bool RkBarCheck()` | The Quick bar's RACKS moment, worked out (the game's thread: the pattern screen check reads the game) |
+| `bool BFRackBarVisible(void)` | The Quick bar's RACKS moment (any thread: the game's tick keeps it up to date, every tenth of a second). |
+| `void BFRackDialToggle(void)` | The RACKS toggle: the dial at the rack on or off (saved with the settings). |
+| `Str BFRackStateJson()` | The overlay's state: shown or not (the RACKS moment and the toggle on), the position, the names (Your rack first), the note; bar: the RAC... |
 | `Str BFRackSelect(int pos)` | Puts a position on the rack (0: your rack; n: preset n); the game applies it at its next frame. |
 | `Str BFRackStep(int dir)` | The next (dir 1) or previous (-1) position, round the dial. |
 | `static Str RkNameLocked(const BPRackBall &b, const std::vector<std::pair<int, Str>> &custom)` | A ball's name for the menu: a game ball from the snapshot, a custom ball from the library (sRkMx held). |
@@ -1175,7 +1194,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFWipeBall(void)` | - |
 | `float BFOilBallLevel(void)` | - |
 
-#### `src/shared/ReleaseButtons.inc` (7)
+#### `src/shared/ReleaseButtons.inc` (9)
 
 | Function | What it does |
 |---|---|
@@ -1183,7 +1202,9 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void *RbWindowBall()` | The window's own 3D ball (CbGripTick gives it our drill). |
 | `static void RbRemove()` | The copies taken away (the window hid, or shows another ball). |
 | `static bool RbMake(void *wnd)` | Two copies of the window's Apply button above it, side by side, "Drill" and "RG / diff". |
-| `static void ReleaseButtonsTick()` | Four times a second: the window found (every 4 s at the rack until it is), shown with one of ours, the copies and their places. |
+| `static void RbShownNone()` | What the platforms' overlay shows: none (the window hidden or not ours). |
+| `static void ReleaseButtonsTick()` | Four times a second: the window found (once a second in Practice until it is), shown with one of ours, the copies and their places, and w... |
+| `Str BFReleaseStateJson()` | The release window for the platforms' overlay (any thread): {show, id, name, apply [u0, v0, u1, v1] (v up) when known}. show: the window... |
 | `Str BFReleaseTapAt(float u, float v)` | A tap (0..1 of the screen, v up) on one of the copies |
 | `static Str ReleaseButtonsLine()` | Copy debug info's line. |
 
@@ -1345,7 +1366,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline const char *BPCoverName(int cover)` | - |
 | `inline const char *BPCoverHow(int how)` | - |
 
-#### `src/BallDrill.h` (26)
+#### `src/BallDrill.h` (28)
 
 | Function | What it does |
 |---|---|
@@ -1373,10 +1394,12 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline float BPDrillGripAt(const float d[3], const BPBallDrill &grip, float rgb[3])` | What the grip draws over a ball direction: the holes dark with a lighter rim (no thumb hole if the drill has none), the pin red where the... |
 | `inline void BPDrillRender(const uint8_t *sheet, int size, const BPBallDrill *turn, const BPBallDrill &grip,...` | The drill screen's picture: the sheet (RGBA, size x size) on a lit ball seen from fwd (up: the picture's up), turned by the drill when on... |
 | `inline BPBallSpec BPBallLayoutSpec(const BPBallSpec &s, const float pin[3])` | The spec the game's numbers come from with the pin there: pin up raises the core's differential by Storm's model (0.057 / 0.051, docs/BAL... |
-| `inline Json BPDrillJson(const BPBallDrill &d)` | Kept with each ball in balls.json: {"front": [x, y, z], "up": [...], "pin": [...], "layout" |
+| `inline BPBallSpec BPBallDrillSpec(const BPBallSpec &spec, const BPBallDrill &d)` | Kept with each ball in balls.json: {"front": [x, y, z], "up": [...], "pin": [...], "layout" |
+| `inline Str BPSurfaceName(int surface, const Str &boxFinish)` | The drill screen's name for a surface ("Box (3000-grit Abralon)", "1000 grit", "Polished"). |
+| `inline Json BPDrillJson(const BPBallDrill &d)` | - |
 | `inline BPBallDrill BPDrillFrom(const Json &j)` | - |
 
-#### `src/BallImport.h` (31)
+#### `src/BallImport.h` (32)
 
 | Function | What it does |
 |---|---|
@@ -1402,7 +1425,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline Str BPStormWeightsUrl(const BPBallSpec &s)` | Storm-family pages (Storm, Roto Grip, 900 Global) show one weight's RG / differential; the store's product search (what the page's weight... |
 | `inline Str BPStormWeightsBody(const BPBallSpec &s)` | The product search's JSON body for the page's item (as the carousel sends it, first page). |
 | `inline bool BPStormWeightsApply(BPBallSpec &s, const Str &reply)` | The product search's reply: the 15 lb ball's RG / differential (else the nearest weight, heavier first) and its PSA (Storm's intermediate... |
-| `inline float BPBallShine(const BPBallSpec &s)` | How shiny the ball is, 0..1, from its box finish: the game's 3D ball draws with Legacy Reflective/Diffuse (material cmyk_2_cubemaped, _Re... |
+| `inline float BPBallShine(const BPBallSpec &s)` | How shiny the ball is, 0..1, from its finish: the game's 3D ball draws with Legacy Reflective/Diffuse (material cmyk_2_cubemaped, _Reflec... |
+| `inline float BPBallSmooth(const BPBallSpec &s)` | How smooth the ball's surface is, 0..1: 0 a 500-grit sanding (or rougher), 1 polished, by grit on a log scale (1000: 0.3, 2000: 0.6, 4000... |
 | `inline Str BPBallMatchKey(const Str &name)` | A ball's name reduced for matching: lower case, letters and digits only, "!Q" as "iq", a Roman numeral word as a number (Phaze II = Phaze... |
 | `inline Str BPBallInGame(const BPBallSpec &s, const std::vector<Str> &store)` | The store's name of the ball the page is about when the game has it (else ""). |
 | `inline int BPNextBallId(const std::vector<int> &used, int next)` | A new library ball's id (1..999): never one handed out before while ids are left (the game and BowlingPlus remember a ball by its id: its... |
@@ -1584,7 +1608,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
 
-#### `src/Menu.mm` (180)
+#### `src/Menu.mm` (182)
 
 | Function | What it does |
 |---|---|
@@ -1716,7 +1740,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)ballPresetPicked:(NSInteger)i` | - |
 | `- (void)importBallTapped` | A custom ball: the page, Storm's 360-degree frames if it has them, its photo (NSURLSession, decoded to RGBA here); the rest in CustomBall... |
 | `static void ClearStack(UIStackView *s)` | - |
-| `- (void)refreshBallList` | The ball in use (its spinning preview, what was read from its page, its picture) and the library under it: each ball with Use and Remove. |
+| `- (void)refreshBallList` | The ball in your hand (2.0.1; else the one in use): its spinning preview, what was read from its page, its picture, drill and RG; the lib... |
 | `- (void)rgTapped` | RG and differential for a ball (the page had none, or you have the box's numbers) |
 | `- (void)askRgFor:(int)ballId name:(NSString *)name rg:(float)rg diff:(float)diff why:(NSString *)why` | - |
 | `- (void)drillTapped` | The drill screen for the ball in use: where its design sits under the finger holes, pin down or pin up. |
@@ -1726,6 +1750,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)drillBallTapped:(UIButton *)b` | - |
 | `- (void)rgBallTapped:(UIButton *)b` | - |
 | `- (void)refreshRacks` | ---- Racks (2.0.1): the presets, put on, edited, renamed, deleted; a new one from the rack as it is or picked |
+| `- (void)rackDialChanged:(UISwitch *)s` | - |
 | `- (void)rackPutOnTapped:(UIButton *)b` | - |
 | `- (void)rackSaveTapped` | - |
 | `- (void)rackNewTapped` | - |
@@ -1768,6 +1793,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `bool BFMenuPickerVisible(void)` | - |
 | `bool BFMenuPickerOneShot(void)` | - |
 | `bool BFMenuVisible(void)` | - |
+| `void BFMenuOpenRelease(const char *what)` | - |
 | `void BFMenuSetSkipTutorialVisible(bool visible)` | - |
 
 #### `src/MenuButton.mm` (12)
@@ -1794,7 +1820,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static NSArray *B(int a, int b, int loads, int speed, double ft)` | - |
 | `NSArray<NSDictionary *> *BFOilCollection(void)` | - |
 
-#### `src/OilUI.mm` (231)
+#### `src/OilUI.mm` (232)
 
 | Function | What it does |
 |---|---|
@@ -1937,6 +1963,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)reoilTapped` | - |
 | `- (void)wipeTapped` | - |
 | `- (void)pinsTapped` | - |
+| `- (void)racksTapped` | - |
 | `- (void)statsTapped` | - |
 | `- (void)backupTapped` | - |
 | `- (void)tick` | - |
@@ -2031,11 +2058,12 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)fromFiles` | - |
 | `void BFBgShowSheet(void)` | - |
 
-#### `src/OilWear.h` (14)
+#### `src/OilWear.h` (15)
 
 | Function | What it does |
 |---|---|
 | `inline const CoverParams &Params(int cover)` | Tuned so 30 reactive throws (3 games) at 17 mph / 350 rpm leave the track from 10 to 35 ft with about 60 % of its oil (tools/tests/oil). |
+| `inline CoverParams ParamsFor(int cover, float smooth)` | A cover with its surface (2.0.1's grit): smooth 0 a 500-grit sanding, 1 polished, 0.5 the middle the tuning above had (1500-2000 grit). |
 | `inline void BallOilClear(BallOil &b)` | - |
 | `inline double LaneSum(const Lane &l)` | - |
 | `inline double BallSum(const BallOil &b)` | - |
@@ -2046,7 +2074,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline int RingIndex(const float d[3])` | the surface cell for a direction in the ball's frame |
 | `inline float Clampf(float v, float a, float b)` | - |
 | `inline bool OnLane(const Lane &l, const Frame &f, float r)` | - |
-| `inline Totals Step(Lane &lane, BallOil &ball, int cover, float wearScale, const Frame &a, const Frame &b)` | The ball's contact from frame a to frame b: wears the lane and the ball (see the top of the file). |
+| `inline Totals Step(Lane &lane, BallOil &ball, int cover, float wearScale, const Frame &a, const Frame &b, f...` | The ball's contact from frame a to frame b: wears the lane and the ball (see the top of the file). |
 | `inline void BetweenThrows(BallOil &ball, int cover)` | Between two throws: some of the surface oil soaks in; the track starts from its place again. |
 | `inline void RingTexture(const BallOil &b, int cover, unsigned char *rgba, int w, int h)` | The oil on the ball as a picture for the ring overlay: w x h RGBA, the top row first, equirectangular in the ball's frame (x across: long... |
 
@@ -2104,7 +2132,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline int BPQuickShown(int chosen, bool oilReal)` | The chosen buttons that can show now: unknown bits dropped, Wipe only while Realistic oil is on (there's no oil on the ball without it).... |
 | `inline const char *BPQuickName(int bit)` | The name of one button (for the menu); nullptr for an unknown one. |
 
-#### `src/RackDial.mm` (14)
+#### `src/RackDial.mm` (20)
 
 | Function | What it does |
 |---|---|
@@ -2117,11 +2145,17 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `- (void)tap` | - |
 | `- (void)pan:(UIPanGestureRecognizer *)p` | Dragging round the dial: the notch nearest the finger lights; let go there to put it on. |
 | `- (void)build` | - |
-| `- (void)next` | - |
-| `- (void)prev` | - |
-| `- (void)show:(NSDictionary *)st` | The state on the bar and the dial. |
+| `- (void)show:(NSDictionary *)st` | The state on the label and the dial. |
+| `- (void)hide` | - |
 | `- (void)tick` | - |
-| `void BFRackDialStart(void)` | Starts the overlay's half-second look (from BFOilUIStart). |
+| `- (UIButton *)button:(NSString *)t action:(SEL)a` | - |
+| `- (void)build` | - |
+| `- (void)drillTapped` | - |
+| `- (void)rgTapped` | - |
+| `- (void)tick` | - |
+| `void BFRackDialStart(void)` | Starts the overlay's quarter-second look (from BFOilUIStart). |
+| `void BFRackDialTouch(float x, float y)` | A finger came down at p (window points; the oil tab's touch watcher): anywhere but the dial, the overlay goes at once (the game is about... |
+| `void BFRackDialTouchUp(void)` | All fingers up: the overlay may come back after half a second (if the game is still at the rack). |
 
 #### `src/RackPresets.h` (6)
 
@@ -2629,7 +2663,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static byte[] httpGet(String url, int max) throws Exception` | A GET, tried again after a pause when the site says it's busy (429 / 5xx |
 | `static byte[] httpPostJson(String url, String json, int max) throws Exception` | A JSON POST: a Storm-family store's product search (every weight's RG). |
 | `static byte[] httpGetOnce(String url, int max) throws Exception` | - |
-| `static void refreshBallList()` | The ball in use (its spinning preview, what was read from its page, its picture) and the library under it: each ball with Use and Remove. |
+| `static void refreshBallList()` | The ball in your hand (2.0.1; else the one in use): its spinning preview, what was read from its page, its picture, drill and RG; the lib... |
 | `static void openReleaseTap(final Activity a, String what)` | The release window's Drill / RG / diff copies ("drill <id>" / "rg <id>") |
 | `static void refreshRacks()` | ---- Racks (2.0.1): the presets, put on, edited, renamed, deleted; a new one from the rack as it is or picked |
 | `static void pickRack(final Activity a, final int index, final String name, final org.json.JSONArray current)` | The picker for a rack's balls: your game balls, then your custom balls, up to your rack's slots. |
@@ -2733,7 +2767,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void copyToClip(String s) { ((android.content.ClipboardManager) act.getSystemService(Context.CLIPBOA...` | - |
 | `static String stripExt(String f) { if (f == null) return "Kegel pattern"; int d = f.lastIndexOf('.'); retur...` | - |
 
-#### `android/java/com/bowlingplus/OilTab.java` (29)
+#### `android/java/com/bowlingplus/OilTab.java` (30)
 
 | Function | What it does |
 |---|---|
@@ -2754,6 +2788,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `private void down(MotionEvent e) { sx = e.getRawX(); sy = e.getRawY(); downAt = e.getEventTime(); dragging ...` | - |
 | `Grip(Context c) { super(c); }` | - |
 | `static void touchDown(float x, float y)` | - |
+| `static boolean onBar(float x, float y)` | (x, y) on the Quick bar (its own buttons don't hide the rack dial) |
 | `private static boolean inside(View v, float x, float y)` | - |
 | `static void touchUp()` | - |
 | `private static void syncStats()` | - |
@@ -2849,16 +2884,19 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static Bitmap encode(String text, int size)` | - |
 | `static String decode(Bitmap bmp)` | - |
 
-#### `android/java/com/bowlingplus/RackDial.java` (8)
+#### `android/java/com/bowlingplus/RackDial.java` (11)
 
 | Function | What it does |
 |---|---|
 | `private RackDial() {}` | - |
-| `static void start()` | Starts the half-second look (from BP, with the oil tab). |
+| `static void start()` | Starts the quarter-second look (from BP, with the oil tab). |
 | `private static void ask(final String cmd, final String arg)` | A step or a position asked for, then the state it gives back shown. |
+| `private static void hide() { if (box != null && box.getParent() != null) ((ViewGroup) box.getParent()).remo...` | - |
+| `static void touchDown(float x, float y)` | A finger down at (x, y) (window pixels, UI thread): anywhere but the dial, the overlay goes at once. |
+| `static void touchUp()` | All fingers up: it may come back after half a second (if the game is still at the rack). |
 | `private static void update(JSONObject st)` | - |
+| `private static void release(JSONObject st)` | - |
 | `private static void build(Activity a)` | - |
-| `private static TextView arrow(Context c, String t, Runnable r)` | - |
 | `Dial(Context c) { super(c); }` | - |
 | `private static float notch(int k) { return -150f + k * (300f / 9f); }` | notch k's angle (degrees, 0 up, clockwise): -150 to +150 |
 
@@ -2872,7 +2910,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `private static android.view.View findAnyText(android.view.View v, String t)` | The first shown text view under v (in drawing order) whose text has t, clickable or not. |
 | `private static void print(String cmd, String text)` | logcat keeps a line to about 4 KB: the answer in pieces, line by line. |
 
-#### `android/java/com/bowlingplus/UiKit.java` (38)
+#### `android/java/com/bowlingplus/UiKit.java` (39)
 
 | Function | What it does |
 |---|---|
@@ -2897,7 +2935,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `private static void overlayChanged(int delta)` | - |
 | `Overlay(Context c)` | - |
 | `static FrameLayout overlay(Activity act, final OnDismiss onOutside)` | - |
-| `static FrameLayout present(Activity act, LinearLayout content, int gravity, int maxWidthDp, OnDismiss onOut...` | Build a dimmed overlay with the card inside it, tap-outside dismisses, and add it to the activity. |
+| `static boolean presentOpen(Activity act)` | One of our cards (a sheet, a question, the drill screen) is up over the game. |
+| `static FrameLayout present(Activity act, LinearLayout content, int gravity, int maxWidthDp, OnDismiss onOut...` | - |
 | `static ScrollView cardScroll(Activity act, LinearLayout content, int gravity, int maxWidthDp)` | - |
 | `private static ScrollView wrapMaxHeight(final LinearLayout card, final int maxH)` | card whose height is capped (so a long menu scrolls) |
 | `Sheet(Activity a, LinearLayout c) { act = a; col = c; }` | - |

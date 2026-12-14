@@ -718,6 +718,37 @@ int main() {
         ok(sh3.w == 512 && dark < 200, "...a photo that didn't come is left out (no black where it would have been)");
     }
 
+    {   // the surface (grit) a drilled ball has: the box finish, a grit, or polished (2.0.1)
+        BPBallSpec s;
+        s.name = "Test"; s.coverType = "Solid Reactive"; s.coverstock = "Solid Reactive"; s.finish = "3000-grit Abralon";
+        s.rg = 2.50f; s.diff = 0.050f;
+        BPBallDrill d;
+        BPDrillDefault(d);
+        BPBallSpec box = BPBallDrillSpec(s, d);
+        ok(box.finish == "3000-grit Abralon", "surface: the box finish when none is set");
+        d.surface = 500;
+        BPBallSpec rough = BPBallDrillSpec(s, d);
+        ok(rough.finish == "500-grit Abralon", "surface: 500 grit replaces the box finish");
+        d.surface = BP_SURFACE_POLISHED;
+        BPBallSpec pol = BPBallDrillSpec(s, d);
+        ok(StrLower(pol.finish).find("polish") != Str::npos, "surface: polished");
+        BPBallGame gr = BPBallMap(rough), gb = BPBallMap(box), gp = BPBallMap(pol);
+        ok(gr.polishing == 0 && gb.polishing == 3 && gp.polishing == 4, "surface: the game's friction column follows (500: 0, 3000: 3, polished: 4)");
+        ok(gr.lengthRaw < gb.lengthRaw && gb.lengthRaw < gp.lengthRaw, "surface: rough is shorter, polished longer (the game's own Length fit)");
+        ok(fabsf(gr.hookRaw - gb.hookRaw) < 1e-5f, "surface: Hook stays the core's (the game's own Hook doesn't follow the surface)");
+        ok(BPBallShine(rough) < BPBallShine(box) && BPBallShine(box) < BPBallShine(pol), "surface: a rougher ball shines less");
+        ok(BPBallSmooth(rough) < BPBallSmooth(box) && BPBallSmooth(box) < BPBallSmooth(pol) && BPBallSmooth(pol) == 1.f && BPBallSmooth(rough) == 0.f,
+           "surface: how smooth it is, 0 (500 grit) to 1 (polished)");
+        d.pin[0] = 0; d.pin[1] = -0.38f; d.pin[2] = 0.925f; BPV3Norm(d.pin);
+        ok(BPBallDrillSpec(s, d).diff > s.diff && BPBallDrillSpec(s, d).finish == pol.finish, "surface: kept with a moved pin's layout");
+        BPBallDrill back = BPDrillFrom(Json::Parse(BPDrillJson(d).Dump()));
+        ok(back.surface == BP_SURFACE_POLISHED, "surface: saved and read back");
+        d.surface = 1500;
+        ok(BPDrillFrom(Json::Parse(BPDrillJson(d).Dump())).surface == 1500 && BPDrillFrom(Json::Parse("{}")).surface == 0, "surface: a grit kept; none is the box's");
+        ok(BPSurfaceName(0, "3000-grit Abralon") == "Box (3000-grit Abralon)" && BPSurfaceName(1000, "") == "1000 grit" && BPSurfaceName(BP_SURFACE_POLISHED, "") == "Polished",
+           "surface: its name for the drill screen");
+    }
+
     {   // no thumb hole: the plug over the thumb (BPThumbPlug), in Unity's frame of the ball mesh (x = -OBJ x)
         BPPlugMesh pm;
         BPThumbPlug(pm);

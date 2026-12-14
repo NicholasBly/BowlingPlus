@@ -171,10 +171,18 @@ sleep 2
 bp press Pin up
 sleep 2
 shot drill-no-thumb 640
+# 2.0.1: its surface (grit) changed on the drill screen: 1000 grit, saved with the drill
+bp press Surface
+sleep 2
+shot drill-surface-list 640
+bp press 1000 grit
+sleep 2
+shot drill-surface 640
 bp press Save
 sleep 2
 bp menu close
 expectbp drill:.pin.[0-9][0-9.]*.deg.past.the.fingers,.no.thumb.hole,.saves.2 120 the drill was saved pin up with no thumb hole (debug info)
+expectbp surface.1000.grit 60 the surface was saved: 1000 grit (debug info)
 expectbp thumb.plugs.made.[1-9][0-9]*,.on 120 the rack's ball got its thumb plug (no thumb hole)
 
 # Found: offline (the game can't reach its server from here: debug info's offline=1) a new guest account has no ball
@@ -196,7 +204,13 @@ bp rackList
 bp rackSelect 2
 expectbp rack.presets:.2.saved,.on:.Custom.balls 60 the Custom balls rack is on (debug info)
 expectbp live.2.*,.2.in.the.game 180 two custom balls are in the game at once
-sleep 5
+sleep 3
+shot rack-quickbar 640
+# 2.0.1: the dial is off until the Quick bar's RACKS turns it on (at the rack only)
+bp press RACKS
+expect pressed the Quick bar's RACKS button is there at the rack
+expectbp overlay.on 30 the dial is on (debug info)
+sleep 3
 shot rack-dial 640
 bp rackSelect 0
 expectbp on:.your.rack.*put.back.[1-9] 90 back to your rack: the game's own flags put back
@@ -244,6 +258,16 @@ tap 105 265 custom-ball
 sleep 20
 shot custom-ball 640
 bp debug
+# 2.0.1: the menu shows the custom ball in your hand first (its spinning preview and drill)
+expectbp in.your.hand.[1-9] 30 the custom ball in the hand is known (debug info)
+bp menu 0
+sleep 4
+bp show in your hand
+expect shown the menu marks the ball in your hand
+sleep 2
+shot menu-held-ball 640
+bp menu close
+sleep 2
 swipe 120 430 120 150 350 custom-throw
 sleep 2
 shot custom-throw-2s 640

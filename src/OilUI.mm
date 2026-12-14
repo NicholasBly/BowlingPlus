@@ -476,10 +476,13 @@ void BFShowDrill(int ballId, void (^done)(NSString *message)) {
     BOOL nt0 = [st[@"noThumb"] boolValue];
     UIButton *thumb = OMenuButton(nt0 ? @"No thumb hole (two-handed) \u2713" : @"No thumb hole (two-handed)", nt0);
     [stack addArrangedSubview:thumb];
-    UILabel *line = OLabel(st[@"line"] ?: @"", 12, UIFontWeightRegular, ODim(0.7));
+    // the surface (2.0.1's grit): the box finish, a grit, or polished
+    UIButton *surface = OMenuButton([NSString stringWithFormat:@"Surface: %@ \u25BE", st[@"surfaceName"] ?: @"Box finish"], NO);
+    [stack addArrangedSubview:surface];
+    UILabel *line = OLabel([st[@"surfaceLine"] length] ? [NSString stringWithFormat:@"%@\n%@", st[@"line"] ?: @"", st[@"surfaceLine"]] : st[@"line"] ?: @"", 12, UIFontWeightRegular, ODim(0.7));
     line.textAlignment = NSTextAlignmentCenter;
     [stack addArrangedSubview:line];
-    __weak UIButton *wd = pinDown, *wu = pinUp, *wmb = moveBall, *wmp = movePin, *wt = thumb;
+    __weak UIButton *wd = pinDown, *wu = pinUp, *wmb = moveBall, *wmp = movePin, *wt = thumb, *ws = surface;
     __weak UILabel *wl = line;
     void (^show)(NSDictionary *) = ^(NSDictionary *s) {
         BOOL u = [s[@"layout"] isEqual:@"up"], mp = [s[@"movePin"] boolValue], nt = [s[@"noThumb"] boolValue];
@@ -489,7 +492,8 @@ void BFShowDrill(int ballId, void (^done)(NSString *message)) {
         OMenuSetFilled(wmp, mp);
         OMenuSetFilled(wt, nt);
         [wt setTitle:nt ? @"No thumb hole (two-handed) \u2713" : @"No thumb hole (two-handed)" forState:UIControlStateNormal];
-        if (s[@"line"]) wl.text = s[@"line"];
+        if (s[@"surfaceName"]) [ws setTitle:[NSString stringWithFormat:@"Surface: %@ \u25BE", s[@"surfaceName"]] forState:UIControlStateNormal];
+        if (s[@"line"]) wl.text = [s[@"surfaceLine"] length] ? [NSString stringWithFormat:@"%@\n%@", s[@"line"], s[@"surfaceLine"]] : s[@"line"];
         redraw();
     };
     grip.dragEnded = ^{ show(ODict(BFBallDrillState())); };
@@ -498,6 +502,20 @@ void BFShowDrill(int ballId, void (^done)(NSString *message)) {
     [movePin addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillMovePin(true))); }] forControlEvents:UIControlEventTouchUpInside];
     [thumb addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillThumb(![ODict(BFBallDrillState())[@"noThumb"] boolValue]))); }]
         forControlEvents:UIControlEventTouchUpInside];
+    [surface addAction:[UIAction actionWithHandler:^(UIAction *a) {
+        NSDictionary *now = ODict(BFBallDrillState());
+        NSArray *opts = [now[@"surfaces"] isKindOfClass:[NSArray class]] ? now[@"surfaces"] : @[];
+        NSMutableArray *names = [NSMutableArray array];
+        NSInteger cur = -1;
+        for (NSDictionary *o in opts) {
+            if ([o[@"v"] integerValue] == [now[@"surface"] integerValue]) cur = (NSInteger)names.count;
+            [names addObject:o[@"name"] ?: @""];
+        }
+        BFShowChoices(@"Surface", @"Rougher (lower grit) grips the oil sooner: earlier, smoother hook, less length, duller. Smoother (higher grit, polish) skids further and turns harder late, and shines.",
+                      names, cur, ^(NSInteger i) {
+            if (i >= 0 && i < (NSInteger)opts.count) show(ODict(BFBallDrillSurface([opts[i][@"v"] intValue])));
+        });
+    }] forControlEvents:UIControlEventTouchUpInside];
     [pinDown addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillLayout(0))); }] forControlEvents:UIControlEventTouchUpInside];
     [pinUp addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillLayout(1))); }] forControlEvents:UIControlEventTouchUpInside];
 
@@ -1886,7 +1904,7 @@ static UIButton *TabButton(NSString *title, BOOL filled, id target, SEL action) 
 @property (nonatomic, strong) BFTouchWatch *watch;
 @property (nonatomic) BOOL fingerDown;
 @property (nonatomic) CFTimeInterval fingerUpAt;
-@property (nonatomic, strong) UIButton *stats, *backup, *close, *reoil, *wipe, *pins;   // the Quick bar's buttons (src/QuickBar.h)
+@property (nonatomic, strong) UIButton *stats, *backup, *close, *reoil, *wipe, *pins, *racks;   // the Quick bar's buttons (src/QuickBar.h; racks: 2.0.1, at the rack)
 @property (nonatomic, strong) UIView *loftTitle;
 @property (nonatomic) CFTimeInterval reoilAt;   // "DONE" for a moment after Re-oil now
 @property (nonatomic) CFTimeInterval panAt;
@@ -1931,6 +1949,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     self.reoil = [self quickButton:@selector(reoilTapped)];          // fresh oil now
     self.wipe = [self quickButton:@selector(wipeTapped)];            // wipe the ball (and how oily it is)
     self.pins = [self quickButton:@selector(pinsTapped)];            // pick pins for this shot
+    self.racks = [self quickButton:@selector(racksTapped)];          // 2.0.1, at the rack: the rack presets' dial on / off
     [self syncStats];
     self.close = [UIButton buttonWithType:UIButtonTypeSystem];       // "Swipe in from the right": put it away
     [self.close setTitle:@"\u203A\u203A" forState:UIControlStateNormal];
@@ -1938,7 +1957,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     [self.close setTitleColor:ODim(0.55) forState:UIControlStateNormal];
     [self.close addTarget:self action:@selector(swipedAway) forControlEvents:UIControlEventTouchUpInside];
     self.loftTitle = title;
-    UIStackView *col = OStack(@[self.close, title, self.value, self.slider, self.stats, self.backup, self.reoil, self.wipe, self.pins], UILayoutConstraintAxisVertical, 3);
+    UIStackView *col = OStack(@[self.close, title, self.value, self.slider, self.stats, self.backup, self.reoil, self.wipe, self.pins, self.racks], UILayoutConstraintAxisVertical, 3);
     col.translatesAutoresizingMaskIntoConstraints = NO;
     [box addSubview:col];
     [NSLayoutConstraint activateConstraints:@[
@@ -1949,6 +1968,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
         [self.reoil.heightAnchor constraintEqualToConstant:26],
         [self.wipe.heightAnchor constraintEqualToConstant:26],
         [self.pins.heightAnchor constraintEqualToConstant:26],
+        [self.racks.heightAnchor constraintEqualToConstant:30],
         [col.topAnchor constraintEqualToAnchor:box.topAnchor constant:8],
         [col.bottomAnchor constraintEqualToAnchor:box.bottomAnchor constant:-4],
         [col.leadingAnchor constraintEqualToAnchor:box.leadingAnchor constant:2],
@@ -2062,16 +2082,23 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     [self.wipe setTitle:[NSString stringWithFormat:@"WIPE\n%d%%", pct] forState:UIControlStateNormal];
     [self.wipe setTitleColor:pct > 0 ? UIColor.whiteColor : ODim(0.55) forState:UIControlStateNormal];
     [self.pins setTitle:@"PINS" forState:UIControlStateNormal];
+    BOOL dial = gBF.rackDial;                          // the rack presets' dial: on (yellow) or off
+    [self.racks setTitle:dial ? @"RACKS\nON" : @"RACKS\nOFF" forState:UIControlStateNormal];
+    self.racks.backgroundColor = dial ? OYellow() : ODim(0.14);
+    [self.racks setTitleColor:dial ? [UIColor colorWithWhite:0.08 alpha:1] : UIColor.whiteColor forState:UIControlStateNormal];
 }
 - (void)reoilTapped { BFReoilNow(); self.reoilAt = CACurrentMediaTime(); [self syncActions]; }
 - (void)wipeTapped { BFWipeBall(); [self syncActions]; }
 - (void)pinsTapped { BFMenuShowPinPickerOneShot(BFStandingMask()); [self tick]; }
+- (void)racksTapped { BFRackDialToggle(); [self syncActions]; }
 - (void)statsTapped { gBF.hideBallStats = !gBF.hideBallStats; BFSaveConfig(); [self syncStats]; }
 - (void)backupTapped { int h = BFLeftHand(); if (h >= 0) BFRequestLeftHand(h == 1 ? 0 : 1); [self syncStats]; }   // the game's own setting
 - (void)tick {
     UIWindow *w = OHostWindow();
     int items = BPQuickShown(gBF.quickItems, gBF.oilReal);
-    BOOL show = w && items && BFLoftHudVisible() && !BFMenuVisible() && !BFMenuPickerVisible() && ![BFOilLibrary shared].showing && !sEditor && ![BFModeSheet shared].showing;
+    BOOL atRack = gBF.loftHud && BFRackBarVisible();   // 2.0.1: at the rack, only RACKS (the presets' dial on / off)
+    if (atRack) items = 0;
+    BOOL show = w && ((items && BFLoftHudVisible()) || atRack) && !BFMenuVisible() && !BFMenuPickerVisible() && ![BFOilLibrary shared].showing && !sEditor && ![BFModeSheet shared].showing;
     if (!show) { [self.box removeFromSuperview]; [self.handle removeFromSuperview]; self.out = NO; return; }
     if (!self.box) [self build];
     if (self.watch.view != w) {                     // watch the window's touches (see BFTouchWatch)
@@ -2080,6 +2107,8 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
         __weak BFLoftHud *weak = self;
         self.watch.down = ^(UITouch *t) {
             BFLoftHud *me = weak;
+            if (!(me.box.superview && !me.box.hidden && [me.box pointInside:[t locationInView:me.box] withEvent:nil]))
+                { CGPoint p = [t locationInView:t.window]; BFRackDialTouch(p.x, p.y); }   // the rack dial goes at once too (not for the bar's own buttons)
             BOOL boxUp = me.box.superview && !me.box.hidden, gripUp = me.handle.superview && !me.handle.hidden;
             if (!boxUp && !gripUp) return;
             if (boxUp && [me.box pointInside:[t locationInView:me.box] withEvent:nil]) return;   // on the panel itself
@@ -2088,7 +2117,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
             me.box.hidden = YES;                          // at once, like the game's own buttons
             me.handle.hidden = YES;
         };
-        self.watch.up = ^{ BFLoftHud *me = weak; if (me.fingerDown) { me.fingerDown = NO; me.fingerUpAt = CACurrentMediaTime(); } };
+        self.watch.up = ^{ BFLoftHud *me = weak; BFRackDialTouchUp(); if (me.fingerDown) { me.fingerDown = NO; me.fingerUpAt = CACurrentMediaTime(); } };
         [w addGestureRecognizer:self.watch];
     }
     if (self.box.superview != w) {
@@ -2124,6 +2153,7 @@ static NSString *LoftText(float ft) { return ft < 0.25f ? @"Off" : [NSString str
     self.reoil.hidden = !(items & BP_QB_REOIL);
     self.wipe.hidden = !(items & BP_QB_WIPE);
     self.pins.hidden = !(items & BP_QB_PINS);
+    self.racks.hidden = !atRack;
     self.close.hidden = !gBF.loftSwipe;
     // hidden while a finger is down on the game (a throw's swipe) and for a moment after: if it was a throw, the game
     // has left "holding the ball" by then and the panel stays away; if it was a tap, it comes back
