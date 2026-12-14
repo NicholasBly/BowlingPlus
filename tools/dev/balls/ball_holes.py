@@ -76,13 +76,13 @@ def angle(a, b):
     return math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-12))))))
 
 
-def thumb_cut(mesh, V, F):
+def thumb_cut(reader, V, F):
     """2.0.1's "no thumb hole" (CbThumblessMesh): the phone folds away every triangle with a corner more than 0.6 of the
     way towards the thumb (y / r in the mesh's own frame, before its transform). Checks the rule on the real mesh: the
     triangles it takes, where their corners point, and how near the corners it leaves come; and whether the mesh is
     readable on the phone (an unreadable mesh gives the phone no vertices)."""
     try:
-        readable = mesh.read_typetree().get('m_IsReadable')
+        readable = reader.read_typetree().get('m_IsReadable')   # (the object reader's, not the Mesh's)
     except Exception as e:
         readable = f'? ({e})'
     rr = np.linalg.norm(V, axis=1) + 1e-12
@@ -284,7 +284,7 @@ def main():
             if re.search(r'(?i)hole|finger|thumb|grip|insert', name) or len(groups) <= 4:
                 hole_dirs.append(dm / np.linalg.norm(dm))
         if name in ('ball_holes', 'cut_holes'):
-            thumb_cut(mo.read(), V, F)
+            thumb_cut(mo, V, F)
 
     # ---- the game's ball pictures: the pin (a small round dot with an even ring round it) and the logo (detail)
     print('\n== the ball sheets: each half\'s strongest small round dot (the pin?) and its most detailed area (the logo?)')

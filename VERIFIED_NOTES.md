@@ -445,6 +445,22 @@ Read in the Android build (`libil2cpp.so` + 1.907 metadata v31, method addresses
 
 ## 8. Arsenal list [files]
 
+- **[files, December 2026: research runs 49185076601, 49185860404, 49186271960] The ball rack is the owned balls with
+  `isEquip`.** `mdl_Item` (`base_ide` 0x10, `item_id` 0x14, `item_count` 0x18, `user_item_id` 0x1C, `item_type` 0x20,
+  **`isEquip` 0x24**). `InventaryData.InitBallsOnReturner` takes `ItemHolder.GetCastedItemsOfType<mdl_Item_Ball>`,
+  keeps those with `isEquip` (`ldrb [x, #0x24]`) in a `Dictionary<int, ...>`, compares its keys with the rack's
+  (`HashSet.SetEquals`) and, when they differ, rebuilds the rack: each ball's renderer `SetActive`, placed,
+  `BallOnReturnerInfo.SetBallID`, `LoadDLCContentTexture.loadTextureForItem`, `BallDescription.colorFingers`, the
+  Rigidbody's mass. How many fit: `InventoryHelper.GetAvailableRackspotSlotCount()` (a `Client.Core.Constants` base
+  plus the owned `mdl_Item_RackSpot` items; the Arsenal greys out the rest, `SetupLockedSlots`). The Arsenal's drag onto
+  the rack (`ArsenalBallManager.HandleDragHandlerEndDrag`) calls **`ItemManager.EquipItem(int invId)`** or
+  **`PullOffItem(int invId)`** (static), then sets `isEquip` (`strb [x, #0x24]`) and re-sorts; `EquipItem` checks
+  `Connector.get_IsConnected` and sends a Photon request (`PhotonBase.PrepareTransportProfileData`), the answer coming
+  back through `ItemManager._Returned_Msg`. So the game's own way to change the rack is a server request per ball;
+  setting `isEquip` and re-racking is local only.
+- **The game's buttons** (`UIButton`, a MonoBehaviour): `_button` (`UnityEngine.UI.Button`, 0x20), `_label` (`Text`,
+  0x28), `_interactable` 0x61, **`public Action OnClick` (0x78)**: a cloned game button is wired by setting that delegate.
+
 - `Bowling.GUI.ArsenalBallManager` has `_ballsData` (`List<mdl_Item_Ball>`, `0x90`) and `_ballsScroll` (`UISystem.UIDynamicScrollView`, `0x88`).
 - `Init()` (RVA `0x1E0E9C8`) calls `InitScrollData()` (rebuilds and sorts `_ballsData`), then `_ballsScroll.ResetScroll()`. `GetCellsCount` returns `_ballsData` size.
 - **Sort keys** [files, 1.7.5]: `mdl_Item_Ball` fields `power`, `extraPower`, `hook`, `lenght` (sic), `RPM`, `conditionCurrent`, `conditionMax`, `axisTilt`, `axisRotation` (plus the "C" fields: `drillingRotationC`, `polishingC`...). BowlingPlus reads them by name and type (`System.Single` or `System.Int32`) and sorts power by `power + extraPower`. `BallCell.SetupInventoryBall` shows the name, the weight and the condition (`GameParams.getBallValueDurability`). The game's own order is `ArsenalBallManager.BallComparer` (shop data from `ItemHolder`, then two floats, then the id).
@@ -979,6 +995,16 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   So every ball is drawn pin down, the pin just under the fingers on the thumb's side, the same on every ball. The
   game's ball sheets paint no pin of their own (no strong small dot in any of 209 halves). A custom ball's photo front
   (`kCbFront` (0, 0, -1)) is opposite the grip; 2.0.1's Venom Shock back photo, at +z, put Motiv's logo under it.
+- **[files, December 2026: research run 49184919566] The thumb hole in the hole meshes**, in each mesh's own frame
+  (before its transform; `ball_holes` and `cut_holes` sit at the ball's centre, with no rotation in most trees and
+  (-0.707, 0, 0, 0.707) in some, the pin's the same): `ball_holes` 54 vertices, 48 triangles, of which 16 have a corner
+  more than 0.6 of the way towards +y (`y / r`), their corners at 0.84 to 0.96, toward (0.00, 0.90, 0.42) (the thumb);
+  every other corner is at -0.04 or less. `cut_holes` 432 vertices, 312 triangles: 104 such, 0.82 to 0.97, the rest
+  at 0.00 or less. So 2.0.1's no thumb hole (`CbThumblessMesh`: fold the triangles with a corner over 0.6) takes the
+  thumb's and nothing of the fingers' or the pin's. `ball_holes_thumbs` (the finger inserts, 396 vertices) has none
+  there; `ball_holes_thumbs_one` (198) is the thumb's insert alone; `ball_pin1` / `ball_pin2` sit at 0.107 to 0.108
+  from the centre, toward (0, 0, 1). Whether the phone can read their vertices (`m_IsReadable`) wasn't read (the
+  script asked the wrong object); the emulator trial's drill line says whether a copy was cut.
 - **[files, 1.907] The 3D ball's material**: every renderer drawing the mesh `bowling_ball` uses `cmyk_2_cubemaped`,
   shader **Legacy Shaders/Reflective/Diffuse** (`_Color` white, `_ReflectColor` (0.25, 0.25, 0.25), a `_Cube`), one
   `ball8_tex_dif_M` (Mobile/Diffuse 2040) and one `cmyk_2` (Mobile/Diffuse). In Reflective/Diffuse the cubemap's

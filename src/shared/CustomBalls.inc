@@ -1487,8 +1487,8 @@ static void CbProbeTick() {
 // copies whose thumb triangles are folded to nothing (cut once, kept). The game reuses the hand's renderer for every
 // ball, so there all of it is put back when another ball is shown; checked twice a second (AGENTS.md: the game
 // replaces its own things).
-struct CbGripOwn { Quat rot; bool turned = false; float to[3] = { 0, 0, 1 }; };
-static std::map<void *, CbGripOwn> sCbPinOwn;     // each pin transform turned: its own rotation, and where it's turned to
+struct CbGripOwn { Quat rot, set; float to[3] = { 0, 0, 1 }; };
+static std::map<void *, CbGripOwn> sCbPinOwn;     // each pin transform turned: its own rotation, ours, and where it's turned to
 static std::map<void *, Ref> sCbMeshOwn;          // each mesh filter swapped: its own mesh
 static std::map<void *, Ref> sCbThumbless;        // the game's hole mesh -> our copy without the thumb hole
 static std::set<void *> sCbThumbCant;             // hole meshes we couldn't cut (not readable): not copied again
@@ -1547,7 +1547,7 @@ static void *CbThumblessMesh(void *mesh) {
 
 // Our drill on one ball's renderers (ours: the drill's pin and thumb), or the game's own back (not ours).
 static void CbGripShow(void *go, bool ours) {
-    static const MethodInfo *inKids = nullptr, *mfGet = nullptr, *mfSet = nullptr, *enabled = nullptr, *getComp = nullptr;
+    static const MethodInfo *inKids = nullptr, *mfGet = nullptr, *mfSet = nullptr, *enabled = nullptr, *isOn = nullptr, *getComp = nullptr;
     static Il2CppObject *tMeshFilter = nullptr;
     if (!inKids && N.GameObject) {
         inKids = FindMethod(N.GameObject, "GetComponentsInChildren", 2, nullptr, nullptr);
@@ -1557,7 +1557,10 @@ static void CbGripShow(void *go, bool ours) {
             mfGet = FindMethod(mf, "get_sharedMesh", 0, nullptr, nullptr);
             mfSet = FindMethod(mf, "set_sharedMesh", 1, nullptr, nullptr);
         }
-        if (N.Renderer) enabled = FindMethod(N.Renderer, "set_enabled", 1, nullptr, nullptr);
+        if (N.Renderer) {
+            enabled = FindMethod(N.Renderer, "set_enabled", 1, nullptr, nullptr);
+            isOn = FindMethod(N.Renderer, "get_enabled", 0, nullptr, nullptr);
+        }
         getComp = N.GetComponent;
     }
     if (!Alive(go) || !inKids || !N.Comp_getTransform || !N.Tr_getLocalRot || !N.Tr_setLocalRot) return;
@@ -1573,14 +1576,16 @@ static void CbGripShow(void *go, bool ours) {
             if (!ok || !tr) continue;
             auto it = sCbPinOwn.find(tr);
             if (movePin) {
-                if (it != sCbPinOwn.end() && BPV3Dot(it->second.to, sCbLive.pin) > 0.99999f) continue;   // there already
+                Il2CppObject *b = Invoke(N.Tr_getLocalRot, tr, nullptr, &ok);
+                if (!ok || !b) continue;
+                Quat now = *(Quat *)Unbox(b);
                 CbGripOwn own;
-                if (it != sCbPinOwn.end()) own = it->second;
-                else {
-                    Il2CppObject *b = Invoke(N.Tr_getLocalRot, tr, nullptr, &ok);
-                    if (!ok || !b) continue;
-                    own.rot = *(Quat *)Unbox(b);
-                }
+                if (it != sCbPinOwn.end()) {
+                    own = it->second;
+                    float d = fabsf(now.x * own.set.x + now.y * own.set.y + now.z * own.set.z + now.w * own.set.w);
+                    if (d < 0.9999f) own.rot = now;   // the game set its own since: that's its own now
+                    else if (BPV3Dot(own.to, sCbLive.pin) > 0.99999f) continue;   // there already
+                } else own.rot = now;
                 // from (0, 0, 1) to the pin, in Unity's frame (the OBJ frame with x flipped): about (0, 0, 1) x pin
                 float p[3] = { -sCbLive.pin[0], sCbLive.pin[1], sCbLive.pin[2] };
                 float ax[3] = { -p[1], p[0], 0 }, s2 = sqrtf(ax[0] * ax[0] + ax[1] * ax[1]);
@@ -1590,7 +1595,7 @@ static void CbGripShow(void *go, bool ours) {
                 Quat set = QMul(own.rot, q);
                 void *qa[] = { &set };
                 Invoke(N.Tr_setLocalRot, tr, qa, &ok);
-                if (ok) { own.turned = true; for (int k = 0; k < 3; k++) own.to[k] = sCbLive.pin[k]; sCbPinOwn[tr] = own; sCbPinSets++; }
+                if (ok) { own.set = set; for (int k = 0; k < 3; k++) own.to[k] = sCbLive.pin[k]; sCbPinOwn[tr] = own; sCbPinSets++; }
             } else if (it != sCbPinOwn.end()) {
                 Quat q = it->second.rot;
                 void *qa[] = { &q };
@@ -1601,7 +1606,14 @@ static void CbGripShow(void *go, bool ours) {
         } else if (n == "ball_holes_thumbs_one" && enabled) {   // (on again only if we turned it off)
             size_t at = sCbThumbOff.size();
             for (size_t k = 0; k < sCbThumbOff.size(); k++) if (sCbThumbOff[k].get() == r) at = k;
-            if (noThumb == (at < sCbThumbOff.size())) continue;   // as it should be already
+            if (!noThumb && at == sCbThumbOff.size()) continue;   // the game's, as it should be
+            if (noThumb && at < sCbThumbOff.size()) {             // ours: still off? (the game may turn it on again)
+                if (!isOn || !InvokeBool(isOn, r, nullptr, false)) continue;
+                bool off = false;
+                void *ea[] = { &off };
+                Invoke(enabled, r, ea, &ok);
+                continue;
+            }
             bool on = !noThumb;
             void *ea[] = { &on };
             Invoke(enabled, r, ea, &ok);
