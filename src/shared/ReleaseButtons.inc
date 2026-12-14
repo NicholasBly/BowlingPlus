@@ -102,14 +102,17 @@ static bool RbMake(void *wnd) {
     return true;
 }
 
-// Four times a second: the window found (every 2 s until it is), shown with one of ours, the copies and their places.
+// Four times a second: the window found (every 4 s at the rack until it is), shown with one of ours, the copies and
+// their places.
 static void ReleaseButtonsTick() {
     if (!sSettled || sFrame % 15 != 3) return;
     bool practice = InPracticeOil();
     void *w = sRbWnd.get();
     if (!w) {
         if (sRbFor) RbRemove();
-        if (!practice || sFrame % 120 != 3) return;
+        // (a search of the scene: only at the rack or the screen above it, where the window opens, every 4 s until
+        // it's found once; the Ref keeps it after)
+        if (!practice || (sLoc != LOC_UPPER_SCREEN && sLoc != LOC_BALL_RETURNER) || sFrame % 240 != 3) return;
         static Il2CppObject *type = nullptr;
         if (!type) { Il2CppClass *k = FindClass("", "ReleaseManager"); type = k ? TypeOf(k) : nullptr; }
         w = type ? FirstAlive(FindAll(type)) : nullptr;   // (only while it shows: a hidden window isn't found)

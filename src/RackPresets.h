@@ -81,8 +81,8 @@ inline BPRackPlan BPRackPlanFor(const BPRack &r, const std::vector<BPRackOwned> 
     return p;
 }
 
-// After Practice (or back to your rack): the game's own flag for each ball still as we set it; a ball you changed
-// yourself since keeps your change.
+// After Practice (or back to your rack): the game's own flag for each ball BowlingPlus set and that's still as it set
+// it; a ball it didn't set, or you changed yourself since, keeps what it has.
 inline std::vector<BPRackOwned> BPRackRestorePlan(const std::vector<BPRackOwned> &original, const std::vector<BPRackOwned> &now,
                                                   const std::vector<BPRackOwned> &weSet) {
     std::vector<BPRackOwned> out;
@@ -90,8 +90,8 @@ inline std::vector<BPRackOwned> BPRackRestorePlan(const std::vector<BPRackOwned>
         const BPRackOwned *n = nullptr, *w = nullptr;
         for (const BPRackOwned &x : now) if (x.id == o.id) n = &x;
         for (const BPRackOwned &x : weSet) if (x.id == o.id) w = &x;
-        if (!n) continue;                        // not owned any more
-        if (w && n->equip != w->equip) continue; // you changed it since
+        if (!n || !w) continue;                  // not owned any more; or not one BowlingPlus set
+        if (n->equip != w->equip) continue;      // you changed it since
         if (n->equip != o.equip) out.push_back(o);
     }
     return out;

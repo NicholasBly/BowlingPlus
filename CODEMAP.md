@@ -1183,7 +1183,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void *RbWindowBall()` | The window's own 3D ball (CbGripTick gives it our drill). |
 | `static void RbRemove()` | The copies taken away (the window hid, or shows another ball). |
 | `static bool RbMake(void *wnd)` | Two copies of the window's Apply button above it, side by side, "Drill" and "RG / diff". |
-| `static void ReleaseButtonsTick()` | Four times a second: the window found (every 2 s until it is), shown with one of ours, the copies and their places. |
+| `static void ReleaseButtonsTick()` | Four times a second: the window found (every 4 s at the rack until it is), shown with one of ours, the copies and their places. |
 | `Str BFReleaseTapAt(float u, float v)` | A tap (0..1 of the screen, v up) on one of the copies |
 | `static Str ReleaseButtonsLine()` | Copy debug info's line. |
 
@@ -2130,7 +2130,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline Json BPRacksJson(const BPRacks &r)` | The presets as racks.json's JSON. |
 | `inline BPRacks BPRacksFrom(const Json &j)` | racks.json back (at most 10 presets of 10 balls, names cut to 24 characters; anything broken reads as none). |
 | `inline BPRackPlan BPRackPlanFor(const BPRack &r, const std::vector<BPRackOwned> &owned, const std::vector<i...` | - |
-| `inline std::vector<BPRackOwned> BPRackRestorePlan(const std::vector<BPRackOwned> &original, const std::vect...` | After Practice (or back to your rack): the game's own flag for each ball still as we set it; a ball you changed yourself since keeps your... |
+| `inline std::vector<BPRackOwned> BPRackRestorePlan(const std::vector<BPRackOwned> &original, const std::vect...` | After Practice (or back to your rack): the game's own flag for each ball BowlingPlus set and that's still as it set it; a ball it didn't... |
 | `inline bool BPRackChanged(const std::vector<BPRackOwned> &now, const std::vector<BPRackOwned> &weSet)` | Did you change the rack in the game's Arsenal since we set it? |
 | `inline BPRack BPRackFromCurrent(const Str &name, const std::vector<BPRackOwned> &owned, const std::vector<i...` | The rack as it is now as a preset: its game balls, then the custom balls in it. |
 

@@ -58,6 +58,8 @@ int main() {
         std::vector<BPRackOwned> back = BPRackRestorePlan(original, now, weSet);
         ok(back.size() == 1 && FlagOf(back, 1) == 1, "put back: the game's own flag where it's still what we set");
         ok(FlagOf(back, 2) == -1, "...not where you changed it yourself since");
+        ok(BPRackRestorePlan(original, { { 1, false }, { 2, true } }, {}).empty(),
+           "put back: nothing when BowlingPlus set nothing (no rack put on: your own Arsenal changes stay)");
         ok(BPRackChanged(now, weSet), "your change in the game's Arsenal is seen");
         ok(!BPRackChanged(weSet, weSet), "...and nothing is seen when the rack is as we set it");
         std::vector<BPRackOwned> later = { { 1, false }, { 2, true }, { 5, true } };
