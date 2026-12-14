@@ -331,6 +331,7 @@ static NSDictionary *ODict(const Str &json) {
 @property (nonatomic) int side;
 @property (nonatomic) CGFloat points;
 @property (nonatomic, copy) void (^changed)(void);
+@property (nonatomic, copy) void (^dragEnded)(void);   // (the pin's line updated once a drag ends)
 - (void)redraw;
 @end
 @implementation BFDrillPic {
@@ -357,6 +358,7 @@ static NSDictionary *ODict(const Str &json) {
     float k = n / (float)self.points;
     BFBallDrillDrag(self.side, (float)t.x * k, (float)t.y * k, BFBallDrillRadius(n, n));
     if (self.changed) self.changed();
+    if ((g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) && self.dragEnded) self.dragEnded();
 }
 - (void)redraw {
     int n = [self pixels];
@@ -384,7 +386,7 @@ void BFShowDrill(int ballId, void (^done)(NSString *message)) {
     UIStackView *stack = OSheetLook(&overlay, &card, NO, YES);
     if (!overlay) return;
     OMenuHeader(stack, [NSString stringWithFormat:@"Drill: %@", st[@"name"] ?: @""],
-                @"Drag the ball to move its design under the finger holes. The red dot is the pin: line the ball's own pin (or its logo, if you can't see one) up with it.");
+                @"Drag the ball to move its design under the finger holes. The red dot is the pin: move it (Move: Pin) onto the ball's own pin, or put it where you'd drill it.");
     __weak UIView *weakOverlay = overlay;
     // the grip's side big, the other side small under it (side by side they don't fit a narrow phone)
     BFDrillPic *grip = [[BFDrillPic alloc] initWithSide:0 points:200];
@@ -405,6 +407,12 @@ void BFShowDrill(int ballId, void (^done)(NSString *message)) {
     grip.changed = redraw;
     other.changed = redraw;
 
+    // what a drag moves: the design under the grip, or the pin
+    UIButton *moveBall = OMenuButton(@"Move: Ball", ![st[@"movePin"] boolValue]), *movePin = OMenuButton(@"Move: Pin", [st[@"movePin"] boolValue]);
+    UIStackView *moves = [[UIStackView alloc] initWithArrangedSubviews:@[ moveBall, movePin ]];
+    moves.spacing = 8;
+    moves.distribution = UIStackViewDistributionFillEqually;
+    [stack addArrangedSubview:moves];
     UIButton *twL = OMenuButton(@"↺ Twist", NO), *twR = OMenuButton(@"Twist ↻", NO);
     [twL addAction:[UIAction actionWithHandler:^(UIAction *a) { BFBallDrillTwist(-15); redraw(); }] forControlEvents:UIControlEventTouchUpInside];
     [twR addAction:[UIAction actionWithHandler:^(UIAction *a) { BFBallDrillTwist(15); redraw(); }] forControlEvents:UIControlEventTouchUpInside];
@@ -419,18 +427,31 @@ void BFShowDrill(int ballId, void (^done)(NSString *message)) {
     layouts.spacing = 8;
     layouts.distribution = UIStackViewDistributionFillEqually;
     [stack addArrangedSubview:layouts];
+    BOOL nt0 = [st[@"noThumb"] boolValue];
+    UIButton *thumb = OMenuButton(nt0 ? @"No thumb hole (two-handed) \u2713" : @"No thumb hole (two-handed)", nt0);
+    [stack addArrangedSubview:thumb];
     UILabel *line = OLabel(st[@"line"] ?: @"", 12, UIFontWeightRegular, ODim(0.7));
     line.textAlignment = NSTextAlignmentCenter;
     [stack addArrangedSubview:line];
-    __weak UIButton *wd = pinDown, *wu = pinUp;
+    __weak UIButton *wd = pinDown, *wu = pinUp, *wmb = moveBall, *wmp = movePin, *wt = thumb;
     __weak UILabel *wl = line;
     void (^show)(NSDictionary *) = ^(NSDictionary *s) {
-        BOOL u = [s[@"layout"] isEqual:@"up"];
+        BOOL u = [s[@"layout"] isEqual:@"up"], mp = [s[@"movePin"] boolValue], nt = [s[@"noThumb"] boolValue];
         OMenuSetFilled(wd, !u);
         OMenuSetFilled(wu, u);
+        OMenuSetFilled(wmb, !mp);
+        OMenuSetFilled(wmp, mp);
+        OMenuSetFilled(wt, nt);
+        [wt setTitle:nt ? @"No thumb hole (two-handed) \u2713" : @"No thumb hole (two-handed)" forState:UIControlStateNormal];
         if (s[@"line"]) wl.text = s[@"line"];
         redraw();
     };
+    grip.dragEnded = ^{ show(ODict(BFBallDrillState())); };
+    other.dragEnded = ^{ show(ODict(BFBallDrillState())); };
+    [moveBall addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillMovePin(false))); }] forControlEvents:UIControlEventTouchUpInside];
+    [movePin addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillMovePin(true))); }] forControlEvents:UIControlEventTouchUpInside];
+    [thumb addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillThumb(![ODict(BFBallDrillState())[@"noThumb"] boolValue]))); }]
+        forControlEvents:UIControlEventTouchUpInside];
     [pinDown addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillLayout(0))); }] forControlEvents:UIControlEventTouchUpInside];
     [pinUp addAction:[UIAction actionWithHandler:^(UIAction *a) { show(ODict(BFBallDrillLayout(1))); }] forControlEvents:UIControlEventTouchUpInside];
 
@@ -1677,7 +1698,8 @@ static UIButton *TabButton(NSString *title, BOOL filled, id target, SEL action) 
 @implementation BFOilTab
 - (void)tick {
     UIWindow *w = OHostWindow();
-    BOOL show = w && BFPracticeLobbyOpen() && ![BFOilLibrary shared].showing && !sEditor && ![BFModeSheet shared].showing;
+    // not while the menu or its pickers are open: it would sit over them (it comes to the front every half second)
+    BOOL show = w && BFPracticeLobbyOpen() && !BFMenuVisible() && !BFMenuPickerVisible() && ![BFOilLibrary shared].showing && !sEditor && ![BFModeSheet shared].showing;
     if (!show) { [self.tab removeFromSuperview]; [self.modeTab removeFromSuperview]; return; }
     if (!self.tab) {
         self.tab = TabButton(@"\U0001F6E2 Custom oil ▾", YES, self, @selector(open));

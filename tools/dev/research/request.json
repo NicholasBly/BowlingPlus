@@ -1,5 +1,5 @@
 {
- "why": "Custom balls: where the 3D ball's finger holes are, and where the game's own balls put their pin and logo against them (Venom Shock's Motiv logo came out under the holes)",
+ "why": "Custom balls, no thumb hole (2.0.1): whether the phone can read the hole meshes, and which triangles the 0.6 rule cuts (the thumb's only?)",
  "pages": [],
  "game": false,
  "holes": true,

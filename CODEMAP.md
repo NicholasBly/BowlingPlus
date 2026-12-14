@@ -308,17 +308,22 @@ the game, what it undoes.
   finish's shine, and for the ball in your hand and our rack slot whether they show our sheet and with which shader. Realistic oil asks `CbCoverFor` for a custom ball's cover.
   **Drilling** (`src/BallDrill.h`, pure): the game draws its finger holes and pin as meshes of their own, pin down at
   (0, 0, 1) (`BPGripPin`, `BPGripFinger`, `BPGripThumb`); a ball's `base.rgba` is its sheet with the photo's front at
-  (0, 0, -1), and its game sheet is that turned by its drill (`BPBallDrill`: where the photo's front and up go, and pin
-  down / pin up; `BPDrillSheet`, `BPDrillToBase`), every ball starting with its logo just above the finger holes
-  (`BPDrillDefault`; balls imported before get it once, `CbDrillCheckLocked`). Pin up raises the core's differential by
-  Storm's layout model (`BPBallLayoutSpec`, x 0.057 / 0.051), so Hook follows (`CbGameOf`); Real core gets the same
-  spec. The drill screen keeps its work natively: `BFBallDrillOpen` (the drill and the base), `BFBallDrillRender` (a
-  side: 0 the grip, fingers at the top, 1 the other; `BPDrillRender` draws the holes and the pin over the turned design,
-  `BFBallDrillRadius` its size), `BFBallDrillDrag` (the design goes with the finger, `BPDrillDrag`), `BFBallDrillTwist`
-  (round the pin), `BFBallDrillLayout`, `BFBallDrillReset`, `BFBallDrillSave` (the sheet, the numbers; the game reloads
-  the look) and `BFBallDrillClose`; iOS `BFShowDrill` (OilUI.mm, the menu's look), Android `Menu.drill`. `CbPinTick`
-  (twice a second): for our ball drilled pin up, the game's pin meshes (`ball_pin1` / `ball_pin2`) under the renderer in
-  your hand and our rack slot are turned above the fingers, and put back when the hand's renderer shows another ball.
+  (0, 0, -1), and its game sheet is that turned by its drill (`BPBallDrill`: where the photo's front and up go, where
+  the pin is, and whether there's a thumb hole; `BPDrillSheet`, `BPDrillToBase`), every ball starting with its logo just
+  above the finger holes (`BPDrillDefault`; balls imported before get it once, `CbDrillCheckLocked`). The pin can go
+  anywhere: how far past the fingers it sits (`BPDrillPinPast`) sets the core's differential by Storm's layout model,
+  from pin down's (the game's) to pin up's (x 0.057 / 0.051; `BPBallLayoutSpec`), so Hook follows (`CbGameOf`); Real
+  core gets the same spec. The drill screen keeps its work natively: `BFBallDrillOpen` (the drill and the base),
+  `BFBallDrillRender` (a side: 0 the grip, fingers at the top, 1 the other; `BPDrillRender` draws the holes and the pin
+  over the turned design, `BFBallDrillRadius` its size), `BFBallDrillDrag` (the design, or the pin, goes with the
+  finger: `BPDrillDrag`, `BPDrillDragPin`), `BFBallDrillMovePin` (which of them drags move), `BFBallDrillTwist` (round
+  the pin), `BFBallDrillLayout` (the pin to pin down's or pin up's spot), `BFBallDrillThumb` (no thumb hole, for
+  two-handed bowlers), `BFBallDrillState` (the screen's buttons and line after a drag), `BFBallDrillReset`,
+  `BFBallDrillSave` (the sheet, the numbers; the game reloads the look) and `BFBallDrillClose`; iOS `BFShowDrill`
+  (OilUI.mm, the menu's look), Android `Menu.drill`. `CbGripTick` (twice a second, `CbGripShow` on each ball): under
+  the renderer in your hand and our rack slot, the game's pin meshes (`ball_pin1` / `ball_pin2`) turned to our pin, and
+  with no thumb hole its ring (`ball_holes_thumbs_one`) off and copies of `ball_holes` / `cut_holes` without the thumb's
+  triangles swapped in (`CbThumblessMesh`); all put back when the hand's renderer shows another ball.
 - **Arsenal**: `ArsenalTick` filters and orders the Arsenal list (`BFSetArsenalQuery`, `BFArsenalLine`).
 - **Startup and network**: `TutorialTick` (`BFRequestSkipTutorial`, `BFMenuSetSkipTutorialVisible`),
   `StuckTick`, `SpinnerTick`, `DiagTick`; `BFDnsHookStart` / `BFDnsHookSlots`; `BFNetMonitorStart`, `BFNetTest`;
@@ -499,7 +504,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `ArsenalTick` | `src/shared/ArsenalSearch.inc` | `TickAll` |
 | `BannerTopTick` | `src/shared/Banner.inc` | `TickAll` |
 | `CbCoreTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
-| `CbPinTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
+| `CbGripTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
 | `CbProbeTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
 | `CbTestRebuildTick` | `src/shared/CustomBalls.inc` | `CustomBallsTick` |
 | `CustomBallsTick` | `src/shared/CustomBalls.inc` | `TickAll` |
@@ -642,7 +647,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SetCDM(void *rb, int mode)` | - |
 | `static void *BallBody()` | - |
 
-#### `src/shared/CustomBalls.inc` (76)
+#### `src/shared/CustomBalls.inc` (80)
 
 | Function | What it does |
 |---|---|
@@ -677,14 +682,17 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFBallRemove(int id)` | - |
 | `Str BFBallStatus()` | - |
 | `bool BFBallPreview(float angle, uint8_t *out, int w, int h)` | One frame of the menu's spinning ball in use (RGBA, w x h). |
-| `static Str CbDrillStateLocked(const CbEntry &e, const BPBallDrill &d)` | What the screen shows about the work: {ok, id, name, layout, hookDown, hookUp, line}. |
+| `static Str CbDrillStateLocked(const CbEntry &e, const BPBallDrill &d)` | - |
 | `Str BFBallDrillOpen(int id)` | Opens the work on a library ball: its drill as saved and its undrilled sheet. |
 | `bool BFBallDrillRender(int side, uint8_t *out, int w, int h)` | One picture of the work (RGBA, w x h): side 0 the grip (fingers at the top), 1 the other side. |
 | `float BFBallDrillRadius(int w, int h)` | - |
 | `void BFBallDrillDrag(int side, float dx, float dy, float R)` | A drag on a picture (dx right, dy down, pixels; R |
+| `Str BFBallDrillMovePin(bool pin)` | What drags move: the pin (true) or the design. |
+| `Str BFBallDrillThumb(bool none)` | No thumb hole (two-handed) or the game's. |
+| `Str BFBallDrillState()` | The state as it is (after drags: the line follows the pin). |
 | `void BFBallDrillTwist(float degrees)` | The design turned round the pin (degrees). |
-| `Str BFBallDrillLayout(int layout)` | Pin down (0) or pin up (1): where the pin is drawn, and the numbers. |
-| `Str BFBallDrillReset()` | Back to where every ball starts (the logo just above the finger holes), the layout kept. |
+| `Str BFBallDrillLayout(int layout)` | The pin put at pin down's spot (0: the game's own) or pin up's (1). |
+| `Str BFBallDrillReset()` | The design back to where every ball starts (the logo just above the finger holes), the pin and thumb kept. |
 | `Str BFBallDrillSave()` | Keeps the work: the ball's drill, its game sheet turned to it, its numbers for the layout; the game reloads its look (and, if the layout... |
 | `void BFBallDrillClose()` | Leaves the work without keeping it. |
 | `static void CbSetStatus(const Str &s)` | - |
@@ -719,8 +727,9 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `Str BFBallTestStoreRebuild(int holdSeconds)` | - |
 | `static void CustomBallsTick()` | Every frame: the ball in use into the game in Practice, out of it otherwise; its look; Real core. |
 | `static void CbProbeTick()` | - |
-| `static void CbPinShow(void *go, bool up)` | - |
-| `static void CbPinTick()` | - |
+| `static void *CbThumblessMesh(void *mesh)` | A copy of a hole mesh without the thumb hole's triangles (folded to a point: they draw nothing): those with a corner towards the thumb (y... |
+| `static void CbGripShow(void *go, bool ours)` | Our drill on one ball's renderers (ours: the drill's pin and thumb), or the game's own back (not ours). |
+| `static void CbGripTick()` | - |
 | `static Str CustomBallsLine()` | Copy debug info's line. |
 
 #### `src/shared/DebugInfo.inc` (3)
@@ -1257,7 +1266,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline const char *BPCoverName(int cover)` | - |
 | `inline const char *BPCoverHow(int how)` | - |
 
-#### `src/BallDrill.h` (20)
+#### `src/BallDrill.h` (24)
 
 | Function | What it does |
 |---|---|
@@ -1269,17 +1278,21 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline void BPGripThumb(float o[3])` | - |
 | `inline void BPGripPin(int layout, float o[3])` | pin down: the game's own pin, (0, 0, 1), about 11 degrees from the fingers' middle on the thumb's side; pin up: as far the other way, 24... |
 | `inline void BPDrillDefault(BPBallDrill &d)` | Every custom ball's starting place: its photo's front (the logo) just above the finger holes, away from the thumb (50 degrees from the pi... |
+| `inline void BPDrillPinPreset(BPBallDrill &d, int layout)` | The pin put at a layout's spot (pin down: the game's own; pin up: past the fingers). |
+| `inline float BPDrillPinPast(const float pin[3])` | How far the pin is past the finger holes' middle, away from the thumb (degrees; the game's spot about -11, pin up's +13): its distance fr... |
+| `inline int BPDrillLayout(const BPBallDrill &d)` | A drill's layout, for its name: pin up once the pin is past the fingers' middle, pin down otherwise. |
 | `inline void BPDrillToBase(const BPBallDrill &d, const float dir[3], float o[3])` | A ball direction (OBJ frame) to the direction on the base sheet (the photo's own turn) that shows there. |
 | `inline void BPDrillTurn(BPBallDrill &d, const float axis[3], float angle)` | Turns the design (its front and up) about an axis (unit) by an angle (radians), keeping them at right angles. |
 | `inline void BPDrillView(int side, float fwd[3], float up[3])` | The drill screen's two views: 0 looks straight at the grip (between the fingers and the thumb), the fingers at the top as a layout is dra... |
 | `inline void BPDrillDrag(BPBallDrill &d, int side, float dx, float dy, float R)` | A drag on a view (dx right, dy down, in pixels; R the ball's radius there): the design under the grip goes with the finger. |
 | `inline void BPDrillTwist(BPBallDrill &d, float degrees)` | A twist (degrees): the design turned round the pin. |
+| `inline void BPDrillDragPin(BPBallDrill &d, int side, float dx, float dy, float R)` | A drag on a view moving the pin instead of the design: it goes with the finger, the design stays. |
 | `inline void BPBallSheetSampleDir(const BPImage &sheet, const float d[3], float o[4])` | The sheet's colour (RGBA, blended) in a ball direction: its right half, as the game shows a ball. |
 | `inline BPImage BPDrillSheet(const BPImage &base, const BPBallDrill &d)` | The base sheet turned by a drill: each texel the base's colour where the drill puts it, alpha (the shine) kept. |
-| `inline float BPDrillGripAt(const float d[3], int layout, float rgb[3])` | What the grip draws over a ball direction: the holes dark with a lighter rim, the pin red; alpha 0 elsewhere. |
-| `inline void BPDrillRender(const uint8_t *sheet, int size, const BPBallDrill *turn, int layout, const float ...` | The drill screen's picture: the sheet (RGBA, size x size) on a lit ball seen from fwd (up: the picture's up), turned by the drill when on... |
-| `inline BPBallSpec BPBallLayoutSpec(const BPBallSpec &s, int layout)` | The spec the game's numbers come from for a layout: pin up raises the core's differential by Storm's model (0.057 / 0.051, docs/BALL_LIBR... |
-| `inline Json BPDrillJson(const BPBallDrill &d)` | Kept with each ball in balls.json: {"front": [x, y, z], "up": [...], "layout" |
+| `inline float BPDrillGripAt(const float d[3], const BPBallDrill &grip, float rgb[3])` | What the grip draws over a ball direction: the holes dark with a lighter rim (no thumb hole if the drill has none), the pin red where the... |
+| `inline void BPDrillRender(const uint8_t *sheet, int size, const BPBallDrill *turn, const BPBallDrill &grip,...` | The drill screen's picture: the sheet (RGBA, size x size) on a lit ball seen from fwd (up: the picture's up), turned by the drill when on... |
+| `inline BPBallSpec BPBallLayoutSpec(const BPBallSpec &s, const float pin[3])` | The spec the game's numbers come from with the pin there: pin up raises the core's differential by Storm's model (0.057 / 0.051, docs/BAL... |
+| `inline Json BPDrillJson(const BPBallDrill &d)` | Kept with each ball in balls.json: {"front": [x, y, z], "up": [...], "pin": [...], "layout" |
 | `inline BPBallDrill BPDrillFrom(const Json &j)` | - |
 
 #### `src/BallImport.h` (31)
@@ -2709,13 +2722,14 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static Bitmap encode(String text, int size)` | - |
 | `static String decode(Bitmap bmp)` | - |
 
-#### `android/java/com/bowlingplus/TestBridge.java` (4)
+#### `android/java/com/bowlingplus/TestBridge.java` (5)
 
 | Function | What it does |
 |---|---|
 | `static boolean onEmulator()` | - |
 | `static void start(Activity act)` | - |
 | `private static android.view.View findText(android.view.View v, String t)` | The last-added (top-most) shown button or label under v whose text has t (BowlingPlus's own views; the game draws its own). |
+| `private static android.view.View findAnyText(android.view.View v, String t)` | The first shown text view under v (in drawing order) whose text has t, clickable or not. |
 | `private static void print(String cmd, String text)` | logcat keeps a line to about 4 KB: the answer in pieces, line by line. |
 
 #### `android/java/com/bowlingplus/UiKit.java` (37)

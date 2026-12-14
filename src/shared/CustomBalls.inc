@@ -36,7 +36,7 @@ struct CbRelease { bool set = false; int spin = 0; float tilt = 0, rot = 0, rpm 
 struct CbEntry { int id = 0; BPBallSpec spec; BPBallGame game; bool custom = false, turntable = false; CbRelease rel; BPBallDrill drill; };
 
 // A ball's game numbers: from its spec as its layout leaves it (pin up: the core's differential raised, BallDrill.h).
-static BPBallGame CbGameOf(const CbEntry &e) { return BPBallMap(BPBallLayoutSpec(e.spec, e.drill.layout)); }
+static BPBallGame CbGameOf(const CbEntry &e) { return BPBallMap(BPBallLayoutSpec(e.spec, e.drill.pin)); }
 
 static std::mutex sCbMx;                      // the library, shared with the menu's thread
 static std::vector<CbEntry> sCbList;
@@ -563,7 +563,7 @@ Str BFBallListJson() {
         j.set("active", Json::Bool_(e.id == sCbActive));
         j.set("custom", Json::Bool_(e.custom));
         j.set("turntable", Json::Bool_(e.turntable));
-        j.set("layout", e.drill.layout == BP_PIN_UP ? "pin up" : "pin down");
+        j.set("layout", Str(BPDrillLayout(e.drill) == BP_PIN_UP ? "pin up" : "pin down") + (e.drill.noThumb ? ", no thumb" : ""));
         Str m = CbInGameLocked(e.spec);
         if (!m.empty()) j.set("inGame", m);
         arr.push(j);
@@ -605,7 +605,8 @@ Str BFBallStatus() {
 // One frame of the menu's spinning ball in use (RGBA, w x h). False if none is in use.
 bool BFBallPreview(float angle, uint8_t *out, int w, int h) {
     std::vector<uint8_t> sheet;
-    int layout = BP_PIN_DOWN;
+    BPBallDrill drill;
+    BPDrillDefault(drill);
     {
         std::lock_guard<std::mutex> g(sCbMx);
         CbReadLocked();
@@ -613,7 +614,7 @@ bool BFBallPreview(float angle, uint8_t *out, int w, int h) {
         if (CbShineCheckLocked(sCbActive)) sCbLookVersion++;   // an older import: the game reloads it too
         if (CbDrillCheckLocked(sCbActive)) sCbLookVersion++;
         const CbEntry *pe = CbFindLocked(sCbActive);
-        layout = pe ? pe->drill.layout : BP_PIN_DOWN;
+        if (pe && pe->drill.set) drill = pe->drill;
         if (sCbPrevId != sCbActive || sCbPrevLook != sCbLookVersion.load()) {
             sCbPrevId = sCbActive;
             sCbPrevLook = sCbLookVersion.load();
@@ -622,9 +623,12 @@ bool BFBallPreview(float angle, uint8_t *out, int w, int h) {
         if (sCbPrev.empty()) return false;
         sheet = sCbPrev;
     }
-    // turning round its up axis from the grip's side (the logo just above it), the game's holes and pin drawn on it
-    const float fwd[3] = { sinf(angle), 0, cosf(angle) }, up[3] = { 0, 1, 0 };
-    BPDrillRender(sheet.data(), 512, nullptr, layout, fwd, up, std::min(w, h) * 0.46f, out, w, h);
+    // turning round its design's own up, from the logo (upright, the finger holes just under it), the game's holes
+    // and pin drawn on it (round the game's up, the logo was sideways and upside down: it's tilted with the drill)
+    float side[3], fwd[3];
+    BPV3Cross(drill.up, drill.front, side);
+    for (int i = 0; i < 3; i++) fwd[i] = drill.front[i] * cosf(angle) + side[i] * sinf(angle);
+    BPDrillRender(sheet.data(), 512, nullptr, drill, fwd, drill.up, std::min(w, h) * 0.46f, out, w, h);
     return true;
 }
 
@@ -637,23 +641,31 @@ static BPBallDrill sCbDrillD;
 static BPImage sCbDrillBase;
 static int sCbDrillSaves = 0;
 
-// What the screen shows about the work: {ok, id, name, layout, hookDown, hookUp, line}.
+// What the screen shows about the work: {ok, id, name, layout ("down" | "up"), movePin, noThumb, hook, hookDown,
+// hookUp, line}.
+static bool sCbDrillMovePin = false;   // drags move the pin (not the design)
 static Str CbDrillStateLocked(const CbEntry &e, const BPBallDrill &d) {
     Json j = Json::Obj();
-    CbEntry down = e, up = e;
-    down.drill.layout = BP_PIN_DOWN;
-    up.drill.layout = BP_PIN_UP;
-    float hd = CbGameOf(down).hook, hu = CbGameOf(up).hook;
+    CbEntry now = e, down = e, up = e;
+    now.drill = d;
+    BPDrillPinPreset(down.drill, BP_PIN_DOWN);
+    BPDrillPinPreset(up.drill, BP_PIN_UP);
+    float h = CbGameOf(now).hook, hd = CbGameOf(down).hook, hu = CbGameOf(up).hook;
+    float past = BPDrillPinPast(d.pin), diff = BPBallLayoutSpec(e.spec, d.pin).diff;
+    bool isUp = BPDrillLayout(d) == BP_PIN_UP;
     j.set("ok", Json::Bool_(true));
     j.set("id", e.id);
     j.set("name", e.spec.name);
-    j.set("layout", d.layout == BP_PIN_UP ? "up" : "down");
+    j.set("layout", isUp ? "up" : "down");
+    j.set("movePin", Json::Bool_(sCbDrillMovePin));
+    j.set("noThumb", Json::Bool_(d.noThumb));
+    j.set("hook", h);
     j.set("hookDown", hd);
     j.set("hookUp", hu);
-    j.set("line", d.layout == BP_PIN_UP
-                      ? Fmt("Pin up: the pin above the fingers, its core's differential %.3f (from %.3f): Hook %g (pin down %g).",
-                            BPBallLayoutSpec(e.spec, BP_PIN_UP).diff, e.spec.diff, hu, hd)
-                      : Fmt("Pin down: the pin just below the fingers, as the game draws every ball, the box's numbers: Hook %g (pin up %g).", hd, hu));
+    Str where = fabsf(past - BPDrillPinPast(down.drill.pin)) < 1.f ? "the pin where the game draws it, just below the fingers: the box's numbers"
+              : Fmt("the pin %.1f in %s the fingers", fabsf(past) * 0.0174533f * 4.25f, past > 0 ? "past" : "below");
+    j.set("line", Fmt("%s: %s; differential %.3f (box %.3f), Hook %g (pin down %g, pin up %g).%s", isUp ? "Pin up" : "Pin down", where.c_str(),
+                      diff, e.spec.diff, h, hd, hu, d.noThumb ? " No thumb hole." : ""));
     return j.Dump();
 }
 
@@ -686,15 +698,44 @@ bool BFBallDrillRender(int side, uint8_t *out, int w, int h) {
     if (!sCbDrillId || !out || w <= 0 || h <= 0 || sCbDrillBase.w != 512) return false;
     float fwd[3], up[3];
     BPDrillView(side, fwd, up);
-    BPDrillRender(sCbDrillBase.px.data(), 512, &sCbDrillD, sCbDrillD.layout, fwd, up, BFBallDrillRadius(w, h), out, w, h);
+    BPDrillRender(sCbDrillBase.px.data(), 512, &sCbDrillD, sCbDrillD, fwd, up, BFBallDrillRadius(w, h), out, w, h);
     return true;
 }
 float BFBallDrillRadius(int w, int h) { return std::min(w, h) * 0.46f; }   // the ball's radius in a picture that size
 
-// A drag on a picture (dx right, dy down, pixels; R: BFBallDrillRadius): the design goes with the finger.
+// A drag on a picture (dx right, dy down, pixels; R: BFBallDrillRadius): the design goes with the finger, or the pin
+// (BFBallDrillMovePin).
 void BFBallDrillDrag(int side, float dx, float dy, float R) {
     std::lock_guard<std::mutex> dg(sCbDrillMx);
-    if (sCbDrillId) BPDrillDrag(sCbDrillD, side, dx, dy, R);
+    if (!sCbDrillId) return;
+    if (sCbDrillMovePin) BPDrillDragPin(sCbDrillD, side, dx, dy, R);
+    else BPDrillDrag(sCbDrillD, side, dx, dy, R);
+}
+
+// What drags move: the pin (true) or the design. JSON state (the line names where the pin is).
+Str BFBallDrillMovePin(bool pin) {
+    std::lock_guard<std::mutex> g(sCbMx);
+    std::lock_guard<std::mutex> dg(sCbDrillMx);
+    sCbDrillMovePin = pin;
+    CbEntry *e = sCbDrillId ? CbFindLocked(sCbDrillId) : nullptr;
+    return e ? CbDrillStateLocked(*e, sCbDrillD) : "{\"ok\": false, \"error\": \"no ball open\"}";
+}
+
+// No thumb hole (two-handed) or the game's. JSON state.
+Str BFBallDrillThumb(bool none) {
+    std::lock_guard<std::mutex> g(sCbMx);
+    std::lock_guard<std::mutex> dg(sCbDrillMx);
+    sCbDrillD.noThumb = none;
+    CbEntry *e = sCbDrillId ? CbFindLocked(sCbDrillId) : nullptr;
+    return e ? CbDrillStateLocked(*e, sCbDrillD) : "{\"ok\": false, \"error\": \"no ball open\"}";
+}
+
+// The state as it is (after drags: the line follows the pin). JSON state.
+Str BFBallDrillState() {
+    std::lock_guard<std::mutex> g(sCbMx);
+    std::lock_guard<std::mutex> dg(sCbDrillMx);
+    CbEntry *e = sCbDrillId ? CbFindLocked(sCbDrillId) : nullptr;
+    return e ? CbDrillStateLocked(*e, sCbDrillD) : "{\"ok\": false, \"error\": \"no ball open\"}";
 }
 
 // The design turned round the pin (degrees).
@@ -703,25 +744,26 @@ void BFBallDrillTwist(float degrees) {
     if (sCbDrillId) BPDrillTwist(sCbDrillD, degrees);
 }
 
-// Pin down (0) or pin up (1): where the pin is drawn, and the numbers. JSON state.
+// The pin put at pin down's spot (0: the game's own) or pin up's (1). JSON state.
 Str BFBallDrillLayout(int layout) {
     std::lock_guard<std::mutex> g(sCbMx);
     std::lock_guard<std::mutex> dg(sCbDrillMx);
     CbEntry *e = sCbDrillId ? CbFindLocked(sCbDrillId) : nullptr;
     if (!e) return "{\"ok\": false, \"error\": \"no ball open\"}";
-    sCbDrillD.layout = layout == BP_PIN_UP ? BP_PIN_UP : BP_PIN_DOWN;
+    BPDrillPinPreset(sCbDrillD, layout == BP_PIN_UP ? BP_PIN_UP : BP_PIN_DOWN);
     return CbDrillStateLocked(*e, sCbDrillD);
 }
 
-// Back to where every ball starts (the logo just above the finger holes), the layout kept. JSON state.
+// The design back to where every ball starts (the logo just above the finger holes), the pin and thumb kept. JSON state.
 Str BFBallDrillReset() {
     std::lock_guard<std::mutex> g(sCbMx);
     std::lock_guard<std::mutex> dg(sCbDrillMx);
     CbEntry *e = sCbDrillId ? CbFindLocked(sCbDrillId) : nullptr;
     if (!e) return "{\"ok\": false, \"error\": \"no ball open\"}";
-    int layout = sCbDrillD.layout;
+    BPBallDrill kept = sCbDrillD;
     BPDrillDefault(sCbDrillD);
-    sCbDrillD.layout = layout;
+    for (int i = 0; i < 3; i++) sCbDrillD.pin[i] = kept.pin[i];
+    sCbDrillD.noThumb = kept.noThumb;
     return CbDrillStateLocked(*e, sCbDrillD);
 }
 
@@ -733,7 +775,7 @@ Str BFBallDrillSave() {
     Json j = Json::Obj();
     CbEntry *e = sCbDrillId ? CbFindLocked(sCbDrillId) : nullptr;
     if (!e || sCbDrillBase.w != 512) { j.set("ok", Json::Bool_(false)); j.set("error", "no ball open"); return j.Dump(); }
-    bool layoutChanged = e->drill.layout != sCbDrillD.layout;
+    bool gripChanged = BPV3Dot(e->drill.pin, sCbDrillD.pin) < 0.99999f || e->drill.noThumb != sCbDrillD.noThumb;
     e->drill = sCbDrillD;
     e->drill.set = true;
     if (!CbSaveSheetLocked(e->id, BPDrillSheet(sCbDrillBase, e->drill), "sheet")) {
@@ -742,9 +784,10 @@ Str BFBallDrillSave() {
     e->game = CbGameOf(*e);
     CbWriteLocked();
     sCbLookVersion++;
-    if (layoutChanged) sCbVersion++;
+    if (gripChanged) sCbVersion++;   // the game takes it out and puts it back: its numbers, its pin and thumb
     sCbDrillSaves++;
-    BFLog("custom ball %d drilled: pin %s, its logo toward (%.2f, %.2f, %.2f), Hook %g", e->id, e->drill.layout == BP_PIN_UP ? "up" : "down",
+    BFLog("custom ball %d drilled: pin %s (%.1f deg past the fingers)%s, its logo toward (%.2f, %.2f, %.2f), Hook %g", e->id,
+          BPDrillLayout(e->drill) == BP_PIN_UP ? "up" : "down", BPDrillPinPast(e->drill.pin), e->drill.noThumb ? ", no thumb hole" : "",
           e->drill.front[0], e->drill.front[1], e->drill.front[2], e->game.hook);
     j.set("ok", Json::Bool_(true));
     j.set("line", CbSummary(e->spec, e->game)["line"].str());
@@ -769,7 +812,8 @@ struct CbLive {                // the ball in use, in the game
     Ref tex, icon;             // its sheet and its arsenal picture as Texture2Ds
     int addedAt = 0;           // the frame it went in (the rack check comes a moment later)
     bool rackChecked = false, onRack = false, cached = false;
-    bool pinUp = false;        // drilled pin up: the game's pin drawn above the fingers on its renderers (CbPinTick)
+    float pin[3] = { 0, 0, 1 };   // its drill's pin (the game's own spot unless moved) and no thumb hole: on its renderers (CbGripTick)
+    bool pinMoved = false, noThumb = false;
 };
 static CbLive sCbLive;         // id 0: none
 static int sCbLiveVersion = 0, sCbLiveLook = 0;
@@ -1196,7 +1240,7 @@ static void CbCoreTick(bool practice) {
 }
 
 static void CbProbeTick();   // (below: what the game draws the ball in use with)
-static void CbPinTick();     // (below: pin up's pin on our ball's renderers)
+static void CbGripTick();    // (below: our drill's pin and thumb hole on our ball's renderers)
 
 // The game rebuilds its store (ItemHolder.SetShopItems: a new list from its server, as when it reconnects coming back
 // from the background) and can rebuild its inventory: ours is in neither then, and the physics finds no store entry
@@ -1299,12 +1343,19 @@ static void CustomBallsTick() {
             CbReadLocked();
             if (CbEntry *e = CbFindLocked(sCbActive)) {
                 Str m = CbInGameLocked(e->spec);
-                if (m.empty()) { l.id = e->id; l.spec = BPBallLayoutSpec(e->spec, e->drill.layout); l.game = e->game; l.rel = e->rel; l.pinUp = e->drill.layout == BP_PIN_UP; }
+                if (m.empty()) {
+                    l.id = e->id; l.spec = BPBallLayoutSpec(e->spec, e->drill.pin); l.game = e->game; l.rel = e->rel;
+                    for (int q = 0; q < 3; q++) l.pin[q] = e->drill.pin[q];
+                    l.pinMoved = e->drill.pin[2] < 0.99999f;   // (the game's own spot is (0, 0, 1))
+                    l.noThumb = e->drill.noThumb;
+                }
                 else refused = CbInGameText(e->spec, m);
             }
         }
         sCbLive.shop.set(nullptr); sCbLive.item.set(nullptr); sCbLive.tex.set(nullptr); sCbLive.icon.set(nullptr);
-        sCbLive.id = l.id; sCbLive.spec = l.spec; sCbLive.game = l.game; sCbLive.rel = l.rel; sCbLive.pinUp = l.pinUp;
+        sCbLive.id = l.id; sCbLive.spec = l.spec; sCbLive.game = l.game; sCbLive.rel = l.rel;
+        for (int q = 0; q < 3; q++) sCbLive.pin[q] = l.pin[q];
+        sCbLive.pinMoved = l.pinMoved; sCbLive.noThumb = l.noThumb;
         sCbLive.rackChecked = sCbLive.onRack = sCbLive.cached = false;
         sCbLiveVersion = ver;
         sCbLiveLook = look;
@@ -1327,7 +1378,7 @@ static void CustomBallsTick() {
     }
     if (!practice || !sCbLive.id) {
         if (sCbPresent) { CbRemoveAll(false); sCbPresent = false; }
-        CbPinTick();   // (puts a turned pin back)
+        CbGripTick();   // (puts the game's pin and thumb hole back)
         return;
     }
     if (!sCbPresent && (sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER) && sFrame % 30 == 0) {
@@ -1369,7 +1420,7 @@ static void CustomBallsTick() {
     }
     if (item && sFrame % 60 == 0) CbKeepRelease(sCbLive);
     CbProbeTick();
-    CbPinTick();
+    CbGripTick();
 }
 
 // What the game draws the ball in use with (Copy debug info, every 5 s in Practice): the sheet's alpha as the game
@@ -1428,56 +1479,165 @@ static void CbProbeTick() {
     sCbProbe = line;
 }
 
-// Pin up (BallDrill.h): the game draws its pin (ball_pin1 / ball_pin2, VERIFIED_NOTES: the 3D ball's grip) just below
-// the finger holes on every ball. For our ball drilled pin up it's turned above them (about the ball mesh's x axis,
-// pin down's (0, 0, 1) to BPGripPin's pin up) on the renderers showing it: in your hand and on the rack. The game
-// reuses the hand's renderer for every ball, so there it's put back when another ball is shown; checked twice a second
-// (AGENTS.md: the game replaces its own things).
-static std::map<void *, Quat> sCbPinOwn;   // each pin transform turned: its own rotation
-static int sCbPinSets = 0, sCbPinBacks = 0;
-static void CbPinShow(void *go, bool up) {
-    static const MethodInfo *inKids = nullptr;
-    if (!inKids && N.GameObject) inKids = FindMethod(N.GameObject, "GetComponentsInChildren", 2, nullptr, nullptr);
+// Our ball's drill on the game's grip (BallDrill.h; VERIFIED_NOTES: the 3D ball's grip). The game draws its pin
+// (ball_pin1 / ball_pin2) at (0, 0, 1), just below the finger holes, and the thumb hole (its insert ring,
+// ball_holes_thumbs_one; its bottom in ball_holes and its wall in cut_holes, which hold the fingers' too) the same on
+// every ball. On the renderers showing our ball (in your hand, our rack slot): the pin turned to where the drill has it
+// (about the ball mesh's centre, from (0, 0, 1)); with no thumb hole, the ring off and those two meshes swapped for
+// copies whose thumb triangles are folded to nothing (cut once, kept). The game reuses the hand's renderer for every
+// ball, so there all of it is put back when another ball is shown; checked twice a second (AGENTS.md: the game
+// replaces its own things).
+struct CbGripOwn { Quat rot; bool turned = false; float to[3] = { 0, 0, 1 }; };
+static std::map<void *, CbGripOwn> sCbPinOwn;     // each pin transform turned: its own rotation, and where it's turned to
+static std::map<void *, Ref> sCbMeshOwn;          // each mesh filter swapped: its own mesh
+static std::map<void *, Ref> sCbThumbless;        // the game's hole mesh -> our copy without the thumb hole
+static std::set<void *> sCbThumbCant;             // hole meshes we couldn't cut (not readable): not copied again
+static std::vector<Ref> sCbThumbOff;              // the thumb rings turned off
+static int sCbPinSets = 0, sCbPinBacks = 0, sCbThumbCuts = 0, sCbThumbSwaps = 0, sCbThumbBacks = 0;
+
+// A copy of a hole mesh without the thumb hole's triangles (folded to a point: they draw nothing): those with a
+// corner towards the thumb (y over 0.6 of its distance from the centre; the fingers and the pin are below 0.1).
+static void *CbThumblessMesh(void *mesh) {
+    auto it = sCbThumbless.find(mesh);
+    if (it != sCbThumbless.end()) { void *c = it->second.get(); if (c) return c; }
+    static const MethodInfo *inst = nullptr, *verts = nullptr, *tris = nullptr, *setTris = nullptr;
+    static Il2CppClass *meshK = nullptr;
+    if (!meshK) {
+        meshK = FindClass("UnityEngine", "Mesh");
+        inst = XM(X.Object, "Instantiate", 1, "UnityEngine.Object");
+        if (meshK) {
+            verts = FindMethod(meshK, "get_vertices", 0, nullptr, nullptr);
+            tris = FindMethod(meshK, "get_triangles", 0, nullptr, nullptr);
+            setTris = FindMethod(meshK, "set_triangles", 1, nullptr, nullptr);
+        }
+    }
+    if (!Alive(mesh) || !inst || !verts || !tris || !setTris || sCbThumbCant.count(mesh)) return nullptr;
+    sCbThumbCant.insert(mesh);   // (until the copy below is done: a failure isn't copied again every half second)
+    bool ok = false;
+    void *a[] = { mesh };
+    void *copy = Invoke(inst, nullptr, a, &ok);
+    if (!ok || !Alive(copy)) return nullptr;
+    Il2CppArray *v = (Il2CppArray *)Invoke(verts, copy, nullptr, &ok);
+    Il2CppArray *t = ok ? (Il2CppArray *)Invoke(tris, copy, nullptr, &ok) : nullptr;
+    if (!ok || !v || !t) return nullptr;
+    const float *vp = (const float *)Data(v);
+    int *tp = (int *)Data(t);
+    size_t nv = Len(v), nt = Len(t) / 3, cut = 0;
+    auto thumb = [&](int i) {
+        if (i < 0 || (size_t)i >= nv) return false;
+        const float *q = vp + 3 * (size_t)i;
+        float r = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+        return r > 1e-6f && q[1] / r > 0.6f;
+    };
+    for (size_t k = 0; k < nt; k++)
+        if (thumb(tp[3 * k]) || thumb(tp[3 * k + 1]) || thumb(tp[3 * k + 2])) { tp[3 * k + 1] = tp[3 * k + 2] = tp[3 * k]; cut++; }
+    if (!cut) {   // (a mesh the game didn't keep readable gives nothing: the thumb hole stays)
+        BFLog("custom balls: no thumb hole: %s gave %zu vertices, %zu triangles, none the thumb's", NameOf(mesh).c_str(), nv, nt);
+        return nullptr;
+    }
+    void *ta[] = { t };
+    Invoke(setTris, copy, ta, &ok);
+    if (!ok) return nullptr;
+    sCbThumbCant.erase(mesh);
+    sCbThumbless[mesh].set(copy);
+    sCbThumbCuts++;
+    BFLog("custom balls: no thumb hole: %s copied, %zu of %zu triangles folded", NameOf(mesh).c_str(), cut, nt);
+    return copy;
+}
+
+// Our drill on one ball's renderers (ours: the drill's pin and thumb), or the game's own back (not ours).
+static void CbGripShow(void *go, bool ours) {
+    static const MethodInfo *inKids = nullptr, *mfGet = nullptr, *mfSet = nullptr, *enabled = nullptr, *getComp = nullptr;
+    static Il2CppObject *tMeshFilter = nullptr;
+    if (!inKids && N.GameObject) {
+        inKids = FindMethod(N.GameObject, "GetComponentsInChildren", 2, nullptr, nullptr);
+        Il2CppClass *mf = FindClass("UnityEngine", "MeshFilter");
+        if (mf) {
+            tMeshFilter = TypeOf(mf);
+            mfGet = FindMethod(mf, "get_sharedMesh", 0, nullptr, nullptr);
+            mfSet = FindMethod(mf, "set_sharedMesh", 1, nullptr, nullptr);
+        }
+        if (N.Renderer) enabled = FindMethod(N.Renderer, "set_enabled", 1, nullptr, nullptr);
+        getComp = N.GetComponent;
+    }
     if (!Alive(go) || !inKids || !N.Comp_getTransform || !N.Tr_getLocalRot || !N.Tr_setLocalRot) return;
     bool ok = false, incl = true;
     void *a[] = { N.tRenderer, &incl };
     Il2CppArray *rs = (Il2CppArray *)Invoke(inKids, go, a, &ok);
-    float pu[3];
-    BPGripPin(BP_PIN_UP, pu);
-    float ang = atan2f(-pu[1], pu[2]);   // Rx(ang) takes (0, 0, 1) to (0, -sin, cos): the same in Unity's frame (x only flips)
-    const Quat turn = { sinf(ang * 0.5f), 0, 0, cosf(ang * 0.5f) };
+    const bool movePin = ours && sCbLive.pinMoved, noThumb = ours && sCbLive.noThumb;
     for (size_t i = 0; rs && i < Len(rs) && i < 24; i++) {
         void *r = ((void **)Data(rs))[i];
         Str n = r ? NameOf(r) : Str();
-        if (n != "ball_pin1" && n != "ball_pin2") continue;
-        void *tr = Invoke(N.Comp_getTransform, r, nullptr, &ok);
-        if (!ok || !tr) continue;
-        auto it = sCbPinOwn.find(tr);
-        if (up) {
-            if (it != sCbPinOwn.end()) continue;   // turned already
-            Il2CppObject *b = Invoke(N.Tr_getLocalRot, tr, nullptr, &ok);
-            if (!ok || !b) continue;
-            Quat own = *(Quat *)Unbox(b), q = QMul(own, turn);
-            void *qa[] = { &q };
-            Invoke(N.Tr_setLocalRot, tr, qa, &ok);
-            if (ok) { sCbPinOwn[tr] = own; sCbPinSets++; }
-        } else if (it != sCbPinOwn.end()) {
-            Quat q = it->second;
-            void *qa[] = { &q };
-            Invoke(N.Tr_setLocalRot, tr, qa, &ok);
-            sCbPinOwn.erase(it);
-            sCbPinBacks++;
+        if (n == "ball_pin1" || n == "ball_pin2") {
+            void *tr = Invoke(N.Comp_getTransform, r, nullptr, &ok);
+            if (!ok || !tr) continue;
+            auto it = sCbPinOwn.find(tr);
+            if (movePin) {
+                if (it != sCbPinOwn.end() && BPV3Dot(it->second.to, sCbLive.pin) > 0.99999f) continue;   // there already
+                CbGripOwn own;
+                if (it != sCbPinOwn.end()) own = it->second;
+                else {
+                    Il2CppObject *b = Invoke(N.Tr_getLocalRot, tr, nullptr, &ok);
+                    if (!ok || !b) continue;
+                    own.rot = *(Quat *)Unbox(b);
+                }
+                // from (0, 0, 1) to the pin, in Unity's frame (the OBJ frame with x flipped): about (0, 0, 1) x pin
+                float p[3] = { -sCbLive.pin[0], sCbLive.pin[1], sCbLive.pin[2] };
+                float ax[3] = { -p[1], p[0], 0 }, s2 = sqrtf(ax[0] * ax[0] + ax[1] * ax[1]);
+                float ang = acosf(std::max(-1.f, std::min(1.f, p[2])));
+                Quat q = { 0, 0, 0, 1 };
+                if (s2 > 1e-6f) { float sh = sinf(ang * 0.5f) / s2; q = { ax[0] * sh, ax[1] * sh, 0, cosf(ang * 0.5f) }; }
+                Quat set = QMul(own.rot, q);
+                void *qa[] = { &set };
+                Invoke(N.Tr_setLocalRot, tr, qa, &ok);
+                if (ok) { own.turned = true; for (int k = 0; k < 3; k++) own.to[k] = sCbLive.pin[k]; sCbPinOwn[tr] = own; sCbPinSets++; }
+            } else if (it != sCbPinOwn.end()) {
+                Quat q = it->second.rot;
+                void *qa[] = { &q };
+                Invoke(N.Tr_setLocalRot, tr, qa, &ok);
+                sCbPinOwn.erase(it);
+                sCbPinBacks++;
+            }
+        } else if (n == "ball_holes_thumbs_one" && enabled) {   // (on again only if we turned it off)
+            size_t at = sCbThumbOff.size();
+            for (size_t k = 0; k < sCbThumbOff.size(); k++) if (sCbThumbOff[k].get() == r) at = k;
+            if (noThumb == (at < sCbThumbOff.size())) continue;   // as it should be already
+            bool on = !noThumb;
+            void *ea[] = { &on };
+            Invoke(enabled, r, ea, &ok);
+            if (!on) { Ref k; k.set(r); sCbThumbOff.push_back(k); }
+            else { sCbThumbOff[at].set(nullptr); sCbThumbOff.erase(sCbThumbOff.begin() + at); }
+        } else if ((n == "ball_holes" || n == "cut_holes") && getComp && mfGet && mfSet && tMeshFilter && N.GetGameObject) {
+            void *rgo = Invoke(N.GetGameObject, r, nullptr, &ok);
+            void *ga[] = { tMeshFilter };
+            void *mf = ok && rgo ? Invoke(getComp, rgo, ga, &ok) : nullptr;
+            if (!ok || !Alive(mf)) continue;
+            void *cur = Invoke(mfGet, mf, nullptr, &ok);
+            auto own = sCbMeshOwn.find(mf);
+            if (noThumb) {
+                if (own != sCbMeshOwn.end() && own->second.get() && cur != own->second.get()) continue;   // ours on it already
+                void *copy = CbThumblessMesh(cur);
+                if (!copy) continue;
+                void *sa[] = { copy };
+                Invoke(mfSet, mf, sa, &ok);
+                if (ok) { sCbMeshOwn[mf].set(cur); sCbThumbSwaps++; }
+            } else if (own != sCbMeshOwn.end()) {
+                void *back = own->second.get();
+                if (back) { void *sa[] = { back }; Invoke(mfSet, mf, sa, &ok); sCbThumbBacks++; }
+                own->second.set(nullptr);
+                sCbMeshOwn.erase(own);
+            }
         }
     }
 }
-static void CbPinTick() {
+static void CbGripTick() {
     if (sFrame % 30 != 7) return;
-    if (sCbPinOwn.empty() && !(sCbPresent && sCbLive.pinUp)) return;   // nothing turned, nothing to turn
-    bool ours = sCbPresent && sCbLive.pinUp;
+    bool ours = sCbPresent && (sCbLive.pinMoved || sCbLive.noThumb);
+    if (sCbPinOwn.empty() && sCbMeshOwn.empty() && sCbThumbOff.empty() && !ours) return;   // nothing changed, nothing to change
     void *see = RgBallGo();
     void *cur = ReadStaticObj(N.inv_currentBall, N.InvHelper, "_currentBall");
     bool inHand = cur && N.item_itemId >= 0 && At<int>(cur, N.item_itemId) == CB_SHOP_BASE + sCbLive.id;
-    if (see) CbPinShow(see, ours && inHand);
+    if (see) CbGripShow(see, ours && inHand);
     void *invd = ReadStaticObj(N.invd_instance, N.InventaryData, "_instance"), *item = sCbLive.item.get();
     int ro = invd ? CbOff(invd, "_ballRenderersOnReturner") : -1;
     void *dict = ro >= 0 ? At<void *>(invd, ro) : nullptr;
@@ -1487,20 +1647,34 @@ static void CbPinTick() {
         const unsigned char *e = (const unsigned char *)Data(ents) + 24 * i;   // Entry<int, GameObject>
         int key = *(const int *)(e + 8);
         if (*(const int *)e < 0 || (key != At<int>(item, N.item_baseId) && key != At<int>(item, N.item_itemId))) continue;
-        CbPinShow(*(void *const *)(e + 16), ours);
+        CbGripShow(*(void *const *)(e + 16), ours);
         break;
     }
-    if (!ours && sFrame % 600 == 7) sCbPinOwn.clear();   // (left Practice: the rack's renderers are the game's again)
+    if (!ours) {   // the thumb rings turned off, back on wherever they are
+        static const MethodInfo *enabled = N.Renderer ? FindMethod(N.Renderer, "set_enabled", 1, nullptr, nullptr) : nullptr;
+        bool on = true, ok = false;
+        for (Ref &k : sCbThumbOff) {
+            if (void *r = k.get()) { void *ea[] = { &on }; if (enabled) Invoke(enabled, r, ea, &ok); }
+            k.set(nullptr);
+        }
+        sCbThumbOff.clear();
+    }
+    if (!ours && sFrame % 600 == 7) {   // (left Practice: the rack's renderers are the game's again)
+        sCbPinOwn.clear();
+        for (auto &m : sCbMeshOwn) m.second.set(nullptr);
+        sCbMeshOwn.clear();
+    }
 }
 
 // Copy debug info's line.
 static Str CustomBallsLine() {
     return Fmt("1.8.2 custom balls: in use %d (%s) %s, rack %s | added %d, taken out %d, left over %d, rack full %d, fails %d%s%s | "
                "put back after the game rebuilt its store %d, its inventory %d | in-game balls refused %d, store names %d, shine fixes %d | look: %s | "
-               "skin cache sets %d | drill: %s, saves %d, older balls given the default %d, pin up turned %d / back %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
+               "skin cache sets %d | drill: %s, saves %d, older balls given the default %d, pin turned %d / back %d, thumb copies %d, swapped %d / back %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
                sCbLive.id, sCbLive.id ? sCbLive.spec.name.c_str() : "-", sCbPresent ? "in the arsenal" : "not in the arsenal",
                !sCbLive.rackChecked ? "not checked" : sCbLive.onRack ? "on it" : "full", sCbAdds, sCbRemovals, sCbLeftovers, sCbRackFulls,
-               sCbFails, sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbStorePutBacks, sCbItemPutBacks, sCbRefused, (int)sCbStoreLive.size(), sCbShineFixes, sCbProbe.empty() ? "-" : sCbProbe.c_str(), sCbCacheSets, sCbLive.pinUp ? "pin up" : "pin down",
-               sCbDrillSaves, sCbDrillFixes, sCbPinSets, sCbPinBacks, gBF.realCore ? "on" : "off",
+               sCbFails, sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbStorePutBacks, sCbItemPutBacks, sCbRefused, (int)sCbStoreLive.size(), sCbShineFixes, sCbProbe.empty() ? "-" : sCbProbe.c_str(), sCbCacheSets,
+               Fmt("pin %.1f deg past the fingers%s", BPDrillPinPast(sCbLive.pin), sCbLive.noThumb ? ", no thumb hole" : "").c_str(),
+               sCbDrillSaves, sCbDrillFixes, sCbPinSets, sCbPinBacks, sCbThumbCuts, sCbThumbSwaps, sCbThumbBacks, gBF.realCore ? "on" : "off",
                sCbCoreLine.c_str(), (int)sCbCoreOrig.size(), sCbCoreWrites, sCbTensorSets);
 }

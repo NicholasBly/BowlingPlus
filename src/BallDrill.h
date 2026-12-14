@@ -16,12 +16,15 @@
 
 enum { BP_PIN_DOWN = 0, BP_PIN_UP = 1 };
 
-// Where a ball's design sits: its photo's front and up on the ball (OBJ frame, unit, at right angles), and its layout.
-// Not set: a ball saved before drilling (it gets BPDrillDefault once); the canonical turn is the photo's own.
+// Where a ball's design sits: its photo's front and up on the ball (OBJ frame, unit, at right angles); where the pin is
+// (the game's own spot, (0, 0, 1), pin down; anywhere the player drags it); and no thumb hole (two-handed bowlers
+// don't drill one). Not set: a ball saved before drilling (it gets BPDrillDefault once); the canonical turn is the
+// photo's own.
 struct BPBallDrill {
     bool set = false;
     float front[3] = { 0, 0, -1 }, up[3] = { 0, 1, 0 };
-    int layout = BP_PIN_DOWN;
+    float pin[3] = { 0, 0, 1 };
+    bool noThumb = false;
 };
 
 inline void BPV3Norm(float v[3]) {
@@ -34,7 +37,7 @@ inline void BPV3Cross(const float a[3], const float b[3], float o[3]) {
 inline float BPV3Dot(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 
 // The grip as the game draws it (the meshes' parts, measured): the two finger holes, their middle, the thumb hole, and
-// the pin for a layout. Angular radii for drawing them: fingers 5.5 degrees, thumb 8, pin 2.5.
+// the pin for a layout. Angular radii for drawing them: fingers 5.5 degrees, thumb 8, pin 2.8.
 inline void BPGripFinger(int i, float o[3]) { o[0] = i ? -0.19f : 0.19f; o[1] = -0.19f; o[2] = 0.963f; BPV3Norm(o); }
 inline void BPGripFingersMid(float o[3]) { o[0] = 0; o[1] = -0.19f; o[2] = 0.982f; BPV3Norm(o); }
 inline void BPGripThumb(float o[3]) { o[0] = 0.03f; o[1] = 0.906f; o[2] = 0.423f; BPV3Norm(o); }
@@ -54,8 +57,24 @@ inline void BPDrillDefault(BPBallDrill &d) {
     d.set = true;
     d.front[0] = 0; d.front[1] = -sinf(a); d.front[2] = cosf(a);
     d.up[0] = 0; d.up[1] = -cosf(a); d.up[2] = -sinf(a);
-    d.layout = BP_PIN_DOWN;
+    BPGripPin(BP_PIN_DOWN, d.pin);
 }
+
+// The pin put at a layout's spot (pin down: the game's own; pin up: past the fingers).
+inline void BPDrillPinPreset(BPBallDrill &d, int layout) { BPGripPin(layout, d.pin); }
+
+// How far the pin is past the finger holes' middle, away from the thumb (degrees; the game's spot about -11, pin up's
+// +13): its distance from the thumb hole beyond the fingers'.
+inline float BPDrillPinPast(const float pin[3]) {
+    float m[3], t[3];
+    BPGripFingersMid(m);
+    BPGripThumb(t);
+    auto ang = [](const float *a, const float *b) { return acosf(std::max(-1.f, std::min(1.f, BPV3Dot(a, b)))) * 57.29578f; };
+    return ang(pin, t) - ang(m, t);
+}
+
+// A drill's layout, for its name: pin up once the pin is past the fingers' middle, pin down otherwise.
+inline int BPDrillLayout(const BPBallDrill &d) { return BPDrillPinPast(d.pin) > 0 ? BP_PIN_UP : BP_PIN_DOWN; }
 
 // A ball direction (OBJ frame) to the direction on the base sheet (the photo's own turn) that shows there.
 inline void BPDrillToBase(const BPBallDrill &d, const float dir[3], float o[3]) {
@@ -112,9 +131,25 @@ inline void BPDrillDrag(BPBallDrill &d, int side, float dx, float dy, float R) {
 
 // A twist (degrees): the design turned round the pin.
 inline void BPDrillTwist(BPBallDrill &d, float degrees) {
-    float p[3];
-    BPGripPin(d.layout, p);
+    float p[3] = { d.pin[0], d.pin[1], d.pin[2] };
     BPDrillTurn(d, p, degrees * 0.0174533f);
+}
+
+// A drag on a view moving the pin instead of the design: it goes with the finger, the design stays.
+inline void BPDrillDragPin(BPBallDrill &d, int side, float dx, float dy, float R) {
+    if (R <= 0) return;
+    float fwd[3], up[3], ra[3];
+    BPDrillView(side, fwd, up);
+    BPV3Cross(up, fwd, ra);
+    BPBallDrill p;   // the pin turned as a design's front would be
+    for (int i = 0; i < 3; i++) p.front[i] = d.pin[i];
+    float any[3] = { 1, 0, 0 };
+    if (fabsf(BPV3Dot(any, d.pin)) > 0.9f) { any[0] = 0; any[1] = 1; }
+    BPV3Cross(d.pin, any, p.up);
+    BPV3Norm(p.up);
+    if (dx != 0) BPDrillTurn(p, up, dx / R);
+    if (dy != 0) BPDrillTurn(p, ra, dy / R);
+    for (int i = 0; i < 3; i++) d.pin[i] = p.front[i];
 }
 
 // The sheet's colour (RGBA, blended) in a ball direction: its right half, as the game shows a ball.
@@ -141,19 +176,20 @@ inline BPImage BPDrillSheet(const BPImage &base, const BPBallDrill &d) {
     return sheet;
 }
 
-// What the grip draws over a ball direction: the holes dark with a lighter rim, the pin red; alpha 0 elsewhere.
-inline float BPDrillGripAt(const float d[3], int layout, float rgb[3]) {
+// What the grip draws over a ball direction: the holes dark with a lighter rim (no thumb hole if the drill has none),
+// the pin red where the drill has it; alpha 0 elsewhere.
+inline float BPDrillGripAt(const float d[3], const BPBallDrill &grip, float rgb[3]) {
     auto ang = [&](const float *c) { return acosf(std::max(-1.f, std::min(1.f, BPV3Dot(d, c)))) * 57.29578f; };
     auto edge = [](float a, float r) { return std::min(1.f, std::max(0.f, (r - a) / 0.6f)); };
-    float f0[3], f1[3], t[3], p[3];
-    BPGripFinger(0, f0); BPGripFinger(1, f1); BPGripThumb(t); BPGripPin(layout, p);
-    float ap = ang(p);
+    float f0[3], f1[3], t[3];
+    BPGripFinger(0, f0); BPGripFinger(1, f1); BPGripThumb(t);
+    float ap = ang(grip.pin);
     if (ap < 3.4f) {   // red, with a dark ring so it shows on any cover (and on a red logo)
         bool ring = ap > 2.2f;
         rgb[0] = ring ? 20.f : 225.f; rgb[1] = ring ? 20.f : 38.f; rgb[2] = ring ? 24.f : 34.f;
         return edge(ap, 2.8f);
     }
-    struct H { const float *c; float r; } holes[3] = { { f0, 5.5f }, { f1, 5.5f }, { t, 8.f } };
+    struct H { const float *c; float r; } holes[3] = { { f0, 5.5f }, { f1, 5.5f }, { t, grip.noThumb ? -1.f : 8.f } };
     for (const H &h : holes) {
         float a = ang(h.c);
         if (a >= h.r + 0.6f) continue;
@@ -165,9 +201,9 @@ inline float BPDrillGripAt(const float d[3], int layout, float rgb[3]) {
 }
 
 // The drill screen's picture: the sheet (RGBA, size x size) on a lit ball seen from fwd (up: the picture's up), turned
-// by the drill when one is given (the sheet is then the base), with the game's grip and the layout's pin drawn over
-// it. out: RGBA (w x h), see-through round the ball.
-inline void BPDrillRender(const uint8_t *sheet, int size, const BPBallDrill *turn, int layout, const float fwd[3], const float up[3], float R,
+// by the drill when one is given (the sheet is then the base), with the game's grip and pin drawn over it as grip has
+// them. out: RGBA (w x h), see-through round the ball.
+inline void BPDrillRender(const uint8_t *sheet, int size, const BPBallDrill *turn, const BPBallDrill &grip, const float fwd[3], const float up[3], float R,
                           uint8_t *out, int w, int h) {
     float ra[3];
     BPV3Cross(up, fwd, ra);
@@ -184,7 +220,7 @@ inline void BPDrillRender(const uint8_t *sheet, int size, const BPBallDrill *tur
             float u, v;
             BPBallUVAt(b, u, v);
             BPSampleRaw(sheet, size, u * size, (1.f - v) * size, t);
-            float a = BPDrillGripAt(d, layout, g);
+            float a = BPDrillGripAt(d, grip, g);
             for (int q = 0; q < 3; q++) t[q] = t[q] * (1 - a) + g[q] * a;
             float lam = std::max(0.f, nx * L[0] + ny * L[1] + nz * L[2]);
             float shade = 0.45f + 0.62f * lam, spec = powf(lam, 40.f) * 0.3f;
@@ -193,22 +229,30 @@ inline void BPDrillRender(const uint8_t *sheet, int size, const BPBallDrill *tur
         }
 }
 
-// The spec the game's numbers come from for a layout: pin up raises the core's differential by Storm's model
-// (0.057 / 0.051, docs/BALL_LIBRARY.md); pin down keeps the box's (the game's own balls are drawn pin down, and the
-// import's fit matches their numbers to the box's).
-inline BPBallSpec BPBallLayoutSpec(const BPBallSpec &s, int layout) {
+// The spec the game's numbers come from with the pin there: pin up raises the core's differential by Storm's model
+// (0.057 / 0.051, docs/BALL_LIBRARY.md); the game's own spot (pin down, where it draws every ball, whose numbers the
+// import's fit matches to the box's) and anywhere nearer the thumb keep the box's; between them it rises evenly with
+// how far past the fingers the pin is.
+inline BPBallSpec BPBallLayoutSpec(const BPBallSpec &s, const float pin[3]) {
+    float p0[3], p1[3];
+    BPGripPin(BP_PIN_DOWN, p0);
+    BPGripPin(BP_PIN_UP, p1);
+    float s0 = BPDrillPinPast(p0), s1 = BPDrillPinPast(p1), k = std::min(1.f, std::max(0.f, (BPDrillPinPast(pin) - s0) / (s1 - s0)));
     BPBallSpec o = s;
-    if (layout == BP_PIN_UP) o.diff = s.diff * (0.057f / 0.051f);
+    o.diff = s.diff * (1.f + k * (0.057f / 0.051f - 1.f));
     return o;
 }
 
-// Kept with each ball in balls.json: {"front": [x, y, z], "up": [...], "layout": "down" | "up"}.
+// Kept with each ball in balls.json: {"front": [x, y, z], "up": [...], "pin": [...], "layout": "down" | "up" (its
+// name), "noThumb": true (only when so)}. A drill saved before the pin could move has only "layout".
 inline Json BPDrillJson(const BPBallDrill &d) {
-    Json j = Json::Obj(), f = Json::Arr(), u = Json::Arr();
-    for (int i = 0; i < 3; i++) { f.push(Json::Num_(d.front[i])); u.push(Json::Num_(d.up[i])); }
+    Json j = Json::Obj(), f = Json::Arr(), u = Json::Arr(), p = Json::Arr();
+    for (int i = 0; i < 3; i++) { f.push(Json::Num_(d.front[i])); u.push(Json::Num_(d.up[i])); p.push(Json::Num_(d.pin[i])); }
     j.set("front", f);
     j.set("up", u);
-    j.set("layout", d.layout == BP_PIN_UP ? "up" : "down");
+    j.set("pin", p);
+    j.set("layout", BPDrillLayout(d) == BP_PIN_UP ? "up" : "down");
+    if (d.noThumb) j.set("noThumb", Json::Bool_(true));
     return j;
 }
 inline BPBallDrill BPDrillFrom(const Json &j) {
@@ -219,7 +263,11 @@ inline BPBallDrill BPDrillFrom(const Json &j) {
     float fd = BPV3Dot(d.up, d.front);
     for (int i = 0; i < 3; i++) d.up[i] -= fd * d.front[i];
     BPV3Norm(d.up);
-    d.layout = j["layout"].str() == "up" ? BP_PIN_UP : BP_PIN_DOWN;
+    if (j["pin"].items().size() == 3) {
+        for (int i = 0; i < 3; i++) d.pin[i] = j["pin"].items()[i].f();
+        BPV3Norm(d.pin);
+    } else BPGripPin(j["layout"].str() == "up" ? BP_PIN_UP : BP_PIN_DOWN, d.pin);
+    d.noThumb = j["noThumb"].truthy();
     d.set = true;
     return d;
 }

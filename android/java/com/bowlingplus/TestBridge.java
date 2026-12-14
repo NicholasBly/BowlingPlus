@@ -10,7 +10,7 @@ import android.util.Log;
 
 // The emulator trial's way in (.github/workflows/emulator.yml, tools/emu/run.sh): on an Android emulator only, a
 // broadcast from adb runs one of BowlingPlus's own commands (N.call: "debug" for Copy debug info, "log", "set" with
-// "key=value"; "menu" opens the menu, on tab <arg>, and "menu close" closes it; "press" presses a BowlingPlus button by its text) and prints the answer to logcat (tag BowlingPlusTest, between ===== BPTEST <cmd> <id> BEGIN/END lines;
+// "key=value"; "menu" opens the menu, on tab <arg>, and "menu close" closes it; "press" presses a BowlingPlus button by its text; "show" scrolls the menu to a text) and prints the answer to logcat (tag BowlingPlusTest, between ===== BPTEST <cmd> <id> BEGIN/END lines;
 // the id is the broadcast's "id" extra, so the trial finds its own answer in a busy log).
 //   adb shell am broadcast -a com.bowlingplus.TEST -p <game package> --es cmd debug
 //   adb shell am broadcast -a com.bowlingplus.TEST -p <game package> --es cmd set --es arg keepBoard=1
@@ -50,6 +50,27 @@ final class TestBridge {
                             if (v != null) { v.performClick(); out = "pressed: " + ((android.widget.TextView) v).getText(); }
                         } catch (Throwable t) { out = "failed: " + t; }
                         print("press " + (id == null ? "-" : id), out);
+                    });
+                    return;
+                }
+                if (cmd.equals("show")) {                // scrolls BowlingPlus's menu or panel to the first view on screen whose text has <arg>
+                    BP.UI.post(() -> {
+                        String out = "not on screen: " + arg;
+                        try {
+                            android.view.View v = findAnyText(UiKit.content(BP.activity), arg == null ? "" : arg);
+                            if (v != null) {
+                                android.graphics.Rect r = new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight());
+                                v.requestRectangleOnScreen(r, true);
+                                android.view.ViewParent p = v.getParent();
+                                int y = v.getTop();
+                                for (android.view.View cur = v; p instanceof android.view.View; cur = (android.view.View) p, p = p.getParent()) {
+                                    if (p instanceof android.widget.ScrollView) { ((android.widget.ScrollView) p).scrollTo(0, Math.max(0, y - 40)); break; }
+                                    y += ((android.view.View) p).getTop();
+                                }
+                                out = "shown: " + ((android.widget.TextView) v).getText();
+                            }
+                        } catch (Throwable t) { out = "failed: " + t; }
+                        print("show " + (id == null ? "-" : id), out);
                     });
                     return;
                 }
@@ -108,6 +129,20 @@ final class TestBridge {
             return null;
         }
         return v instanceof android.widget.TextView && v.isClickable() && ((android.widget.TextView) v).getText().toString().contains(t) ? v : null;
+    }
+
+    // The first shown text view under v (in drawing order) whose text has t, clickable or not.
+    private static android.view.View findAnyText(android.view.View v, String t) {
+        if (v == null || v.getVisibility() != android.view.View.VISIBLE) return null;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int k = 0; k < g.getChildCount(); k++) {
+                android.view.View f = findAnyText(g.getChildAt(k), t);
+                if (f != null) return f;
+            }
+            return null;
+        }
+        return v instanceof android.widget.TextView && ((android.widget.TextView) v).getText().toString().contains(t) ? v : null;
     }
 
     // logcat keeps a line to about 4 KB: the answer in pieces, line by line.

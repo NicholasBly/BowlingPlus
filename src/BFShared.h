@@ -247,7 +247,10 @@ bool BFBallDrillRender(int side, uint8_t *out, int w, int h);  // side 0 the gri
 float BFBallDrillRadius(int w, int h);                          // the ball's radius in such a picture
 void BFBallDrillDrag(int side, float dx, float dy, float R);    // a drag on a picture (dx right, dy down)
 void BFBallDrillTwist(float degrees);                          // round the pin
-Str BFBallDrillLayout(int layout);                             // 0 pin down, 1 pin up: JSON state
+Str BFBallDrillLayout(int layout);                             // the pin to pin down's spot (0) or pin up's (1): JSON state
+Str BFBallDrillMovePin(bool pin);                              // drags move the pin (true) or the design: JSON state
+Str BFBallDrillThumb(bool none);                               // no thumb hole (two-handed): JSON state
+Str BFBallDrillState();                                        // JSON state as it is (after drags)
 Str BFBallDrillReset();                                        // where every ball starts: JSON state
 Str BFBallDrillSave();                                         // JSON {ok, error, line}
 void BFBallDrillClose();

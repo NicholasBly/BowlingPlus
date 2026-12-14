@@ -413,6 +413,9 @@ static jstring JNICALL N_call(JNIEnv *env, jclass, jstring jcmd, jstring jarg) {
     if (cmd == "drillDrag") { int side = 0; float dx = 0, dy = 0, r = 0; sscanf(arg.c_str(), "%d %f %f %f", &side, &dx, &dy, &r); BFBallDrillDrag(side, dx, dy, r); return nullptr; }
     if (cmd == "drillTwist") { BFBallDrillTwist((float)atof(arg.c_str())); return nullptr; }
     if (cmd == "drillLayout") return NewJStr(env, BFBallDrillLayout(atoi(arg.c_str())));
+    if (cmd == "drillMovePin") return NewJStr(env, BFBallDrillMovePin(arg == "1"));
+    if (cmd == "drillThumb") return NewJStr(env, BFBallDrillThumb(arg == "1"));
+    if (cmd == "drillState") return NewJStr(env, BFBallDrillState());
     if (cmd == "drillReset") return NewJStr(env, BFBallDrillReset());
     if (cmd == "drillSave") return NewJStr(env, BFBallDrillSave());
     if (cmd == "drillClose") { BFBallDrillClose(); return nullptr; }

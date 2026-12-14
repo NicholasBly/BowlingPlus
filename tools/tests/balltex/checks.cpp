@@ -429,7 +429,7 @@ int main() {
         BPBallDrill d;
         BPDrillDefault(d);
         printf("  (drill default: the logo %.0f deg from the fingers, %.0f from the thumb, %.0f from the pin)\n", ang(d.front, fingers), ang(d.front, thumb), ang(d.front, pinDown));
-        ok(d.set && d.layout == BP_PIN_DOWN && ang(d.front, fingers) > 30 && ang(d.front, fingers) < 50 && ang(d.front, thumb) > ang(fingers, thumb) &&
+        ok(d.set && BPDrillLayout(d) == BP_PIN_DOWN && ang(d.pin, pinDown) < 0.1f && !d.noThumb && ang(d.front, fingers) > 30 && ang(d.front, fingers) < 50 && ang(d.front, thumb) > ang(fingers, thumb) &&
            fabsf(ang(d.front, d.up) - 90) < 0.5f, "...by default the logo just above the finger holes (away from the thumb), the pin down");
         // the canonical turn (the photo's front at (0, 0, -1), up (0, 1, 0)) changes nothing
         BPBallDrill c;
@@ -486,7 +486,7 @@ int main() {
             return dd[0] * fw[0] + dd[1] * fw[1] + dd[2] * fw[2] > 0.2f;
         };
         float Rr = W * 0.46f;
-        BPDrillRender(base.px.data(), base.w, &d, BP_PIN_DOWN, fwd, vu, Rr, px.data(), W, W);
+        BPDrillRender(base.px.data(), base.w, &d, d, fwd, vu, Rr, px.data(), W, W);
         float f1[3], f2[3];
         BPGripFinger(0, f1);
         BPGripFinger(1, f2);
@@ -499,7 +499,9 @@ int main() {
         const uint8_t *qu = &px[((size_t)y * W + x) * 4];
         ok(vis && vis2 && q1[0] < 60 && q1[1] < 60 && q1[2] < 60, "...the drill screen's picture shows the finger holes (dark)");
         ok(qp[0] > 150 && qp[1] < 90 && qu[0] < 160, "...and the pin, red, where pin down puts it");
-        BPDrillRender(base.px.data(), base.w, &d, BP_PIN_UP, fwd, vu, Rr, px.data(), W, W);
+        BPBallDrill dup = d;
+        BPDrillPinPreset(dup, BP_PIN_UP);
+        BPDrillRender(base.px.data(), base.w, &d, dup, fwd, vu, Rr, px.data(), W, W);
         pixelOf(pinUp, fwd, vu, Rr, x, y);
         const uint8_t *qu2 = &px[((size_t)y * W + x) * 4];
         pixelOf(pinDown, fwd, vu, Rr, x, y);
@@ -508,15 +510,45 @@ int main() {
         // pin up raises the core's differential (Storm's model: 0.051 to about 0.057), and Hook with it
         BPBallSpec sp;
         sp.rg = 2.50f; sp.diff = 0.045f; sp.coverType = "Solid Reactive"; sp.coverstock = "reactive"; sp.finish = "1500 grit"; sp.name = "Test";
-        BPBallSpec up = BPBallLayoutSpec(sp, BP_PIN_UP), down = BPBallLayoutSpec(sp, BP_PIN_DOWN);
+        BPBallSpec up = BPBallLayoutSpec(sp, pinUp), down = BPBallLayoutSpec(sp, pinDown);
         printf("  (pin up: diff %.4f, Hook %g -> %g)\n", up.diff, BPBallMap(down).hook, BPBallMap(up).hook);
         ok(fabsf(down.diff - sp.diff) < 1e-6f && fabsf(up.diff - sp.diff * 0.057f / 0.051f) < 1e-5f, "...pin up raises the differential by Storm's 0.057 / 0.051, pin down keeps the box's");
         ok(BPBallMap(up).hook >= BPBallMap(down).hook && BPBallMap(up).length == BPBallMap(down).length, "...Hook follows it, Length doesn't move");
         // kept with the ball
         BPBallDrill j = dt;
-        j.layout = BP_PIN_UP;
+        BPDrillPinPreset(j, BP_PIN_UP);
+        j.noThumb = true;
         BPBallDrill k = BPDrillFrom(BPDrillJson(j));
-        ok(k.set && k.layout == BP_PIN_UP && ang(k.front, j.front) < 0.1f && ang(k.up, j.up) < 0.1f, "...and it's saved and read back");
+        ok(k.set && BPDrillLayout(k) == BP_PIN_UP && ang(k.pin, pinUp) < 0.1f && k.noThumb && ang(k.front, j.front) < 0.1f && ang(k.up, j.up) < 0.1f,
+           "...and it's saved and read back (the pin, no thumb hole)");
+        Json oldJ = Json::Parse("{\"front\": [0, 0, -1], \"up\": [0, 1, 0], \"layout\": \"up\"}");
+        BPBallDrill o = BPDrillFrom(oldJ);
+        ok(o.set && ang(o.pin, pinUp) < 0.1f && !o.noThumb, "...a drill saved with only a layout gets that layout's pin");
+        // the pin anywhere: dragged with the finger (moving it, not the design), Hook from where it ends up
+        BPBallDrill pm = d;
+        float pinBefore[3] = { pm.pin[0], pm.pin[1], pm.pin[2] }, frontBefore[3] = { pm.front[0], pm.front[1], pm.front[2] };
+        BPDrillDragPin(pm, 0, 0, -dx, R);   // up the picture: towards the fingers, past them
+        float moved_ = ang(pm.pin, pinBefore), upBy = BPV3Dot(pm.pin, vu) - BPV3Dot(pinBefore, vu);
+        ok(fabsf(moved_ - th * 57.29578f) < 1.f && upBy > 0.1f && ang(pm.front, frontBefore) < 0.01f,
+           "...the pin dragged on its own (up the picture, by the drag's angle), the design staying put");
+        auto factor = [&](const float *pdir) { return BPBallLayoutSpec(sp, pdir).diff / sp.diff; };
+        float mid[3] = { pinDown[0] + pinUp[0], pinDown[1] + pinUp[1], pinDown[2] + pinUp[2] };
+        BPV3Norm(mid);
+        float below[3] = { 0, sinf(0.25f), cosf(0.25f) };   // further down, towards the thumb
+        printf("  (pin's differential factor: the game's spot %.3f, halfway %.3f, pin up %.3f, nearer the thumb %.3f)\n", factor(pinDown), factor(mid), factor(pinUp), factor(below));
+        ok(fabsf(factor(pinDown) - 1) < 1e-4f && fabsf(factor(pinUp) - 0.057f / 0.051f) < 1e-4f && factor(mid) > 1.03f && factor(mid) < 1.09f &&
+           fabsf(factor(below) - 1) < 1e-4f, "...its differential: the box's at the game's spot and nearer the thumb, rising to Storm's pin up past the fingers");
+        ok(BPDrillLayout(pm) == BP_PIN_UP, "...and past the fingers it counts as pin up");
+        // no thumb hole (two-handed): the thumb isn't drawn
+        BPBallDrill nt = d;
+        nt.noThumb = true;
+        BPDrillRender(base.px.data(), base.w, &d, nt, fwd, vu, Rr, px.data(), W, W);
+        bool tv = pixelOf(thumb, fwd, vu, Rr, x, y);
+        uint8_t qt[4];
+        memcpy(qt, &px[((size_t)y * W + x) * 4], 4);
+        BPDrillRender(base.px.data(), base.w, &d, d, fwd, vu, Rr, px.data(), W, W);
+        const uint8_t *qt2 = &px[((size_t)y * W + x) * 4];
+        ok(tv && qt2[0] < 60 && !(qt[0] < 60 && qt[1] < 60 && qt[2] < 60), "...no thumb hole: the thumb's not drawn (it is otherwise)");
         BPBallDrill none = BPDrillFrom(Json::Obj());
         ok(!none.set, "...a ball saved before drilling has none (it gets the default once)");
     }

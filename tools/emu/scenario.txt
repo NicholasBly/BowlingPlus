@@ -19,6 +19,7 @@
 #   expectbp <text> <s> <what...>  a check: Copy debug info has <text> within <s> s (asked every 10 s; one ask can time out)
 #   (checks print "===== CHECK ok|FAIL", a failed one is also a warning on the run's page; all listed at the end)
 #   bp press <text>           presses BowlingPlus's own button (menu, panels) whose text has <text>
+#   bp show <text>            scrolls the menu to the first text that has <text> (for a shot of it)
 
 # Before it starts: the tutorial marked done (what the game's own SkipTutorial saves: TutorialComplete, and the game
 # mode out of the tutorial's 5), so it should start past the tutorial's lane.
@@ -115,9 +116,16 @@ sleep 2
 shot drill-pin-up 640
 bp press Save
 sleep 2
+# the custom balls section with a ball in use (2.0.1: Android's buttons in one row left big gaps)
+bp show Your balls
+sleep 2
+shot custom-balls-section 640
+bp show RG / diff
+sleep 2
+shot custom-balls-buttons 640
 bp menu close
 bp ballPreview
-expectbp drill:.pin.up,.saves.1 120 the drill was saved pin up (debug info)
+expectbp drill:.pin.[0-9][0-9.]*.deg.past.the.fingers,.saves.1 120 the drill was saved pin up: the pin past the fingers (debug info)
 bp importBall Storm Lucid
 bp ballPreview
 bp log
@@ -152,6 +160,21 @@ bp ballList
 bp ballSelect 2
 sleep 30
 bp debug
+# 2.0.1: the ball in use drilled pin up with no thumb hole (two-handed): in Practice after the background, the ball in
+# your hand has the game's pin turned to ours and its thumb hole cut (checked there)
+bp menu 0
+sleep 4
+bp press Drill
+sleep 3
+bp press No thumb hole
+sleep 2
+bp press Pin up
+sleep 2
+shot drill-no-thumb 640
+bp press Save
+sleep 2
+bp menu close
+expectbp drill:.pin.[0-9][0-9.]*.deg.past.the.fingers,.no.thumb.hole,.saves.2 120 the drill was saved pin up with no thumb hole (debug info)
 
 # Found: offline (the game can't reach its server from here: debug info's offline=1) a new guest account has no ball
 # (keep board's `ball -1`), so the ball on the rack can't be picked and there's no throw yet. (December 2026: still
@@ -260,6 +283,7 @@ expectbp custom.balls:.in.use.[1-9][0-9]*.(.*).in.the.arsenal 240 the custom bal
 tap 105 265 custom-ball-after-background
 sleep 20
 shot custom-ball-after-background 640
+expectbp pin.turned.[1-9][0-9]*./.back.[0-9]*,.thumb.copies.[1-9][0-9]*,.swapped.[1-9] 60 the ball in your hand has our pin and no thumb hole (the game's meshes turned and swapped)
 expectbp keep.board.*|.ball.[0-9][0-9]*.(spots 60 a ball is in the hand for the throw after the background (else no throw happens and the next check means nothing)
 swipe 120 430 120 150 350 throw-after-background
 nolog getCenterMass 12 the custom ball rolls after the game came back from the background

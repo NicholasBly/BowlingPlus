@@ -693,10 +693,10 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     self.ballSpin = ballSpinView;
     self.ballDetails = [self label:@"" size:12 weight:UIFontWeightRegular color:Dim(0.7)];
     self.ballDetails.numberOfLines = 0;
-    self.ballPicStack = [[UIStackView alloc] init];
-    self.ballPicStack.axis = UILayoutConstraintAxisHorizontal;
-    self.ballPicStack.spacing = 8;
-    self.ballPicStack.alignment = UIStackViewAlignmentCenter;
+    self.ballPicStack = [[UIStackView alloc] init];   // the ball in use's buttons: two rows of two, then a hint
+    self.ballPicStack.axis = UILayoutConstraintAxisVertical;
+    self.ballPicStack.spacing = 6;
+    self.ballPicStack.alignment = UIStackViewAlignmentLeading;
     self.ballListStack = [[UIStackView alloc] init];
     self.ballListStack.axis = UILayoutConstraintAxisVertical;
     self.ballListStack.spacing = 8;
@@ -1605,12 +1605,14 @@ static void ClearStack(UIStackView *s) { for (UIView *v in s.arrangedSubviews) {
     self.ballDetails.text = [NSString stringWithFormat:@"%@ %@ (in use; tap In use to put none in your arsenal)\n%@", active[@"brand"], active[@"name"], active[@"details"]];
     self.ballPicStack.tag = [active[@"id"] integerValue];
     UIButton *own = [self button:@"Use my own picture" filled:NO small:YES action:@selector(ownPictureTapped)];
-    [self.ballPicStack addArrangedSubview:own];
+    NSMutableArray *pics = [NSMutableArray arrayWithObject:own];
+    if ([active[@"custom"] boolValue]) [pics addObject:[self button:@"Website's picture" filled:NO small:YES action:@selector(sitePictureTapped)]];
+    [self.ballPicStack addArrangedSubview:[self hstack:pics spacing:8]];
     self.ballRgFor = active;
-    [self.ballPicStack addArrangedSubview:[self button:@"RG / diff\u2026" filled:[active[@"rgAsk"] boolValue] small:YES action:@selector(rgTapped)]];
-    [self.ballPicStack addArrangedSubview:[self button:[NSString stringWithFormat:@"Drill (%@)\u2026", active[@"layout"] ?: @"pin down"] filled:NO small:YES action:@selector(drillTapped)]];
-    if ([active[@"custom"] boolValue]) [self.ballPicStack addArrangedSubview:[self button:@"Website's picture" filled:NO small:YES action:@selector(sitePictureTapped)]];
-    UILabel *hint = [self label:@"A ball photo, or any picture to wrap round it." size:11 weight:UIFontWeightRegular color:Dim(0.5)];
+    UIButton *rgB = [self button:@"RG / diff\u2026" filled:[active[@"rgAsk"] boolValue] small:YES action:@selector(rgTapped)];
+    UIButton *drillB = [self button:[NSString stringWithFormat:@"Drill (%@)\u2026", active[@"layout"] ?: @"pin down"] filled:NO small:YES action:@selector(drillTapped)];
+    [self.ballPicStack addArrangedSubview:[self hstack:@[ rgB, drillB ] spacing:8]];
+    UILabel *hint = [self label:@"Your own picture: a ball photo, or any picture to wrap round it." size:11 weight:UIFontWeightRegular color:Dim(0.5)];
     hint.numberOfLines = 0;
     [self.ballPicStack addArrangedSubview:hint];
 }

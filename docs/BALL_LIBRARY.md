@@ -162,18 +162,27 @@ logo and its own pin land against the grip.
 
 - `<id>_base.rgba` is the ball's sheet with its photo's front at (0, 0, -1) and up (0, 1, 0) (the OBJ frame of
   `BPBallDirAt`); the game's sheet is it turned by the ball's drill (`src/BallDrill.h`: where the photo's front and up
-  go, and the layout). Import, your own picture and the website's picture again each write a new base and turn it.
+  go, where the pin is, whether there's a thumb hole). Import, your own picture and the website's picture again each
+  write a new base and turn it.
 - Every ball starts with its logo 50 degrees from the pin, just above the finger holes (away from the thumb), its top
   pointing away from the grip (`BPDrillDefault`); balls imported before drilling get that once (`CbDrillCheckLocked`).
 - The drill screen (Drill, on the ball in use) shows the grip's side (fingers at the top, as a layout is drawn) and the
-  other side; a drag moves the design with the finger, a twist turns it round the pin.
-- **Pin up** draws the game's pin 24 degrees from where it was, past the fingers (`BPGripPin`), on the renderers showing
-  our ball (`CbPinTick`: in your hand, our rack slot; the hand's renderer gets the game's back for other balls), and
-  raises the core's differential by 0.057 / 0.051 (`BPBallLayoutSpec`): Storm modelled a 15 lb core of differential 0.051
-  drilled pin up (2 in pin buffer) at about 0.057 and pin down (4.5 in) at about 0.035, with the same pin-to-PAP and
-  mass bias distances, and found the old "pin up goes longer" no longer holds with modern cores. Pin down keeps the
-  box's numbers, because the import's fit matches the box's numbers to the game's own balls, which are drawn pin down.
-  So Hook follows the differential through the fit (Zero Mercy Solid's kind of ball: about half a point) and Length
-  stays.
-- Not done: the mirror and out-of-the-tube renderers keep the game's pin where it was; the photo's own pin isn't found
-  automatically (the player lines it up).
+  other side. **Move: Ball**: a drag moves the design with the finger, a twist turns it round the pin. **Move: Pin**: a
+  drag moves the pin dot instead (a ball's own pin isn't always under its logo), and **Pin down** / **Pin up** put it
+  at the usual spots: pin down is the game's (`BPGripPin`), pin up 24 degrees from it, past the fingers.
+- **Where the pin is sets the differential.** Storm modelled a 15 lb core of differential 0.051 drilled pin up (2 in pin
+  buffer) at about 0.057 and pin down (4.5 in) at about 0.035, with the same pin-to-PAP and mass bias distances, and
+  found the old "pin up goes longer" no longer holds with modern cores. Pin down (the game's spot) keeps the box's
+  numbers, because the import's fit matches the box's numbers to the game's own balls, which are drawn pin down; pin
+  up raises the differential by 0.057 / 0.051; a pin in between gets a share of that by how far past the fingers it
+  sits (`BPDrillPinPast`: about -11 degrees at the game's spot, +13 at pin up), and a pin nearer the thumb than the
+  game's keeps the box's (`BPBallLayoutSpec`). So Hook follows the differential through the fit (Zero Mercy Solid's
+  kind of ball: about half a point between pin down and pin up) and Length stays.
+- On the renderers showing our ball (`CbGripTick`: in your hand, our rack slot; the hand's renderer gets the game's
+  back for other balls) the game's pin meshes are turned from (0, 0, 1) to our pin. **No thumb hole** (two-handed
+  bowlers) turns the thumb's insert ring off (`ball_holes_thumbs_one`) and swaps `ball_holes` / `cut_holes` for copies
+  with the thumb's triangles folded away (any corner more than 0.6 of the way towards the thumb, y in the mesh's frame;
+  the fingers and pin are below 0.1). The copies are made once per mesh; the game's own meshes aren't changed. Holes
+  don't change how the ball rolls (the game doesn't model them).
+- Not done: the mirror and out-of-the-tube renderers keep the game's pin and thumb hole; the photo's own pin isn't
+  found automatically (the player puts it there).
