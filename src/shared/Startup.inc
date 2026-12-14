@@ -152,6 +152,28 @@ static void SpinnerTick() {
 // ---------------------------------------------------------------------------
 static double sStartTime = 0;   // first engine tick (about when the game starts)
 static Str sLastDiag, sLastWindows;
+static Il2CppObject *sLobbyType = nullptr;     // 2.0.1: the home screen's window class (MainLobbyManager), from the windows scan
+static Il2CppObject *sReleaseType = nullptr;   // ...and the "Set up release" window's (ReleaseManager; iOS's FindClass misses it)
+
+// The scan's window types worth keeping (by class name: the windows are all FloatinMenuWnd).
+static void KeepWindowType(void *w) {
+    const char *n = ClassName(ClassOf(w));
+    if (!n) return;
+    if (!sLobbyType && strcmp(n, "MainLobbyManager") == 0) sLobbyType = TypeOf(ClassOf(w));
+    if (!sReleaseType && strcmp(n, "ReleaseManager") == 0) { sReleaseType = TypeOf(ClassOf(w)); BFLog("release window: its class found by name"); }
+}
+
+// The game's home screen (its main lobby window) is up; looked at twice a second (a search of that one class).
+static bool MainLobbyUp() {
+    static bool up = false;
+    static int last = 0;
+    if (!sLobbyType) return false;
+    if (last && sFrame - last < 30) return up;
+    last = sFrame;
+    void *w = FirstAlive(FindAll(sLobbyType));
+    up = w && GOActive(GameObjectOf(w));
+    return up;
+}
 static FieldInfo *sCsState, *sCsConnecting, *sCsDoReconnect, *sCsDiscByServer, *sCsWithout, *sCsRedirect, *sCsPeer, *sCsRelays, *sCsClientApi, *sCsServerApi;
 static FieldInfo *sRmState, *sRmCount, *sRmEnd, *sLgLevel, *sLgGlobal;
 static int sLoggerOrig = -100;
@@ -284,6 +306,7 @@ static void DiagTick() {
         Il2CppArray *all = FindAll(N.tFloatWnd);
         for (size_t i = 0; i < Len(all); i++) {
             void *w = Elem(all, i);
+            if (Alive(w)) KeepWindowType(w);
             if (Alive(w) && GOActive(GameObjectOf(w))) names.push_back(ClassName(ClassOf(w)));
         }
         std::sort(names.begin(), names.end());

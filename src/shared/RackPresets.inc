@@ -252,7 +252,8 @@ static void RackPresetsTick() {
 // The Quick bar's RACKS moment, worked out (the game's thread: the pattern screen check reads the game): Practice, at
 // the rack (not the oil pattern screen over it), presets saved.
 static bool RkBarCheck() {
-    if (!N.ok || !sSettled || !gBFStatus.offline || sMode != MODE_FUN || sLoc != LOC_BALL_RETURNER || BFPracticeLobbyOpen()) return false;
+    // (not the home screen: the game's mode and place stay as they were in Practice there; seen on a device)
+    if (!N.ok || !InPracticeOil() || sLoc != LOC_BALL_RETURNER || MainLobbyUp() || BFPracticeLobbyOpen()) return false;
     std::lock_guard<std::mutex> g(sRkMx);
     RkLoadLocked();
     return !sRk.racks.empty();

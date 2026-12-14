@@ -563,7 +563,10 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     [self.helpButton setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [close setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [stack addArrangedSubview:[self hstack:@[self.helpButton, title, close] spacing:8]];   // (i) left, close right: the title in the middle
-    UILabel *ver = [self label:[NSString stringWithFormat:@"v%@ \u00B7 Shake again or tap outside to close", BF_VERSION] size:12 weight:UIFontWeightRegular color:Dim(0.6)];
+#ifndef BP_BUILD_C
+#define BP_BUILD_C "local"
+#endif
+    UILabel *ver = [self label:[NSString stringWithFormat:@"v%@ (build %s) \u00B7 Shake again or tap outside to close", BF_VERSION, BP_BUILD_C] size:12 weight:UIFontWeightRegular color:Dim(0.6)];
     ver.textAlignment = NSTextAlignmentCenter;
     UIView *bar = [UIView new];                      // the short cyan bar under the title
     bar.backgroundColor = BPAccentDeep();

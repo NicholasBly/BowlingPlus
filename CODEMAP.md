@@ -315,7 +315,7 @@ the game, what it undoes.
   at the right, well above the game's replay button (a ball from the grip side, its grip turned to the rack that's on,
   ten pin-shaped notches; tap: next, drag round: pick) with a plain "Rack 2/3" label over it. It's off until the Quick
   bar's RACKS button (at the rack only: `BFRackBarVisible`, which the game's tick works out every tenth of a second in
-  `RkBarCheck`, not on the oil pattern screen) or the Racks card's switch turns it on (`BFRackDialToggle`, saved as
+  `RkBarCheck`, not on the oil pattern screen nor the home screen: `MainLobbyUp` in Startup.inc, which keeps the window types the windows scan sees, `KeepWindowType`; the release window's type comes the same way on iOS) or the Racks card's switch turns it on (`BFRackDialToggle`, saved as
   `rackDial`); it shows on `BFRackStateJson`'s `show`, polled four times a second, and a finger down anywhere else
   hides it at once (`BFRackDialTouch` / `BFRackDialTouchUp` from the Quick bar's touch watcher; Android
   `RackDial.touchDown` from BP's touch spy). The dial turns with `BFRackStep` (next / previous) and
@@ -1265,7 +1265,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFSpareDismissed(void)` | Closed the picker with the X: no changes. |
 | `void BFApplySpareSelectionNow(uint16_t mask)` | Tapped a pin layout: re-rack exactly these pins right now (even all ten), and keep them if the game re-racks before you throw (switching... |
 
-#### `src/shared/Startup.inc` (13)
+#### `src/shared/Startup.inc` (15)
 
 | Function | What it does |
 |---|---|
@@ -1280,6 +1280,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | **Spinner watchdog** | |
 | `static void SpinnerTick()` | - |
 | **Diagnostics: write the loading/connection state to the log whenever it changes** | |
+| `static void KeepWindowType(void *w)` | The scan's window types worth keeping (by class name: the windows are all FloatinMenuWnd). |
+| `static bool MainLobbyUp()` | The game's home screen (its main lobby window) is up; looked at twice a second (a search of that one class). |
 | `static int SInt(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
 | `static int SBool(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
 | `static Str SStr(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |

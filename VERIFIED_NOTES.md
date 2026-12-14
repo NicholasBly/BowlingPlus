@@ -1082,6 +1082,12 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   already models grit as one friction column per grit (§ 11c's PROACTIVE table), so the Surface picks the column and
   Length's fit term; Realistic oil adds the absorption side (`ow::ParamsFor`).
 
+- **[device, December 2026] iOS: `FindClass("", "ReleaseManager")` fails** ("class not found: .ReleaseManager", build
+  _0003's debug info); the windows scan (FindAll of FloatinMenuWnd, ClassName) is how 2.0.1 finds it now. On the home
+  screen the game's `MonoCoreLoop` stays in MainMenuState the whole session (Practice too: no later core change is
+  logged), and mode / loc keep their Practice values (mode=0 loc=1/3), so the home screen is told by its own window,
+  `MainLobbyManager` (open there, "(none)" in Practice).
+
 ## 12. Not verified yet
 
 - **New in 1.7.7 and not yet checked against the game:** the class that holds `displacement_percent` (BowlingPlus tries `BallSoundManager`, `OilMapGenerator`, `OilHeightToFriction`, `GameParams`, `RunPsycsTest`; Copy debug info's `1.7.7 realistic oil:` line says which, or that it wasn't found) and whether writing it changes `redistributeOil` live; the names of the `GameParams` statics for the lane's width (`0xD8`) and length (tried: `LANE_WIDTH`, `laneWidth`, `ROAD_WIDTH`... and the `_LENGTH` forms; fallbacks 1.054 and 18.288 m); whether the oil map's mapping is from world coordinates or the lane's own (BowlingPlus uses the lane's, from the head pin, which is the same for lane 1); `Shader.Find` and which transparent shaders ship (`Sprites/Default` tried first); `Transform.SetParent`, `Renderer.get_bounds`, `Transform.get_lossyScale`; which object draws the rolling ball (`sphere_render` or `sphere`); that the store's `itm_name` values are the real product names (`tools/dev/balls/list_balls.py` on `sharedassets0.assets` lists the `obj_ball_*` icons).

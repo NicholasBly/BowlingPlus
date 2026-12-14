@@ -39,7 +39,10 @@ static void LaneDebug(char *buf, size_t size) {
 
 Str BFDebugInfo(void) {
     Str s;
-    s += Fmt("BowlingPlus v%s (%s) | %s\n", BF_VERSION_C, BF_PLATFORM_VERSION, BFDeviceLine());
+#ifndef BP_BUILD_C
+#define BP_BUILD_C "local"   // the build's commit (the Makefile / android/build.sh pass it): which test build is running
+#endif
+    s += Fmt("BowlingPlus v%s build %s (%s) | %s\n", BF_VERSION_C, BP_BUILD_C, BF_PLATFORM_VERSION, BFDeviceLine());
     s += Fmt("engine=%d settled=%d safe=%d mode=%d loc=%d offline=%d tutorial=%d frame=%d\n",
         gBFStatus.engineReady, sSettled, gBFSafeMode, sMode, sLoc, gBFStatus.offline, sInTutorial, sFrame);
     s += Fmt("tick: BowlingPlus's own work each frame, avg %.0f us, slowest %.0f us (last %d frames), slowest since start %.0f us, %d frames timed\n",

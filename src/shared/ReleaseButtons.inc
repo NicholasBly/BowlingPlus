@@ -133,7 +133,14 @@ static void ReleaseButtonsTick() {
         // it after. A hidden window isn't found, so this finds it the first time it opens)
         if (!practice || sLoc == LOC_THROWING || sFrame % 60 != 3) return;
         static Il2CppObject *type = nullptr;
-        if (!type) { Il2CppClass *k = FindClass("", "ReleaseManager"); type = k ? TypeOf(k) : nullptr; }
+        static bool tried = false;
+        if (!type && !tried) { tried = true; Il2CppClass *k = FindClass("", "ReleaseManager"); type = k ? TypeOf(k) : nullptr; }
+        if (!type) type = sReleaseType;
+        if (!type && N.tFloatWnd && sFrame % 120 == 3) {   // (iOS: FindClass doesn't find it; look among the open windows by name)
+            Il2CppArray *all = FindAll(N.tFloatWnd);
+            for (size_t i = 0; i < Len(all) && !sReleaseType; i++) if (Alive(Elem(all, i))) KeepWindowType(Elem(all, i));
+            type = sReleaseType;
+        }
         w = type ? FirstAlive(FindAll(type)) : nullptr;
         if (!w) return;
         sRbWnd.set(w);
