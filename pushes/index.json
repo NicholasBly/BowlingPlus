@@ -1,5 +1,31 @@
 [
 {
+"id": "202612140501-36bd7f7",
+"branch": "test",
+"date": "2026-12-14T05:01:45Z",
+"before": "5f0edfd79a796fc098b8aca86d6f9d071553aacf",
+"after": "36bd7f7f05cc78fc9f750bacc466aa40f61cea88",
+"commits": [
+{
+"sha": "36bd7f7f05cc78fc9f750bacc466aa40f61cea88",
+"subject": "Rack presets review fixes: put back only what BowlingPlus set; search for the release window less"
+}
+],
+"badges": {
+"keep-my-board": 1,
+"camera-stays-at-the-line": 1,
+"skip-the-pinsetter": 1,
+"match-up-skins": 2
+},
+"summary": {
+"files": 4,
+"added": 13,
+"removed": 8,
+"features": 4,
+"other": 3
+}
+},
+{
 "id": "202612140458-5f0edfd",
 "branch": "test",
 "date": "2026-12-14T04:58:42Z",
