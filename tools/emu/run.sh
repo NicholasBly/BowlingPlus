@@ -106,7 +106,8 @@ waitbp() {
         [ "$BPFRESH" = 1 ] && printf '%s' "$BPOUT" | grep -q -- "$1" && { echo "== $(el) debug info has: $1"; return 0; }
         sleep 10
     done
-    echo "== $(el) debug info didn't have within $2 s: $1"
+    echo "== $(el) debug info didn't have within $2 s: $1 (last answer $([ "$BPFRESH" = 1 ] && echo fresh || echo "not fresh"))"
+    printf '%s\n' "$BPOUT" | grep -E "custom balls:|rack presets:|release window:|^mode=|keep board" | cut -c1-400 | sed 's/^/   last: /'
     return 1
 }
 # The game's consent dialog (terms and privacy; Korean here): once it's in the log, "agree to all", "continue" and

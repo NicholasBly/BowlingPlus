@@ -107,10 +107,10 @@ bp ballPreview
 # shows the game's holes and pin on it (its logo just above the fingers)
 bp menu 0
 sleep 4
-bp press Drill
+bp press Drill (
 sleep 3
 shot drill-pin-down 640
-expect pressed the Drill button is on the ball in use
+expect pressed the Drill button is on the ball in use (2.0.1: "Drill (": every ball in the list has its own "Drill...")
 bp press Pin up
 sleep 2
 shot drill-pin-up 640
@@ -164,7 +164,7 @@ bp debug
 # your hand has the game's pin turned to ours and its thumb hole cut (checked there)
 bp menu 0
 sleep 4
-bp press Drill
+bp press Drill (
 sleep 3
 bp press No thumb hole
 sleep 2
