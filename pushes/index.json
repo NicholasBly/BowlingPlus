@@ -1,5 +1,26 @@
 [
 {
+"id": "202612140325-4c41088",
+"branch": "test",
+"date": "2026-12-14T03:25:55Z",
+"before": "bb0db52a097bde63f6c7b8a0831b56bfc9d18196",
+"after": "4c41088c925cdab1552be951595742de5c4a79c7",
+"commits": [
+{
+"sha": "4c41088c925cdab1552be951595742de5c4a79c7",
+"subject": "Design: rack presets, several custom balls at once, drilling in the release window"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 133,
+"removed": 0,
+"features": 0,
+"other": 1
+}
+},
+{
 "id": "202612140324-bb0db52",
 "branch": "test",
 "date": "2026-12-14T03:24:40Z",
