@@ -1,5 +1,32 @@
 [
 {
+"id": "202612141457-e2a932a",
+"branch": "test",
+"date": "2026-12-14T14:57:06Z",
+"before": "94d73e6f481a888b5dd2f22dc9d8bffab19bf5d2",
+"after": "e2a932aa6052fae68b51d18f22dfd4ae338680d6",
+"commits": [
+{
+"sha": "e2a932aa6052fae68b51d18f22dfd4ae338680d6",
+"subject": "2.0.1: rack dial not on the home screen; release window found by class name (iOS FindClass misses it); the build's commit in debug info and the menu"
+}
+],
+"badges": {
+"keep-my-board": 2,
+"camera-stays-at-the-line": 2,
+"skip-the-pinsetter": 2,
+"match-up-skins": 2,
+"copy-debug-info": 2
+},
+"summary": {
+"files": 11,
+"added": 63,
+"removed": 8,
+"features": 5,
+"other": 9
+}
+},
+{
 "id": "202612140754-94d73e6",
 "branch": "test",
 "date": "2026-12-14T07:54:00Z",
