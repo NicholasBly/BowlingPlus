@@ -1,5 +1,28 @@
 [
 {
+"id": "202612140324-bb0db52",
+"branch": "test",
+"date": "2026-12-14T03:24:40Z",
+"before": "af2047cd141c1b4c337195d43c4225dca517aa60",
+"after": "bb0db52a097bde63f6c7b8a0831b56bfc9d18196",
+"commits": [
+{
+"sha": "bb0db52a097bde63f6c7b8a0831b56bfc9d18196",
+"subject": "Drill: the pin and thumb on every ball the game draws with our sheet (replays too)"
+}
+],
+"badges": {
+"copy-debug-info": 1
+},
+"summary": {
+"files": 4,
+"added": 109,
+"removed": 66,
+"features": 1,
+"other": 8
+}
+},
+{
 "id": "202612140216-af2047c",
 "branch": "test",
 "date": "2026-12-14T02:16:23Z",
