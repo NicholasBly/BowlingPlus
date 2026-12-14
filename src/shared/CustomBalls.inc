@@ -803,7 +803,7 @@ void BFBallDrillClose() {
 
 // ---- the game's side (Unity's thread)
 
-struct CbLive {                // the ball in use, in the game
+struct CbLive {                // a custom ball in the game (the ball in use, or a rack preset's)
     int id = 0;
     BPBallSpec spec;
     BPBallGame game;
@@ -814,8 +814,17 @@ struct CbLive {                // the ball in use, in the game
     bool rackChecked = false, onRack = false, cached = false;
     float pin[3] = { 0, 0, 1 };   // its drill's pin (the game's own spot unless moved) and no thumb hole: on its renderers (CbGripTick)
     bool pinMoved = false, noThumb = false;
+    bool added = false;           // in the game's store and inventory now (Practice)
+    int waits = 0;                // half-seconds waited for its sheet to be in the game's cache before adding it
 };
-static CbLive sCbLive;         // id 0: none
+enum { CB_LIVE_MAX = 10 };
+static std::vector<CbLive> sCbLives;   // the custom balls in the game in Practice (2.0.1: a rack preset's, else the ball in use)
+// The live ball with this library id, store id or sheet (or null).
+static CbLive *CbLiveById(int id) { for (CbLive &l : sCbLives) if (id && l.id == id) return &l; return nullptr; }
+static CbLive *CbLiveByShopId(int sid) { return CbLiveById(sid - CB_SHOP_BASE); }
+static CbLive *CbLiveByTex(void *tex) { for (CbLive &l : sCbLives) if (tex && l.tex.get() == tex) return &l; return nullptr; }
+// The ball in use's live entry, or the first live one (debug info, the look probe).
+static CbLive *CbLiveInUse() { if (CbLive *l = CbLiveById(sCbActive)) return l; return sCbLives.empty() ? nullptr : &sCbLives[0]; }
 static int sCbLiveVersion = 0, sCbLiveLook = 0;
 static bool sCbCleaned = false, sCbPresent = false, sCbLastReal = false;
 static int sCbAdds = 0, sCbRemovals = 0, sCbLeftovers = 0, sCbFails = 0, sCbCacheSets = 0, sCbRackFulls = 0;
@@ -901,35 +910,40 @@ static std::vector<void *> CbOurItems(void *holder) {
     return out;
 }
 
-// Takes our ball out (leaving Practice, another ball chosen) or any left over from an earlier run.
-static void CbRemoveAll(bool leftovers) {
+// Takes live balls out (one, or all: leaving Practice) or any left over from an earlier run.
+static void CbRemove(bool leftovers, CbLive *only) {
     void *holder = CbHolder(), *inv = CbInventory(holder);
     if (!holder || !inv) return;
     static const MethodInfo *rem = nullptr;
     if (!rem) rem = FindMethod(ClassOf(inv), "TryRemoveItem", 1, nullptr, nullptr);
     if (!rem) return;
-    CbLeaveCurrent(holder);
+    void *cur = ReadStaticObj(N.inv_currentBall, N.InvHelper, "_currentBall");
+    if (!only || (cur && N.item_itemId >= 0 && At<int>(cur, N.item_itemId) == CB_SHOP_BASE + only->id)) CbLeaveCurrent(holder);
     int n = 0;
     std::vector<void *> items = leftovers ? CbOurItems(holder) : std::vector<void *>();
-    if (!leftovers && sCbLive.id) if (void *it = CbItemByShop(holder, CB_SHOP_BASE + sCbLive.id)) items.push_back(it);
+    std::vector<CbLive *> which;
+    if (!leftovers) { if (only) which.push_back(only); else for (CbLive &l : sCbLives) which.push_back(&l); }
+    for (CbLive *l : which) if (void *it = CbItemByShop(holder, CB_SHOP_BASE + l->id)) items.push_back(it);
     for (void *it : items) {   // (a list first: removing changes the inventory's own)
         void *a[] = { it };
         if (InvokeBool(rem, inv, a, false)) n++;
     }
-    void *list = ShopItemsList();   // and our store entry
-    void *s = sCbLive.shop.get();
-    if (s && list) {
-        static const MethodInfo *lrem = nullptr;
-        if (!lrem) lrem = FindMethod(ClassOf(list), "Remove", 1, nullptr, nullptr);
-        void *a[] = { s };
-        if (lrem) Invoke(lrem, list, a);
+    void *list = ShopItemsList();   // and their store entries
+    static const MethodInfo *lrem = nullptr;
+    if (!lrem && list) lrem = FindMethod(ClassOf(list), "Remove", 1, nullptr, nullptr);
+    for (CbLive *l : which) {
+        void *s = l->shop.get();
+        if (s && list && lrem) { void *a[] = { s }; Invoke(lrem, list, a); }
+        l->shop.set(nullptr);
+        l->item.set(nullptr);
+        l->added = false;
+        l->rackChecked = false;
     }
-    sCbLive.shop.set(nullptr);
-    sCbLive.item.set(nullptr);
     if (n) CbInventoryChanged(holder, true);
     if (leftovers) sCbLeftovers += n; else sCbRemovals += n;
     if (n) BFLog("custom balls: %d %s", n, leftovers ? "left over from an earlier run taken out" : "taken out");
 }
+static void CbRemoveAll(bool leftovers) { CbRemove(leftovers, nullptr); }
 
 // A store ball to copy: Ion Max if it's there (power 7, 2000 grit, like every ball since 2021), else one like it.
 static void *CbTemplate() {
@@ -1165,8 +1179,8 @@ static void CbKeepRelease(CbLive &l) {
     if (CbEntry *e = CbFindLocked(l.id)) { e->rel = now; CbWriteLocked(); }
 }
 
-// The realistic-oil cover of the ball in use by its name, or -1 (RealisticOil.inc asks this first).
-static int CbCoverFor(const Str &name) { return sCbLive.id && sCbLive.spec.name == name ? sCbLive.game.cover : -1; }
+// The realistic-oil cover of a live custom ball by its name, or -1 (RealisticOil.inc asks this first).
+static int CbCoverFor(const Str &name) { for (CbLive &l : sCbLives) if (l.spec.name == name) return l.game.cover; return -1; }
 
 // ---- Real core
 
@@ -1201,9 +1215,10 @@ static void CbCoreTick(bool practice) {
             void *shop = cur ? ShopItemOf(cur) : nullptr;
             if (!shop) { sCbCoreItem = nullptr; return; }
             float rgMin, rgMax, rgInt;
-            bool mine = sCbLive.id && N.item_itemId >= 0 && At<int>(cur, N.item_itemId) == CB_SHOP_BASE + sCbLive.id;
+            CbLive *ml = N.item_itemId >= 0 ? CbLiveByShopId(At<int>(cur, N.item_itemId)) : nullptr;
+            bool mine = ml != nullptr;
             Str name = Text(At<void *>(shop, N.shop_name));
-            if (mine) { rgMin = sCbLive.game.rgMin; rgMax = sCbLive.game.rgMax; rgInt = sCbLive.game.rgInt; }
+            if (mine) { rgMin = ml->game.rgMin; rgMax = ml->game.rgMax; rgInt = ml->game.rgInt; }
             else if (const BPBallCore *c = BPBallCoreFor(name.c_str())) { rgMin = c->rg; rgMax = c->rg + c->diff; rgInt = rgMax - c->asym; }
             else { sCbCoreLine = name + ": no real core known (the game's 2.53 / 2.57)"; return; }
             if (!mine && !sCbCoreOrig.count(shop)) {
@@ -1239,6 +1254,7 @@ static void CbCoreTick(bool practice) {
     if (ok) sCbTensorSets++;
 }
 
+static bool CbPresetOn() { return false; }   // (a rack preset decides the rack: no "rack full" check; Task 3)
 static void CbProbeTick();   // (below: what the game draws the ball in use with)
 static void CbGripTick();    // (below: our drill's pin and thumb hole on our ball's renderers)
 
@@ -1248,11 +1264,10 @@ static void CbGripTick();    // (below: our drill's pin and thumb hole on our ba
 // ball stops at the line). Our entry, and our ball if it went too, are put back. True when anything was.
 static int sCbStorePutBacks = 0, sCbItemPutBacks = 0;
 static double sCbRepairHold = 0;               // (emulator trial: no putting back until then, to see the bug)
-static bool CbKeepInGame() {
-    if (BFNow() < sCbRepairHold) return false;
-    void *holder = CbHolder(), *inv = CbInventory(holder), *list = ShopItemsList(), *shop = sCbLive.shop.get();
-    if (!holder || !inv || !list || !shop || !sCbLive.id) return false;
-    int sid = CB_SHOP_BASE + sCbLive.id;
+static bool CbKeepOneInGame(CbLive &L) {
+    void *holder = CbHolder(), *inv = CbInventory(holder), *list = ShopItemsList(), *shop = L.shop.get();
+    if (!holder || !inv || !list || !shop || !L.id || !L.added) return false;
+    int sid = CB_SHOP_BASE + L.id;
     bool fixed = false, ok = false;
     if (!FindShopItem(sid)) {
         static const MethodInfo *ladd = nullptr;
@@ -1261,7 +1276,7 @@ static bool CbKeepInGame() {
         if (ladd) Invoke(ladd, list, a, &ok);
         if (ok && FindShopItem(sid)) {
             sCbStorePutBacks++; fixed = true;
-            BFLog("custom ball %d (%s): the game rebuilt its store (back from the background?): its entry put back", sCbLive.id, sCbLive.spec.name.c_str());
+            BFLog("custom ball %d (%s): the game rebuilt its store (back from the background?): its entry put back", L.id, L.spec.name.c_str());
         }
     }
     if (!CbItemByShop(holder, sid)) {
@@ -1272,21 +1287,27 @@ static bool CbKeepInGame() {
         void *a2[] = { shop, &pid };
         void *item = clone ? (void *)Invoke(clone, inv, a2, &ok) : nullptr;
         if (item && addItem) {
-            CbKeepRelease(sCbLive);   // (its release settings, from the old one)
-            if (sCbLive.rel.set) {
-                CbSetI(item, "spinType", sCbLive.rel.spin); CbSetF(item, "axisTilt", sCbLive.rel.tilt);
-                CbSetF(item, "axisRotation", sCbLive.rel.rot); CbSetF(item, "RPM", sCbLive.rel.rpm);
+            CbKeepRelease(L);   // (its release settings, from the old one)
+            if (L.rel.set) {
+                CbSetI(item, "spinType", L.rel.spin); CbSetF(item, "axisTilt", L.rel.tilt);
+                CbSetF(item, "axisRotation", L.rel.rot); CbSetF(item, "RPM", L.rel.rpm);
             }
             void *a3[] = { item };
             Invoke(addItem, inv, a3, &ok);
             if (ok) {
-                sCbLive.item.set(item);
+                L.item.set(item);
                 sCbItemPutBacks++; fixed = true;
                 CbInventoryChanged(holder, false);
-                BFLog("custom ball %d (%s): the game rebuilt its inventory: the ball put back", sCbLive.id, sCbLive.spec.name.c_str());
+                BFLog("custom ball %d (%s): the game rebuilt its inventory: the ball put back", L.id, L.spec.name.c_str());
             }
         }
     }
+    return fixed;
+}
+static bool CbKeepInGame() {   // every live ball
+    if (BFNow() < sCbRepairHold) return false;
+    bool fixed = false;
+    for (CbLive &l : sCbLives) fixed = CbKeepOneInGame(l) || fixed;
     return fixed;
 }
 
@@ -1326,7 +1347,23 @@ Str BFBallTestStoreRebuild(int holdSeconds) {
     return "asked";
 }
 
-// Every frame: the ball in use into the game in Practice, out of it otherwise; its look; Real core.
+// The library ids that should be in the game (with sCbMx held): the ball in use (Task 3 of the rack presets plan adds
+// a preset's custom balls).
+static std::vector<int> CbWantedIdsLocked() {
+    std::vector<int> ids;
+    if (sCbActive) ids.push_back(sCbActive);
+    return ids;
+}
+
+// A library entry's numbers and drill into a live ball (the game objects it has stay).
+static void CbLiveFrom(CbLive &l, const CbEntry &e) {
+    l.id = e.id; l.spec = BPBallLayoutSpec(e.spec, e.drill.pin); l.game = e.game; l.rel = e.rel;
+    for (int q = 0; q < 3; q++) l.pin[q] = e.drill.pin[q];
+    l.pinMoved = e.drill.pin[2] < 0.99999f;   // (the game's own spot is (0, 0, 1))
+    l.noThumb = e.drill.noThumb;
+}
+
+// Every frame: the live custom balls into the game in Practice, out of it otherwise; their looks; Real core.
 static void CustomBallsTick() {
     if (!sSettled) return;
     if (!sCbCleaned) { void *h = CbHolder(); if (!h) return; sCbCleaned = true; CbRemoveAll(true); }   // a crash in Practice can leave ours in the local copy
@@ -1334,32 +1371,43 @@ static void CustomBallsTick() {
     CbTestRebuildTick();
     CbCoreTick(practice);
     int ver = sCbVersion.load(), look = sCbLookVersion.load();
-    if (ver != sCbLiveVersion) {                   // the library changed: take ours out, read which is in use
-        if (sCbPresent) { CbRemoveAll(false); sCbPresent = false; }
-        CbLive l;
+    if (ver != sCbLiveVersion) {                   // the library changed: which balls are live, and their numbers
+        std::vector<CbLive> want;
         Str refused;
         {
             std::lock_guard<std::mutex> g(sCbMx);
             CbReadLocked();
-            if (CbEntry *e = CbFindLocked(sCbActive)) {
+            for (int id : CbWantedIdsLocked()) {
+                const CbEntry *e = CbFindLocked(id);
+                if (!e || (int)want.size() >= CB_LIVE_MAX) continue;
                 Str m = CbInGameLocked(e->spec);
-                if (m.empty()) {
-                    l.id = e->id; l.spec = BPBallLayoutSpec(e->spec, e->drill.pin); l.game = e->game; l.rel = e->rel;
-                    for (int q = 0; q < 3; q++) l.pin[q] = e->drill.pin[q];
-                    l.pinMoved = e->drill.pin[2] < 0.99999f;   // (the game's own spot is (0, 0, 1))
-                    l.noThumb = e->drill.noThumb;
-                }
-                else refused = CbInGameText(e->spec, m);
+                if (!m.empty()) { if (id == sCbActive) refused = CbInGameText(e->spec, m); continue; }
+                CbLive l;
+                CbLiveFrom(l, *e);
+                want.push_back(l);
             }
         }
-        sCbLive.shop.set(nullptr); sCbLive.item.set(nullptr); sCbLive.tex.set(nullptr); sCbLive.icon.set(nullptr);
-        sCbLive.id = l.id; sCbLive.spec = l.spec; sCbLive.game = l.game; sCbLive.rel = l.rel;
-        for (int q = 0; q < 3; q++) sCbLive.pin[q] = l.pin[q];
-        sCbLive.pinMoved = l.pinMoved; sCbLive.noThumb = l.noThumb;
-        sCbLive.rackChecked = sCbLive.onRack = sCbLive.cached = false;
+        // balls no longer wanted come out; the ones staying keep their game objects with the new numbers
+        for (CbLive &old : sCbLives) {
+            bool stays = false;
+            for (CbLive &w : want) if (w.id == old.id) stays = true;
+            if (!stays && old.added) CbRemove(false, &old);
+        }
+        for (CbLive &w : want)
+            if (CbLive *old = CbLiveById(w.id)) {
+                w.shop = old->shop; w.item = old->item; w.tex = old->tex; w.icon = old->icon;
+                w.added = old->added; w.addedAt = old->addedAt; w.cached = old->cached;
+                w.rackChecked = old->rackChecked; w.onRack = old->onRack;
+                if (void *shop = w.shop.get()) CbApplyNumbers(w, shop);   // (a drill's Hook, a new RG)
+            }
+        sCbLives.swap(want);
+        for (CbLive &gone : want)   // (the old list: a ball no longer live lets go of its sheet and picture)
+            if (!CbLiveById(gone.id)) { gone.tex.set(nullptr); gone.icon.set(nullptr); gone.shop.set(nullptr); gone.item.set(nullptr); }
+        sCbPresent = false;
+        for (CbLive &l : sCbLives) sCbPresent = sCbPresent || l.added;
         sCbLiveVersion = ver;
         sCbLiveLook = look;
-        CbSetStatus(l.id ? Str("It joins your arsenal in Practice.") : refused);
+        CbSetStatus(CbLiveById(sCbActive) ? Str("It joins your arsenal in Practice.") : refused);
     }
     if (sCbStoreLive.empty() ? sFrame % 120 == 0 : sFrame % 3600 == 0) {   // the game's store names (new balls from its server)
         void *list = ShopItemsList();
@@ -1376,49 +1424,68 @@ static void CustomBallsTick() {
             }
         if (!names.empty()) { std::lock_guard<std::mutex> g(sCbMx); sCbStoreLive.swap(names); }
     }
-    if (!practice || !sCbLive.id) {
+    if (!practice || sCbLives.empty()) {
         if (sCbPresent) { CbRemoveAll(false); sCbPresent = false; }
         CbGripTick();   // (puts the game's pin and thumb hole back)
         return;
     }
-    if (!sCbPresent && (sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER) && sFrame % 30 == 0) {
+    // each live ball not in the game yet goes in, at the rack or the screen above it, once its sheet is in the game's
+    // cache (no white flash; ~5 s at most each)
+    if ((sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER) && sFrame % 30 == 0) {
         void *holder = CbHolder();
-        if (!holder || !CbLookEnsure(sCbLive, false)) return;
-        static int waits = 0;                      // its texture in the game's cache first (no white flash), ~5 s at most
-        if (!sCbLive.cached && ++waits < 10) return;
-        waits = 0;
-        if (!CbItemByShop(holder, CB_SHOP_BASE + sCbLive.id)) {
-            if (CbAdd(sCbLive, CbTemplate())) {
-                CbInventoryChanged(holder, false);
-                BFLog("custom ball %d (%s) in the arsenal (Practice)", sCbLive.id, sCbLive.spec.name.c_str());
-            } else { sCbFails++; BFLog("custom ball %d: %s", sCbLive.id, sCbLastError.c_str()); CbSetStatus("Couldn't add it: " + sCbLastError); }
+        bool changed = false;
+        for (CbLive &l : sCbLives) {
+            if (l.added || !holder) continue;
+            if (!CbLookEnsure(l, false)) continue;
+            if (!l.cached && ++l.waits < 10) continue;
+            l.waits = 0;
+            if (!CbItemByShop(holder, CB_SHOP_BASE + l.id)) {
+                if (CbAdd(l, CbTemplate())) {
+                    changed = true;
+                    BFLog("custom ball %d (%s) in the arsenal (Practice)", l.id, l.spec.name.c_str());
+                } else {
+                    sCbFails++;
+                    BFLog("custom ball %d: %s", l.id, sCbLastError.c_str());
+                    if (l.id == sCbActive) CbSetStatus("Couldn't add it: " + sCbLastError);
+                    continue;
+                }
+            }
+            l.added = true;
+            if (!sCbPresent) sCbLastReal = gBF.realCore;
+            sCbPresent = true;
         }
-        sCbPresent = true;
-        sCbLastReal = gBF.realCore;
+        if (changed) CbInventoryChanged(holder, false);
     }
     if (!sCbPresent) return;
     if (sFrame % 15 == 0 && CbKeepInGame()) {   // the game rebuilt its store / inventory: ours back in both
         sNeedRackRefresh = true;
         if (sCbCoreItem) CbCoreRestore();          // (Real core: the rebuilt store's entries get theirs again)
     }
-    void *shop = sCbLive.shop.get(), *item = sCbLive.item.get();
-    if (shop && gBF.realCore != sCbLastReal) { sCbLastReal = gBF.realCore; CbApplyNumbers(sCbLive, shop); }   // follows Real core
-    if (look != sCbLiveLook) {                     // your own picture or the website's again: the game reloads it
-        sCbLiveLook = look;
-        if (CbLookEnsure(sCbLive, true)) { sNeedRackRefresh = true; ReloadInHand(shop); }
-    } else if (sFrame % 120 == 0 || (!sCbLive.cached && sFrame % 15 == 0)) CbLookEnsure(sCbLive, false);   // still loaded and cached
-    if (item && !sCbLive.rackChecked && sFrame - sCbLive.addedAt > 90 && (sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER)) {
-        sCbLive.rackChecked = true;
-        sCbLive.onRack = CbOnRack(item);
-        int eq = CbOff(item, "isEquip");
-        if (!sCbLive.onRack && eq >= 0) {          // no room: it waits in the arsenal, not on the rack
-            At<bool>(item, eq) = false;
-            sCbRackFulls++;
-            CbInventoryChanged(CbHolder(), false);
-            CbSetStatus(sCbLive.spec.name + " is in your arsenal, but your ball rack is full: take a ball off the rack in the Arsenal, then put " + sCbLive.spec.name + " on it.");
-        } else CbSetStatus(sCbLive.spec.name + " is in your arsenal and on the ball rack (Practice).");
+    bool realChanged = gBF.realCore != sCbLastReal;
+    sCbLastReal = gBF.realCore;
+    bool lookChanged = look != sCbLiveLook;
+    sCbLiveLook = look;
+    for (CbLive &l : sCbLives) {
+        if (!l.added) continue;
+        void *shop = l.shop.get(), *item = l.item.get();
+        if (shop && realChanged) CbApplyNumbers(l, shop);   // follows Real core
+        if (lookChanged) {                         // your own picture or the website's again: the game reloads it
+            if (CbLookEnsure(l, true)) { sNeedRackRefresh = true; ReloadInHand(shop); }
+        } else if (sFrame % 120 == 0 || (!l.cached && sFrame % 15 == 0)) CbLookEnsure(l, false);   // still loaded and cached
+        if (item && !l.rackChecked && !CbPresetOn() && sFrame - l.addedAt > 90 && (sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER)) {
+            l.rackChecked = true;
+            l.onRack = CbOnRack(item);
+            int eq = CbOff(item, "isEquip");
+            if (!l.onRack && eq >= 0) {            // no room: it waits in the arsenal, not on the rack
+                At<bool>(item, eq) = false;
+                sCbRackFulls++;
+                CbInventoryChanged(CbHolder(), false);
+                if (l.id == sCbActive)
+                    CbSetStatus(l.spec.name + " is in your arsenal, but your ball rack is full: take a ball off the rack in the Arsenal, then put " + l.spec.name + " on it.");
+            } else if (l.id == sCbActive) CbSetStatus(l.spec.name + " is in your arsenal and on the ball rack (Practice).");
+        }
+        if (item && sFrame % 60 == 0) CbKeepRelease(l);
     }
-    if (item && sFrame % 60 == 0) CbKeepRelease(sCbLive);
     CbProbeTick();
     CbGripTick();
 }
@@ -1429,9 +1496,10 @@ static void CustomBallsTick() {
 static Str sCbProbe;
 static void *RgBallGo();   // (RealisticOil.inc, included after this file: the ball you see)
 static void CbProbeTick() {
-    if (!sCbPresent || sFrame % 300 != 150) return;
-    void *tex = sCbLive.tex.get();
-    Str line = Fmt("finish shine %.2f", BPBallShine(sCbLive.spec));
+    CbLive *L = CbLiveInUse();
+    if (!sCbPresent || !L || sFrame % 300 != 150) return;
+    void *tex = L->tex.get();
+    Str line = Fmt("finish shine %.2f", BPBallShine(L->spec));
     static const MethodInfo *getPixel = nullptr, *getShader = nullptr;
     if (!getPixel && N.Texture2D) getPixel = FindMethod(N.Texture2D, "GetPixel", 2, nullptr, nullptr);
     if (!getShader && N.Material) getShader = Meth(N.Material, "get_shader", 0);
@@ -1463,8 +1531,8 @@ static void CbProbeTick() {
     };
     void *see = RgBallGo();
     void *cur = ReadStaticObj(N.inv_currentBall, N.InvHelper, "_currentBall");
-    if (see && cur && N.item_itemId >= 0 && At<int>(cur, N.item_itemId) == CB_SHOP_BASE + sCbLive.id) shows(see, "in your hand");
-    void *invd = ReadStaticObj(N.invd_instance, N.InventaryData, "_instance"), *item = sCbLive.item.get();
+    if (see && cur && N.item_itemId >= 0 && At<int>(cur, N.item_itemId) == CB_SHOP_BASE + L->id) shows(see, "in your hand");
+    void *invd = ReadStaticObj(N.invd_instance, N.InventaryData, "_instance"), *item = L->item.get();
     int ro = invd ? CbOff(invd, "_ballRenderersOnReturner") : -1;
     void *dict = ro >= 0 ? At<void *>(invd, ro) : nullptr;
     int eo = dict ? CbOff(dict, "_entries") : -1, co = dict ? CbOff(dict, "_count") : -1;
@@ -1646,10 +1714,10 @@ static bool CbPlugShow(void *sphere, bool on) {
     return true;
 }
 
-// Our drill on one ball's renderers when its sphere wears our sheet (tex), else the game's own back. The sheet says
-// whose ball it is wherever the game draws it: in your hand, on the rack, rolling, in its mirror and in a replay.
+// Our drill on one ball's renderers when its sphere wears a live ball's sheet, else the game's own back. The sheet
+// says whose ball it is wherever the game draws it: in your hand, on the rack, rolling, in its mirror and in a replay.
 static int sCbGripOurs = 0;                        // trees seen wearing our sheet (debug info)
-static void CbGripShow(void *go, void *tex) {
+static void CbGripShow(void *go) {
     static const MethodInfo *inKids = nullptr, *enabled = nullptr, *isOn = nullptr;
     if (!inKids && N.GameObject) {
         inKids = FindMethod(N.GameObject, "GetComponentsInChildren", 2, nullptr, nullptr);
@@ -1672,14 +1740,15 @@ static void CbGripShow(void *go, void *tex) {
         else if ((n == "ball_pin1" || n == "ball_pin2") && np < 4) pins[np++] = r;
         else if (n == "BowlingPlus thumb plug" && nplug < 4) plugs[nplug++] = r;
     }
-    bool ours = false;
-    if (tex && sphere && N.R_getSharedMat && N.M_getMainTex) {
+    CbLive *L = nullptr;
+    if (sphere && N.R_getSharedMat && N.M_getMainTex) {
         void *mat = Invoke(N.R_getSharedMat, sphere, nullptr, &ok);
-        ours = ok && mat && Invoke(N.M_getMainTex, mat, nullptr, &ok) == tex;
+        if (ok && mat) L = CbLiveByTex(Invoke(N.M_getMainTex, mat, nullptr, &ok));
     }
-    if (ours) sCbGripOurs++;
-    const bool movePin = ours && sCbLive.pinMoved;
-    bool noThumb = ours && sCbLive.noThumb;
+    if (L && !(L->pinMoved || L->noThumb)) L = nullptr;   // drilled as the game's: nothing to change
+    if (L) sCbGripOurs++;
+    const bool movePin = L && L->pinMoved;
+    bool noThumb = L && L->noThumb;
     for (int i = 0; i < np; i++) {
         void *tr = Invoke(N.Comp_getTransform, pins[i], nullptr, &ok);
         if (!ok || !tr) continue;
@@ -1693,10 +1762,10 @@ static void CbGripShow(void *go, void *tex) {
                 own = it->second;
                 float d = fabsf(now.x * own.set.x + now.y * own.set.y + now.z * own.set.z + now.w * own.set.w);
                 if (d < 0.9999f) own.rot = now;   // the game set its own since: that's its own now
-                else if (BPV3Dot(own.to, sCbLive.pin) > 0.99999f) continue;   // there already
+                else if (BPV3Dot(own.to, L->pin) > 0.99999f) continue;   // there already
             } else own.rot = now;
             // from (0, 0, 1) to the pin, in Unity's frame (the OBJ frame with x flipped): about (0, 0, 1) x pin
-            float p[3] = { -sCbLive.pin[0], sCbLive.pin[1], sCbLive.pin[2] };
+            float p[3] = { -L->pin[0], L->pin[1], L->pin[2] };
             float ax[3] = { -p[1], p[0], 0 }, s2 = sqrtf(ax[0] * ax[0] + ax[1] * ax[1]);
             float ang = acosf(std::max(-1.f, std::min(1.f, p[2])));
             Quat q = { 0, 0, 0, 1 };
@@ -1704,7 +1773,7 @@ static void CbGripShow(void *go, void *tex) {
             Quat set = QMul(own.rot, q);
             void *qa[] = { &set };
             Invoke(N.Tr_setLocalRot, tr, qa, &ok);
-            if (ok) { own.set = set; for (int k = 0; k < 3; k++) own.to[k] = sCbLive.pin[k]; sCbPinOwn[tr] = own; sCbPinSets++; }
+            if (ok) { own.set = set; for (int k = 0; k < 3; k++) own.to[k] = L->pin[k]; sCbPinOwn[tr] = own; sCbPinSets++; }
         } else if (it != sCbPinOwn.end()) {
             Quat q = it->second.rot;
             void *qa[] = { &q };
@@ -1752,9 +1821,9 @@ static void CbGripShow(void *go, void *tex) {
 // hand by its item and the rack's slot by its id: the replay still showed the game's pin and thumb, seen on a device).
 static void CbGripTick() {
     if (sFrame % 30 != 7) return;
-    bool ours = sCbPresent && (sCbLive.pinMoved || sCbLive.noThumb);
+    bool ours = false;
+    for (CbLive &l : sCbLives) ours = ours || (l.added && (l.pinMoved || l.noThumb));
     if (sCbPinOwn.empty() && sCbPlugs.empty() && sCbThumbOff.empty() && !ours) return;   // nothing changed, nothing to change
-    void *tex = ours ? sCbLive.tex.get() : nullptr;
     void *trees[48];
     int nt = 0;
     auto add = [&](void *g) {
@@ -1786,7 +1855,7 @@ static void CbGripTick() {
         }
     }
     sCbGripOurs = 0;
-    for (int i = 0; i < nt; i++) CbGripShow(trees[i], tex);
+    for (int i = 0; i < nt; i++) CbGripShow(trees[i]);
     if (!ours) {   // the thumb rings turned off, back on wherever they are
         static const MethodInfo *enabled = N.Renderer ? FindMethod(N.Renderer, "set_enabled", 1, nullptr, nullptr) : nullptr;
         bool on = true, ok = false;
@@ -1808,17 +1877,20 @@ static void CbGripTick() {
 static Str CustomBallsLine() {
     // the drill of the ball in use (the library's: the one in the arsenal is only read again in Practice)
     BPBallDrill dr;
-    for (int k = 0; k < 3; k++) dr.pin[k] = sCbLive.pin[k];
-    dr.noThumb = sCbLive.noThumb;
+    CbLive *L = CbLiveInUse();
+    if (L) { for (int k = 0; k < 3; k++) dr.pin[k] = L->pin[k]; dr.noThumb = L->noThumb; }
+    Str lives;
+    int added = 0;
+    for (CbLive &l : sCbLives) { lives += Fmt("%s%d %s", lives.empty() ? "" : ", ", l.id, l.spec.name.c_str()); added += l.added; }
     {
         std::unique_lock<std::mutex> lk(sCbMx, std::try_to_lock);
         if (lk.owns_lock()) if (const CbEntry *e = sCbActive ? CbFindLocked(sCbActive) : nullptr) if (e->drill.set) dr = e->drill;
     }
-    return Fmt("1.8.2 custom balls: in use %d (%s) %s, rack %s | added %d, taken out %d, left over %d, rack full %d, fails %d%s%s | "
+    return Fmt("1.8.2 custom balls: in use %d (%s) %s, rack %s | live %d [%s], %d in the game | added %d, taken out %d, left over %d, rack full %d, fails %d%s%s | "
                "put back after the game rebuilt its store %d, its inventory %d | in-game balls refused %d, store names %d, shine fixes %d | look: %s | "
                "skin cache sets %d | drill: %s, saves %d, older balls given the default %d, pin turned %d / back %d, thumb plugs made %d, on %d / off %d%s%s, balls drawn ours %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
-               sCbLive.id, sCbLive.id ? sCbLive.spec.name.c_str() : "-", sCbPresent ? "in the arsenal" : "not in the arsenal",
-               !sCbLive.rackChecked ? "not checked" : sCbLive.onRack ? "on it" : "full", sCbAdds, sCbRemovals, sCbLeftovers, sCbRackFulls,
+               L ? L->id : 0, L ? L->spec.name.c_str() : "-", sCbPresent ? "in the arsenal" : "not in the arsenal",
+               !L || !L->rackChecked ? "not checked" : L->onRack ? "on it" : "full", (int)sCbLives.size(), lives.c_str(), added, sCbAdds, sCbRemovals, sCbLeftovers, sCbRackFulls,
                sCbFails, sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbStorePutBacks, sCbItemPutBacks, sCbRefused, (int)sCbStoreLive.size(), sCbShineFixes, sCbProbe.empty() ? "-" : sCbProbe.c_str(), sCbCacheSets,
                Fmt("pin %.1f deg past the fingers%s", BPDrillPinPast(dr.pin), dr.noThumb ? ", no thumb hole" : "").c_str(),
                sCbDrillSaves, sCbDrillFixes, sCbPinSets, sCbPinBacks, sCbPlugsMade, sCbPlugsOn, sCbPlugsOff, *sCbPlugWhy ? ", last: " : "", sCbPlugWhy, sCbGripOurs,

@@ -306,6 +306,10 @@ the game, what it undoes.
   asymmetric core its intermediate axis in the inertia tensor. `CbProbeTick` (every 5 s with our ball in the arsenal) puts
   what the game draws it with in Copy debug info's custom balls line: the sheet's alpha as the game loaded it against the
   finish's shine, and for the ball in your hand and our rack slot whether they show our sheet and with which shader. Realistic oil asks `CbCoverFor` for a custom ball's cover.
+  **Several at once** (2.0.1): the custom balls in the game are a list (`sCbLives`, at most 10: `CbWantedIdsLocked`,
+  the ball in use or a rack preset's), each with its own store entry, owned ball, sheet and icon (`CbLiveFrom`,
+  `CbLiveById` / `CbLiveByShopId` / `CbLiveByTex`); a library change keeps the game objects of the balls that stay and
+  takes the others out (`CbRemove`); the keep-alive (`CbKeepOneInGame`), Real core, the looks and the grip go over it.
   **Drilling** (`src/BallDrill.h`, pure): the game draws its finger holes and pin as meshes of their own, pin down at
   (0, 0, 1) (`BPGripPin`, `BPGripFinger`, `BPGripThumb`); a ball's `base.rgba` is its sheet with the photo's front at
   (0, 0, -1), and its game sheet is that turned by its drill (`BPBallDrill`: where the photo's front and up go, where
@@ -649,7 +653,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SetCDM(void *rb, int mode)` | - |
 | `static void *BallBody()` | - |
 
-#### `src/shared/CustomBalls.inc` (81)
+#### `src/shared/CustomBalls.inc` (90)
 
 | Function | What it does |
 |---|---|
@@ -697,6 +701,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `Str BFBallDrillReset()` | The design back to where every ball starts (the logo just above the finger holes), the pin and thumb kept. |
 | `Str BFBallDrillSave()` | Keeps the work: the ball's drill, its game sheet turned to it, its numbers for the layout; the game reloads its look (and, if the layout... |
 | `void BFBallDrillClose()` | Leaves the work without keeping it. |
+| `static CbLive *CbLiveById(int id)` | The live ball with this library id, store id or sheet (or null). |
+| `static CbLive *CbLiveByShopId(int sid)` | - |
+| `static CbLive *CbLiveByTex(void *tex)` | - |
+| `static CbLive *CbLiveInUse()` | The ball in use's live entry, or the first live one (debug info, the look probe). |
 | `static void CbSetStatus(const Str &s)` | - |
 | `static void *CbHolder()` | - |
 | `static void *CbInventory(void *holder)` | ItemHolder._inventory (InventoryItemHolder) |
@@ -708,7 +716,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool CbIsOursId(int sid)` | - |
 | `static void CbLeaveCurrent(void *holder)` | The ball in your hand isn't ours any more: the game's current ball becomes another owned ball. |
 | `static std::vector<void *> CbOurItems(void *holder)` | Every ball of ours in the game's inventory (ids 900001..900999), from its own list. |
-| `static void CbRemoveAll(bool leftovers)` | Takes our ball out (leaving Practice, another ball chosen) or any left over from an earlier run. |
+| `static void CbRemove(bool leftovers, CbLive *only)` | Takes live balls out (one, or all: leaving Practice) or any left over from an earlier run. |
+| `static void CbRemoveAll(bool leftovers)` | - |
 | `static void *CbTemplate()` | A store ball to copy |
 | `static void CbApplyNumbers(CbLive &l, void *shop)` | our store entry's numbers (Real core decides the RG) |
 | `static void *CbLoadPng(const Str &path)` | a PNG file as a Texture2D (the game's own LoadImage) |
@@ -721,17 +730,21 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool CbAdd(CbLive &l, void *tmpl)` | - |
 | `static bool CbOnRack(void *item)` | Is our ball on the rack? |
 | `static void CbKeepRelease(CbLive &l)` | Its release settings, kept when you change them (the release screen writes them on the owned ball). |
-| `static int CbCoverFor(const Str &name)` | The realistic-oil cover of the ball in use by its name, or -1 (RealisticOil.inc asks this first). |
+| `static int CbCoverFor(const Str &name)` | The realistic-oil cover of a live custom ball by its name, or -1 (RealisticOil.inc asks this first). |
 | `static void CbCoreRestore()` | - |
 | `static void CbCoreTick(bool practice)` | - |
-| `static bool CbKeepInGame()` | - |
+| `static bool CbPresetOn()` | - |
+| `static bool CbKeepOneInGame(CbLive &L)` | - |
+| `static bool CbKeepInGame()` | every live ball |
 | `static void CbTestRebuildTick()` | - |
 | `Str BFBallTestStoreRebuild(int holdSeconds)` | - |
-| `static void CustomBallsTick()` | Every frame: the ball in use into the game in Practice, out of it otherwise; its look; Real core. |
+| `static std::vector<int> CbWantedIdsLocked()` | The library ids that should be in the game (with sCbMx held): the ball in use (Task 3 of the rack presets plan adds a preset's custom bal... |
+| `static void CbLiveFrom(CbLive &l, const CbEntry &e)` | A library entry's numbers and drill into a live ball (the game objects it has stay). |
+| `static void CustomBallsTick()` | Every frame: the live custom balls into the game in Practice, out of it otherwise; their looks; Real core. |
 | `static void CbProbeTick()` | - |
 | `static void *CbPlugMesh()` | The plug's mesh, made once |
 | `static bool CbPlugShow(void *sphere, bool on)` | The plug under a sphere renderer, made if it isn't there, shown or hidden; its material kept a copy of the sphere's (our sheet, its offse... |
-| `static void CbGripShow(void *go, void *tex)` | - |
+| `static void CbGripShow(void *go)` | - |
 | `static void CbGripTick()` | Every ball the game draws, twice a second: in your hand (RunPsycsTest.sphere_render, which the replay plays too), rolling (sphere), Inven... |
 | `static Str CustomBallsLine()` | Copy debug info's line. |
 
@@ -2014,6 +2027,17 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 |---|---|
 | `inline int BPQuickShown(int chosen, bool oilReal)` | The chosen buttons that can show now: unknown bits dropped, Wipe only while Realistic oil is on (there's no oil on the ball without it).... |
 | `inline const char *BPQuickName(int bit)` | The name of one button (for the menu); nullptr for an unknown one. |
+
+#### `src/RackPresets.h` (6)
+
+| Function | What it does |
+|---|---|
+| `inline Json BPRacksJson(const BPRacks &r)` | The presets as racks.json's JSON. |
+| `inline BPRacks BPRacksFrom(const Json &j)` | racks.json back (at most 10 presets of 10 balls, names cut to 24 characters; anything broken reads as none). |
+| `inline BPRackPlan BPRackPlanFor(const BPRack &r, const std::vector<BPRackOwned> &owned, const std::vector<i...` | - |
+| `inline std::vector<BPRackOwned> BPRackRestorePlan(const std::vector<BPRackOwned> &original, const std::vect...` | After Practice (or back to your rack): the game's own flag for each ball still as we set it; a ball you changed yourself since keeps your... |
+| `inline bool BPRackChanged(const std::vector<BPRackOwned> &now, const std::vector<BPRackOwned> &weSet)` | Did you change the rack in the game's Arsenal since we set it? |
+| `inline BPRack BPRackFromCurrent(const Str &name, const std::vector<BPRackOwned> &owned, const std::vector<i...` | The rack as it is now as a preset: its game balls, then the custom balls in it. |
 
 #### `src/RingerSound.mm` (6)
 
