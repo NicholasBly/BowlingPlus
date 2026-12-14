@@ -20,7 +20,8 @@ static int sRbShownId = 0;                      // the window shows this live cu
 static Str sRbShownName;
 static float sRbApply[4];                       // the window's Apply button on screen (0..1, v up), when sRbApplyHas
 static bool sRbApplyHas = false;
-static int sRbShownFrames = 0;                  // ticks it has shown ours (the copies get a moment before the overlay)
+static int sRbShownFrames = 0;                  // ticks it has shown ours (the copies get a moment before the overlay; under sRbMx)
+static int sRbFailFor = 0;                      // the copies failed for this ball: not tried again until the window hides
 
 // A field of an object by name (null when it isn't there).
 static void *RbField(void *obj, const char *name) { int o = obj ? CbOff(obj, name) : -1; return o >= 0 ? At<void *>(obj, o) : nullptr; }
@@ -111,8 +112,9 @@ static bool RbMake(void *wnd) {
 
 // What the platforms' overlay shows: none (the window hidden or not ours).
 static void RbShownNone() {
-    sRbShownFrames = 0;
+    sRbFailFor = 0;
     std::lock_guard<std::mutex> g(sRbMx);
+    sRbShownFrames = 0;
     sRbShownId = 0;
     sRbApplyHas = false;
 }
@@ -146,9 +148,9 @@ static void ReleaseButtonsTick() {
     if (!live) { if (sRbFor) RbRemove(); RbShownNone(); return; }
     float ap[4];
     bool apHas = UiRectOnScreen(RbField(w, "applyBtn"), ap);
-    sRbShownFrames++;
     {
         std::lock_guard<std::mutex> g(sRbMx);
+        sRbShownFrames++;
         sRbShownId = live->id;
         sRbShownName = live->spec.name;
         sRbApplyHas = apHas;
@@ -156,7 +158,8 @@ static void ReleaseButtonsTick() {
     }
     if (sRbFor != live->id || !sRbCopy[0].get() || !sRbCopy[1].get()) {
         RbRemove();
-        if (!RbMake(w)) return;
+        if (sRbFailFor == live->id) return;          // (the platforms' own buttons are up instead)
+        if (!RbMake(w)) { sRbFailFor = live->id; return; }
         sRbFor = live->id;
     }
     float r[2][4];
