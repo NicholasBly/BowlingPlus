@@ -45,7 +45,15 @@ static void *OilGenerator() {
 
 static bool OilList(ListView &lv) {
     void *d = sOilData.get();
-    if (!d && N.tOilDescData) { d = FirstAlive(FindAllLoaded(N.tOilDescData)); sOilData.set(d); }
+    // (a search of everything in memory: when it finds nothing it waits, 0.5 s doubling up to 5 s, before the next.
+    // 2.0.3: it searched on every call, every frame from Don't re-oil, while the game's pattern data wasn't loaded)
+    static Seek seek;
+    if (!d && N.tOilDescData && sFrame >= seek.next) {
+        d = FirstAlive(FindAllLoaded(N.tOilDescData));
+        sOilData.set(d);
+        if (d) seek.wait = 0;
+        else { seek.wait = seek.wait ? std::min(seek.wait * 2, 600) : 60; seek.next = sFrame + seek.wait; }
+    }
     if (!d) return false;
     if (sOdOils == -2) sOdOils = FieldOffset(ClassOf(d), "Oils");
     return sOdOils >= 0 && ReadList(At<void *>(d, sOdOils), lv) && lv.size > 0;
