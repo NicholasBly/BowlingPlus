@@ -1,5 +1,26 @@
 [
 {
+"id": "202612161946-4d91bae",
+"branch": "test",
+"date": "2026-12-16T19:46:11Z",
+"before": "67f7e7d012d8b60c870188b68b21e8e07f410072",
+"after": "4d91bae103db920de44a1921bc27d7131200b25d",
+"commits": [
+{
+"sha": "4d91bae103db920de44a1921bc27d7131200b25d",
+"subject": "Android build: the unzipped APK upload needs upload-artifact v7 (v6 zipped it as 'artifact'); kept 30 days"
+}
+],
+"badges": {},
+"summary": {
+"files": 1,
+"added": 2,
+"removed": 1,
+"features": 0,
+"other": 1
+}
+},
+{
 "id": "202612161942-67f7e7d",
 "branch": "test",
 "date": "2026-12-16T19:42:10Z",
