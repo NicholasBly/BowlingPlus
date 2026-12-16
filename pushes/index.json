@@ -1,5 +1,34 @@
 [
 {
+"id": "202612160801-521800d",
+"branch": "test",
+"date": "2026-12-16T08:01:30Z",
+"before": "1762c4826ec568fbac735be502a1c2d530b42c8b",
+"after": "521800d4920d72ff86697e84f2f3eec66658054c",
+"commits": [
+{
+"sha": "521800d4920d72ff86697e84f2f3eec66658054c",
+"subject": "2.0.3: version bump; smoother frames (window looks after taps, staggered half-second jobs); release window Ball mods centred in the gap under Axis rotation and hidden while Apply shows; safer Android ball preview"
+}
+],
+"badges": {
+"real-core": 3,
+"keep-my-board": 7,
+"camera-stays-at-the-line": 7,
+"skip-the-pinsetter": 7,
+"match-up-skins": 5,
+"custom-pins": 1,
+"copy-debug-info": 4
+},
+"summary": {
+"files": 16,
+"added": 201,
+"removed": 76,
+"features": 7,
+"other": 19
+}
+},
+{
 "id": "202612141529-1762c48",
 "branch": "test",
 "date": "2026-12-14T15:29:12Z",
