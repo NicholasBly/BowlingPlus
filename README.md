@@ -105,6 +105,21 @@ Use an IPA that already has the tweak inside (see "Make a patched IPA" below), t
 
 Everything is found by name while the game runs (no hard-coded memory addresses), so small game updates usually keep working.
 
+## Android: a notification for each new build
+
+The Android build (**Build BowlingPlus (Android)**) can send a push notification to your phone each time it finishes,
+through [ntfy](https://ntfy.sh) (free, no account):
+
+1. Install the **ntfy** app on your Android phone and subscribe to a topic with a long random name only you know
+   (anyone who knows a topic's name can read it), e.g. `bowlingplus-k3v9q2x7m`.
+2. In the repository's **Settings -> Secrets and variables -> Actions**, add a secret **`NTFY_TOPIC`** with that name.
+3. Each build then notifies you: tap it (or **Download APK**) to download the APK (sign in to GitHub in your phone's
+   browser once), then open it to install. A failed build notifies you too, with a link to its page.
+
+Each build is signed with the repository's own key, so it installs over the one before. Test builds stay in the
+repository's Actions (only releases attach the APK to a release page). `NTFY_SERVER` (optional) points it at your own
+ntfy server.
+
 ## Build it yourself on GitHub
 
 1. Make a new GitHub repo and upload everything in this folder. **Don't upload the game IPA** (it's the developer's app).

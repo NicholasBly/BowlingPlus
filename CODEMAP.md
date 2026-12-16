@@ -445,6 +445,10 @@ the game, what it undoes.
   platform can do (a folder, the screen) is a helper declared at the top of `Core.inc` and defined in both Game files.
 - **Add a check**: a folder under `tools/tests/` with `run.py` (cut the live function with `function()`, compile
   with `build_and_run`), then a `run` line in `tools/tests/run_all.sh` and a row in `TEST_PLAN.md`.
+- **Android build notification** (2.0.3, `.github/workflows/build-android.yml`): each push build also uploads the
+  APK alone, unzipped (`archive: false`, named like the IPA: `BowlingPlus-<ver>_<MM_DD_YY_HHMM>.apk`, New York time),
+  and with the secret `NTFY_TOPIC` posts to ntfy (`NTFY_SERVER`, default ntfy.sh): the download link (the upload's
+  `artifact-url`) on success, the run's page on failure, nothing when cancelled or for a release.
 - **Emulator trial** (`.github/workflows/emulator.yml`, by hand or when `tools/emu/` changes; the game download is
   kept between runs, `game_cache` to fetch it again): builds the patched
   Android game, runs it in an Android 11 emulator (x86_64, ARM translation) and prints screenshots and logs into the
