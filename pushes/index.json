@@ -1,5 +1,26 @@
 [
 {
+"id": "202612161942-67f7e7d",
+"branch": "test",
+"date": "2026-12-16T19:42:10Z",
+"before": "599ba541c38a81a881c85c71ed7760928eae7163",
+"after": "67f7e7d012d8b60c870188b68b21e8e07f410072",
+"commits": [
+{
+"sha": "67f7e7d012d8b60c870188b68b21e8e07f410072",
+"subject": "Android builds: the APK uploaded unzipped (named like the IPA) and an ntfy push notification with its link (secret NTFY_TOPIC)"
+}
+],
+"badges": {},
+"summary": {
+"files": 4,
+"added": 78,
+"removed": 0,
+"features": 0,
+"other": 4
+}
+},
+{
 "id": "202612161935-599ba54",
 "branch": "test",
 "date": "2026-12-16T19:35:38Z",
