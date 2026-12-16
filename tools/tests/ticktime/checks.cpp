@@ -44,6 +44,22 @@ int main() {
     p.Report(buf, sizeof(buf), 2);
     Check(strstr(buf, "BetaTick 0.05 ms") != nullptr && strstr(buf, "since start: AlphaTick 24.0 ms") != nullptr,
           "parts: the next window forgets the spike, since start keeps it");
+    // 2.0.3: what each part costs on average over the window (a part every frame at 2 ms is worse than one at 8 ms
+    // twice a second, and the slowest list doesn't show it)
+    BPTickParts q;
+    int c = q.Id("EveryFrameTick"), d = q.Id("SpikyTick");
+    for (int f = 0; f < BP_TICK_WINDOW; f++) {
+        q.Add(c, 2000.0, f);
+        q.Add(d, f % 60 == 0 ? 8000.0 : 0.0, f);
+        q.EndFrame();
+    }
+    char avg[400];
+    q.Report(avg, sizeof(avg), 2);
+    Check(strstr(avg, "most time a frame") != nullptr, "parts: an average-a-frame list too");
+    const char *m = strstr(avg, "most time a frame");
+    Check(m && strstr(m, "EveryFrameTick 2.00 ms") != nullptr, "...the every-frame part at its average (2 ms a frame)");
+    Check(m && strstr(m, "SpikyTick 0.13 ms") != nullptr, "...the spiky one at its average (8 ms every 60 frames: 0.13)");
+    Check(m && strstr(m, "EveryFrameTick") < strstr(m, "SpikyTick"), "...the most time first");
     int many = 0;
     for (int i = 0; i < 200; i++) many = p.Id(i % 2 ? "X" : "Y");
     Check(many >= 0, "parts: asking again for known names doesn't use up the table");

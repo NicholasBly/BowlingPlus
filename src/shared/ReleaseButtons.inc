@@ -22,6 +22,8 @@ static float sRbAt[2];                          // 2.0.3: where the button goes 
 static bool sRbAtHas = false;                   // rotation slider and the Power dots, when both were measured
 static bool sRbApplyUp = false;                 // the game's Apply shows (in that same gap): ours hides till it's gone
 static float sRbCopyPos[2], sRbCopyH = 0;       // the copy's anchored place and its height (the canvas's units)
+static float sRbCopyStart[2];                   // ...where it was made (Apply's spot): it never goes far from there
+static float sRbGapS[4], sRbGapP[4];            // the last measures: the Axis rotation slider's box and the Power dots' (debug)
 static int sRbFits = 0;                         // moves of the copy into the gap this showing (a few at most)
 static int sRbShownFrames = 0;                  // ticks it has shown ours (the copies get a moment before the overlay; under sRbMx)
 static int sRbFailFor = 0;                      // the copies failed for this ball: not tried again until the window hides
@@ -91,6 +93,7 @@ static bool RbMake(void *wnd) {
         // on the Power dots (seen on a device), above it on the Axis rotation label.
         float p[2] = { pos[0], pos[1] };
         memcpy(sRbCopyPos, p, sizeof(p));
+        memcpy(sRbCopyStart, p, sizeof(p));
         sRbCopyH = size[1] * sc;
         sRbFits = 0;
         void *pa[] = { p };
@@ -138,12 +141,21 @@ static bool RbRectOf(void *obj, float r[4]) {
 }
 
 // Where the button belongs: the middle of the gap between the Axis rotation slider and the Power dots (0..1, v up).
+// A measured box that makes sense: on screen, and not most of it (a container measured instead of the control).
+static bool RbSaneBox(const float r[4]) {
+    return r[0] > -0.02f && r[1] > -0.02f && r[2] < 1.02f && r[3] < 1.02f && r[3] - r[1] > 0.004f && r[3] - r[1] < 0.45f;
+}
+
 static bool RbGapCentre(void *wnd, float at[2]) {
-    float s[4], p[4], b[4];
-    if (!RbRectOf(RbField(wnd, "axisRotation"), s) || !RbRectOf(RbField(wnd, "power"), p)) return false;
-    if (s[1] <= p[3] + 0.01f) return false;                 // (no gap: they overlap, or the measure is off)
+    float s[4], p[4];
+    bool hs = RbRectOf(RbField(wnd, "axisRotation"), s), hp = RbRectOf(RbField(wnd, "power"), p);
+    if (hs) memcpy(sRbGapS, s, sizeof(s));
+    if (hp) memcpy(sRbGapP, p, sizeof(p));
+    if (!hs || !hp || !RbSaneBox(s) || !RbSaneBox(p)) return false;
+    if (s[1] <= p[3] + 0.01f || s[1] - p[3] > 0.3f) return false;   // (no gap, or one too big to be the one: a bad measure)
     at[1] = (s[1] + p[3]) * 0.5f;
-    at[0] = RbRectOf(RbField(wnd, "all"), b) ? (b[0] + b[2]) * 0.5f : 0.5f;   // (the window's middle)
+    at[0] = (p[0] + p[2]) * 0.5f;                                   // (under the dots' middle: the window's)
+    if (at[0] < 0.2f || at[0] > 0.8f) at[0] = 0.5f;
     return true;
 }
 
@@ -156,23 +168,32 @@ static void RbFit(void *wnd, bool applyUp, const float at[2], bool atHas) {
         bool want = !applyUp, now = N.GO_activeH && InvokeBool(N.GO_activeH, copy, nullptr, false);
         if (now != want) { void *oa[] = { &want }; Invoke(X.go_setActive, copy, oa); }
     }
-    if (applyUp || !atHas || sRbFits >= 6 || sRbCopyH <= 0) return;
+    if (applyUp || sRbCopyH <= 0) return;
     float c[4];
     if (!UiRectOnScreen(copy, c) || c[3] <= c[1]) return;
-    float dv = at[1] - (c[1] + c[3]) * 0.5f;
-    if (fabsf(dv) < 0.003f) { sRbFits = 6; return; }
+    bool off = c[3] < 0.f || c[1] > 1.f;                     // (off the screen somehow: back where it was made)
+    if (!off && (!atHas || sRbFits >= 6)) return;
     static const MethodInfo *setPos = nullptr;
     if (!setPos) setPos = XM(FindClass("UnityEngine", "RectTransform"), "set_anchoredPosition", 1, "UnityEngine.Vector2");
     void *ct = N.GO_getTransform ? Invoke(N.GO_getTransform, copy, nullptr) : nullptr;
     if (!setPos || !ct) return;
-    sRbCopyPos[1] += dv * sRbCopyH / (c[3] - c[1]);          // (screen fraction to the canvas's units, by the copy's own height)
+    if (off) {
+        memcpy(sRbCopyPos, sRbCopyStart, sizeof(sRbCopyPos));
+        sRbFits = 6;
+    } else {
+        float dv = at[1] - (c[1] + c[3]) * 0.5f;
+        if (fabsf(dv) < 0.003f) { sRbFits = 6; return; }
+        sRbCopyPos[1] += dv * sRbCopyH / (c[3] - c[1]);      // (screen fraction to the canvas's units, by the copy's own height)
+        // never more than three of its heights from Apply's spot (a bad measure can't send it away)
+        sRbCopyPos[1] = fminf(sRbCopyStart[1] + 3 * sRbCopyH, fmaxf(sRbCopyStart[1] - 3 * sRbCopyH, sRbCopyPos[1]));
+        sRbFits++;
+    }
     void *pa[] = { sRbCopyPos };
     Invoke(setPos, ct, pa);
-    sRbFits++;
 }
 
-// Four times a second: the window found (once a second in Practice until it is), shown with one of ours, the copies
-// and their places, and what the platforms' overlay needs.
+// Four times a second: the window found (after taps in Practice until it is: WindowLookDue), shown with one of ours,
+// the copy and its place, and what the platforms' overlay needs.
 static void ReleaseButtonsTick() {
     if (!sSettled || sFrame % 15 != 3) return;
     bool practice = InPracticeOil();
@@ -184,7 +205,8 @@ static void ReleaseButtonsTick() {
         // (a search of the scene's active objects, once a second in Practice until it's found once; the Ref keeps
         // it after. A hidden window isn't found, so this finds it the first time it opens)
         // (2.0.3: after taps and every 5 s, not every second: each search cost ~1 ms on a phone, ~4 on the emulator)
-        if (!practice || sLoc == LOC_THROWING || !WindowLookDue(3)) return;
+        static int last = -100000;
+        if (!practice || sLoc == LOC_THROWING || !WindowLookDue(last)) return;
         static Il2CppObject *type = nullptr;
         static bool tried = false;
         if (!type && !tried) { tried = true; Il2CppClass *k = FindClass("", "ReleaseManager"); type = k ? TypeOf(k) : nullptr; }
@@ -272,6 +294,7 @@ Str BFReleaseTapAt(float u, float v) {
 static Str ReleaseButtonsLine() {
     std::lock_guard<std::mutex> g(sRbMx);
     return Fmt("2.0.1 release window: found %d (at loc %d), ours %d, copies made %d, removed %d, on screen %d, taps %d, shows %d | 2.0.3 gap %s (%.3f, %.3f), "
-               "fitted %d, Apply up %d%s%s", sRbFinds, sRbFoundLoc, sRbFor, sRbMade, sRbRemoved, sRbHas[0], sRbTaps, sRbShownId, sRbAtHas ? "measured" : "not measured",
-               sRbAt[0], sRbAt[1], sRbFits, sRbApplyUp, *sRbWhy ? ", last: " : "", sRbWhy);
+               "slider %.3f-%.3f, dots %.3f-%.3f, fitted %d, moved %.0f (height %.0f), Apply up %d%s%s", sRbFinds, sRbFoundLoc, sRbFor, sRbMade, sRbRemoved,
+               sRbHas[0], sRbTaps, sRbShownId, sRbAtHas ? "measured" : "not measured", sRbAt[0], sRbAt[1], sRbGapS[1], sRbGapS[3], sRbGapP[1], sRbGapP[3],
+               sRbFits, sRbCopyPos[1] - sRbCopyStart[1], sRbCopyH, sRbApplyUp, *sRbWhy ? ", last: " : "", sRbWhy);
 }

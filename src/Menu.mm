@@ -1050,6 +1050,8 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     BFMenuButtonRefresh();   // hide the floating button while the menu itself is open
     [self syncControls];
     [self refresh];
+    [self refreshBallList];   // (2.0.3: the ball in your hand now, not when the menu was last built; seen on a device)
+    [self refreshRacks];
     self.menuOverlay.alpha = 0;
     [UIView animateWithDuration:0.18 animations:^{ self.menuOverlay.alpha = 1; }];
     [self.refreshTimer invalidate];

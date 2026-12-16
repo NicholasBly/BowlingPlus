@@ -262,7 +262,8 @@ static bool RkBarCheck() {
     // (not the home screen: the game's mode and place stay as they were in Practice there, seen on a device; nor the
     // oil pattern screen over the rack. Both are windows, looked for on arriving here and after taps, not 20 times
     // a second: each search of the scene cost ~1 ms on a phone)
-    if (!wasHere || WindowLookDue(11)) windowUp = MainLobbyUp() || BFPracticeLobbyOpen();
+    static int last = -100000;
+    if (!wasHere || WindowLookDue(last)) windowUp = MainLobbyUp() || BFPracticeLobbyOpen();
     wasHere = true;
     return !windowUp;
 }

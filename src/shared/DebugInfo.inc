@@ -47,7 +47,7 @@ Str BFDebugInfo(void) {
         gBFStatus.engineReady, sSettled, gBFSafeMode, sMode, sLoc, gBFStatus.offline, sInTutorial, sFrame);
     s += Fmt("tick: BowlingPlus's own work each frame, avg %.0f us, slowest %.0f us (last %d frames), slowest since start %.0f us, %d frames timed\n",
         sTickTime.avgUs, sTickTime.maxUs, (int)BP_TICK_WINDOW, sTickTime.worstUs, sTickTime.frames);
-    { char tp[900]; sTickParts.Report(tp, sizeof(tp), 5); s += Fmt("tick %s\n", tp); }
+    { char tp[1400]; sTickParts.Report(tp, sizeof(tp), 5); s += Fmt("tick %s\n", tp); }
     { bool fg = true, locked = false; AppState(&fg, &locked); s += BPCfgLine(gBFCfg, fg, locked) + "\n"; }
     { char ow[1000]; BFOilWearText(ow, sizeof(ow)); if (ow[0]) s += Str(ow) + "\n"; }
     { char tj[400]; BFTrajText(tj, sizeof(tj)); s += Str(tj) + "\n"; }

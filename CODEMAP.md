@@ -115,8 +115,11 @@ work this frame, most check every few frames):
 
 **Keeping frames even** (2.0.3): a search of the scene (`FindAll`) costs ~1 ms on a phone and ~4 ms on the emulator,
 so windows the game opens on a tap (the home screen, the oil pattern screen, the release window) are looked for only
-in the 2 s after a tap and every few seconds besides: `WindowLookDue` (Startup.inc; `BFReleaseTapAt` counts every tap
-in `sTapSeq` / `sTapAt`), and a window once seen is kept (`sLobbyWnd`, `MainLobbyUp`). The every-half-second jobs
+in the 2 s after a tap and every few seconds besides: `WindowLookDue(last)` (Startup.inc; each caller keeps its own last
+look, and the rule itself is `BPLookDue` in `src/LookDue.h`, tested in tools/tests/lookdue against callers of any
+cadence; `BFReleaseTapAt` counts every tap in `sTapSeq` / `sTapAt`), and a window once seen is kept (`sLobbyWnd`,
+`MainLobbyUp`). Copy debug info's tick line lists the slowest single frames and, since 2.0.3, the parts that take the
+most time a frame on average (`BPTickParts`, src/TickTime.h). The every-half-second jobs
 sit on different frames of the half second (oil passes on 0, `PinImageTick`'s full pass on 10, custom balls going in
 on 20, `DiagTick` on 15 and every 5 s once healthy), and each custom ball's own checks on its own frames, so their
 costs don't stack into one long frame.
@@ -1206,7 +1209,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFWipeBall(void)` | - |
 | `float BFOilBallLevel(void)` | - |
 
-#### `src/shared/ReleaseButtons.inc` (12)
+#### `src/shared/ReleaseButtons.inc` (13)
 
 | Function | What it does |
 |---|---|
@@ -1216,9 +1219,10 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool RbMake(void *wnd)` | Two copies of the window's Apply button above it, side by side, "Drill" and "RG / diff". |
 | `static void RbShownNone()` | What the platforms' overlay shows: none (the window hidden or not ours). |
 | `static bool RbRectOf(void *obj, float r[4])` | A component's or GameObject's rectangle on screen (0..1, v up). |
-| `static bool RbGapCentre(void *wnd, float at[2])` | Where the button belongs: the middle of the gap between the Axis rotation slider and the Power dots (0..1, v up). |
+| `static bool RbSaneBox(const float r[4])` | Where the button belongs: the middle of the gap between the Axis rotation slider and the Power dots (0..1, v up). |
+| `static bool RbGapCentre(void *wnd, float at[2])` | - |
 | `static void RbFit(void *wnd, bool applyUp, const float at[2], bool atHas)` | The copy into the middle of the gap (its anchored y moved by what's measured; a few tries a showing, as the window settles), and hidden w... |
-| `static void ReleaseButtonsTick()` | Four times a second: the window found (once a second in Practice until it is), shown with one of ours, the copies and their places, and w... |
+| `static void ReleaseButtonsTick()` | Four times a second: the window found (after taps in Practice until it is |
 | `Str BFReleaseStateJson()` | The release window for the platforms' overlay (any thread): {show, id, name, at [u, v] (v up) when known}. show: the window shows one of... |
 | `Str BFReleaseTapAt(float u, float v)` | A tap (0..1 of the screen, v up) on the copy |
 | `static Str ReleaseButtonsLine()` | Copy debug info's line. |
@@ -1296,7 +1300,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SpinnerTick()` | - |
 | **Diagnostics: write the loading/connection state to the log whenever it changes** | |
 | `static void KeepWindowType(void *w)` | The scan's window types worth keeping (by class name: the windows are all FloatinMenuWnd). |
-| `static bool WindowLookDue(int phase)` | Worth searching the scene for a game window now (2.0.3: each search costs ~1 ms on a phone, ~4 ms on the emulator, and they ran on half-s... |
+| `static bool WindowLookDue(int &last)` | Worth searching the scene for a game window now (2.0.3: each search costs ~1 ms on a phone, ~4 ms on the emulator, and they ran on half-s... |
 | `static bool MainLobbyUp()` | The game's home screen (its main lobby window) is up: the window kept from the windows scan, asked directly; a search for it only when it... |
 | `static int SInt(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
 | `static int SBool(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
@@ -1625,6 +1629,12 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHost(const char *host, int tcpPort)` | - |
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
+
+#### `src/LookDue.h` (1)
+
+| Function | What it does |
+|---|---|
+| `inline bool BPLookDue(int now, int last, int tapFrame)` | Whether a caller that last looked at frame `last` should look now (frame `now`); `tapFrame`: when the last tap was noticed (far in the pa... |
 
 #### `src/Menu.mm` (184)
 
