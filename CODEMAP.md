@@ -113,6 +113,14 @@ work this frame, most check every few frames):
 6. `SpareTick` (spare mode), `CurrentBallTick`, `SkinDataTick`, `SkinRefreshTick`, `InHandFallbackTick` (Match Up
    skins), `CustomBallsTick` (1.8.2 custom balls and Real core: `CbCoreTick`), `ArsenalTick` (search and order).
 
+**Keeping frames even** (2.0.3): a search of the scene (`FindAll`) costs ~1 ms on a phone and ~4 ms on the emulator,
+so windows the game opens on a tap (the home screen, the oil pattern screen, the release window) are looked for only
+in the 2 s after a tap and every few seconds besides: `WindowLookDue` (Startup.inc; `BFReleaseTapAt` counts every tap
+in `sTapSeq` / `sTapAt`), and a window once seen is kept (`sLobbyWnd`, `MainLobbyUp`). The every-half-second jobs
+sit on different frames of the half second (oil passes on 0, `PinImageTick`'s full pass on 10, custom balls going in
+on 20, `DiagTick` on 15 and every 5 s once healthy), and each custom ball's own checks on its own frames, so their
+costs don't stack into one long frame.
+
 Android also has `OverlayFpsTick` (asks the window for its top refresh rate while a BowlingPlus panel is open).
 iOS has `PrivacyTick` on its own timer.
 
@@ -325,13 +333,15 @@ the game, what it undoes.
   `BFRackRename`, `BFRackDelete` (the one on: back to your rack), `BFRackAddCustom` (Use with a preset on: the
   custom ball joins it).
   **In the game's release window** (2.0.1, `src/shared/ReleaseButtons.inc`): `ReleaseButtonsTick` finds the "Set up
-  release" window (`ReleaseManager`), and while it shows a live custom ball copies its own Apply button twice under the
-  same parent ("Drill", "RG / diff"; their `Button` off so they can't Apply), keeping their places on screen; the
-  platforms' tap listeners ask `BFReleaseTapAt` and open the drill screen or the RG panel (iOS `openReleaseTap:` /
-  `BFMenuOpenRelease`, Android `Menu.openReleaseTap`). The window is looked for once a second anywhere in Practice (it
-  opens from the Arsenal's ball card). When the copies can't be made or aren't on screen, `BFReleaseStateJson` tells the
-  platforms to put their own "Drill / grit" and "RG / diff" buttons just above its Apply button (iOS
-  `BFReleaseOverlay` in RackDial.mm, Android `RackDial.release`). The window's 3D ball gets the drill through `RbWindowBall`.
+  release" window (`ReleaseManager`), and while it shows a live custom ball copies its own Apply button once under the
+  same parent ("Ball mods"; its `Button` off so it can't Apply), keeping its place on screen; the platforms' tap
+  listeners ask `BFReleaseTapAt` ("mods <id>") and open the Ball mods screen (iOS `openReleaseTap:` /
+  `BFMenuOpenRelease`, Android `Menu.openReleaseTap`). 2.0.3: `RbFit` moves the copy into the middle of the gap between
+  the window's Axis rotation slider and its Power dots (`RbGapCentre`, measured with `RbRectOf`), and hides it while the
+  game's Apply shows (Apply appears in that gap once a setting changes). The window is looked for after taps
+  (`WindowLookDue`, below) anywhere in Practice (it opens from the Arsenal's ball card). When the copy can't be made,
+  `BFReleaseStateJson` tells the platforms to put their own "Ball mods" button in that gap (iOS `BFReleaseOverlay` in
+  RackDial.mm, Android `RackDial.release`). The window's 3D ball gets the drill through `RbWindowBall`.
   **Several at once** (2.0.1): the custom balls in the game are a list (`sCbLives`, at most 10: `CbWantedIdsLocked`,
   the ball in use or a rack preset's), each with its own store entry, owned ball, sheet and icon (`CbLiveFrom`,
   `CbLiveById` / `CbLiveByShopId` / `CbLiveByTex`); a library change keeps the game objects of the balls that stay and
@@ -1196,7 +1206,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFWipeBall(void)` | - |
 | `float BFOilBallLevel(void)` | - |
 
-#### `src/shared/ReleaseButtons.inc` (9)
+#### `src/shared/ReleaseButtons.inc` (12)
 
 | Function | What it does |
 |---|---|
@@ -1205,8 +1215,11 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void RbRemove()` | The copies taken away (the window hid, or shows another ball). |
 | `static bool RbMake(void *wnd)` | Two copies of the window's Apply button above it, side by side, "Drill" and "RG / diff". |
 | `static void RbShownNone()` | What the platforms' overlay shows: none (the window hidden or not ours). |
+| `static bool RbRectOf(void *obj, float r[4])` | A component's or GameObject's rectangle on screen (0..1, v up). |
+| `static bool RbGapCentre(void *wnd, float at[2])` | Where the button belongs: the middle of the gap between the Axis rotation slider and the Power dots (0..1, v up). |
+| `static void RbFit(void *wnd, bool applyUp, const float at[2], bool atHas)` | The copy into the middle of the gap (its anchored y moved by what's measured; a few tries a showing, as the window settles), and hidden w... |
 | `static void ReleaseButtonsTick()` | Four times a second: the window found (once a second in Practice until it is), shown with one of ours, the copies and their places, and w... |
-| `Str BFReleaseStateJson()` | The release window for the platforms' overlay (any thread): {show, id, name, apply [u0, v0, u1, v1] (v up) when known}. show: the window... |
+| `Str BFReleaseStateJson()` | The release window for the platforms' overlay (any thread): {show, id, name, at [u, v] (v up) when known}. show: the window shows one of... |
 | `Str BFReleaseTapAt(float u, float v)` | A tap (0..1 of the screen, v up) on the copy |
 | `static Str ReleaseButtonsLine()` | Copy debug info's line. |
 
@@ -1267,7 +1280,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFSpareDismissed(void)` | Closed the picker with the X: no changes. |
 | `void BFApplySpareSelectionNow(uint16_t mask)` | Tapped a pin layout: re-rack exactly these pins right now (even all ten), and keep them if the game re-racks before you throw (switching... |
 
-#### `src/shared/Startup.inc` (15)
+#### `src/shared/Startup.inc` (16)
 
 | Function | What it does |
 |---|---|
@@ -1283,7 +1296,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SpinnerTick()` | - |
 | **Diagnostics: write the loading/connection state to the log whenever it changes** | |
 | `static void KeepWindowType(void *w)` | The scan's window types worth keeping (by class name: the windows are all FloatinMenuWnd). |
-| `static bool MainLobbyUp()` | The game's home screen (its main lobby window) is up; looked at twice a second (a search of that one class). |
+| `static bool WindowLookDue(int phase)` | Worth searching the scene for a game window now (2.0.3: each search costs ~1 ms on a phone, ~4 ms on the emulator, and they ran on half-s... |
+| `static bool MainLobbyUp()` | The game's home screen (its main lobby window) is up: the window kept from the windows scan, asked directly; a search for it only when it... |
 | `static int SInt(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
 | `static int SBool(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
 | `static Str SStr(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |

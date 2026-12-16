@@ -252,11 +252,19 @@ static void RackPresetsTick() {
 // The Quick bar's RACKS moment, worked out (the game's thread: the pattern screen check reads the game): Practice, at
 // the rack (not the oil pattern screen over it), presets saved.
 static bool RkBarCheck() {
-    // (not the home screen: the game's mode and place stay as they were in Practice there; seen on a device)
-    if (!N.ok || !InPracticeOil() || sLoc != LOC_BALL_RETURNER || MainLobbyUp() || BFPracticeLobbyOpen()) return false;
-    std::lock_guard<std::mutex> g(sRkMx);
-    RkLoadLocked();
-    return !sRk.racks.empty();
+    static bool windowUp = false, wasHere = false;   // (2.0.3: the windows' answer, kept between looks)
+    if (!N.ok || !InPracticeOil() || sLoc != LOC_BALL_RETURNER) { wasHere = false; return false; }
+    {
+        std::lock_guard<std::mutex> g(sRkMx);
+        RkLoadLocked();
+        if (sRk.racks.empty()) return false;
+    }
+    // (not the home screen: the game's mode and place stay as they were in Practice there, seen on a device; nor the
+    // oil pattern screen over the rack. Both are windows, looked for on arriving here and after taps, not 20 times
+    // a second: each search of the scene cost ~1 ms on a phone)
+    if (!wasHere || WindowLookDue(11)) windowUp = MainLobbyUp() || BFPracticeLobbyOpen();
+    wasHere = true;
+    return !windowUp;
 }
 
 // The Quick bar's RACKS moment (any thread: the game's tick keeps it up to date, every tenth of a second).

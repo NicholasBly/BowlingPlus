@@ -1491,7 +1491,8 @@ static void CustomBallsTick() {
     }
     // each live ball not in the game yet goes in, at the rack or the screen above it, once its sheet is in the game's
     // cache (no white flash; ~5 s at most each)
-    if ((sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER) && sFrame % 30 == 0) {
+    // (2.0.3: on frame 20 of each half second, not 0 where the oil and pin passes run)
+    if ((sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER) && sFrame % 30 == 20) {
         void *holder = CbHolder();
         bool changed = false;
         for (CbLive &l : sCbLives) {
@@ -1525,13 +1526,15 @@ static void CustomBallsTick() {
     sCbLastReal = gBF.realCore;
     bool lookChanged = look != sCbLiveLook;
     sCbLiveLook = look;
-    for (CbLive &l : sCbLives) {
+    int k = -1;                                    // (2.0.3: each ball's checks on its own frames: 10 balls at once
+    for (CbLive &l : sCbLives) {                   //  made one frame do ten of each)
+        k++;
         if (!l.added) continue;
         void *shop = l.shop.get(), *item = l.item.get();
         if (shop && realChanged) CbApplyNumbers(l, shop);   // follows Real core
         if (lookChanged) {                         // your own picture or the website's again: the game reloads it
             if (CbLookEnsure(l, true)) { sNeedRackRefresh = true; ReloadInHand(shop); }
-        } else if (sFrame % 120 == 0 || (!l.cached && sFrame % 15 == 0)) CbLookEnsure(l, false);   // still loaded and cached
+        } else if ((sFrame + k * 11) % 120 == 0 || (!l.cached && sFrame % 15 == 0)) CbLookEnsure(l, false);   // still loaded and cached
         if (item && !l.rackChecked && !CbPresetOn() && sFrame - l.addedAt > 90 && (sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER)) {
             l.rackChecked = true;
             l.onRack = CbOnRack(item);
@@ -1544,7 +1547,7 @@ static void CustomBallsTick() {
                     CbSetStatus(l.spec.name + " is in your arsenal, but your ball rack is full: take a ball off the rack in the Arsenal, then put " + l.spec.name + " on it.");
             } else if (l.id == sCbActive) CbSetStatus(l.spec.name + " is in your arsenal and on the ball rack (Practice).");
         }
-        if (item && sFrame % 60 == 0) CbKeepRelease(l);
+        if (item && (sFrame + k * 5 + 3) % 60 == 0) CbKeepRelease(l);
     }
     CbProbeTick();
     CbGripTick();

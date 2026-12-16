@@ -206,11 +206,11 @@ static BFRackOverlay *sRackOverlay;
     if (self.pill.superview != w) { [self.pill removeFromSuperview]; [w addSubview:self.pill]; }
     CGSize W = w.bounds.size, P = self.pill.bounds.size;
     CGFloat x = (W.width - P.width) / 2, y = w.safeAreaInsets.top + 56;   // (no Apply button found: the top)
-    NSArray *ap = [st[@"apply"] isKindOfClass:[NSArray class]] ? st[@"apply"] : nil;
-    if (ap.count == 4) {                               // just under the Apply button's spot (0..1, v up)
-        CGFloat cx = ([ap[0] floatValue] + [ap[2] floatValue]) / 2 * W.width, bottom = (1 - [ap[1] floatValue]) * W.height;
+    NSArray *at = [st[@"at"] isKindOfClass:[NSArray class]] ? st[@"at"] : nil;
+    if (at.count == 2) {                               // centred in the gap under Axis rotation (0..1, v up)
+        CGFloat cx = [at[0] floatValue] * W.width, cy = (1 - [at[1] floatValue]) * W.height;
         x = MAX(8, MIN(W.width - P.width - 8, cx - P.width / 2));
-        y = MIN(W.height - P.height - 8, bottom + 10);
+        y = MAX(w.safeAreaInsets.top + 4, MIN(W.height - P.height - 8, cy - P.height / 2));
     }
     self.pill.frame = CGRectMake(x, y, P.width, P.height);
     [w bringSubviewToFront:self.pill];

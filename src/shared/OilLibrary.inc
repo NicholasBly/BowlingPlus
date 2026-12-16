@@ -46,7 +46,12 @@ bool BFPracticeLobbyOpen(void) {
     static double lastSearch = 0;
     void *w = lobby.get();
     double now = BFNow();
-    if (!w && now - lastSearch > 0.45) {          // called from the UI timer, so time-based, not frame-based
+    // (called from the UI timer, so time-based, not frame-based. 2.0.3: a search of the scene costs ~1 ms on a phone;
+    // it ran every 0.45 s whenever the screen wasn't open, which is most of the time. The screen opens on a tap, or
+    // after a game: quickly for 2.5 s after a tap, else every 2 s)
+    bool soonAfterTap = now - sTapAt.load() < 2.5;
+    if (w && !Alive(w)) { lobby.set(nullptr); w = nullptr; }
+    if (!w && now - lastSearch > (soonAfterTap ? 0.3 : 2.0)) {
         lastSearch = now;
         Il2CppArray *all = FindAll(N.tFloatWnd);
         for (size_t i = 0; i < Len(all); i++) {

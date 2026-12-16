@@ -18,8 +18,11 @@ static int sRbMade = 0, sRbRemoved = 0, sRbFinds = 0, sRbTaps = 0, sRbFoundLoc =
 static const char *sRbWhy = "";
 static int sRbShownId = 0;                      // the window shows this live custom ball (0: hidden, or not ours)
 static Str sRbShownName;
-static float sRbApply[4];                       // the window's Apply button on screen (0..1, v up), when sRbApplyHas
-static bool sRbApplyHas = false;
+static float sRbAt[2];                          // 2.0.3: where the button goes (0..1, v up): the gap between the Axis
+static bool sRbAtHas = false;                   // rotation slider and the Power dots, when both were measured
+static bool sRbApplyUp = false;                 // the game's Apply shows (in that same gap): ours hides till it's gone
+static float sRbCopyPos[2], sRbCopyH = 0;       // the copy's anchored place and its height (the canvas's units)
+static int sRbFits = 0;                         // moves of the copy into the gap this showing (a few at most)
 static int sRbShownFrames = 0;                  // ticks it has shown ours (the copies get a moment before the overlay; under sRbMx)
 static int sRbFailFor = 0;                      // the copies failed for this ball: not tried again until the window hides
 
@@ -83,7 +86,13 @@ static bool RbMake(void *wnd) {
         if (setName) { void *na[] = { NewString("BowlingPlus Ball mods") }; Invoke(setName, copy, na); }
         void *ct = Invoke(N.GO_getTransform, copy, nullptr, &ok);
         float sc = 0.8f;
-        float p[2] = { pos[0], pos[1] - size[1] - 12 };   // (centred under Apply: above it covered the game's label)
+        // 2.0.3: at Apply's own spot first (in the gap under Axis rotation; it's hidden till you change something),
+        // then moved into the middle of that gap once it's measured (ReleaseButtonsTick). Under Apply's spot it sat
+        // on the Power dots (seen on a device), above it on the Axis rotation label.
+        float p[2] = { pos[0], pos[1] };
+        memcpy(sRbCopyPos, p, sizeof(p));
+        sRbCopyH = size[1] * sc;
+        sRbFits = 0;
         void *pa[] = { p };
         if (ct) Invoke(setPos, ct, pa);
         float s3[3] = { sc, sc, 1 };
@@ -117,7 +126,49 @@ static void RbShownNone() {
     std::lock_guard<std::mutex> g(sRbMx);
     sRbShownFrames = 0;
     sRbShownId = 0;
-    sRbApplyHas = false;
+    sRbAtHas = false;
+    sRbApplyUp = false;
+}
+
+// A component's or GameObject's rectangle on screen (0..1, v up).
+static bool RbRectOf(void *obj, float r[4]) {
+    if (!Alive(obj)) return false;
+    void *go = ClassOf(obj) == N.GameObject || !X.comp_go ? obj : Invoke(X.comp_go, obj, nullptr);   // (a component: its GameObject)
+    return UiRectOnScreen(Alive(go) ? go : obj, r);
+}
+
+// Where the button belongs: the middle of the gap between the Axis rotation slider and the Power dots (0..1, v up).
+static bool RbGapCentre(void *wnd, float at[2]) {
+    float s[4], p[4], b[4];
+    if (!RbRectOf(RbField(wnd, "axisRotation"), s) || !RbRectOf(RbField(wnd, "power"), p)) return false;
+    if (s[1] <= p[3] + 0.01f) return false;                 // (no gap: they overlap, or the measure is off)
+    at[1] = (s[1] + p[3]) * 0.5f;
+    at[0] = RbRectOf(RbField(wnd, "all"), b) ? (b[0] + b[2]) * 0.5f : 0.5f;   // (the window's middle)
+    return true;
+}
+
+// The copy into the middle of the gap (its anchored y moved by what's measured; a few tries a showing, as the
+// window settles), and hidden while the game's Apply shows (in the same gap).
+static void RbFit(void *wnd, bool applyUp, const float at[2], bool atHas) {
+    void *copy = sRbCopy[0].get();
+    if (!Alive(copy)) return;
+    if (X.go_setActive) {
+        bool want = !applyUp, now = N.GO_activeH && InvokeBool(N.GO_activeH, copy, nullptr, false);
+        if (now != want) { void *oa[] = { &want }; Invoke(X.go_setActive, copy, oa); }
+    }
+    if (applyUp || !atHas || sRbFits >= 6 || sRbCopyH <= 0) return;
+    float c[4];
+    if (!UiRectOnScreen(copy, c) || c[3] <= c[1]) return;
+    float dv = at[1] - (c[1] + c[3]) * 0.5f;
+    if (fabsf(dv) < 0.003f) { sRbFits = 6; return; }
+    static const MethodInfo *setPos = nullptr;
+    if (!setPos) setPos = XM(FindClass("UnityEngine", "RectTransform"), "set_anchoredPosition", 1, "UnityEngine.Vector2");
+    void *ct = N.GO_getTransform ? Invoke(N.GO_getTransform, copy, nullptr) : nullptr;
+    if (!setPos || !ct) return;
+    sRbCopyPos[1] += dv * sRbCopyH / (c[3] - c[1]);          // (screen fraction to the canvas's units, by the copy's own height)
+    void *pa[] = { sRbCopyPos };
+    Invoke(setPos, ct, pa);
+    sRbFits++;
 }
 
 // Four times a second: the window found (once a second in Practice until it is), shown with one of ours, the copies
@@ -132,12 +183,13 @@ static void ReleaseButtonsTick() {
         RbShownNone();
         // (a search of the scene's active objects, once a second in Practice until it's found once; the Ref keeps
         // it after. A hidden window isn't found, so this finds it the first time it opens)
-        if (!practice || sLoc == LOC_THROWING || sFrame % 60 != 3) return;
+        // (2.0.3: after taps and every 5 s, not every second: each search cost ~1 ms on a phone, ~4 on the emulator)
+        if (!practice || sLoc == LOC_THROWING || !WindowLookDue(3)) return;
         static Il2CppObject *type = nullptr;
         static bool tried = false;
         if (!type && !tried) { tried = true; Il2CppClass *k = FindClass("", "ReleaseManager"); type = k ? TypeOf(k) : nullptr; }
         if (!type) type = sReleaseType;
-        if (!type && N.tFloatWnd && sFrame % 120 == 3) {   // (iOS: FindClass doesn't find it; look among the open windows by name)
+        if (!type && N.tFloatWnd) {                    // (iOS: FindClass doesn't find it; look among the open windows by name)
             Il2CppArray *all = FindAll(N.tFloatWnd);
             for (size_t i = 0; i < Len(all) && !sReleaseType; i++) if (Alive(Elem(all, i))) KeepWindowType(Elem(all, i));
             type = sReleaseType;
@@ -154,15 +206,18 @@ static void ReleaseButtonsTick() {
     void *item = shown ? RbField(w, "ballItem") : nullptr;
     CbLive *live = item && N.item_itemId >= 0 ? CbLiveByShopId(At<int>(item, N.item_itemId)) : nullptr;
     if (!live) { if (sRbFor) RbRemove(); RbShownNone(); return; }
-    float ap[4];
-    bool apHas = UiRectOnScreen(RbField(w, "applyBtn"), ap);
+    float at[2];
+    bool atHas = RbGapCentre(w, at);
+    void *apply = RbField(w, "applyBtn");
+    bool applyUp = Alive(apply) && N.GO_activeH && InvokeBool(N.GO_activeH, apply, nullptr, false);
     {
         std::lock_guard<std::mutex> g(sRbMx);
         sRbShownFrames++;
         sRbShownId = live->id;
         sRbShownName = live->spec.name;
-        sRbApplyHas = apHas;
-        if (apHas) memcpy(sRbApply, ap, sizeof(ap));
+        sRbAtHas = atHas;
+        if (atHas) memcpy(sRbAt, at, sizeof(at));
+        sRbApplyUp = applyUp;
     }
     if (sRbFor != live->id || !sRbCopy[0].get()) {
         RbRemove();
@@ -170,6 +225,7 @@ static void ReleaseButtonsTick() {
         if (!RbMake(w)) { sRbFailFor = live->id; return; }
         sRbFor = live->id;
     }
+    RbFit(w, applyUp, at, atHas);
     float r[2][4];
     bool has[2];
     has[1] = false;
@@ -180,25 +236,29 @@ static void ReleaseButtonsTick() {
     sRbId = sRbFor;
 }
 
-// The release window for the platforms' overlay (any thread): {show, id, name, apply [u0, v0, u1, v1] (v up) when
-// known}. show: the window shows one of your custom balls and the game-side copies aren't on screen half a second on.
+// The release window for the platforms' overlay (any thread): {show, id, name, at [u, v] (v up) when known}. show:
+// the window shows one of your custom balls, the game-side copy couldn't be made (2.0.3: not merely unmeasured, which
+// put a second, blue button over the window on a device) and the game's Apply isn't showing.
 Str BFReleaseStateJson() {
     std::lock_guard<std::mutex> g(sRbMx);
-    bool native = sRbId && sRbId == sRbShownId && sRbHas[0];
+    bool native = sRbId && sRbId == sRbShownId;
     Json j = Json::Obj();
-    j.set("show", Json::Bool_(sRbShownId && !native && sRbShownFrames >= 2));
+    j.set("show", Json::Bool_(sRbShownId && !native && !sRbApplyUp && sRbShownFrames >= 2));
     j.set("id", (double)sRbShownId);
     j.set("name", sRbShownName);
-    if (sRbApplyHas) {
+    if (sRbAtHas) {
         Json a = Json::Arr();
-        for (float f : sRbApply) a.push(Json::Num_((double)f));
-        j.set("apply", a);
+        a.push(Json::Num_((double)sRbAt[0]));
+        a.push(Json::Num_((double)sRbAt[1]));
+        j.set("at", a);
     }
     return j.Dump();
 }
 
 // A tap (0..1 of the screen, v up) on the copy: "mods <id>" (the Ball mods screen), else "" (any thread).
 Str BFReleaseTapAt(float u, float v) {
+    sTapSeq++;                                   // (2.0.3: every tap on both platforms: the window looks key off it)
+    sTapAt = BFNow();
     std::lock_guard<std::mutex> g(sRbMx);
     for (int k = 0; k < 2; k++)
         if (sRbHas[k] && sRbId && u >= sRbRect[k][0] && u <= sRbRect[k][2] && v >= sRbRect[k][1] && v <= sRbRect[k][3]) {
@@ -211,6 +271,7 @@ Str BFReleaseTapAt(float u, float v) {
 // Copy debug info's line.
 static Str ReleaseButtonsLine() {
     std::lock_guard<std::mutex> g(sRbMx);
-    return Fmt("2.0.1 release window: found %d (at loc %d), ours %d, copies made %d, removed %d, on screen %d %d, taps %d, shows %d%s%s", sRbFinds,
-               sRbFoundLoc, sRbFor, sRbMade, sRbRemoved, sRbHas[0], sRbHas[1], sRbTaps, sRbShownId, *sRbWhy ? ", last: " : "", sRbWhy);
+    return Fmt("2.0.1 release window: found %d (at loc %d), ours %d, copies made %d, removed %d, on screen %d, taps %d, shows %d | 2.0.3 gap %s (%.3f, %.3f), "
+               "fitted %d, Apply up %d%s%s", sRbFinds, sRbFoundLoc, sRbFor, sRbMade, sRbRemoved, sRbHas[0], sRbTaps, sRbShownId, sRbAtHas ? "measured" : "not measured",
+               sRbAt[0], sRbAt[1], sRbFits, sRbApplyUp, *sRbWhy ? ", last: " : "", sRbWhy);
 }
