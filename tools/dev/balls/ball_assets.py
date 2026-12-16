@@ -194,6 +194,36 @@ def main():
         shown += 1
         if shown > 60:
             break
+    # 2.0.3: every shader in these files (names only), and which ones are see-through (for a clear ball's shell:
+    # a shader that blends, or whose name says so), with the materials that use each
+    print('\n== shaders in the game files (names; see-through ones marked) and how many materials use each')
+    uses = {}
+    for obj in by_type.get('Material', []):
+        try:
+            tt = obj.read_typetree()
+        except Exception:
+            continue
+        uses.setdefault(shader_name(tt.get('m_Shader')), []).append(tt.get('m_Name', ''))
+    for o in by_type.get('Shader', []):
+        try:
+            d = o.read()
+            pf = getattr(d, 'm_ParsedForm', None)
+            nm = getattr(pf, 'm_Name', None) or getattr(d, 'm_Name', None) or '?'
+        except Exception:
+            continue
+        clear = bool(re.search(r'(?i)transparent|alpha|blend|fade|glass|additive|particle|unlit/trans', nm))
+        try:   # the shader's own blend state, when its parsed form is there
+            for sub in getattr(pf, 'm_SubShaders', []) or []:
+                for pas in getattr(sub, 'm_Passes', []) or []:
+                    st = getattr(pas, 'm_State', None)
+                    rt = getattr(st, 'rtBlend0', None) if st else None
+                    if rt and getattr(getattr(rt, 'srcBlend', None), 'val', 1) not in (1, None):
+                        clear = True
+        except Exception:
+            pass
+        mats = uses.get(nm, [])
+        print(f'  {"[see-through] " if clear else ""}{nm}: {len(mats)} materials' + (f' (e.g. {", ".join(m for m in mats[:4])})' if mats else ''))
+
     # the 3D ball's own material: every MeshFilter with the mesh bowling_ball, its GameObject's renderer's materials
     print('  renderers drawing the mesh bowling_ball (the 3D ball) and their materials:')
     meshes = {o.path_id: o for o in by_type.get('Mesh', [])}
