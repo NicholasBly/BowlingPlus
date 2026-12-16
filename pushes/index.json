@@ -1,5 +1,33 @@
 [
 {
+"id": "202612160854-d63e579",
+"branch": "test",
+"date": "2026-12-16T08:54:47Z",
+"before": "521800d4920d72ff86697e84f2f3eec66658054c",
+"after": "d63e579e54472c20dd990de37f032c1fd4174c6a",
+"commits": [
+{
+"sha": "d63e579e54472c20dd990de37f032c1fd4174c6a",
+"subject": "2.0.3: fix the release window never found after a tap (look timing per caller, tested); iOS menu shows the ball in your hand now; safer gap placement; per-part frame averages in debug info"
+}
+],
+"badges": {
+"keep-my-board": 5,
+"camera-stays-at-the-line": 5,
+"skip-the-pinsetter": 5,
+"match-up-skins": 3,
+"copy-debug-info": 2,
+"on-screen-menu-button": 1
+},
+"summary": {
+"files": 13,
+"added": 186,
+"removed": 32,
+"features": 6,
+"other": 15
+}
+},
+{
 "id": "202612160801-521800d",
 "branch": "test",
 "date": "2026-12-16T08:01:30Z",
