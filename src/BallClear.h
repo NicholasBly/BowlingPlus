@@ -18,7 +18,7 @@ struct BPClearLook {
     float core[3] = { 52, 156, 204 };    // the Crystal Bomb's blue (its photos: 60,150,190 in shade, 93,153,189 lit)
     float pinRgb[3] = { 205, 228, 40 };  // its yellow-green pin
     float glass[3] = { 214, 226, 234 };  // a cold, faintly blue polyester
-    float glassAlpha = 0.18f;
+    float glassAlpha = 0.30f;            // (0.18 at first: on the emulator's rack only the core showed, the shell gone)
     float logoAlpha = 0.96f;
     float maxDeg = 58;                   // the logo kept within this of the photo's front
     bool pinKnown = false;

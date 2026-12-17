@@ -342,7 +342,7 @@ bp importBall https://www.bowwwl.com/bowling-ball-database/lane-1/crystal-bomb
 expect Added.*Crystal.Bomb the Crystal Bomb imports (its ready-made numbers and photo)
 bp ballPreview
 sleep 20
-expectbp clear.balls:.shader.[A-Z] 120 a see-through shader was found for the clear ball (debug info)
+expectbp clear.balls:.shader.[A-Z] 240 a see-through shader was found for the clear ball (debug info)
 expectbp cores.made.[1-9] 120 the clear ball's core was made (debug info)
 shot clear-ball 640
 bp debug

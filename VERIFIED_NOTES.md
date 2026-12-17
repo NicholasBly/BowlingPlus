@@ -1044,8 +1044,9 @@ import; the research and the spec-sheet fit are in `docs/BALL_IMPORT.md`.
   oil's `Transparent/Diffuse Bowling`. The build keeps `Shader.Find(String)`, `Shader.PropertyToID`,
   `Material.get_shader` / `set_shader`, `get_color` / `set_color`, `set_renderQueue` (no getter),
   `CopyPropertiesFromMaterial` and `Material(Shader)` / `Material(Material)`. Not checked on a device: whether
-  Shader.Find finds the glass shader while you bowl, and how its alpha mixes the reflection (the 2.0.3 debug info line
-  "clear balls: shader ..." says which one it found).
+  how its alpha mixes the reflection on a phone. **[emulator, trial 49994193296]** In Practice `Shader.Find` found
+  `Reflective/Transparent/Diffuse`; the rack's ball went see-through with our core inside (debug info: "shells made
+  clear 1, cores made 1"); at 18 % opacity the glass barely showed (2.0.3 raised it to 30 %).
 - **[web, December 2026: the game's 284 store balls looked up on Storm / Roto Grip / 900 Global, CI run 48599017205]**
   29 found, 16 with specs and rating bars. The import against the game's own Hook / Length on those 16: Hook r 0.92,
   mean error 0.41; Length r 0.74, mean error 1.00 (the game's a bit longer, +0.41 on average). Storm's flare bar alone

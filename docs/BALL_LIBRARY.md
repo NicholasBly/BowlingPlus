@@ -144,7 +144,7 @@ has no see-through ball and no core in its ball mesh, so `src/BallClear.h` adds 
   (`BPDrillDefaultFor`).
 - **The shell**: the photo is made into a sheet the usual way (one colour: the core's blue, BOMB on it), then
   `BPClearShell` keeps what's warmer than the cover and coloured (the yellow-green logo, made livelier), opaque, within
-  58 degrees of the photo's front, and turns the rest into glass (a faint cold tint, 18 % opaque). The sheet's alpha is
+  58 degrees of the photo's front, and turns the rest into glass (a faint cold tint, 30 % opaque: at 18 % the emulator's rack showed the core alone). The sheet's alpha is
   then the shell's opacity, not its shine. In the game the ball's material goes on the game's own glass shader
   (`Reflective/Transparent/Diffuse`, else its other see-through ones: VERIFIED_NOTES.md), drawn after the solid things.
 - **The core**: our own mesh (`BPClearGem`): a cut stone round the pin's axis, a flat table on the pin's side, a crown
