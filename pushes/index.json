@@ -1,5 +1,34 @@
 [
 {
+"id": "202612170636-e0839a1",
+"branch": "test",
+"date": "2026-12-17T06:36:46Z",
+"before": "4d91bae103db920de44a1921bc27d7131200b25d",
+"after": "e0839a176c7c4e5280ab92cffb9f6f2b2d739144",
+"commits": [
+{
+"sha": "e0839a176c7c4e5280ab92cffb9f6f2b2d739144",
+"subject": "A clear ball: Lane #1's Buzzsaw Crystal Bomb (ready-made). The shell on the game's see-through shader (its logo kept, the rest glass), a blue diamond core and its pin inside (our own mesh), the menu's and drill screen's pictures traced through it; spec clear + pin (starts drilled at its own pin)"
+}
+],
+"badges": {
+"arsenal-order": 4,
+"real-core": 1,
+"wear-speed": 4,
+"re-oil-the-lane": 4,
+"ball-type": 4,
+"copy-debug-info": 3,
+"run-connection-test": 8
+},
+"summary": {
+"files": 17,
+"added": 2208,
+"removed": 1297,
+"features": 7,
+"other": 38
+}
+},
+{
 "id": "202612161946-4d91bae",
 "branch": "test",
 "date": "2026-12-16T19:46:11Z",
