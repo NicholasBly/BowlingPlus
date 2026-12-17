@@ -1,5 +1,81 @@
 [
 {
+"id": "202612171624-db1c152",
+"branch": "main",
+"date": "2026-12-17T16:24:04-05:00",
+"before": "8e92f6fdafdd23acc6a1a8993ef15c08522fc059",
+"after": "db1c152d9a4b8b563c6282ed3642bce53ef4b7c2",
+"commits": [
+{
+"sha": "521800d4920d72ff86697e84f2f3eec66658054c",
+"subject": "2.0.3: version bump; smoother frames (window looks after taps, staggered half-second jobs); release window Ball mods centred in the gap under Axis rotation and hidden while Apply shows; safer Android ball preview"
+},
+{
+"sha": "d63e579e54472c20dd990de37f032c1fd4174c6a",
+"subject": "2.0.3: fix the release window never found after a tap (look timing per caller, tested); iOS menu shows the ball in your hand now; safer gap placement; per-part frame averages in debug info"
+},
+{
+"sha": "e6be895f4dab0fb7aecf92d0a5f6e374af234e14",
+"subject": "2.0.3: Don't re-oil does nothing while off; the oil data search backs off (3.3 ms a frame on the emulator, found by the new per-part averages)"
+},
+{
+"sha": "599ba541c38a81a881c85c71ed7760928eae7163",
+"subject": "Research: list the game's shaders (names; see-through ones marked) for a clear ball's shell"
+},
+{
+"sha": "67f7e7d012d8b60c870188b68b21e8e07f410072",
+"subject": "Android builds: the APK uploaded unzipped (named like the IPA) and an ntfy push notification with its link (secret NTFY_TOPIC)"
+},
+{
+"sha": "4d91bae103db920de44a1921bc27d7131200b25d",
+"subject": "Android build: the unzipped APK upload needs upload-artifact v7 (v6 zipped it as 'artifact'); kept 30 days"
+},
+{
+"sha": "e0839a176c7c4e5280ab92cffb9f6f2b2d739144",
+"subject": "A clear ball: Lane #1's Buzzsaw Crystal Bomb (ready-made). The shell on the game's see-through shader (its logo kept, the rest glass), a blue diamond core and its pin inside (our own mesh), the menu's and drill screen's pictures traced through it; spec clear + pin (starts drilled at its own pin)"
+},
+{
+"sha": "4fc782d1f9e66d92399703d9500ce25de651a204",
+"subject": "Emulator trial: the clear Crystal Bomb imported at the end (its picture; debug info's see-through shader and cores made); the job gets 56 minutes for a 46-minute trial"
+},
+{
+"sha": "6f3d601bce2427fda22b6799169301b416cd7f8a",
+"subject": "Clear ball: the glass 30% opaque (18% showed only the core on the emulator's rack, where the game's glass shader was found and the core made); trial notes"
+},
+{
+"sha": "8190a53da18b31d49b727d542b42b89a2a2f3864",
+"subject": "Crystal Bomb from a device: the game's glass a frosted grey-blue at 42% (the pale 18% vanished on the lane), the menu's light glass kept; the shell straight from the photo so LANE #1 shows (the one-colour clean-up painted it out); BPClearKey drops warm highlights"
+},
+{
+"sha": "db1c152d9a4b8b563c6282ed3642bce53ef4b7c2",
+"subject": "Merge pull request #15 from NicholasBly/test"
+}
+],
+"badges": {
+"arsenal-order": 4,
+"real-core": 4,
+"keep-my-board": 7,
+"camera-stays-at-the-line": 7,
+"skip-the-pinsetter": 7,
+"wear-speed": 4,
+"don-t-re-oil": 1,
+"re-oil-the-lane": 4,
+"ball-type": 4,
+"match-up-skins": 3,
+"custom-pins": 1,
+"copy-debug-info": 8,
+"run-connection-test": 8,
+"on-screen-menu-button": 1
+},
+"summary": {
+"files": 42,
+"added": 2820,
+"removed": 1379,
+"features": 14,
+"other": 70
+}
+},
+{
 "id": "202612170738-8190a53",
 "branch": "test",
 "date": "2026-12-17T07:38:59Z",
