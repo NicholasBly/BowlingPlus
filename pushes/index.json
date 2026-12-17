@@ -1,5 +1,26 @@
 [
 {
+"id": "202612170725-6f3d601",
+"branch": "test",
+"date": "2026-12-17T07:25:19Z",
+"before": "4fc782d1f9e66d92399703d9500ce25de651a204",
+"after": "6f3d601bce2427fda22b6799169301b416cd7f8a",
+"commits": [
+{
+"sha": "6f3d601bce2427fda22b6799169301b416cd7f8a",
+"subject": "Clear ball: the glass 30% opaque (18% showed only the core on the emulator's rack, where the game's glass shader was found and the core made); trial notes"
+}
+],
+"badges": {},
+"summary": {
+"files": 4,
+"added": 6,
+"removed": 5,
+"features": 0,
+"other": 4
+}
+},
+{
 "id": "202612170641-4fc782d",
 "branch": "test",
 "date": "2026-12-17T06:41:33Z",
