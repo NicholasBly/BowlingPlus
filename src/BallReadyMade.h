@@ -46,6 +46,15 @@ static const BPReadyMade kBPReadyMade[] = {
       " {\"url\": \"https://i.ebayimg.com/images/g/UEUAAOSwqIpmTN6o/s-l1600.jpg\", \"cx\": 0.5071, \"cy\": 0.5381, \"r\": 0.4842, \"yaw\": 270,"
       " \"erase\": [[0.552, 0.212, 0.045]]}]",
       "https://images1.bowlingball.com/images/Product/medium/10588.jpg", false },
+    // 2.0.3: a clear ball (BallClear.h): a clear polyester shell, a blue diamond core inside, its yellow pin from the
+    // core's top to the surface. Numbers from bowwwl.com's database (the maker's 15 lb figures; discontinued); its
+    // photo (bowwwl.com's, the pin end on: BOMB under the pin, LANE #1 on the core) gives the shell its logo, and its
+    // pin, 30 px above the middle of the 490 px photo, the ball's starting drill.
+    { "Lane #1 Buzzsaw Crystal Bomb", "https://www.bowwwl.com/bowling-ball-database/lane-1/crystal-bomb",
+      "{\"brand\": \"Lane #1\", \"name\": \"Crystal Bomb\", \"coverstock\": \"Polyester\", \"coverType\": \"Polyester (clear)\","
+      " \"finish\": \"Polished\", \"core\": \"Diamond (symmetric)\", \"color\": \"Clear/Blue\", \"rg\": 2.665, \"diff\": 0.010,"
+      " \"specLb\": 15, \"clear\": true, \"pin\": [0, 0.122, -0.9925]}",
+      nullptr, "https://www.bowwwl.com/sites/default/files/styles/ball_image_main/public/balls/lane-1-crystal-bomb.png?itok=wyYYmoB-", false },
 };
 
 // A link as compared: no scheme, no "www.", no trailing slash, lower case.

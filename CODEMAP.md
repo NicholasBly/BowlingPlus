@@ -373,7 +373,18 @@ the game, what it undoes.
   sheet, the game's pin meshes (`ball_pin1` / `ball_pin2`) turned to our pin, and
   with no thumb hole a plug over the thumb (`CbPlugShow`: our own mesh, `CbPlugMesh` from `BPThumbPlug`, with a copy of
   the ball's material drawn before the game's hole mask) and the thumb's insert (`ball_holes_thumbs_one`) off, only
-  with the plug there; all put back on one that shows another ball.
+  with the plug there; all put back on one that shows another ball. Both plugs and cores are made by `CbChildMake` (a
+  child renderer of the sphere with a copy of its material; `CbChild` resolves its methods once) from `CbMeshMake`.
+- **A clear ball** (2.0.3, `src/BallClear.h`; Lane #1's Buzzsaw Crystal Bomb in `kBPReadyMade`): the spec's `clear` and
+  `pin` (where its pin is on its photo; `BPDrillDefaultFor` starts its drill there, `BPDrillDefaultPin`). Its sheet's
+  alpha is the shell's opacity, not its shine (`BPClearShell` at the import, `CbSheetAlpha` skips the shine; the shine
+  check skips it). In `CbGripShow`, on each sphere wearing a clear ball's sheet: `CbCoreShow` (the core: `BPClearGem`'s
+  gem and pin rod as two children, `CbCoreLook` colours their material copies, `CbArcTo` turns them to the pin; a
+  replay copy's core is taken over) and `CbClearShell` (the material on the game's see-through shader from
+  `CbClearShader`: Shader.Find, retried every 10 s; `CbClearM` its methods; queue 3000, `_Color` alpha 1).
+  `CbClearKeep` (every frame, `CustomBallsTick`) puts a material back (`CbClearBack`) the frame it wears a sheet that
+  isn't a live clear ball's, its core hidden. The menu's and the drill screen's pictures: `BPClearDrillRender`
+  (`BPClearSeen` traces into the core). Debug info: the custom balls line's "clear balls" part.
 - **Arsenal**: `ArsenalTick` filters and orders the Arsenal list (`BFSetArsenalQuery`, `BFArsenalLine`).
 - **Startup and network**: `TutorialTick` (`BFRequestSkipTutorial`, `BFMenuSetSkipTutorialVisible`),
   `StuckTick`, `SpinnerTick`, `DiagTick`; `BFDnsHookStart` / `BFDnsHookSlots`; `BFNetMonitorStart`, `BFNetTest`;
@@ -705,7 +716,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SetCDM(void *rb, int mode)` | - |
 | `static void *BallBody()` | - |
 
-#### `src/shared/CustomBalls.inc` (92)
+#### `src/shared/CustomBalls.inc` (104)
 
 | Function | What it does |
 |---|---|
@@ -731,6 +742,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `bool BFBallAddFrame(int index, int count, const uint8_t *rgba, int w, int h)` | A turntable frame (index of count) of the page read last. |
 | `static bool CbShineCheckLocked(int id)` | - |
 | `static bool CbSaveSheetLocked(int id, const BPImage &sheet, const char *base)` | <id>_<base>.png and .rgba |
+| `static void CbSheetAlpha(BPImage &sheet, const BPBallSpec &s)` | A game sheet's alpha: its surface's shine (the game's ball shader reads alpha as the reflection), except a clear ball's (2.0.3), whose al... |
 | `static bool CbSetBaseLocked(CbEntry &e, const BPImage &base)` | A new undrilled sheet for a ball (its import, your own picture, back to the website's): kept as its base, and the game's sheet made from... |
 | `static bool CbDrillCheckLocked(int id)` | - |
 | `Str BFBallBuild(const uint8_t *rgba, int w, int h)` | The photo of the page read last (RGBA, rows top to bottom): builds the ball's sheet (from its turntable when all its frames came, else fr... |
@@ -796,8 +808,19 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void CbLiveFrom(CbLive &l, const CbEntry &e)` | A library entry's numbers and drill into a live ball (the game objects it has stay). |
 | `static void CustomBallsTick()` | Every frame: the live custom balls into the game in Practice, out of it otherwise; their looks; Real core. |
 | `static void CbProbeTick()` | - |
+| `static void *CbMeshMake(const BPPlugMesh &pm, const char **why)` | A new Mesh from a BPPlugMesh (its vertices, normals, UVs and triangles), kept loaded; null with why. |
 | `static void *CbPlugMesh()` | The plug's mesh, made once |
+| `static CbChildApi &CbChild()` | - |
+| `static void *CbChildMake(void *sphere, const char *name, void *mesh, void *src, int queue, void **matOut, c...` | A new child of a sphere renderer's transform (its frame: centred, turned and sized as it is) drawing mesh with a new material copied from... |
 | `static bool CbPlugShow(void *sphere, bool on)` | The plug under a sphere renderer, made if it isn't there, shown or hidden; its material kept a copy of the sphere's (our sheet, its offse... |
+| `static Quat CbArcTo(const float pin[3])` | The turn from the game's pin spot (0, 0, 1) to a pin (OBJ frame), in Unity's frame (the OBJ frame with x flipped): about (0, 0, 1) x pin. |
+| `static CbClearApi &CbClearM()` | - |
+| `static void *CbClearShader()` | The see-through shader for a clear shell: the game's glass ("Steklo 1": a reflection cubemap as the balls' own shader has, so the ball's... |
+| `static void CbClearBack(CbClearMat &m)` | A see-through material back as it was (its shader, colour and the shader's own queue). |
+| `static void CbClearShell(void *sphere, void *mat, bool on)` | The shell: a sphere's material see-through while it wears a clear ball's sheet (on), else back as it was. |
+| `static void CbClearKeep()` | Each frame: a see-through material that wears another sheet now (the game put the next ball in your hand), or whose ball isn't in the gam... |
+| `static void CbCoreLook(void *mat, void *src, const float rgb[3])` | A core child's material: the ball's own (its reflection) on the shader it had, no sheet (white), the part's colour. |
+| `static void CbCoreShow(void *sphere, const CbLive *L, void *copiedGem, void *copiedPin)` | A clear ball's core under a sphere renderer (L: the clear ball it wears, or null to hide it): made if it isn't there (or taken over from... |
 | `static void CbGripShow(void *go)` | - |
 | `static void CbGripTick()` | Every ball the game draws, twice a second: in your hand (RunPsycsTest.sphere_render, which the replay plays too), rolling (sphere), Inven... |
 | `static Str CustomBallsLine()` | Copy debug info's line. |
@@ -1377,6 +1400,17 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 |---|---|
 | `NSString *BFWriteBackup(void)` | - |
 
+#### `src/BallClear.h` (6)
+
+| Function | What it does |
+|---|---|
+| `inline BPClearLook BPClearLookFor(const BPBallSpec &s)` | The look for a spec (its pin from the spec; the rest the Crystal Bomb's). |
+| `inline void BPClearGem(BPPlugMesh &gem, BPPlugMesh &pin, float R)` | The core's mesh and its pin's (radius R: the ball mesh's, 0.108), round +z, a vertex per triangle corner (cut facets), every triangle fac... |
+| `inline const BPClearPlanes &BPClearPlanesOnce()` | The gem's and the rod's faces as planes (ball radius 1), made once (the menu's picture and the drill screen may ask from different thread... |
+| `inline int BPClearSeen(const float o[3], const float dir[3], const float axis[3], float rgb[3], float n[3],...` | A ray (from o, along dir; the OBJ frame, the ball radius 1) through a clear ball whose core turns round axis (the pin): what it meets fir... |
+| `inline void BPClearShell(BPImage &sheet, const BPClearLook &look)` | A clear ball's shell from its base sheet (the photo's front at (0, 0, -1)): the maker's logo kept and opaque, the rest glass. |
+| `inline void BPClearDrillRender(const uint8_t *sheet, int size, const BPBallDrill *turn, const BPBallDrill &...` | The drill screen's and the menu's picture of a clear ball (BPDrillRender's, for a see-through shell): through the shell (the sheet: its a... |
+
 #### `src/BallCores.h` (1)
 
 | Function | What it does |
@@ -1392,7 +1426,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline const char *BPCoverName(int cover)` | - |
 | `inline const char *BPCoverHow(int how)` | - |
 
-#### `src/BallDrill.h` (28)
+#### `src/BallDrill.h` (30)
 
 | Function | What it does |
 |---|---|
@@ -1406,6 +1440,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline void BPThumbPlug(BPPlugMesh &m)` | The plug: rings out to 15 degrees round the thumb (its mask is within 11) at radius 0.1082 (the ball's surface is 0.108, the thumb insert... |
 | `inline void BPGripPin(int layout, float o[3])` | pin down: the game's own pin, (0, 0, 1), about 11 degrees from the fingers' middle on the thumb's side; pin up: as far the other way, 24... |
 | `inline void BPDrillDefault(BPBallDrill &d)` | Every custom ball's starting place: its photo's front (the logo) just above the finger holes, away from the thumb (50 degrees from the pi... |
+| `inline void BPDrillDefaultPin(BPBallDrill &d, const float basePin[3])` | 2.0.3: a ball whose own pin is known on its photo (BPBallSpec.pin, the base frame) starts with that pin on the game's pin (pin down), the... |
+| `inline void BPDrillDefaultFor(BPBallDrill &d, const BPBallSpec &s)` | Where a ball starts: at its own pin when its spec knows it, else where every ball does. |
 | `inline void BPDrillPinPreset(BPBallDrill &d, int layout)` | The pin put at a layout's spot (pin down: the game's own; pin up: past the fingers). |
 | `inline float BPDrillPinPast(const float pin[3])` | How far the pin is past the finger holes' middle, away from the thumb (degrees; the game's spot about -11, pin up's +13): its distance fr... |
 | `inline int BPDrillLayout(const BPBallDrill &d)` | A drill's layout, for its name: pin up once the pin is past the fingers' middle, pin down otherwise. |

@@ -16,13 +16,15 @@
 //                                    (with DIR/views.json and view_NN.rgba: a ready-made ball's sides, stitched):
 //                                    sheet.png (the game's 512 sheet), icon.png, views.png (the ball from 8 sides, the
 //                                    top and the bottom), camera.png (each 5th frame next to the sheet seen through
-//                                    the turntable's fitted camera: the marks should sit in the same places); prints
+//                                    the turntable's fitted camera: the marks should sit in the same places; a clear
+//                                    ball (spec.json's clear): clear.png, its shell and core as the menu draws it); prints
 //                                    JSON (how it was made, the camera, how far apart the frames still are with it)
 //   ballkit fit DIR                  research: the turntable's turn a frame, camera distance and height fitted by
 //                                    warping each frame onto the next through the sphere (how 12 degrees, 5 radii
 //                                    and the perspective were found)
 //
 // Build: g++ -std=c++17 -O2 -Isrc src/Platform.cpp tools/dev/balls/ballkit.cpp -o ballkit
+#include "BallClear.h"
 #include "BallImport.h"
 #include "BallReadyMade.h"
 #include "BallStoreNames.h"
@@ -155,9 +157,16 @@ static int Build(const std::string &dir) {
     if (!turn && !lookOk && !fromViews) { printf("{\"ok\": false, \"error\": \"no turntable and the ball wasn't found in the photo\"}\n"); return 1; }
     BPImage sheet = fromViews ? BPBallSheetFromViews(sides, kFront, kUp, false)
                   : turn ? BPBallSheetFromTurntable(T, kFront, kUp, false) : BPBallSheet(look, kFront, kUp, false);
-    {   // the shine from the finish, as BFBallBuild does (spec.json from fetch_ball.py: the page as read)
+    BPBallSpec spec;
+    {   // the shine from the finish, as BFBallBuild does (spec.json from fetch_ball.py: the page as read); a clear ball's
+        // shell instead (its alpha the opacity)
         std::string sj = ReadText((dir + "/spec.json").c_str());
-        if (!sj.empty()) { bool okj = false; BPSheetSetShine(sheet, BPBallShine(BPBallSpecFrom(Json::Parse(sj, &okj)))); }
+        if (!sj.empty()) {
+            bool okj = false;
+            spec = BPBallSpecFrom(Json::Parse(sj, &okj));
+            if (spec.clear) BPClearShell(sheet, BPClearLookFor(spec));
+            else BPSheetSetShine(sheet, BPBallShine(spec));
+        }
     }
     WritePng(dir + "/sheet.png", sheet);
     if (havePhoto) WritePng(dir + "/icon.png", BPBallIcon(photo));
@@ -175,6 +184,28 @@ static int Build(const std::string &dir) {
     Paste(views, View(sheet, top, toFront, vs, true), 4 * vs, 0);        // from above, the front at the bottom of the picture
     Paste(views, View(sheet, bot, kFront, vs, true), 4 * vs, vs);        // from below
     WritePng(dir + "/views.png", views);
+    if (spec.clear) {   // clear.png: a clear ball drilled as it starts (BPDrillDefaultFor), as the menu draws it: 8 turns
+        // round the ball's up (the pin first), then the top and the bottom
+        BPBallDrill d;
+        BPDrillDefaultFor(d, spec);
+        BPClearLook cl = BPClearLookFor(spec);
+        BPImage cv = Canvas(vs * 5, vs * 2), one;
+        one.make(vs, vs);
+        const float bu[3] = { 0, 1, 0 }, bf[3] = { 0, 0, 1 }, br[3] = { 1, 0, 0 };
+        auto shot = [&](const float f[3], const float u[3], int x, int y) {
+            BPClearDrillRender(sheet.px.data(), sheet.w, &d, d, f, u, vs * 0.46f, cl, one.px.data(), vs, vs);
+            Paste(cv, one, x, y);
+        };
+        for (int k = 0; k < 8; k++) {
+            float a = 6.2831853f * k / 8, c = cosf(a), s = sinf(a), f[3];
+            for (int q = 0; q < 3; q++) f[q] = c * bf[q] + s * br[q];
+            shot(f, bu, (k % 4) * vs, (k / 4) * vs);
+        }
+        const float t[3] = { 0, 1, 0 }, b[3] = { 0, -1, 0 }, nb[3] = { 0, 0, -1 };
+        shot(t, nb, 4 * vs, 0);
+        shot(b, bf, 4 * vs, vs);
+        WritePng(dir + "/clear.png", cv);
+    }
 
     // camera.png: each 5th frame as photographed next to the sheet seen through the turntable's own camera (close,
     // a little above) at that frame's turn: the marks should sit in the same places
