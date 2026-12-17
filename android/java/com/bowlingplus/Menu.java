@@ -1625,6 +1625,7 @@ public final class Menu {
         private volatile boolean running = true, has = false;
         private volatile float angle = 0;
         private volatile long holdUntil = 0;
+        private volatile android.graphics.Bitmap onScreen, prevScreen, posted;   // (2.0.3: never written to while shown, just replaced or waiting)
         private float lastX;
 
         BallSpin(Context c) {
@@ -1640,8 +1641,7 @@ public final class Menu {
         private void loop() {
             long last = System.nanoTime();
             int[] px = null;
-            android.graphics.Bitmap[] bufs = new android.graphics.Bitmap[2];
-            int which = 0;
+            android.graphics.Bitmap[] bufs = new android.graphics.Bitmap[3];   // one shown, one waiting, one to draw
             while (running) {
                 long now = System.nanoTime();
                 float dt = (now - last) / 1e9f;
@@ -1650,14 +1650,16 @@ public final class Menu {
                 if (System.currentTimeMillis() >= holdUntil) angle += dt * 6.2831853f / 6.0f;   // one turn every 6 s
                 int w = Math.min(getWidth(), 400), h = Math.min(getHeight(), 400);
                 if (has && shown && w > 8 && h > 8) {
-                    if (px == null || px.length != w * h) { px = new int[w * h]; bufs[0] = bufs[1] = null; }
-                    if (N.ballPreview(angle, w, h, px)) {
+                    if (px == null || px.length != w * h) { px = new int[w * h]; bufs[0] = bufs[1] = bufs[2] = null; }
+                    int which = -1;   // (none while the last frame still waits for the screen: it's skipped, not overwritten)
+                    for (int i = 0; i < 3 && which < 0 && posted == null; i++) if (bufs[i] != onScreen && bufs[i] != prevScreen) which = i;
+                    if (which >= 0 && N.ballPreview(angle, w, h, px)) {
                         if (bufs[which] == null || bufs[which].getWidth() != w || bufs[which].getHeight() != h) bufs[which] = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
                         final android.graphics.Bitmap bmp = bufs[which];
                         bmp.setPixels(px, 0, w, 0, 0, w, h);
-                        which ^= 1;
-                        post(() -> setImageBitmap(bmp));
-                    } else has = false;
+                        posted = bmp;
+                        post(() -> { setImageBitmap(bmp); prevScreen = onScreen; onScreen = bmp; posted = null; });
+                    } else if (which >= 0) has = false;
                 }
                 try { Thread.sleep(shown ? 33 : 300); } catch (InterruptedException e) { return; }
             }

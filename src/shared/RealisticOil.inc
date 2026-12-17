@@ -605,6 +605,10 @@ static void KeepTryFile(void *d, const std::string &key) {
 }
 
 static void KeepOilTick() {
+    // (2.0.3: off, nothing kept and no re-oil asked: KeepOilDecide can only say "nothing", so nothing is looked up.
+    // It read the oil pattern every frame regardless, which cost 3.3 ms a frame on the emulator when the game's
+    // pattern data wasn't loaded: OilList searched everything in memory each time)
+    if (!gBF.keepOil && sKeepClean.empty() && !sKeepReoilAsk.load()) return;
     bool practice = InPracticeOil();
     bool safe = sLoc == LOC_START_POS || sLoc == LOC_BALL_RETURNER || sLoc == LOC_UPPER_SCREEN;
     std::string key = KeepKeyNow();

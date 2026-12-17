@@ -333,3 +333,16 @@ nolog getCenterMass 12 the custom ball rolls after the game came back from the b
 sleep 2
 shot after-background-throw-14s 640
 
+
+# 2.0.3: a clear ball, Lane 1's Buzzsaw Crystal Bomb, by its link (a ready-made ball with its own numbers; its look
+# from bowwwl.com's photo): imported (it's then the ball in use), the menu's picture of it (the blue core through the
+# shell); in Practice debug info names the see-through shader the game had and counts the cores made (the rack's
+# ball at least).
+bp importBall https://www.bowwwl.com/bowling-ball-database/lane-1/crystal-bomb
+expect Added.*Crystal.Bomb the Crystal Bomb imports (its ready-made numbers and photo)
+bp ballPreview
+sleep 20
+expectbp clear.balls:.shader.[A-Z] 240 a see-through shader was found for the clear ball (debug info)
+expectbp cores.made.[1-9] 120 the clear ball's core was made (debug info)
+shot clear-ball 640
+bp debug

@@ -148,11 +148,11 @@ final class RackDial {
         relPill.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
         int pw = relPill.getMeasuredWidth(), ph = relPill.getMeasuredHeight(), W = root.getWidth(), H = root.getHeight();
         float x = (W - pw) / 2f, y = UiKit.dp(a, 80);    // (no Apply button found: the top)
-        JSONArray ap = st.optJSONArray("apply");
-        if (ap != null && ap.length() == 4) {             // just under the Apply button's spot (0..1, v up)
-            float cx = (float) (ap.optDouble(0) + ap.optDouble(2)) / 2f * W, bottom = (float) (1 - ap.optDouble(1)) * H;
+        JSONArray at = st.optJSONArray("at");
+        if (at != null && at.length() == 2) {             // centred in the gap under Axis rotation (0..1, v up)
+            float cx = (float) at.optDouble(0) * W, cy = (float) (1 - at.optDouble(1)) * H;
             x = Math.max(UiKit.dp(a, 8), Math.min(W - pw - UiKit.dp(a, 8), cx - pw / 2f));
-            y = Math.min(H - ph - UiKit.dp(a, 8), bottom + UiKit.dp(a, 10));
+            y = Math.max(UiKit.dp(a, 24), Math.min(H - ph - UiKit.dp(a, 8), cy - ph / 2f));
         }
         relPill.setX(x);
         relPill.setY(y);

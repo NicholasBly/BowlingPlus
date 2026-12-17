@@ -113,6 +113,17 @@ work this frame, most check every few frames):
 6. `SpareTick` (spare mode), `CurrentBallTick`, `SkinDataTick`, `SkinRefreshTick`, `InHandFallbackTick` (Match Up
    skins), `CustomBallsTick` (1.8.2 custom balls and Real core: `CbCoreTick`), `ArsenalTick` (search and order).
 
+**Keeping frames even** (2.0.3): a search of the scene (`FindAll`) costs ~1 ms on a phone and ~4 ms on the emulator,
+so windows the game opens on a tap (the home screen, the oil pattern screen, the release window) are looked for only
+in the 2 s after a tap and every few seconds besides: `WindowLookDue(last)` (Startup.inc; each caller keeps its own last
+look, and the rule itself is `BPLookDue` in `src/LookDue.h`, tested in tools/tests/lookdue against callers of any
+cadence; `BFReleaseTapAt` counts every tap in `sTapSeq` / `sTapAt`), and a window once seen is kept (`sLobbyWnd`,
+`MainLobbyUp`). Copy debug info's tick line lists the slowest single frames and, since 2.0.3, the parts that take the
+most time a frame on average (`BPTickParts`, src/TickTime.h). The every-half-second jobs
+sit on different frames of the half second (oil passes on 0, `PinImageTick`'s full pass on 10, custom balls going in
+on 20, `DiagTick` on 15 and every 5 s once healthy), and each custom ball's own checks on its own frames, so their
+costs don't stack into one long frame.
+
 Android also has `OverlayFpsTick` (asks the window for its top refresh rate while a BowlingPlus panel is open).
 iOS has `PrivacyTick` on its own timer.
 
@@ -325,13 +336,15 @@ the game, what it undoes.
   `BFRackRename`, `BFRackDelete` (the one on: back to your rack), `BFRackAddCustom` (Use with a preset on: the
   custom ball joins it).
   **In the game's release window** (2.0.1, `src/shared/ReleaseButtons.inc`): `ReleaseButtonsTick` finds the "Set up
-  release" window (`ReleaseManager`), and while it shows a live custom ball copies its own Apply button twice under the
-  same parent ("Drill", "RG / diff"; their `Button` off so they can't Apply), keeping their places on screen; the
-  platforms' tap listeners ask `BFReleaseTapAt` and open the drill screen or the RG panel (iOS `openReleaseTap:` /
-  `BFMenuOpenRelease`, Android `Menu.openReleaseTap`). The window is looked for once a second anywhere in Practice (it
-  opens from the Arsenal's ball card). When the copies can't be made or aren't on screen, `BFReleaseStateJson` tells the
-  platforms to put their own "Drill / grit" and "RG / diff" buttons just above its Apply button (iOS
-  `BFReleaseOverlay` in RackDial.mm, Android `RackDial.release`). The window's 3D ball gets the drill through `RbWindowBall`.
+  release" window (`ReleaseManager`), and while it shows a live custom ball copies its own Apply button once under the
+  same parent ("Ball mods"; its `Button` off so it can't Apply), keeping its place on screen; the platforms' tap
+  listeners ask `BFReleaseTapAt` ("mods <id>") and open the Ball mods screen (iOS `openReleaseTap:` /
+  `BFMenuOpenRelease`, Android `Menu.openReleaseTap`). 2.0.3: `RbFit` moves the copy into the middle of the gap between
+  the window's Axis rotation slider and its Power dots (`RbGapCentre`, measured with `RbRectOf`), and hides it while the
+  game's Apply shows (Apply appears in that gap once a setting changes). The window is looked for after taps
+  (`WindowLookDue`, below) anywhere in Practice (it opens from the Arsenal's ball card). When the copy can't be made,
+  `BFReleaseStateJson` tells the platforms to put their own "Ball mods" button in that gap (iOS `BFReleaseOverlay` in
+  RackDial.mm, Android `RackDial.release`). The window's 3D ball gets the drill through `RbWindowBall`.
   **Several at once** (2.0.1): the custom balls in the game are a list (`sCbLives`, at most 10: `CbWantedIdsLocked`,
   the ball in use or a rack preset's), each with its own store entry, owned ball, sheet and icon (`CbLiveFrom`,
   `CbLiveById` / `CbLiveByShopId` / `CbLiveByTex`); a library change keeps the game objects of the balls that stay and
@@ -360,7 +373,18 @@ the game, what it undoes.
   sheet, the game's pin meshes (`ball_pin1` / `ball_pin2`) turned to our pin, and
   with no thumb hole a plug over the thumb (`CbPlugShow`: our own mesh, `CbPlugMesh` from `BPThumbPlug`, with a copy of
   the ball's material drawn before the game's hole mask) and the thumb's insert (`ball_holes_thumbs_one`) off, only
-  with the plug there; all put back on one that shows another ball.
+  with the plug there; all put back on one that shows another ball. Both plugs and cores are made by `CbChildMake` (a
+  child renderer of the sphere with a copy of its material; `CbChild` resolves its methods once) from `CbMeshMake`.
+- **A clear ball** (2.0.3, `src/BallClear.h`; Lane #1's Buzzsaw Crystal Bomb in `kBPReadyMade`): the spec's `clear` and
+  `pin` (where its pin is on its photo; `BPDrillDefaultFor` starts its drill there, `BPDrillDefaultPin`). Its sheet's
+  alpha is the shell's opacity, not its shine (`BPClearShell` at the import, `CbSheetAlpha` skips the shine; the shine
+  check skips it). In `CbGripShow`, on each sphere wearing a clear ball's sheet: `CbCoreShow` (the core: `BPClearGem`'s
+  gem and pin rod as two children, `CbCoreLook` colours their material copies, `CbArcTo` turns them to the pin; a
+  replay copy's core is taken over) and `CbClearShell` (the material on the game's see-through shader from
+  `CbClearShader`: Shader.Find, retried every 10 s; `CbClearM` its methods; queue 3000, `_Color` alpha 1).
+  `CbClearKeep` (every frame, `CustomBallsTick`) puts a material back (`CbClearBack`) the frame it wears a sheet that
+  isn't a live clear ball's, its core hidden. The menu's and the drill screen's pictures: `BPClearDrillRender`
+  (`BPClearSeen` traces into the core). Debug info: the custom balls line's "clear balls" part.
 - **Arsenal**: `ArsenalTick` filters and orders the Arsenal list (`BFSetArsenalQuery`, `BFArsenalLine`).
 - **Startup and network**: `TutorialTick` (`BFRequestSkipTutorial`, `BFMenuSetSkipTutorialVisible`),
   `StuckTick`, `SpinnerTick`, `DiagTick`; `BFDnsHookStart` / `BFDnsHookSlots`; `BFNetMonitorStart`, `BFNetTest`;
@@ -432,6 +456,10 @@ the game, what it undoes.
   platform can do (a folder, the screen) is a helper declared at the top of `Core.inc` and defined in both Game files.
 - **Add a check**: a folder under `tools/tests/` with `run.py` (cut the live function with `function()`, compile
   with `build_and_run`), then a `run` line in `tools/tests/run_all.sh` and a row in `TEST_PLAN.md`.
+- **Android build notification** (2.0.3, `.github/workflows/build-android.yml`): each push build also uploads the
+  APK alone, unzipped (`archive: false`, named like the IPA: `BowlingPlus-<ver>_<MM_DD_YY_HHMM>.apk`, New York time),
+  and with the secret `NTFY_TOPIC` posts to ntfy (`NTFY_SERVER`, default ntfy.sh): the download link (the upload's
+  `artifact-url`) on success, the run's page on failure, nothing when cancelled or for a release.
 - **Emulator trial** (`.github/workflows/emulator.yml`, by hand or when `tools/emu/` changes; the game download is
   kept between runs, `game_cache` to fetch it again): builds the patched
   Android game, runs it in an Android 11 emulator (x86_64, ARM translation) and prints screenshots and logs into the
@@ -688,7 +716,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SetCDM(void *rb, int mode)` | - |
 | `static void *BallBody()` | - |
 
-#### `src/shared/CustomBalls.inc` (92)
+#### `src/shared/CustomBalls.inc` (104)
 
 | Function | What it does |
 |---|---|
@@ -714,6 +742,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `bool BFBallAddFrame(int index, int count, const uint8_t *rgba, int w, int h)` | A turntable frame (index of count) of the page read last. |
 | `static bool CbShineCheckLocked(int id)` | - |
 | `static bool CbSaveSheetLocked(int id, const BPImage &sheet, const char *base)` | <id>_<base>.png and .rgba |
+| `static void CbSheetAlpha(BPImage &sheet, const BPBallSpec &s)` | A game sheet's alpha: its surface's shine (the game's ball shader reads alpha as the reflection), except a clear ball's (2.0.3), whose al... |
 | `static bool CbSetBaseLocked(CbEntry &e, const BPImage &base)` | A new undrilled sheet for a ball (its import, your own picture, back to the website's): kept as its base, and the game's sheet made from... |
 | `static bool CbDrillCheckLocked(int id)` | - |
 | `Str BFBallBuild(const uint8_t *rgba, int w, int h)` | The photo of the page read last (RGBA, rows top to bottom): builds the ball's sheet (from its turntable when all its frames came, else fr... |
@@ -779,8 +808,19 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void CbLiveFrom(CbLive &l, const CbEntry &e)` | A library entry's numbers and drill into a live ball (the game objects it has stay). |
 | `static void CustomBallsTick()` | Every frame: the live custom balls into the game in Practice, out of it otherwise; their looks; Real core. |
 | `static void CbProbeTick()` | - |
+| `static void *CbMeshMake(const BPPlugMesh &pm, const char **why)` | A new Mesh from a BPPlugMesh (its vertices, normals, UVs and triangles), kept loaded; null with why. |
 | `static void *CbPlugMesh()` | The plug's mesh, made once |
+| `static CbChildApi &CbChild()` | - |
+| `static void *CbChildMake(void *sphere, const char *name, void *mesh, void *src, int queue, void **matOut, c...` | A new child of a sphere renderer's transform (its frame: centred, turned and sized as it is) drawing mesh with a new material copied from... |
 | `static bool CbPlugShow(void *sphere, bool on)` | The plug under a sphere renderer, made if it isn't there, shown or hidden; its material kept a copy of the sphere's (our sheet, its offse... |
+| `static Quat CbArcTo(const float pin[3])` | The turn from the game's pin spot (0, 0, 1) to a pin (OBJ frame), in Unity's frame (the OBJ frame with x flipped): about (0, 0, 1) x pin. |
+| `static CbClearApi &CbClearM()` | - |
+| `static void *CbClearShader()` | The see-through shader for a clear shell: the game's glass ("Steklo 1": a reflection cubemap as the balls' own shader has, so the ball's... |
+| `static void CbClearBack(CbClearMat &m)` | A see-through material back as it was (its shader, colour and the shader's own queue). |
+| `static void CbClearShell(void *sphere, void *mat, bool on)` | The shell: a sphere's material see-through while it wears a clear ball's sheet (on), else back as it was. |
+| `static void CbClearKeep()` | Each frame: a see-through material that wears another sheet now (the game put the next ball in your hand), or whose ball isn't in the gam... |
+| `static void CbCoreLook(void *mat, void *src, const float rgb[3])` | A core child's material: the ball's own (its reflection) on the shader it had, no sheet (white), the part's colour. |
+| `static void CbCoreShow(void *sphere, const CbLive *L, void *copiedGem, void *copiedPin)` | A clear ball's core under a sphere renderer (L: the clear ball it wears, or null to hide it): made if it isn't there (or taken over from... |
 | `static void CbGripShow(void *go)` | - |
 | `static void CbGripTick()` | Every ball the game draws, twice a second: in your hand (RunPsycsTest.sphere_render, which the replay plays too), rolling (sphere), Inven... |
 | `static Str CustomBallsLine()` | Copy debug info's line. |
@@ -1196,7 +1236,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFWipeBall(void)` | - |
 | `float BFOilBallLevel(void)` | - |
 
-#### `src/shared/ReleaseButtons.inc` (9)
+#### `src/shared/ReleaseButtons.inc` (13)
 
 | Function | What it does |
 |---|---|
@@ -1205,8 +1245,12 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void RbRemove()` | The copies taken away (the window hid, or shows another ball). |
 | `static bool RbMake(void *wnd)` | Two copies of the window's Apply button above it, side by side, "Drill" and "RG / diff". |
 | `static void RbShownNone()` | What the platforms' overlay shows: none (the window hidden or not ours). |
-| `static void ReleaseButtonsTick()` | Four times a second: the window found (once a second in Practice until it is), shown with one of ours, the copies and their places, and w... |
-| `Str BFReleaseStateJson()` | The release window for the platforms' overlay (any thread): {show, id, name, apply [u0, v0, u1, v1] (v up) when known}. show: the window... |
+| `static bool RbRectOf(void *obj, float r[4])` | A component's or GameObject's rectangle on screen (0..1, v up). |
+| `static bool RbSaneBox(const float r[4])` | Where the button belongs: the middle of the gap between the Axis rotation slider and the Power dots (0..1, v up). |
+| `static bool RbGapCentre(void *wnd, float at[2])` | - |
+| `static void RbFit(void *wnd, bool applyUp, const float at[2], bool atHas)` | The copy into the middle of the gap (its anchored y moved by what's measured; a few tries a showing, as the window settles), and hidden w... |
+| `static void ReleaseButtonsTick()` | Four times a second: the window found (after taps in Practice until it is |
+| `Str BFReleaseStateJson()` | The release window for the platforms' overlay (any thread): {show, id, name, at [u, v] (v up) when known}. show: the window shows one of... |
 | `Str BFReleaseTapAt(float u, float v)` | A tap (0..1 of the screen, v up) on the copy |
 | `static Str ReleaseButtonsLine()` | Copy debug info's line. |
 
@@ -1267,7 +1311,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `void BFSpareDismissed(void)` | Closed the picker with the X: no changes. |
 | `void BFApplySpareSelectionNow(uint16_t mask)` | Tapped a pin layout: re-rack exactly these pins right now (even all ten), and keep them if the game re-racks before you throw (switching... |
 
-#### `src/shared/Startup.inc` (15)
+#### `src/shared/Startup.inc` (16)
 
 | Function | What it does |
 |---|---|
@@ -1283,7 +1327,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void SpinnerTick()` | - |
 | **Diagnostics: write the loading/connection state to the log whenever it changes** | |
 | `static void KeepWindowType(void *w)` | The scan's window types worth keeping (by class name: the windows are all FloatinMenuWnd). |
-| `static bool MainLobbyUp()` | The game's home screen (its main lobby window) is up; looked at twice a second (a search of that one class). |
+| `static bool WindowLookDue(int &last)` | Worth searching the scene for a game window now (2.0.3: each search costs ~1 ms on a phone, ~4 ms on the emulator, and they ran on half-s... |
+| `static bool MainLobbyUp()` | The game's home screen (its main lobby window) is up: the window kept from the windows scan, asked directly; a search for it only when it... |
 | `static int SInt(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
 | `static int SBool(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
 | `static Str SStr(Il2CppClass *k, FieldInfo *&f, const char *name)` | - |
@@ -1355,6 +1400,19 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 |---|---|
 | `NSString *BFWriteBackup(void)` | - |
 
+#### `src/BallClear.h` (8)
+
+| Function | What it does |
+|---|---|
+| `inline BPClearLook BPClearLookFor(const BPBallSpec &s)` | The look for a spec (its pin from the spec; the rest the Crystal Bomb's). |
+| `inline void BPClearGem(BPPlugMesh &gem, BPPlugMesh &pin, float R)` | The core's mesh and its pin's (radius R: the ball mesh's, 0.108), round +z, a vertex per triangle corner (cut facets), every triangle fac... |
+| `inline const BPClearPlanes &BPClearPlanesOnce()` | The gem's and the rod's faces as planes (ball radius 1), made once (the menu's picture and the drill screen may ask from different thread... |
+| `inline int BPClearSeen(const float o[3], const float dir[3], const float axis[3], float rgb[3], float n[3],...` | A ray (from o, along dir; the OBJ frame, the ball radius 1) through a clear ball whose core turns round axis (the pin): what it meets fir... |
+| `inline float BPClearKey(float R, float G, float B, float coverGB, float coverRB)` | How much a colour is the maker's logo (0..1), against the cover's (its green and red over its blue): warmer than the cover and coloured,... |
+| `inline void BPClearShell(BPImage &sheet, const BPClearLook &look)` | A clear ball's shell from its base sheet (the photo's front at (0, 0, -1)): the maker's logo kept and opaque, the rest glass. |
+| `inline BPImage BPClearSheetFromPhoto(const BPImage &photo, const BPClearLook &look, int size = 512)` | A clear ball's shell straight from its photo (the ball seen from its front: the base frame's (0, 0, -1), the photo's left the base's +x,... |
+| `inline void BPClearDrillRender(const uint8_t *sheet, int size, const BPBallDrill *turn, const BPBallDrill &...` | The drill screen's and the menu's picture of a clear ball (BPDrillRender's, for a see-through shell): through the shell (the sheet: its a... |
+
 #### `src/BallCores.h` (1)
 
 | Function | What it does |
@@ -1370,7 +1428,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline const char *BPCoverName(int cover)` | - |
 | `inline const char *BPCoverHow(int how)` | - |
 
-#### `src/BallDrill.h` (28)
+#### `src/BallDrill.h` (30)
 
 | Function | What it does |
 |---|---|
@@ -1384,6 +1442,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline void BPThumbPlug(BPPlugMesh &m)` | The plug: rings out to 15 degrees round the thumb (its mask is within 11) at radius 0.1082 (the ball's surface is 0.108, the thumb insert... |
 | `inline void BPGripPin(int layout, float o[3])` | pin down: the game's own pin, (0, 0, 1), about 11 degrees from the fingers' middle on the thumb's side; pin up: as far the other way, 24... |
 | `inline void BPDrillDefault(BPBallDrill &d)` | Every custom ball's starting place: its photo's front (the logo) just above the finger holes, away from the thumb (50 degrees from the pi... |
+| `inline void BPDrillDefaultPin(BPBallDrill &d, const float basePin[3])` | 2.0.3: a ball whose own pin is known on its photo (BPBallSpec.pin, the base frame) starts with that pin on the game's pin (pin down), the... |
+| `inline void BPDrillDefaultFor(BPBallDrill &d, const BPBallSpec &s)` | Where a ball starts: at its own pin when its spec knows it, else where every ball does. |
 | `inline void BPDrillPinPreset(BPBallDrill &d, int layout)` | The pin put at a layout's spot (pin down: the game's own; pin up: past the fingers). |
 | `inline float BPDrillPinPast(const float pin[3])` | How far the pin is past the finger holes' middle, away from the thumb (degrees; the game's spot about -11, pin up's +13): its distance fr... |
 | `inline int BPDrillLayout(const BPBallDrill &d)` | A drill's layout, for its name: pin up once the pin is past the fingers' middle, pin down otherwise. |
@@ -1611,6 +1671,12 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void TestHost(const char *host, int tcpPort)` | - |
 | `static void TestHTTP(NSString *url)` | - |
 | `void BFNetTest(void)` | - |
+
+#### `src/LookDue.h` (1)
+
+| Function | What it does |
+|---|---|
+| `inline bool BPLookDue(int now, int last, int tapFrame)` | Whether a caller that last looked at frame `last` should look now (frame `now`); `tapFrame`: when the last tap was noticed (far in the pa... |
 
 #### `src/Menu.mm` (184)
 

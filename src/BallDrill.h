@@ -143,6 +143,38 @@ inline void BPDrillDefault(BPBallDrill &d) {
     BPGripPin(BP_PIN_DOWN, d.pin);
 }
 
+// 2.0.3: a ball whose own pin is known on its photo (BPBallSpec.pin, the base frame) starts with that pin on the game's
+// pin (pin down), the photo's top toward the finger holes (its logo, under the pin on the photo, then lies toward the
+// thumb, clear of the holes): the turn taking the photo's pin to the game's, its up to (0, -1, 0).
+inline void BPDrillDefaultPin(BPBallDrill &d, const float basePin[3]) {
+    float bp[3] = { basePin[0], basePin[1], basePin[2] };
+    BPV3Norm(bp);
+    const float yb[3] = { 0, 1, 0 }, xb[3] = { 1, 0, 0 };
+    const float *ref = fabsf(BPV3Dot(bp, yb)) > 0.99f ? xb : yb;
+    float ub[3], wb[3], r = BPV3Dot(ref, bp);
+    for (int i = 0; i < 3; i++) ub[i] = ref[i] - r * bp[i];
+    BPV3Norm(ub);
+    BPV3Cross(bp, ub, wb);
+    const float P[3] = { 0, 0, 1 }, Y[3] = { 0, -1, 0 }, W[3] = { 1, 0, 0 };   // (W = P x Y)
+    auto turn = [&](const float v[3], float o[3]) {
+        float a = BPV3Dot(v, bp), b = BPV3Dot(v, ub), c = BPV3Dot(v, wb);
+        for (int i = 0; i < 3; i++) o[i] = a * P[i] + b * Y[i] + c * W[i];
+    };
+    const float zb[3] = { 0, 0, 1 };
+    float fz[3];
+    turn(zb, fz);
+    turn(yb, d.up);
+    for (int i = 0; i < 3; i++) d.front[i] = -fz[i];   // (the base's +z is the photo's back)
+    d.set = true;
+    BPGripPin(BP_PIN_DOWN, d.pin);
+}
+
+// Where a ball starts: at its own pin when its spec knows it, else where every ball does.
+inline void BPDrillDefaultFor(BPBallDrill &d, const BPBallSpec &s) {
+    if (s.pinKnown) BPDrillDefaultPin(d, s.pin);
+    else BPDrillDefault(d);
+}
+
 // The pin put at a layout's spot (pin down: the game's own; pin up: past the fingers).
 inline void BPDrillPinPreset(BPBallDrill &d, int layout) { BPGripPin(layout, d.pin); }
 

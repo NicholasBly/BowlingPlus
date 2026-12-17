@@ -105,6 +105,21 @@ Use an IPA that already has the tweak inside (see "Make a patched IPA" below), t
 
 Everything is found by name while the game runs (no hard-coded memory addresses), so small game updates usually keep working.
 
+## Android: a notification for each new build
+
+The Android build (**Build BowlingPlus (Android)**) can send a push notification to your phone each time it finishes,
+through [ntfy](https://ntfy.sh) (free, no account):
+
+1. Install the **ntfy** app on your Android phone and subscribe to a topic with a long random name only you know
+   (anyone who knows a topic's name can read it), e.g. `bowlingplus-k3v9q2x7m`.
+2. In the repository's **Settings -> Secrets and variables -> Actions**, add a secret **`NTFY_TOPIC`** with that name.
+3. Each build then notifies you: tap it (or **Download APK**) to download the APK (sign in to GitHub in your phone's
+   browser once), then open it to install. A failed build notifies you too, with a link to its page.
+
+Each build is signed with the repository's own key, so it installs over the one before. Test builds stay in the
+repository's Actions (only releases attach the APK to a release page). `NTFY_SERVER` (optional) points it at your own
+ntfy server.
+
 ## Build it yourself on GitHub
 
 1. Make a new GitHub repo and upload everything in this folder. **Don't upload the game IPA** (it's the developer's app).
@@ -136,7 +151,9 @@ Then sign/install `BowlingPlus.ipa`.
 
 Short version below. Full list in [CHANGELOG.md](CHANGELOG.md).
 
-- **2.0.1:** Rack presets: up to 10 sets of balls (your game balls, your custom balls) swapped onto the rack with a dial at the rack (the Quick bar's RACKS), Practice only; several custom balls at once; Drill and RG / diff inside the game's "Set up release" window; grit (500 to 4000, or polished) for a custom ball, changing its Length, the game's friction, its shine and its oil pickup; the menu shows the custom ball in your hand first. Ready-made balls list (Zero Mercy Solid and Tour, Motiv Venom Shock, Storm Lucid), Motiv balls. Venom Shock from photos of its front and back. Drill a custom ball: its design under the finger holes, the pin anywhere (pin down, pin up or in between, and Hook follows), no thumb hole for two-handed bowlers. The menu's pop-ups in the menu's own look. Fixed: the rack dial over the oil pattern screen and slow to go; Storm Lucid had no shine; a custom ball froze at the line after the game came back from the background; a bold logo was mirrored onto the back; Venom Shock's pale arch on its back, and its plain sides; the menu's spinning ball turned on its side; Android's gaps in the Custom balls section; the oil screen's buttons over the menu (iPhone).
+- **2.0.3:** A clear ball: Lane #1's Buzzsaw Crystal Bomb (a see-through shell, a blue diamond core inside); a phone notification for each Android build; smoother frames (no scene searches on timers; the half-second jobs on different frames); the release window's Ball mods button centred in the gap under Axis rotation, hidden while Apply shows.
+- **2.0.2:** Rack presets: up to 10 sets of balls (your game balls, your custom balls) swapped onto the rack with a dial at the rack (the Quick bar's RACKS), Practice only; several custom balls at once; Drill and RG / diff inside the game's "Set up release" window; grit (500 to 4000, or polished) for a custom ball, changing its Length, the game's friction, its shine and its oil pickup; the menu shows the custom ball in your hand first. Ready-made balls list (Zero Mercy Solid and Tour, Motiv Venom Shock, Storm Lucid), Motiv balls. Venom Shock from photos of its front and back. Drill a custom ball: its design under the finger holes, the pin anywhere (pin down, pin up or in between, and Hook follows), no thumb hole for two-handed bowlers. The menu's pop-ups in the menu's own look. Fixed: the rack dial over the oil pattern screen and slow to go; Storm Lucid had no shine; a bold logo was mirrored onto the back; Venom Shock's pale arch on its back, and its plain sides; the menu's spinning ball turned on its side; Android's gaps in the Custom balls section; the oil screen's buttons over the menu (iPhone).
+- **2.0.1:** Fixed: a custom ball froze at the line after the game came back from the background.
 - **2.0.0:** Custom balls (find a real ball by maker and name, or paste its page: its numbers worked out the way the game's developers did, its look from the maker's photos or 360° view; Practice), Real core, sound with the ringer off (iPhone). The release of the 1.8.2 test builds.
 - **1.8.1:** Keep my board (the next shot starts on the board you started from), Camera stays at the line (no following the ball down the lane), Skip the pinsetter, and replay sound after a pause.
 - **1.8.0:** The release of 1.7.6-1.7.9 (below): realistic oil, oil rings and Don't re-oil, typed RPM, the custom trajectory line, the replay scoreboard below the notch, the Quick bar and menu tabs, settings that no longer reset.

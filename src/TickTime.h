@@ -33,6 +33,7 @@ enum { BP_TICK_PARTS = 96 };
 struct BPTickParts {
     const char *name[BP_TICK_PARTS] = {};
     double curMax[BP_TICK_PARTS] = {}, shownMax[BP_TICK_PARTS] = {}, worst[BP_TICK_PARTS] = {};
+    double curSum[BP_TICK_PARTS] = {}, shownAvg[BP_TICK_PARTS] = {};   // (2.0.3: each part's time a frame, on average)
     int curFrame[BP_TICK_PARTS] = {}, shownFrame[BP_TICK_PARTS] = {}, worstFrame[BP_TICK_PARTS] = {};
     int count = 0, inWindow = 0;
 
@@ -44,13 +45,17 @@ struct BPTickParts {
     }
     void Add(int id, double us, int frame) {
         if (id < 0 || id >= BP_TICK_PARTS || us < 0) return;
+        curSum[id] += us;
         if (us > curMax[id]) { curMax[id] = us; curFrame[id] = frame; }
         if (us > worst[id]) { worst[id] = us; worstFrame[id] = frame; }
     }
     void EndFrame() {                    // once a frame: a full window becomes the one shown
         if (++inWindow < BP_TICK_WINDOW) return;
         inWindow = 0;
-        for (int i = 0; i < count; i++) { shownMax[i] = curMax[i]; shownFrame[i] = curFrame[i]; curMax[i] = 0; }
+        for (int i = 0; i < count; i++) {
+            shownMax[i] = curMax[i]; shownFrame[i] = curFrame[i]; curMax[i] = 0;
+            shownAvg[i] = curSum[i] / BP_TICK_WINDOW; curSum[i] = 0;
+        }
     }
     // "slowest parts (last 600 frames): A 24.0 ms (frame 100), B 0.05 ms (frame 3) | since start: A 24.0 ms (frame 100), ..."
     void Report(char *out, size_t size, int top) const {
@@ -70,6 +75,16 @@ struct BPTickParts {
                 used[best] = true;
                 put("%s %s %.*f ms (frame %d)", k ? "," : "", name[best], v[best] < 1000 ? 2 : 1, v[best] / 1000.0, fr[best]);
             }
+        }
+        // the most time a frame, on average over the last window (a part every frame adds up where a spike doesn't)
+        put("%s", " | most time a frame:");
+        bool usedA[BP_TICK_PARTS] = {};
+        for (int k = 0; k < top; k++) {
+            int best = -1;
+            for (int i = 0; i < count; i++) if (!usedA[i] && shownAvg[i] > 0 && (best < 0 || shownAvg[i] > shownAvg[best])) best = i;
+            if (best < 0) break;
+            usedA[best] = true;
+            put("%s %s %.2f ms", k ? "," : "", name[best], shownAvg[best] / 1000.0);
         }
         if (size) out[n < size ? n : size - 1] = 0;
     }

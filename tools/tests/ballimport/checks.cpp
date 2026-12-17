@@ -373,11 +373,12 @@ int main() {
         BPBallSpec m12;
         ok(BPParseBallPage(only12, url, m12) && m12.specLb == 12 && BPBallAskRg(m12), "Motiv: only a 12 lb line: used, and the app asks for the 15 lb");
     }
-    {   // the ready-made list (src/BallReadyMade.h): the menu's four, in order; links the import reads, and Storm's
-        // Lucid, which carries its own numbers and photos (bowlingball.com answers scripts with a robot check)
+    {   // the ready-made list (src/BallReadyMade.h): the menu's five, in order; links the import reads, and Storm's
+        // Lucid, which carries its own numbers and photos (bowlingball.com answers scripts with a robot check), and
+        // 2.0.3's clear Crystal Bomb (tools/tests/ballclear)
         Str names;
         for (const BPReadyMade &r : kBPReadyMade) names += Str(r.name) + "|";
-        ok(names == "Hammer Zero Mercy Solid|Hammer Zero Mercy Tour|Motiv Venom Shock|Storm Lucid|", "ready-made: the four, in the menu's order");
+        ok(names == "Hammer Zero Mercy Solid|Hammer Zero Mercy Tour|Motiv Venom Shock|Storm Lucid|Lane #1 Buzzsaw Crystal Bomb|", "ready-made: the five, in the menu's order");
         const BPReadyMade *lu = BPReadyMadeFor("https://www.bowlingball.com/products/bowling-balls/storm/10588/lucid.html");
         ok(lu && Str(lu->name) == "Storm Lucid", "ready-made: found by its link");
         ok(BPReadyMadeFor("http://bowlingball.com/products/bowling-balls/storm/10588/lucid.html/") == lu &&

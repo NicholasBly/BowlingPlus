@@ -3,7 +3,8 @@
 # Hammer, Ebonite, Track, Columbia 300; Motiv's own site, retired balls included, spare balls left out). Brunswick,
 # DV8 and Radical gave no product list. Storm-family balls with Storm's 360 frames first (the whole ball comes out),
 # then the photo-only makers. Older and colour versions are listed as the sites have them. Storm Lucid (2012, retired)
-# is a ready-made ball with its own numbers and photos (src/BallReadyMade.h), linked to bowlingball.com's page.
+# is a ready-made ball with its own numbers and photos (src/BallReadyMade.h), linked to bowlingball.com's page; so is
+# Lane #1's Buzzsaw Crystal Bomb (2.0.3, a clear ball: src/BallClear.h), linked to bowwwl.com's database page.
 brand,name,link,in_game,turntable,status
 Storm,!Q Tour 78/U,https://www.stormbowling.com/storm-iq-tour-78u-bowling-ball,,yes,to map
 Storm,!Q Tour Sapphire,https://www.stormbowling.com/storm-iq-tour-sapphire-bowling-ball,,yes,to map
@@ -49,6 +50,7 @@ Storm,Norm Duke Clear,https://www.stormbowling.com/storm-norm-duke-clear-bowling
 Storm,Phaze II,https://www.stormbowling.com/storm-phaze-ii-bowling-ball,Phaze II,no,won't work: the game has it (Phaze II)
 Storm,Pitch Black,https://www.stormbowling.com/storm-pitch-black-bowling-ball,Pitch Black,no,won't work: the game has it (Pitch Black)
 Storm,Lucid,https://www.bowlingball.com/products/bowling-balls/storm/10588/lucid.html,,no,ready-made
+Lane #1,Buzzsaw Crystal Bomb,https://www.bowwwl.com/bowling-ball-database/lane-1/crystal-bomb,,no,ready-made
 Roto Grip,Cosmos,https://www.stormbowling.com/roto-grip-cosmos-bowling-ball,,no,to map
 Roto Grip,RG Jester Clear Polyester,https://www.stormbowling.com/roto-grip-jester-clear-polyester-bowling-ball,,no,to map (spare / plastic ball)
 900 Global,Onyx Polyester,https://www.stormbowling.com/900-global-onyx-polyester-bowling-ball,,no,to map (spare / plastic ball)

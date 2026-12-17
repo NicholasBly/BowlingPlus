@@ -23,7 +23,9 @@ run "realistic oil model (lane wear, ball oil, grip)" python3 tools/tests/oil/ru
 run "ball types (reactive / urethane / plastic)" python3 tools/tests/balls/run.py
 run "custom ball import (pages, the spec-to-game mapping, real cores)" python3 tools/tests/ballimport/run.py
 run "custom ball texture (the logo once, one colour or a pattern, the sheet)" python3 tools/tests/balltex/run.py
+run "a clear ball (its core, its shell, its picture; the Crystal Bomb)" python3 tools/tests/ballclear/run.py
 run "rack presets (the switch, what goes back)" python3 tools/tests/rackpresets/run.py
+run "window looks (after a tap, whatever the caller's cadence)" python3 tools/tests/lookdue/run.py
 run "don't re-oil, the oil push, the grip owner (live decisions)" python3 tools/tests/keepoil/run.py
 run "oil rings picture + PNG writer" python3 tools/tests/rings/run.py
 run "Match Up BP skin (the drawn look-alike)" python3 tools/tests/bptex/run.py

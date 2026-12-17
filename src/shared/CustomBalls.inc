@@ -20,6 +20,7 @@
 //  - Real core (gBF.realCore, Practice): the ball in play gets its real RG / differential in the store entry's
 //    RGmin / RGmax (the game rebuilds the inertia from them on every reset), and an asymmetric core its third axis in
 //    the Rigidbody's inertia tensor (the game never sets one). Store entries are put back when you leave or turn it off.
+#include "BallClear.h"
 #include "BallCores.h"
 #include "BallDrill.h"
 #include "BallImport.h"
@@ -353,7 +354,7 @@ static bool CbShineCheckLocked(int id) {
     sCbShineChecked.push_back(id);
     const CbEntry *e = nullptr;
     for (const CbEntry &x : sCbList) if (x.id == id) e = &x;
-    if (!e) return false;
+    if (!e || e->spec.clear) return false;   // (2.0.3: a clear ball's alpha is its shell's opacity)
     uint8_t want = (uint8_t)std::min(255.f, std::max(0.f, BPBallShine(CbSpecOf(*e)) * 255.f + 0.5f));
     bool changed = false;
     for (const char *base : { "sheet", "site", "base" }) {
@@ -378,14 +379,20 @@ static bool CbSaveSheetLocked(int id, const BPImage &sheet, const char *base) { 
            WriteFile(CbFile(id, (Str(base) + ".rgba").c_str()), sheet.px.data(), sheet.px.size());
 }
 
+// A game sheet's alpha: its surface's shine (the game's ball shader reads alpha as the reflection), except a clear
+// ball's (2.0.3), whose alpha is its shell's opacity, made with its base (BPClearShell) and turned with it.
+static void CbSheetAlpha(BPImage &sheet, const BPBallSpec &s) {
+    if (!s.clear) BPSheetSetShine(sheet, BPBallShine(s));
+}
+
 // A new undrilled sheet for a ball (its import, your own picture, back to the website's): kept as its base, and the
-// game's sheet made from it turned by the ball's drill (BallDrill.h).
+// game's sheet made from it turned by the ball's drill (BallDrill.h; a ball whose pin its photo shows starts there).
 static bool CbSetBaseLocked(CbEntry &e, const BPImage &base) {
-    if (!e.drill.set) BPDrillDefault(e.drill);
+    if (!e.drill.set) BPDrillDefaultFor(e.drill, e.spec);
     if (base.w != 512 || base.h != 512) return false;
     if (!WriteFile(CbFile(e.id, "base.rgba"), base.px.data(), base.px.size())) return false;
     BPImage sheet = BPDrillSheet(base, e.drill);
-    BPSheetSetShine(sheet, BPBallShine(CbSpecOf(e)));   // (its surface's shine)
+    CbSheetAlpha(sheet, CbSpecOf(e));   // (its surface's shine)
     return CbSaveSheetLocked(e.id, sheet, "sheet");
 }
 
@@ -451,7 +458,11 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h) {
     float apart = turn ? BPTurntableFit(frames) : -1;   // this turntable's camera, from its frames
     BPImage sheet = fromViews ? BPBallSheetFromViews(views, kCbFront, kCbUp, false)
                   : turn ? BPBallSheetFromTurntable(frames, kCbFront, kCbUp, false) : BPBallSheet(look, kCbFront, kCbUp, false);
-    BPSheetSetShine(sheet, BPBallShine(s));   // a sanded ball doesn't mirror the lanes like a polished one
+    if (s.clear) {   // 2.0.3: a clear ball: its logo on glass (alpha its opacity), straight from its photo when there is one
+        BPImage direct = havePhoto ? BPClearSheetFromPhoto(photo, BPClearLookFor(s)) : BPImage();
+        if (direct.w) sheet = direct;
+        else BPClearShell(sheet, BPClearLookFor(s));
+    } else BPSheetSetShine(sheet, BPBallShine(s));   // a sanded ball doesn't mirror the lanes like a polished one
     BPImage icon = havePhoto ? BPBallIcon(photo) : BPImage();
     if (!icon.w && (fromViews || frontBack))   // no fallback photo: the first side's ball, from its outline
         for (const BPBallView &v : views)
@@ -526,7 +537,11 @@ Str BFBallUsePicture(int id, const uint8_t *rgba, int w, int h) {
     CbReadLocked();
     CbEntry *e = CbFindLocked(id);
     if (!e) { j.set("ok", Json::Bool_(false)); j.set("error", "that ball isn't in the library"); return j.Dump(); }
-    BPSheetSetShine(sheet, BPBallShine(e->spec));   // the ball's own finish
+    if (e->spec.clear) {   // (a clear ball: the picture's logo on glass, straight from a ball photo)
+        BPImage direct = photo ? BPClearSheetFromPhoto(im, BPClearLookFor(e->spec)) : BPImage();
+        if (direct.w) sheet = direct;
+        else BPClearShell(sheet, BPClearLookFor(e->spec));
+    } else BPSheetSetShine(sheet, BPBallShine(e->spec));   // the ball's own finish
     if (!CbSetBaseLocked(*e, sheet)) { j.set("ok", Json::Bool_(false)); j.set("error", "couldn't save it"); return j.Dump(); }
     if (photo) {
         BPImage icon = BPBallIcon(im);
@@ -622,6 +637,8 @@ bool BFBallPreview(float angle, uint8_t *out, int w, int h) {
     std::vector<uint8_t> sheet;
     BPBallDrill drill;
     BPDrillDefault(drill);
+    bool clear = false;
+    BPClearLook look;
     {
         std::lock_guard<std::mutex> g(sCbMx);
         CbReadLocked();
@@ -631,6 +648,7 @@ bool BFBallPreview(float angle, uint8_t *out, int w, int h) {
         if (CbDrillCheckLocked(id)) sCbLookVersion++;
         const CbEntry *pe = CbFindLocked(id);
         if (pe && pe->drill.set) drill = pe->drill;
+        if (pe && pe->spec.clear) { clear = true; look = BPClearLookFor(pe->spec); }
         if (sCbPrevId != id || sCbPrevLook != sCbLookVersion.load()) {
             sCbPrevId = id;
             sCbPrevLook = sCbLookVersion.load();
@@ -644,7 +662,8 @@ bool BFBallPreview(float angle, uint8_t *out, int w, int h) {
     float side[3], fwd[3];
     BPV3Cross(drill.up, drill.front, side);
     for (int i = 0; i < 3; i++) fwd[i] = drill.front[i] * cosf(angle) + side[i] * sinf(angle);
-    BPDrillRender(sheet.data(), 512, nullptr, drill, fwd, drill.up, std::min(w, h) * 0.46f, out, w, h);
+    if (clear) BPClearDrillRender(sheet.data(), 512, nullptr, drill, fwd, drill.up, std::min(w, h) * 0.46f, look, out, w, h);
+    else BPDrillRender(sheet.data(), 512, nullptr, drill, fwd, drill.up, std::min(w, h) * 0.46f, out, w, h);
     return true;
 }
 
@@ -655,6 +674,8 @@ float BFBallDrillRadius(int w, int h);
 static int sCbDrillId = 0;
 static BPBallDrill sCbDrillD;
 static BPImage sCbDrillBase;
+static bool sCbDrillClear = false;     // 2.0.3: the open ball is clear (its pictures: BPClearDrillRender)
+static BPClearLook sCbDrillLook;
 static int sCbDrillSaves = 0;
 
 // What the screen shows about the work: {ok, id, name, layout ("down" | "up"), movePin, noThumb, hook, hookDown,
@@ -721,7 +742,9 @@ Str BFBallDrillOpen(int id) {
     std::lock_guard<std::mutex> dg(sCbDrillMx);
     sCbDrillId = id;
     sCbDrillD = e->drill;
-    if (!sCbDrillD.set) BPDrillDefault(sCbDrillD);
+    if (!sCbDrillD.set) BPDrillDefaultFor(sCbDrillD, e->spec);
+    sCbDrillClear = e->spec.clear;
+    sCbDrillLook = BPClearLookFor(e->spec);
     sCbDrillBase.make(512, 512);
     memcpy(sCbDrillBase.px.data(), raw.data(), raw.size());
     return CbDrillStateLocked(*e, sCbDrillD);
@@ -733,7 +756,8 @@ bool BFBallDrillRender(int side, uint8_t *out, int w, int h) {
     if (!sCbDrillId || !out || w <= 0 || h <= 0 || sCbDrillBase.w != 512) return false;
     float fwd[3], up[3];
     BPDrillView(side, fwd, up);
-    BPDrillRender(sCbDrillBase.px.data(), 512, &sCbDrillD, sCbDrillD, fwd, up, BFBallDrillRadius(w, h), out, w, h);
+    if (sCbDrillClear) BPClearDrillRender(sCbDrillBase.px.data(), 512, &sCbDrillD, sCbDrillD, fwd, up, BFBallDrillRadius(w, h), sCbDrillLook, out, w, h);
+    else BPDrillRender(sCbDrillBase.px.data(), 512, &sCbDrillD, sCbDrillD, fwd, up, BFBallDrillRadius(w, h), out, w, h);
     return true;
 }
 float BFBallDrillRadius(int w, int h) { return std::min(w, h) * 0.46f; }   // the ball's radius in a picture that size
@@ -806,7 +830,7 @@ Str BFBallDrillReset() {
     CbEntry *e = sCbDrillId ? CbFindLocked(sCbDrillId) : nullptr;
     if (!e) return "{\"ok\": false, \"error\": \"no ball open\"}";
     BPBallDrill kept = sCbDrillD;
-    BPDrillDefault(sCbDrillD);
+    BPDrillDefaultFor(sCbDrillD, e->spec);
     for (int i = 0; i < 3; i++) sCbDrillD.pin[i] = kept.pin[i];
     sCbDrillD.noThumb = kept.noThumb;
     return CbDrillStateLocked(*e, sCbDrillD);
@@ -825,7 +849,7 @@ Str BFBallDrillSave() {
     e->drill = sCbDrillD;
     e->drill.set = true;
     BPImage turned = BPDrillSheet(sCbDrillBase, e->drill);
-    BPSheetSetShine(turned, BPBallShine(CbSpecOf(*e)));   // (its surface's shine)
+    CbSheetAlpha(turned, CbSpecOf(*e));   // (its surface's shine)
     if (!CbSaveSheetLocked(e->id, turned, "sheet")) {
         j.set("ok", Json::Bool_(false)); j.set("error", "couldn't save its picture"); return j.Dump();
     }
@@ -1414,11 +1438,14 @@ static void CbLiveFrom(CbLive &l, const CbEntry &e) {
     l.noThumb = e.drill.noThumb;
 }
 
+static void CbClearKeep();   // (below, with a clear ball's shell)
+
 // Every frame: the live custom balls into the game in Practice, out of it otherwise; their looks; Real core.
 static void CustomBallsTick() {
     if (!sSettled) return;
     if (!sCbCleaned) { void *h = CbHolder(); if (!h) return; sCbCleaned = true; CbRemoveAll(true); }   // a crash in Practice can leave ours in the local copy
     bool practice = InPracticeOil();
+    CbClearKeep();
     CbTestRebuildTick();
     CbCoreTick(practice);
     if (sFrame % 15 == 7) {                        // which custom ball is your current ball (the menu shows it first)
@@ -1491,7 +1518,8 @@ static void CustomBallsTick() {
     }
     // each live ball not in the game yet goes in, at the rack or the screen above it, once its sheet is in the game's
     // cache (no white flash; ~5 s at most each)
-    if ((sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER) && sFrame % 30 == 0) {
+    // (2.0.3: on frame 20 of each half second, not 0 where the oil and pin passes run)
+    if ((sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER) && sFrame % 30 == 20) {
         void *holder = CbHolder();
         bool changed = false;
         for (CbLive &l : sCbLives) {
@@ -1525,13 +1553,15 @@ static void CustomBallsTick() {
     sCbLastReal = gBF.realCore;
     bool lookChanged = look != sCbLiveLook;
     sCbLiveLook = look;
-    for (CbLive &l : sCbLives) {
+    int k = -1;                                    // (2.0.3: each ball's checks on its own frames: 10 balls at once
+    for (CbLive &l : sCbLives) {                   //  made one frame do ten of each)
+        k++;
         if (!l.added) continue;
         void *shop = l.shop.get(), *item = l.item.get();
         if (shop && realChanged) CbApplyNumbers(l, shop);   // follows Real core
         if (lookChanged) {                         // your own picture or the website's again: the game reloads it
             if (CbLookEnsure(l, true)) { sNeedRackRefresh = true; ReloadInHand(shop); }
-        } else if (sFrame % 120 == 0 || (!l.cached && sFrame % 15 == 0)) CbLookEnsure(l, false);   // still loaded and cached
+        } else if ((sFrame + k * 11) % 120 == 0 || (!l.cached && sFrame % 15 == 0)) CbLookEnsure(l, false);   // still loaded and cached
         if (item && !l.rackChecked && !CbPresetOn() && sFrame - l.addedAt > 90 && (sLoc == LOC_UPPER_SCREEN || sLoc == LOC_BALL_RETURNER)) {
             l.rackChecked = true;
             l.onRack = CbOnRack(item);
@@ -1544,7 +1574,7 @@ static void CustomBallsTick() {
                     CbSetStatus(l.spec.name + " is in your arsenal, but your ball rack is full: take a ball off the rack in the Arsenal, then put " + l.spec.name + " on it.");
             } else if (l.id == sCbActive) CbSetStatus(l.spec.name + " is in your arsenal and on the ball rack (Practice).");
         }
-        if (item && sFrame % 60 == 0) CbKeepRelease(l);
+        if (item && (sFrame + k * 5 + 3) % 60 == 0) CbKeepRelease(l);
     }
     CbProbeTick();
     CbGripTick();
@@ -1627,9 +1657,9 @@ static std::vector<Ref> sCbThumbOff;              // the thumb inserts turned of
 static int sCbPinSets = 0, sCbPinBacks = 0, sCbPlugsMade = 0, sCbPlugsOn = 0, sCbPlugsOff = 0;
 static const char *sCbPlugWhy = "";               // why a plug couldn't be made (debug info)
 
-// The plug's mesh, made once: BPThumbPlug's vertices, normals, UVs and triangles in a new Mesh.
-static void *CbPlugMesh() {
-    if (void *m = sCbPlugMesh.get()) return m;
+// A new Mesh from a BPPlugMesh (its vertices, normals, UVs and triangles), kept loaded; null with why. (The thumb
+// plug's and a clear ball's core.)
+static void *CbMeshMake(const BPPlugMesh &pm, const char **why) {
     static Il2CppClass *meshK = nullptr, *v3 = nullptr, *v2 = nullptr, *i32 = nullptr;
     static const MethodInfo *ctor, *sv, *sn, *su, *st, *rb;
     if (!meshK) {
@@ -1642,16 +1672,14 @@ static void *CbPlugMesh() {
         st = XM(meshK, "set_triangles", 1, "System.Int32[]");
         rb = XM(meshK, "RecalculateBounds", 0);
     }
-    if (!meshK || !v3 || !v2 || !i32 || !ctor || !sv || !sn || !su || !st) { sCbPlugWhy = "no Mesh methods"; return nullptr; }
-    BPPlugMesh pm;
-    BPThumbPlug(pm);
+    if (!meshK || !v3 || !v2 || !i32 || !ctor || !sv || !sn || !su || !st) { *why = "no Mesh methods"; return nullptr; }
     size_t nv = pm.pos.size() / 3;
     Il2CppObject *mesh = NewObject(meshK);
     bool ok = false;
     if (mesh) Invoke(ctor, mesh, nullptr, &ok);
     Il2CppArray *pv = ok ? NewArray(v3, nv) : nullptr, *pn = pv ? NewArray(v3, nv) : nullptr, *pu = pn ? NewArray(v2, nv) : nullptr,
                 *pt = pu ? NewArray(i32, pm.tris.size()) : nullptr;
-    if (!pt) { sCbPlugWhy = "the mesh or its arrays weren't made"; return nullptr; }
+    if (!pt) { *why = "the mesh or its arrays weren't made"; return nullptr; }
     memcpy(Data(pv), pm.pos.data(), nv * 12);
     memcpy(Data(pn), pm.nrm.data(), nv * 12);
     memcpy(Data(pu), pm.uv.data(), nv * 8);
@@ -1659,50 +1687,116 @@ static void *CbPlugMesh() {
     bool a1 = false, a2 = false, a3 = false, a4 = false;
     void *x1[] = { pv }, *x2[] = { pn }, *x3[] = { pu }, *x4[] = { pt };
     Invoke(sv, mesh, x1, &a1); Invoke(sn, mesh, x2, &a2); Invoke(su, mesh, x3, &a3); Invoke(st, mesh, x4, &a4);
-    if (!a1 || !a2 || !a3 || !a4) { sCbPlugWhy = "the mesh's arrays weren't taken"; return nullptr; }
+    if (!a1 || !a2 || !a3 || !a4) { *why = "the mesh's arrays weren't taken"; return nullptr; }
     if (rb) Invoke(rb, mesh, nullptr);
     DontUnload(mesh);
-    sCbPlugMesh.set(mesh);
-    BFLog("custom balls: thumb plug mesh made, %zu vertices, %zu triangles", nv, pm.tris.size() / 3);
     return mesh;
+}
+
+// The plug's mesh, made once: BPThumbPlug's vertices, normals, UVs and triangles in a new Mesh.
+static void *CbPlugMesh() {
+    if (void *m = sCbPlugMesh.get()) return m;
+    BPPlugMesh pm;
+    BPThumbPlug(pm);
+    void *mesh = CbMeshMake(pm, &sCbPlugWhy);
+    if (!mesh) return nullptr;
+    sCbPlugMesh.set(mesh);
+    BFLog("custom balls: thumb plug mesh made, %zu vertices, %zu triangles", pm.pos.size() / 3, pm.tris.size() / 3);
+    return mesh;
+}
+
+// What a child renderer of a ball needs, resolved once (the game's build keeps only some of these: SetParent(p)
+// without worldPositionStays, MeshFilter.set_mesh and Renderer.set_material without their shared forms; research run
+// 49196650637); missing names what isn't there.
+struct CbChildApi {
+    const MethodInfo *goCtor = nullptr, *addComp = nullptr, *setParent = nullptr, *setLocalPos = nullptr, *setLocalScale = nullptr,
+                     *getLayer = nullptr, *setLayer = nullptr, *sharedMat = nullptr, *setMat = nullptr, *setQueue = nullptr,
+                     *copyProps = nullptr, *mainTex = nullptr, *mfSet = nullptr, *shadows = nullptr, *receive = nullptr;
+    Il2CppClass *mfK = nullptr, *mrK = nullptr;
+    char missing[160] = "";
+};
+static CbChildApi &CbChild() {
+    ExtraResolve();
+    static CbChildApi A;
+    static bool done = false;
+    if (done) return A;
+    done = true;
+    A.mfK = FindClass("UnityEngine", "MeshFilter"); A.mrK = FindClass("UnityEngine", "MeshRenderer");
+    A.goCtor = XM(X.GameObject, ".ctor", 1, "System.String");
+    A.addComp = XM(X.GameObject, "AddComponent", 1, "System.Type");
+    A.setParent = XM(X.Transform, "SetParent", 1, "UnityEngine.Transform");
+    if (!A.setParent) A.setParent = XM(X.Transform, "set_parent", 1, "UnityEngine.Transform");
+    A.setLocalPos = XM(X.Transform, "set_localPosition", 1, "UnityEngine.Vector3");
+    A.setLocalScale = XM(X.Transform, "set_localScale", 1, "UnityEngine.Vector3");
+    A.getLayer = XM(X.GameObject, "get_layer", 0); A.setLayer = XM(X.GameObject, "set_layer", 1, "System.Int32");
+    A.sharedMat = XM(N.Renderer, "get_sharedMaterial", 0); A.setMat = XM(N.Renderer, "set_sharedMaterial", 1, "UnityEngine.Material");
+    if (!A.setMat) A.setMat = XM(N.Renderer, "set_material", 1, "UnityEngine.Material");
+    A.setQueue = XM(X.Material, "set_renderQueue", 1, "System.Int32");
+    A.copyProps = XM(X.Material, "CopyPropertiesFromMaterial", 1, "UnityEngine.Material");
+    A.mainTex = XM(X.Material, "get_mainTexture", 0);
+    A.mfSet = A.mfK ? XM(A.mfK, "set_sharedMesh", 1, "UnityEngine.Mesh") : nullptr;
+    if (!A.mfSet && A.mfK) A.mfSet = XM(A.mfK, "set_mesh", 1, "UnityEngine.Mesh");
+    const struct { const MethodInfo *m; const char *n; } need[] = {
+        { A.goCtor, "GameObject(name)" }, { A.addComp, "AddComponent" }, { A.setParent, "SetParent" }, { A.setLocalPos, "localPosition" },
+        { A.setLocalScale, "localScale" }, { A.sharedMat, "sharedMaterial" }, { A.setMat, "set_material" }, { A.setQueue, "renderQueue" },
+        { A.mfSet, "MeshFilter.mesh" }, { X.mat_ctor, "Material(Material)" }, { N.Comp_getTransform, "Component.transform" },
+        { N.GO_getTransform, "GameObject.transform" }, { N.GetGameObject, "gameObject" }, { X.go_setActive, "SetActive" },
+        { N.Tr_setLocalRot, "localRotation" } };
+    for (const auto &n : need)
+        if (!n.m) snprintf(A.missing + strlen(A.missing), sizeof(A.missing) - strlen(A.missing), "%s%s", *A.missing ? ", " : "no ", n.n);
+    A.shadows = XM(N.Renderer, "set_shadowCastingMode", 1); A.receive = XM(N.Renderer, "set_receiveShadows", 1, "System.Boolean");
+    return A;
+}
+
+// A new child of a sphere renderer's transform (its frame: centred, turned and sized as it is) drawing mesh with a new
+// material copied from src (the sphere's) at queue, on the sphere's layer, casting and taking no shadows: its
+// GameObject (and the material in matOut), or null with why. (The thumb plug and a clear ball's core.)
+static void *CbChildMake(void *sphere, const char *name, void *mesh, void *src, int queue, void **matOut, const char **why) {
+    CbChildApi &A = CbChild();
+    if (*A.missing) { *why = A.missing; return nullptr; }
+    bool ok = false;
+    Il2CppObject *g = NewObject(X.GameObject);
+    void *na[] = { NewString(name) };
+    if (g) Invoke(A.goCtor, g, na, &ok);
+    if (!ok || !Alive(g)) { *why = "no GameObject"; return nullptr; }
+    void *ta1[] = { TypeOf(A.mfK) }, *ta2[] = { TypeOf(A.mrK) };
+    void *mf = Invoke(A.addComp, g, ta1, &ok);
+    void *mr = ok ? Invoke(A.addComp, g, ta2, &ok) : nullptr;
+    Il2CppObject *mat = NewObject(X.Material);
+    void *ma[] = { src };
+    bool okm = false;
+    if (mat) Invoke(X.mat_ctor, mat, ma, &okm);
+    if (!Alive(mf) || !Alive(mr) || !okm) {
+        *why = "its parts weren't made";
+        if (X.obj_destroy) { void *d[] = { g }; Invoke(X.obj_destroy, nullptr, d); }
+        return nullptr;
+    }
+    void *qa[] = { &queue };
+    Invoke(A.setQueue, mat, qa);
+    void *sm[] = { mesh }, *sa[] = { mat };
+    Invoke(A.mfSet, mf, sm);
+    Invoke(A.setMat, mr, sa);
+    if (A.shadows) { int none = 0; void *a[] = { &none }; Invoke(A.shadows, mr, a); }
+    if (A.receive) { bool no = false; void *a[] = { &no }; Invoke(A.receive, mr, a); }
+    void *sgo = Invoke(N.GetGameObject, sphere, nullptr, &ok);
+    if (sgo && A.getLayer && A.setLayer) { Il2CppObject *l = Invoke(A.getLayer, sgo, nullptr, &ok); if (ok && l) { int li = *(int *)Unbox(l); void *la[] = { &li }; Invoke(A.setLayer, g, la); } }
+    void *str = Invoke(N.Comp_getTransform, sphere, nullptr, &ok), *gtr = Invoke(N.GO_getTransform, g, nullptr, &ok);
+    void *pa[] = { str };
+    if (str && gtr) Invoke(A.setParent, gtr, pa, &ok);
+    if (!ok || !str || !gtr) { *why = "not put under the ball"; void *d[] = { g }; if (X.obj_destroy) Invoke(X.obj_destroy, nullptr, d); return nullptr; }
+    // SetParent keeps the world place: the child goes to the sphere's own frame (its centre, turned and sized as it is)
+    BFVec3 zero = { 0, 0, 0 }, one = { 1, 1, 1 };
+    Quat id = { 0, 0, 0, 1 };
+    void *za[] = { &zero }, *oa[] = { &one }, *ia[] = { &id };
+    Invoke(A.setLocalPos, gtr, za); Invoke(N.Tr_setLocalRot, gtr, ia); Invoke(A.setLocalScale, gtr, oa);
+    if (matOut) *matOut = mat;
+    return g;
 }
 
 // The plug under a sphere renderer, made if it isn't there, shown or hidden; its material kept a copy of the sphere's
 // (our sheet, its offset, the reflection) drawn at queue 1997. True when it's there and showing as asked.
 static bool CbPlugShow(void *sphere, bool on) {
-    ExtraResolve();
-    static const MethodInfo *goCtor, *addComp, *setParent, *setLocalPos, *setLocalScale, *getLayer, *setLayer, *sharedMat, *setMat,
-                            *setQueue, *copyProps, *mainTex, *mfSet, *shadows, *receive;
-    static char missing[160] = "";
-    static Il2CppClass *mfK = nullptr, *mrK = nullptr;
-    if (!mfK) {
-        mfK = FindClass("UnityEngine", "MeshFilter"); mrK = FindClass("UnityEngine", "MeshRenderer");
-        goCtor = XM(X.GameObject, ".ctor", 1, "System.String");
-        addComp = XM(X.GameObject, "AddComponent", 1, "System.Type");
-        // (the game's build keeps only some of these: SetParent(p) without worldPositionStays, MeshFilter.set_mesh and
-        // Renderer.set_material without their shared forms; research run 49196650637)
-        setParent = XM(X.Transform, "SetParent", 1, "UnityEngine.Transform");
-        if (!setParent) setParent = XM(X.Transform, "set_parent", 1, "UnityEngine.Transform");
-        setLocalPos = XM(X.Transform, "set_localPosition", 1, "UnityEngine.Vector3");
-        setLocalScale = XM(X.Transform, "set_localScale", 1, "UnityEngine.Vector3");
-        getLayer = XM(X.GameObject, "get_layer", 0); setLayer = XM(X.GameObject, "set_layer", 1, "System.Int32");
-        sharedMat = XM(N.Renderer, "get_sharedMaterial", 0); setMat = XM(N.Renderer, "set_sharedMaterial", 1, "UnityEngine.Material");
-        if (!setMat) setMat = XM(N.Renderer, "set_material", 1, "UnityEngine.Material");
-        setQueue = XM(X.Material, "set_renderQueue", 1, "System.Int32");
-        copyProps = XM(X.Material, "CopyPropertiesFromMaterial", 1, "UnityEngine.Material");
-        mainTex = XM(X.Material, "get_mainTexture", 0);
-        mfSet = XM(mfK, "set_sharedMesh", 1, "UnityEngine.Mesh");
-        if (!mfSet) mfSet = XM(mfK, "set_mesh", 1, "UnityEngine.Mesh");
-        const struct { const MethodInfo *m; const char *n; } need[] = {
-            { goCtor, "GameObject(name)" }, { addComp, "AddComponent" }, { setParent, "SetParent" }, { setLocalPos, "localPosition" },
-            { setLocalScale, "localScale" }, { sharedMat, "sharedMaterial" }, { setMat, "set_material" }, { setQueue, "renderQueue" },
-            { mfSet, "MeshFilter.mesh" }, { X.mat_ctor, "Material(Material)" }, { N.Comp_getTransform, "Component.transform" },
-            { N.GO_getTransform, "GameObject.transform" }, { N.GetGameObject, "gameObject" }, { X.go_setActive, "SetActive" },
-            { N.Tr_setLocalRot, "localRotation" } };
-        for (const auto &n : need)
-            if (!n.m) snprintf(missing + strlen(missing), sizeof(missing) - strlen(missing), "%s%s", *missing ? ", " : "no ", n.n);
-        shadows = XM(N.Renderer, "set_shadowCastingMode", 1); receive = XM(N.Renderer, "set_receiveShadows", 1, "System.Boolean");
-    }
+    CbChildApi &A = CbChild();
     auto it = sCbPlugs.find(sphere);
     void *go = it != sCbPlugs.end() ? it->second.go.get() : nullptr;
     if (!on) {
@@ -1711,67 +1805,239 @@ static bool CbPlugShow(void *sphere, bool on) {
         }
         return true;
     }
-    if (*missing) { sCbPlugWhy = missing; return false; }
+    if (*A.missing) { sCbPlugWhy = A.missing; return false; }
     bool ok = false;
-    void *src = Invoke(sharedMat, sphere, nullptr, &ok);
+    void *src = Invoke(A.sharedMat, sphere, nullptr, &ok);
     if (!ok || !Alive(src)) { sCbPlugWhy = "the ball has no material"; return false; }
     if (!go) {   // a new plug: a child of the sphere's transform (its frame), on its layer
         void *mesh = CbPlugMesh();
         if (!mesh) return false;
-        Il2CppObject *g = NewObject(X.GameObject);
-        void *na[] = { NewString("BowlingPlus thumb plug") };
-        if (g) Invoke(goCtor, g, na, &ok);
-        if (!ok || !Alive(g)) { sCbPlugWhy = "no GameObject"; return false; }
-        void *ta1[] = { TypeOf(mfK) }, *ta2[] = { TypeOf(mrK) };
-        void *mf = Invoke(addComp, g, ta1, &ok);
-        void *mr = ok ? Invoke(addComp, g, ta2, &ok) : nullptr;
-        Il2CppObject *mat = NewObject(X.Material);
-        void *ma[] = { src };
-        bool okm = false;
-        if (mat) Invoke(X.mat_ctor, mat, ma, &okm);
-        if (!Alive(mf) || !Alive(mr) || !okm) {
-            sCbPlugWhy = "its parts weren't made";
-            if (X.obj_destroy) { void *d[] = { g }; Invoke(X.obj_destroy, nullptr, d); }
-            return false;
-        }
-        int q = 1997;
-        void *qa[] = { &q };
-        Invoke(setQueue, mat, qa);
-        void *sm[] = { mesh }, *sa[] = { mat };
-        Invoke(mfSet, mf, sm);
-        Invoke(setMat, mr, sa);
-        if (shadows) { int none = 0; void *a[] = { &none }; Invoke(shadows, mr, a); }
-        if (receive) { bool no = false; void *a[] = { &no }; Invoke(receive, mr, a); }
-        void *sgo = Invoke(N.GetGameObject, sphere, nullptr, &ok);
-        if (sgo && getLayer && setLayer) { Il2CppObject *l = Invoke(getLayer, sgo, nullptr, &ok); if (ok && l) { int li = *(int *)Unbox(l); void *la[] = { &li }; Invoke(setLayer, g, la); } }
-        void *str = Invoke(N.Comp_getTransform, sphere, nullptr, &ok), *gtr = Invoke(N.GO_getTransform, g, nullptr, &ok);
-        void *pa[] = { str };
-        if (str && gtr) Invoke(setParent, gtr, pa, &ok);
-        if (!ok || !str || !gtr) { sCbPlugWhy = "not put under the ball"; void *d[] = { g }; if (X.obj_destroy) Invoke(X.obj_destroy, nullptr, d); return false; }
-        // SetParent keeps the world place: the plug goes to the sphere's own frame (its centre, turned and sized as it is)
-        BFVec3 zero = { 0, 0, 0 }, one = { 1, 1, 1 };
-        Quat id = { 0, 0, 0, 1 };
-        void *za[] = { &zero }, *oa[] = { &one }, *ia[] = { &id };
-        Invoke(setLocalPos, gtr, za); Invoke(N.Tr_setLocalRot, gtr, ia); Invoke(setLocalScale, gtr, oa);
+        void *mat = nullptr;
+        void *g = CbChildMake(sphere, "BowlingPlus thumb plug", mesh, src, 1997, &mat, &sCbPlugWhy);
+        if (!g) return false;
         CbPlug &p = sCbPlugs[sphere];
-        p.go.set(g); p.mat.set(mat); p.srcMat = src; p.srcTex = mainTex ? Invoke(mainTex, src, nullptr) : nullptr;
+        p.go.set(g); p.mat.set(mat); p.srcMat = src; p.srcTex = A.mainTex ? Invoke(A.mainTex, src, nullptr) : nullptr;
         go = g;
         sCbPlugsMade++;
         BFLog("custom balls: thumb plug made under %s (layer from the ball)", NameOf(sphere).c_str());
     } else {     // the ball's material or its sheet changed since: ours follows (our look, the game's reload)
         CbPlug &p = it->second;
-        void *tex = mainTex ? Invoke(mainTex, src, nullptr) : nullptr, *mat = p.mat.get();
+        void *tex = A.mainTex ? Invoke(A.mainTex, src, nullptr) : nullptr, *mat = p.mat.get();
         if (mat && (src != p.srcMat || tex != p.srcTex)) {
-            if (copyProps) { void *a[] = { src }; Invoke(copyProps, mat, a); }
+            if (A.copyProps) { void *a[] = { src }; Invoke(A.copyProps, mat, a); }
             else if (X.mat_setTex) { void *a[] = { tex }; Invoke(X.mat_setTex, mat, a); }
             int q = 1997;
             void *qa[] = { &q };
-            Invoke(setQueue, mat, qa);
+            Invoke(A.setQueue, mat, qa);
             p.srcMat = src; p.srcTex = tex;
         }
     }
     if (X.go_activeSelf && !InvokeBool(X.go_activeSelf, go, nullptr, true)) { bool t = true; void *a[] = { &t }; Invoke(X.go_setActive, go, a); sCbPlugsOn++; }
     return true;
+}
+
+// The turn from the game's pin spot (0, 0, 1) to a pin (OBJ frame), in Unity's frame (the OBJ frame with x flipped):
+// about (0, 0, 1) x pin.
+static Quat CbArcTo(const float pin[3]) {
+    float p[3] = { -pin[0], pin[1], pin[2] };
+    float ax[3] = { -p[1], p[0], 0 }, s2 = sqrtf(ax[0] * ax[0] + ax[1] * ax[1]);
+    float ang = acosf(std::max(-1.f, std::min(1.f, p[2])));
+    Quat q = { 0, 0, 0, 1 };
+    if (s2 > 1e-6f) { float sh = sinf(ang * 0.5f) / s2; q = { ax[0] * sh, ax[1] * sh, 0, cosf(ang * 0.5f) }; }
+    else if (p[2] < 0) q = { 1, 0, 0, 0 };   // (straight opposite: half a turn about x)
+    return q;
+}
+
+// ---- 2.0.3: a clear ball (BallClear.h) wherever the game draws it. Its sphere's material goes on one of the game's
+// see-through shaders (the sheet's alpha then the shell's opacity; _Color's alpha 1, the game's balls have 0), drawn
+// after everything solid (queue 3000); inside, the core: our gem and its pin's rod, each a child of the sphere (its
+// frame, as the thumb plug), a copy of the ball's material (its reflection) with no sheet and the core's colour,
+// opaque at queue 2001 (after the holes and their mask, 1998 and 1999: hidden where you look into a hole), turned to
+// the ball's pin. The game reuses the hand's renderer and material for every ball: a material we changed goes back
+// the frame it wears another sheet (CbClearKeep), the core hidden (CbGripShow, twice a second).
+struct CbClearMat { Ref mat; void *sphere = nullptr, *shader0 = nullptr, *tex = nullptr; BFColor color0 = { 1, 1, 1, 1 }; };
+static std::vector<CbClearMat> sCbClearMats;      // sphere materials made see-through, and what they had
+struct CbCore { Ref gem, pin; float to[3] = { 0, 0, 0 }; };
+static std::map<void *, CbCore> sCbCores;         // each sphere renderer -> its core (the gem and its pin's rod)
+static Ref sCbGemMesh, sCbRodMesh, sCbClearShader;
+static const char *sCbClearShaderName = "", *sCbClearWhy = "";
+static int sCbClearSets = 0, sCbClearBacks = 0, sCbCoresMade = 0, sCbClearSought = -100000;
+
+// The Shader and Material methods a clear ball needs (all in the game's build: research run 49887670322).
+struct CbClearApi { const MethodInfo *find = nullptr, *getShader = nullptr, *setShader = nullptr, *getColor = nullptr, *setColor = nullptr; };
+static CbClearApi &CbClearM() {
+    static CbClearApi A;
+    static bool done = false;
+    if (done) return A;
+    done = true;
+    Il2CppClass *sh = FindClass("UnityEngine", "Shader");
+    A.find = sh ? XM(sh, "Find", 1, "System.String") : nullptr;
+    A.getShader = XM(X.Material, "get_shader", 0);
+    A.setShader = XM(X.Material, "set_shader", 1, "UnityEngine.Shader");
+    A.getColor = XM(X.Material, "get_color", 0);
+    A.setColor = XM(X.Material, "set_color", 1, "UnityEngine.Color");
+    return A;
+}
+
+// The see-through shader for a clear shell: the game's glass ("Steklo 1": a reflection cubemap as the balls' own shader
+// has, so the ball's _Cube and _ReflectColor carry over), else its specular glass, else Unity's legacy ones its files
+// carry; looked for again every 10 seconds while none is loaded (they come with the lanes' scene).
+static void *CbClearShader() {
+    if (void *s = sCbClearShader.get()) return s;
+    CbClearApi &A = CbClearM();
+    if (!A.find) { sCbClearWhy = "no Shader.Find"; return nullptr; }
+    if (sFrame - sCbClearSought < 600) return nullptr;
+    sCbClearSought = sFrame;
+    static const char *const names[] = { "Reflective/Transparent/Diffuse", "Reflective/Cubemapper/Transparent Specular",
+                                         "Legacy Shaders/Transparent/Specular", "Legacy Shaders/Transparent/Diffuse" };
+    for (const char *n : names) {
+        bool ok = false;
+        void *a[] = { NewString(n) };
+        void *s = Invoke(A.find, nullptr, a, &ok);
+        if (ok && Alive(s)) {
+            sCbClearShader.set(s);
+            sCbClearShaderName = n;
+            BFLog("custom balls: a clear ball's shell is drawn with %s", n);
+            return s;
+        }
+    }
+    sCbClearWhy = "none of the game's see-through shaders is loaded";
+    return nullptr;
+}
+
+// A see-through material back as it was (its shader, colour and the shader's own queue).
+static void CbClearBack(CbClearMat &m) {
+    CbClearApi &A = CbClearM();
+    CbChildApi &C = CbChild();
+    if (void *mat = m.mat.get()) {
+        if (m.shader0 && A.setShader) { void *a[] = { m.shader0 }; Invoke(A.setShader, mat, a); }
+        if (A.setColor) { void *a[] = { &m.color0 }; Invoke(A.setColor, mat, a); }
+        if (C.setQueue) { int q = -1; void *a[] = { &q }; Invoke(C.setQueue, mat, a); }
+        sCbClearBacks++;
+    }
+    m.mat.set(nullptr);
+}
+
+// The shell: a sphere's material see-through while it wears a clear ball's sheet (on), else back as it was.
+static void CbClearShell(void *sphere, void *mat, bool on) {
+    size_t i = 0;
+    while (i < sCbClearMats.size() && sCbClearMats[i].mat.get() != mat) i++;
+    bool mine = i < sCbClearMats.size();
+    if (!on) {
+        if (mine) { CbClearBack(sCbClearMats[i]); sCbClearMats.erase(sCbClearMats.begin() + i); }
+        return;
+    }
+    if (mine || !mat) return;
+    CbClearApi &A = CbClearM();
+    CbChildApi &C = CbChild();
+    if (!A.getShader || !A.setShader || !A.setColor || !C.setQueue) { sCbClearWhy = "no Material.shader / color / renderQueue"; return; }
+    void *sh = CbClearShader();
+    if (!sh) return;
+    bool ok = false;
+    CbClearMat m;
+    m.sphere = sphere;
+    m.shader0 = Invoke(A.getShader, mat, nullptr, &ok);
+    if (!ok || !m.shader0) { sCbClearWhy = "the ball's shader wasn't read"; return; }
+    if (A.getColor) { Il2CppObject *b = Invoke(A.getColor, mat, nullptr, &ok); if (ok && b) m.color0 = *(BFColor *)Unbox(b); }
+    m.tex = C.mainTex ? Invoke(C.mainTex, mat, nullptr) : nullptr;
+    void *sa[] = { sh };
+    Invoke(A.setShader, mat, sa, &ok);
+    if (!ok) { sCbClearWhy = "the shader wasn't taken"; return; }
+    BFColor white = { 1, 1, 1, 1 };
+    int q = 3000;
+    void *ca[] = { &white }, *qa[] = { &q };
+    Invoke(A.setColor, mat, ca);
+    Invoke(C.setQueue, mat, qa);
+    m.mat.set(mat);
+    sCbClearMats.push_back(m);   // (the vector's copy holds the handle now)
+    sCbClearSets++;
+}
+
+// Each frame: a see-through material that wears another sheet now (the game put the next ball in your hand), or whose
+// ball isn't in the game any more (Practice left), back as it was at once, its core hidden.
+static void CbClearKeep() {
+    if (sCbClearMats.empty()) return;
+    CbChildApi &C = CbChild();
+    for (size_t i = 0; i < sCbClearMats.size();) {
+        CbClearMat &m = sCbClearMats[i];
+        void *mat = m.mat.get(), *tex = mat && C.mainTex ? Invoke(C.mainTex, mat, nullptr) : nullptr;
+        CbLive *L = mat ? CbLiveByTex(tex) : nullptr;
+        if (L && L->spec.clear) { m.tex = tex; i++; continue; }   // (still a clear ball's)
+        auto c = sCbCores.find(m.sphere);
+        if (c != sCbCores.end())
+            for (Ref *r : { &c->second.gem, &c->second.pin })
+                if (void *go = r->get()) { bool off = false; void *a[] = { &off }; if (X.go_setActive) Invoke(X.go_setActive, go, a); }
+        CbClearBack(m);
+        sCbClearMats.erase(sCbClearMats.begin() + i);
+    }
+}
+
+// A core child's material: the ball's own (its reflection) on the shader it had, no sheet (white), the part's colour.
+static void CbCoreLook(void *mat, void *src, const float rgb[3]) {
+    CbClearApi &A = CbClearM();
+    for (CbClearMat &m : sCbClearMats)   // (copied from a sphere already see-through: its own shader again)
+        if (m.mat.get() == src && m.shader0 && A.setShader) { void *a[] = { m.shader0 }; Invoke(A.setShader, mat, a); }
+    if (X.mat_setTex) { void *a[] = { nullptr }; Invoke(X.mat_setTex, mat, a); }
+    BFColor c = { rgb[0] / 255.f, rgb[1] / 255.f, rgb[2] / 255.f, 1 };
+    if (A.setColor) { void *a[] = { &c }; Invoke(A.setColor, mat, a); }
+}
+
+// A clear ball's core under a sphere renderer (L: the clear ball it wears, or null to hide it): made if it isn't there
+// (or taken over from the game's copy of a tree: a replay's ghost), turned to the ball's pin, shown.
+static void CbCoreShow(void *sphere, const CbLive *L, void *copiedGem, void *copiedPin) {
+    auto it = sCbCores.find(sphere);
+    void *gem = it != sCbCores.end() ? it->second.gem.get() : nullptr, *pin = it != sCbCores.end() ? it->second.pin.get() : nullptr;
+    bool ok = false;
+    if ((!gem || !pin) && copiedGem && copiedPin && N.GetGameObject) {
+        gem = Invoke(N.GetGameObject, copiedGem, nullptr, &ok);
+        pin = gem ? Invoke(N.GetGameObject, copiedPin, nullptr, &ok) : nullptr;
+        if (gem && pin) { CbCore &c = sCbCores[sphere]; c.gem.set(gem); c.pin.set(pin); for (float &v : c.to) v = 0; }
+    }
+    auto show = [&](void *go, bool on) {
+        if (go && X.go_setActive && X.go_activeSelf && InvokeBool(X.go_activeSelf, go, nullptr, !on) != on) {
+            void *a[] = { &on };
+            Invoke(X.go_setActive, go, a);
+        }
+    };
+    if (!L) { show(gem, false); show(pin, false); return; }
+    CbChildApi &C = CbChild();
+    if (*C.missing) { sCbClearWhy = C.missing; return; }
+    if (!gem || !pin) {
+        void *src = Invoke(C.sharedMat, sphere, nullptr, &ok);
+        if (!ok || !Alive(src)) { sCbClearWhy = "the ball has no material"; return; }
+        if (!sCbGemMesh.get() || !sCbRodMesh.get()) {
+            BPPlugMesh g, p;
+            BPClearGem(g, p, 0.108f);   // (the ball mesh's radius, as the thumb plug's)
+            void *gm = CbMeshMake(g, &sCbClearWhy), *pm = gm ? CbMeshMake(p, &sCbClearWhy) : nullptr;
+            if (!gm || !pm) return;
+            sCbGemMesh.set(gm);
+            sCbRodMesh.set(pm);
+        }
+        if (gem && X.obj_destroy) { void *d[] = { gem }; Invoke(X.obj_destroy, nullptr, d); }   // (half a core left: made again)
+        if (pin && X.obj_destroy) { void *d[] = { pin }; Invoke(X.obj_destroy, nullptr, d); }
+        void *gmat = nullptr, *pmat = nullptr;
+        gem = CbChildMake(sphere, "BowlingPlus core", sCbGemMesh.get(), src, 2001, &gmat, &sCbClearWhy);
+        pin = gem ? CbChildMake(sphere, "BowlingPlus core pin", sCbRodMesh.get(), src, 2001, &pmat, &sCbClearWhy) : nullptr;
+        if (!gem || !pin) { if (gem && X.obj_destroy) { void *d[] = { gem }; Invoke(X.obj_destroy, nullptr, d); } return; }
+        BPClearLook look;
+        CbCoreLook(gmat, src, look.core);
+        CbCoreLook(pmat, src, look.pinRgb);
+        CbCore &c = sCbCores[sphere];
+        c.gem.set(gem); c.pin.set(pin);
+        for (float &v : c.to) v = 0;
+        sCbCoresMade++;
+        BFLog("custom balls: a clear ball's core made under %s", NameOf(sphere).c_str());
+    }
+    CbCore &c = sCbCores[sphere];
+    if (BPV3Dot(c.to, L->pin) < 0.99999f) {   // turned to the pin (the gem's axis, +z, is the pin's)
+        Quat q = CbArcTo(L->pin);
+        void *qa[] = { &q };
+        for (void *go : { gem, pin })
+            if (void *tr = Invoke(N.GO_getTransform, go, nullptr, &ok)) Invoke(N.Tr_setLocalRot, tr, qa, &ok);
+        for (int k = 0; k < 3; k++) c.to[k] = L->pin[k];
+    }
+    show(gem, true);
+    show(pin, true);
 }
 
 // Our drill on one ball's renderers when its sphere wears a live ball's sheet, else the game's own back. The sheet
@@ -1790,7 +2056,7 @@ static void CbGripShow(void *go) {
     bool ok = false, incl = true;
     void *a[] = { N.tRenderer, &incl };
     Il2CppArray *rs = (Il2CppArray *)Invoke(inKids, go, a, &ok);
-    void *sphere = nullptr, *ring = nullptr, *pins[4], *plugs[4];
+    void *sphere = nullptr, *ring = nullptr, *pins[4], *plugs[4], *coreGem = nullptr, *corePin = nullptr;
     int np = 0, nplug = 0;
     for (size_t i = 0; rs && i < Len(rs) && i < 24; i++) {
         void *r = ((void **)Data(rs))[i];
@@ -1799,11 +2065,20 @@ static void CbGripShow(void *go) {
         else if (n == "ball_holes_thumbs_one" && !ring) ring = r;
         else if ((n == "ball_pin1" || n == "ball_pin2") && np < 4) pins[np++] = r;
         else if (n == "BowlingPlus thumb plug" && nplug < 4) plugs[nplug++] = r;
+        else if (n == "BowlingPlus core" && !coreGem) coreGem = r;
+        else if (n == "BowlingPlus core pin" && !corePin) corePin = r;
     }
     CbLive *L = nullptr;
+    void *sphereMat = nullptr;
     if (sphere && N.R_getSharedMat && N.M_getMainTex) {
-        void *mat = Invoke(N.R_getSharedMat, sphere, nullptr, &ok);
-        if (ok && mat) L = CbLiveByTex(Invoke(N.M_getMainTex, mat, nullptr, &ok));
+        sphereMat = Invoke(N.R_getSharedMat, sphere, nullptr, &ok);
+        if (ok && sphereMat) L = CbLiveByTex(Invoke(N.M_getMainTex, sphereMat, nullptr, &ok));
+        else sphereMat = nullptr;
+    }
+    if (sphere) {   // 2.0.3: a clear ball: its core (first: copied from the ball's own material), then its see-through shell
+        CbLive *C = L && L->spec.clear ? L : nullptr;
+        if (C || sCbCores.count(sphere) || coreGem) CbCoreShow(sphere, C, coreGem, corePin);
+        CbClearShell(sphere, sphereMat, C != nullptr);
     }
     if (L && !(L->pinMoved || L->noThumb)) L = nullptr;   // drilled as the game's: nothing to change
     if (L) sCbGripOurs++;
@@ -1824,13 +2099,7 @@ static void CbGripShow(void *go) {
                 if (d < 0.9999f) own.rot = now;   // the game set its own since: that's its own now
                 else if (BPV3Dot(own.to, L->pin) > 0.99999f) continue;   // there already
             } else own.rot = now;
-            // from (0, 0, 1) to the pin, in Unity's frame (the OBJ frame with x flipped): about (0, 0, 1) x pin
-            float p[3] = { -L->pin[0], L->pin[1], L->pin[2] };
-            float ax[3] = { -p[1], p[0], 0 }, s2 = sqrtf(ax[0] * ax[0] + ax[1] * ax[1]);
-            float ang = acosf(std::max(-1.f, std::min(1.f, p[2])));
-            Quat q = { 0, 0, 0, 1 };
-            if (s2 > 1e-6f) { float sh = sinf(ang * 0.5f) / s2; q = { ax[0] * sh, ax[1] * sh, 0, cosf(ang * 0.5f) }; }
-            Quat set = QMul(own.rot, q);
+            Quat set = QMul(own.rot, CbArcTo(L->pin));   // from (0, 0, 1) to the pin
             void *qa[] = { &set };
             Invoke(N.Tr_setLocalRot, tr, qa, &ok);
             if (ok) { own.set = set; for (int k = 0; k < 3; k++) own.to[k] = L->pin[k]; sCbPinOwn[tr] = own; sCbPinSets++; }
@@ -1884,8 +2153,8 @@ static void *RbWindowBall();   // (ReleaseButtons.inc: the "Set up release" wind
 static void CbGripTick() {
     if (sFrame % 30 != 7) return;
     bool ours = false;
-    for (CbLive &l : sCbLives) ours = ours || (l.added && (l.pinMoved || l.noThumb));
-    if (sCbPinOwn.empty() && sCbPlugs.empty() && sCbThumbOff.empty() && !ours) return;   // nothing changed, nothing to change
+    for (CbLive &l : sCbLives) ours = ours || (l.added && (l.pinMoved || l.noThumb || l.spec.clear));
+    if (sCbPinOwn.empty() && sCbPlugs.empty() && sCbThumbOff.empty() && sCbClearMats.empty() && sCbCores.empty() && !ours) return;   // nothing changed, nothing to change
     void *trees[48];
     int nt = 0;
     auto add = [&](void *g) {
@@ -1933,6 +2202,9 @@ static void CbGripTick() {
         for (auto it = sCbPlugs.begin(); it != sCbPlugs.end();) {   // a plug whose ball the game destroyed went with it
             if (!it->second.go.get()) { it->second.mat.set(nullptr); it = sCbPlugs.erase(it); } else ++it;
         }
+        for (auto it = sCbCores.begin(); it != sCbCores.end();) {   // so did a core
+            if (!it->second.gem.get() || !it->second.pin.get()) { it->second.gem.set(nullptr); it->second.pin.set(nullptr); it = sCbCores.erase(it); } else ++it;
+        }
     }
 }
 
@@ -1951,7 +2223,7 @@ static Str CustomBallsLine() {
     }
     return Fmt("1.8.2 custom balls: in use %d (%s) %s, rack %s | live %d [%s], %d in the game | added %d, taken out %d, left over %d, rack full %d, fails %d%s%s | "
                "put back after the game rebuilt its store %d, its inventory %d | in-game balls refused %d, store names %d, shine fixes %d | look: %s | "
-               "skin cache sets %d | drill: %s, saves %d, older balls given the default %d, pin turned %d / back %d, thumb plugs made %d, on %d / off %d%s%s, balls drawn ours %d, surface %s, in your hand %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d",
+               "skin cache sets %d | drill: %s, saves %d, older balls given the default %d, pin turned %d / back %d, thumb plugs made %d, on %d / off %d%s%s, balls drawn ours %d, surface %s, in your hand %d | real core %s: %s, entries changed %d (writes %d), tensor axes set %d | %s",
                L ? L->id : 0, L ? L->spec.name.c_str() : "-", sCbPresent ? "in the arsenal" : "not in the arsenal",
                !L || !L->rackChecked ? "not checked" : L->onRack ? "on it" : "full", (int)sCbLives.size(), lives.c_str(), added, sCbAdds, sCbRemovals, sCbLeftovers, sCbRackFulls,
                sCbFails, sCbLastError.empty() ? "" : ", last: ", sCbLastError.c_str(), sCbStorePutBacks, sCbItemPutBacks, sCbRefused, (int)sCbStoreLive.size(), sCbShineFixes, sCbProbe.empty() ? "-" : sCbProbe.c_str(), sCbCacheSets,
@@ -1959,5 +2231,7 @@ static Str CustomBallsLine() {
                sCbDrillSaves, sCbDrillFixes, sCbPinSets, sCbPinBacks, sCbPlugsMade, sCbPlugsOn, sCbPlugsOff, *sCbPlugWhy ? ", last: " : "", sCbPlugWhy, sCbGripOurs,
                dr.surface == BP_SURFACE_BOX ? "box" : dr.surface == BP_SURFACE_POLISHED ? "polished" : Fmt("%d grit", dr.surface).c_str(), sCbHeld.load(),
                gBF.realCore ? "on" : "off",
-               sCbCoreLine.c_str(), (int)sCbCoreOrig.size(), sCbCoreWrites, sCbTensorSets);
+               sCbCoreLine.c_str(), (int)sCbCoreOrig.size(), sCbCoreWrites, sCbTensorSets,
+               Fmt("2.0.3 clear balls: shader %s, shells made clear %d / back %d (now %d), cores made %d (now %d)%s%s", *sCbClearShaderName ? sCbClearShaderName : "not found yet",
+                   sCbClearSets, sCbClearBacks, (int)sCbClearMats.size(), sCbCoresMade, (int)sCbCores.size(), *sCbClearWhy ? ", last: " : "", sCbClearWhy).c_str());
 }

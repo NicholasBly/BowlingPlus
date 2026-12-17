@@ -131,6 +131,36 @@ and scripts with a robot check). Such a ball can still be ready-made, with its o
    the link in `request.json`) and look: every logo once and level, the swirls on every side, no reflections, no
    double pin.
 
+### A clear ball (Lane #1's Buzzsaw Crystal Bomb, 2.0.3)
+
+A clear polyester shell round a blue diamond core, its yellow pin running from the core's top to the surface. The game
+has no see-through ball and no core in its ball mesh, so `src/BallClear.h` adds both:
+
+- **Its numbers** from bowwwl.com's database (the ball is discontinued): polyester, polished, Diamond core
+  (symmetric), RG 2.665, differential 0.010 (15 lb), with `"clear": true` and `"pin"`: where its own pin is on its
+  photo (the base frame: the photo's front (0, 0, -1), up (0, 1, 0); bowwwl.com's 490 px photo shows the pin 30 px
+  above the middle: (0, 0.122, -0.9925)). A ball with a known pin starts drilled with that pin on the game's pin, the
+  photo's top toward the finger holes, so BOMB (under the pin on the photo) lies toward the thumb, clear of the holes
+  (`BPDrillDefaultFor`).
+- **The shell**: straight from the photo (`BPClearSheetFromPhoto`: its front half from the photo as seen head on, the
+  rest the photo's middle colour; the usual one-colour sheet painted LANE #1's bold letters out as cover, seen on a
+  device), then `BPClearShell` keeps what `BPClearKey` calls logo (warmer than the cover, coloured, green well over
+  blue: BOMB and LANE #1, made livelier; not a warm white highlight), opaque, within 58 degrees of the photo's front,
+  and not the photo's own pin; the rest is glass: in the game a frosted grey-blue, 42 % opaque (a pale tint at 18 %,
+  then 30 %, vanished against the lane on a device); the menu's pictures keep a light glass at 18 % (`menuGlass`, drawn
+  on a dark backdrop). The sheet's alpha is then the shell's opacity, not its shine. In the game the ball's material goes on the game's own glass shader
+  (`Reflective/Transparent/Diffuse`, else its other see-through ones: VERIFIED_NOTES.md), drawn after the solid things.
+- **The core**: our own mesh (`BPClearGem`): a cut stone round the pin's axis, a flat table on the pin's side, a crown
+  of 16 facets down to the girdle (0.70 of the ball's radius), a long point the other way, sized from the photos
+  (about 0.9 of the ball long); and the pin's rod from the table to just under the shell. Both are children of each
+  sphere renderer the ball is drawn with (as the thumb plug), opaque, coloured, turned to the ball's pin.
+- **Its pictures** (the menu's spinning ball, the drill screen): `BPClearDrillRender` traces each pixel's ray through
+  the shell into the core's facets.
+
+`ballkit build` on a folder with its photo and its spec (`ballkit readymade LINK` > `spec.json`) writes `clear.png`:
+the ball from 8 sides as the menu draws it. Another clear ball would need its own core shape (`BPClearLook` holds
+the colours; the gem's shape is the Crystal Bomb's).
+
 When the import itself needs fixing for a ball (a new site layout, a different turntable), change `src/BallImport.h`
 or `src/BallTexture.h`, add a check under `tools/tests/` that fails first, and run the pipeline again on the balls in
 the list that already worked, so they still do.

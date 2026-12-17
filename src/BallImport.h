@@ -25,6 +25,9 @@ struct BPBallSpec {
     bool asymmetric = false;
     int weights = 0;                    // lines in a per-weight table
     Str error;                          // why a page was refused
+    bool clear = false;                 // 2.0.3: a see-through shell with its core inside (BallClear.h: Lane #1's Crystal Bomb)
+    bool pinKnown = false;              // 2.0.3: where the ball's own pin is on its photo (its sheet's base frame: the photo's
+    float pin[3] = { 0, 0, -1 };        // front (0, 0, -1), up (0, 1, 0)); it starts drilled there (BPDrillDefaultFor)
 };
 
 // What the game gets for it (VERIFIED_NOTES.md 11c: store fields hook, lenght, power, polishing, RGmin / RGmax).
@@ -681,6 +684,12 @@ inline Json BPBallSpecJson(const BPBallSpec &s) {
     j.set("rg", s.rg); j.set("diff", s.diff); j.set("asym", s.asym); j.set("asymmetric", Json::Bool_(s.asymmetric));
     if (s.rgAssumed) j.set("rgAssumed", Json::Bool_(true));
     if (s.specLb) j.set("specLb", s.specLb);
+    if (s.clear) j.set("clear", Json::Bool_(true));
+    if (s.pinKnown) {
+        Json p = Json::Arr();
+        for (int i = 0; i < 3; i++) p.push(Json::Num_(s.pin[i]));
+        j.set("pin", p);
+    }
     return j;
 }
 
@@ -693,5 +702,11 @@ inline BPBallSpec BPBallSpecFrom(const Json &j) {
     s.rg = j["rg"].f(); s.diff = j["diff"].f(); s.asym = j["asym"].f(); s.asymmetric = j["asymmetric"].truthy();
     s.rgAssumed = j["rgAssumed"].truthy();
     s.specLb = (int)j["specLb"].f();
+    s.clear = j["clear"].truthy();
+    if (j["pin"].items().size() == 3) {
+        float p[3], l = 0;
+        for (int i = 0; i < 3; i++) { p[i] = j["pin"].items()[i].f(); l += p[i] * p[i]; }
+        if (l > 0.25f) { s.pinKnown = true; l = sqrtf(l); for (int i = 0; i < 3; i++) s.pin[i] = p[i] / l; }
+    }
     return s;
 }

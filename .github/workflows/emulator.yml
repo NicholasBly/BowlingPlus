@@ -33,7 +33,7 @@ permissions:
 jobs:
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 56   # (2.0.3: the long trial runs 46 minutes, the clear ball at the end)
     strategy:
       fail-fast: false
       matrix:

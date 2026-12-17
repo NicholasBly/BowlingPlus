@@ -114,6 +114,63 @@ jobs:
             android/out/bowlingplus.dex
           if-no-files-found: error
 
+      - name: The APK on its own (not zipped)
+        # 2.0.3: the APK uploaded as itself (archive: false), named like the iPhone's IPA, so its link downloads a file
+        # the phone can install straight away (the notification below opens it; GitHub asks you to be signed in).
+        id: apk
+        if: ${{ github.event_name != 'release' }}
+        run: |
+          VER=$(grep '^Version:' control | cut -d' ' -f2)
+          NAME="BowlingPlus-${VER//./_}_$(TZ=America/New_York date '+%m_%d_%y_%H%M').apk"
+          mkdir -p apk && cp android/out/BowlingPlus.apk "apk/$NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "APK name: $NAME"
+      - name: Upload the APK on its own
+        id: apkup
+        if: ${{ github.event_name != 'release' }}
+        uses: actions/upload-artifact@v7   # (v7: archive: false, a file uploaded as itself, named by its file name)
+        with:
+          path: apk/${{ steps.apk.outputs.name }}
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Notify (ntfy)
+        # 2.0.3: with the repository secret NTFY_TOPIC (a topic name only you know; subscribe to it in the ntfy app),
+        # each build sends a push notification: tap it to download the APK (signed in to GitHub in the browser), then
+        # install it. Builds are signed with the repository's key, so each installs over the last. NTFY_SERVER
+        # (optional) for your own ntfy server; ntfy.sh otherwise. Never for a release (those go to the release page).
+        if: ${{ always() && github.event_name != 'release' }}
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_SERVER: ${{ secrets.NTFY_SERVER }}
+          OUTCOME: ${{ job.status }}
+          APK_NAME: ${{ steps.apk.outputs.name }}
+          APK_URL: ${{ steps.apkup.outputs.artifact-url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+          SUBJECT: ${{ github.event.head_commit.message }}
+        run: |
+          if [ -z "$NTFY_TOPIC" ]; then echo "No NTFY_TOPIC secret: no notification."; exit 0; fi
+          if [ "$OUTCOME" = "cancelled" ]; then echo "Cancelled (a newer build follows): no notification."; exit 0; fi
+          SERVER="${NTFY_SERVER:-https://ntfy.sh}"
+          FIRST=$(printf '%s' "$SUBJECT" | head -n 1 | cut -c1-200)
+          SHA=$(printf '%s' "$GITHUB_SHA" | cut -c1-7)
+          if [ "$OUTCOME" = "success" ] && [ -n "$APK_URL" ]; then
+            curl -fsS --retry 3 -o /dev/null \
+              -H "Title: BowlingPlus for Android: $APK_NAME" \
+              -H "Tags: bowling" -H "Priority: default" \
+              -H "Click: $APK_URL" \
+              -H "Actions: view, Download APK, $APK_URL; view, Build page, $RUN_URL" \
+              --data-binary "build $SHA on $BRANCH: $FIRST" "$SERVER/$NTFY_TOPIC"
+          else
+            curl -fsS --retry 3 -o /dev/null \
+              -H "Title: BowlingPlus for Android: the build failed" \
+              -H "Tags: warning" -H "Click: $RUN_URL" \
+              --data-binary "build $SHA on $BRANCH: $FIRST" "$SERVER/$NTFY_TOPIC"
+          fi
+          echo "Notification sent ($OUTCOME)."
+
       - name: Attach to the GitHub release
         # On a published release (or a run by hand with "release tag"): BowlingPlus-<version>.apk and
         # BowlingPlus-<version>-Android.zip (libmain.so and bowlingplus.dex, for patching an APK yourself).

@@ -93,7 +93,7 @@ static void PinImageRestore() {
 static Seek sInvDataSeek;                  // (InventaryData searches for the pin image, below)
 static void PinImageTick() {
     if (!sSettled || !N.M_getMainTex || !N.M_setMainTex || !N.R_getSharedMat) return;
-    bool full = sFrame % 30 == 0;
+    bool full = sFrame % 30 == 10;   // (2.0.3: frame 10 of each half second, not 0 where the oil passes run)
     void *tex = nullptr;
     if (gBF.pinImage) tex = full ? PinImageTexture() : (sPinImgTex ? Target(sPinImgTex) : nullptr);
     if (!Alive(tex)) {

@@ -150,29 +150,45 @@ static void SpinnerTick() {
 // The game's own Logger is turned up to "All" for the first 2 minutes so its messages land
 // in the captured console output.
 // ---------------------------------------------------------------------------
+#include "LookDue.h"
 static double sStartTime = 0;   // first engine tick (about when the game starts)
 static Str sLastDiag, sLastWindows;
 static Il2CppObject *sLobbyType = nullptr;     // 2.0.1: the home screen's window class (MainLobbyManager), from the windows scan
 static Il2CppObject *sReleaseType = nullptr;   // ...and the "Set up release" window's (ReleaseManager; iOS's FindClass misses it)
+static Ref sLobbyWnd;                          // 2.0.3: the home screen's window itself, once seen (no search to ask if it shows)
+static std::atomic<int> sTapSeq{ 0 };          // 2.0.3: taps (BFReleaseTapAt sees every tap on both platforms)
+static int sTapSeen = -1, sTapFrame = -100000; // ...the last one the game's thread saw, and its frame
+static std::atomic<double> sTapAt{ 0 };        // ...and when the last tap was (BFNow; for the looks made from UI timers)
 
 // The scan's window types worth keeping (by class name: the windows are all FloatinMenuWnd).
 static void KeepWindowType(void *w) {
     const char *n = ClassName(ClassOf(w));
     if (!n) return;
-    if (!sLobbyType && strcmp(n, "MainLobbyManager") == 0) sLobbyType = TypeOf(ClassOf(w));
+    if (strcmp(n, "MainLobbyManager") == 0) { if (!sLobbyType) sLobbyType = TypeOf(ClassOf(w)); if (!sLobbyWnd.get()) sLobbyWnd.set(w); }
     if (!sReleaseType && strcmp(n, "ReleaseManager") == 0) { sReleaseType = TypeOf(ClassOf(w)); BFLog("release window: its class found by name"); }
 }
 
-// The game's home screen (its main lobby window) is up; looked at twice a second (a search of that one class).
-static bool MainLobbyUp() {
-    static bool up = false;
-    static int last = 0;
-    if (!sLobbyType) return false;
-    if (last && sFrame - last < 30) return up;
+// Worth searching the scene for a game window now (2.0.3: each search costs ~1 ms on a phone, ~4 ms on the emulator,
+// and they ran on half-second timers): the game's windows open on a tap, so every 24 frames or more in the 2 s after
+// one, and every 5 s besides. last: this caller's last look (its own, so the caller's own cadence never misses; a
+// first build matched frame numbers to a pattern its callers' cadences never hit, and the release window was never
+// found). Taps seen here are counted from the frame they were first noticed.
+static bool WindowLookDue(int &last) {
+    int seq = sTapSeq.load();
+    if (seq != sTapSeen) { sTapSeen = seq; sTapFrame = sFrame; }
+    if (!BPLookDue(sFrame, last, sTapFrame)) return false;   // (src/LookDue.h; tools/tests/lookdue)
     last = sFrame;
-    void *w = FirstAlive(FindAll(sLobbyType));
-    up = w && GOActive(GameObjectOf(w));
-    return up;
+    return true;
+}
+
+// The game's home screen (its main lobby window) is up: the window kept from the windows scan, asked directly; a
+// search for it only when it's gone (a new scene) and a look is due.
+static bool MainLobbyUp() {
+    void *w = sLobbyWnd.get();
+    if (w && !Alive(w)) { sLobbyWnd.set(nullptr); w = nullptr; }
+    static int last = -100000;
+    if (!w && sLobbyType && WindowLookDue(last)) { w = FirstAlive(FindAll(sLobbyType)); sLobbyWnd.set(w); }
+    return w && GOActive(GameObjectOf(w));
 }
 static FieldInfo *sCsState, *sCsConnecting, *sCsDoReconnect, *sCsDiscByServer, *sCsWithout, *sCsRedirect, *sCsPeer, *sCsRelays, *sCsClientApi, *sCsServerApi;
 static FieldInfo *sRmState, *sRmCount, *sRmEnd, *sLgLevel, *sLgGlobal;
@@ -239,9 +255,11 @@ static void GameLoggerTick() {   // more game output for the first 2 minutes
 }
 
 static void DiagTick() {
-    // twice a second while the game starts (the startup log); once the game is up, every 2 s is enough to log
+    // twice a second while the game starts (the startup log); once the game is up, every 5 s is enough to log
     // a connection change
-    if (sFrame % (sHealthy && !BFMenuVisible() ? 120 : 30) != 0) return;
+    // (2.0.3: on frame 45 of each cycle, not 0, where the other half-second jobs run; every 5 s once healthy, not 2)
+    const int f = sFrame - 45;
+    if (f < 0 || f % (sHealthy && !BFMenuVisible() ? 600 : 30) != 0) return;
     GameLoggerTick();
     // where startup is
     Str core = "-";
@@ -301,7 +319,7 @@ static void DiagTick() {
         BFLogEvent("game", diag);
     }
     // which game windows are open (every 2 s while the game starts; every 20 s once it's up: the scene search costs ~4 ms)
-    if (sFrame % (sHealthy ? 1200 : 120) == 0 && N.tFloatWnd) {
+    if (f % (sHealthy ? 1200 : 120) == 0 && N.tFloatWnd) {
         std::vector<Str> names;
         Il2CppArray *all = FindAll(N.tFloatWnd);
         for (size_t i = 0; i < Len(all); i++) {
