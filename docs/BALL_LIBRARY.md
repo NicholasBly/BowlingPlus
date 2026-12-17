@@ -142,10 +142,13 @@ has no see-through ball and no core in its ball mesh, so `src/BallClear.h` adds 
   above the middle: (0, 0.122, -0.9925)). A ball with a known pin starts drilled with that pin on the game's pin, the
   photo's top toward the finger holes, so BOMB (under the pin on the photo) lies toward the thumb, clear of the holes
   (`BPDrillDefaultFor`).
-- **The shell**: the photo is made into a sheet the usual way (one colour: the core's blue, BOMB on it), then
-  `BPClearShell` keeps what's warmer than the cover and coloured (the yellow-green logo, made livelier), opaque, within
-  58 degrees of the photo's front, and turns the rest into glass (a faint cold tint, 30 % opaque: at 18 % the emulator's rack showed the core alone). The sheet's alpha is
-  then the shell's opacity, not its shine. In the game the ball's material goes on the game's own glass shader
+- **The shell**: straight from the photo (`BPClearSheetFromPhoto`: its front half from the photo as seen head on, the
+  rest the photo's middle colour; the usual one-colour sheet painted LANE #1's bold letters out as cover, seen on a
+  device), then `BPClearShell` keeps what `BPClearKey` calls logo (warmer than the cover, coloured, green well over
+  blue: BOMB and LANE #1, made livelier; not a warm white highlight), opaque, within 58 degrees of the photo's front,
+  and not the photo's own pin; the rest is glass: in the game a frosted grey-blue, 42 % opaque (a pale tint at 18 %,
+  then 30 %, vanished against the lane on a device); the menu's pictures keep a light glass at 18 % (`menuGlass`, drawn
+  on a dark backdrop). The sheet's alpha is then the shell's opacity, not its shine. In the game the ball's material goes on the game's own glass shader
   (`Reflective/Transparent/Diffuse`, else its other see-through ones: VERIFIED_NOTES.md), drawn after the solid things.
 - **The core**: our own mesh (`BPClearGem`): a cut stone round the pin's axis, a flat table on the pin's side, a crown
   of 16 facets down to the girdle (0.70 of the ball's radius), a long point the other way, sized from the photos

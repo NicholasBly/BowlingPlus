@@ -120,6 +120,38 @@ int main() {
         ok(At(s2, a20)[3] <= glassA + 2, "the photo's pin (the core's, seen through): glass, not a dot on the shell");
     }
 
+    // ---- the shell straight from the photo (2.0.3's second build: the one-colour sheet had painted out LANE #1's bold
+    // letters as cover, seen on a device): its warm marks kept where the photo shows them, a warm white highlight and
+    // the photo's pin left glass, the back glass
+    {
+        BPClearLook look;
+        BPImage ph;
+        ph.make(200, 200);
+        const float cx = 100, cy = 100, r = 96;
+        for (int y = 0; y < 200; y++)
+            for (int x = 0; x < 200; x++) {
+                uint8_t *p = ph.at(x, y);
+                float dx = (x + 0.5f - cx) / r, dy = (y + 0.5f - cy) / r;
+                bool in = dx * dx + dy * dy < 1;
+                const uint8_t blue[4] = { 90, 140, 170, 255 }, none[4] = { 0, 0, 0, 0 };
+                memcpy(p, in ? blue : none, 4);
+                if (fabsf(dx + 0.3f) < 0.06f && fabsf(dy + 0.2f) < 0.06f) { p[0] = 205; p[1] = 215; p[2] = 40; }    // bold yellow letters, upper left
+                if (fabsf(dx - 0.3f) < 0.06f && fabsf(dy + 0.3f) < 0.06f) { p[0] = 249; p[1] = 227; p[2] = 221; }   // a warm studio highlight
+                if (fabsf(dx) < 0.05f && fabsf(dy + 0.12f) < 0.05f) { p[0] = 171; p[1] = 205; p[2] = 14; }         // the pin
+            }
+        look.pinKnown = true;
+        look.pin[0] = 0; look.pin[1] = 0.12f; look.pin[2] = -sqrtf(1 - 0.0144f);
+        BPImage s = BPClearSheetFromPhoto(ph, look);
+        int glassA = (int)(look.glassAlpha * 255 + 0.5f);
+        float yl[3] = { 0.3f, 0.2f, -sqrtf(1 - 0.13f) };   // (the photo's left is the base's +x, its top +y)
+        const uint8_t *l = At(s, yl);
+        ok(s.w == 512 && l[3] >= 230 && l[0] > l[2] + 80, "the photo's bold yellow letters on the shell where the photo has them, opaque");
+        float hl[3] = { -0.3f, 0.3f, -sqrtf(1 - 0.18f) };
+        ok(At(s, hl)[3] <= glassA + 2, "a warm white highlight: glass");
+        ok(At(s, look.pin)[3] <= glassA + 2, "the photo's pin: glass");
+        ok(At(s, (const float[3]){ 0, 0, 1 })[3] <= glassA + 2 && At(s, (const float[3]){ 0, 0.5f, -0.866f })[3] <= glassA + 2, "the back and the plain cover: glass");
+    }
+
     // ---- the menu's picture: the core through the glass
     {
         BPClearLook look;
@@ -140,6 +172,18 @@ int main() {
         ok(g[2] > g[0] + 30, "beside it: the blue gem");
         ok(e[3] == 255 && !(e[2] > e[0] + 30), "near the edge: glass, not the gem");
         ok(o[3] == 0, "round the ball: see-through");
+        // the menu keeps its own light glass (liked on a device) whatever the game's is: the same picture with the game's
+        // glass at another opacity
+        BPClearLook l2 = look;
+        l2.glassAlpha = 0.6f;
+        BPImage s2;
+        s2.make(512, 512);
+        Paint(s2, (const float[3]){ 0, 0, -1 }, 181, blue);
+        BPClearShell(s2, l2);
+        std::vector<uint8_t> out2(W * W * 4);
+        BPClearDrillRender(s2.px.data(), 512, nullptr, grip, fwd, up, 46.f, l2, out2.data(), W, W);
+        const uint8_t *g2 = &out2[((size_t)50 * W + 66) * 4], *e2 = &out2[((size_t)50 * W + 93) * 4];
+        ok(abs(g2[2] - g[2]) <= 3 && abs(e2[0] - e[0]) <= 3, "the menu's glass doesn't follow the game's opacity");
     }
 
     // ---- the spec: clear, and where its pin is in its photo

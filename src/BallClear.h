@@ -17,8 +17,10 @@
 struct BPClearLook {
     float core[3] = { 52, 156, 204 };    // the Crystal Bomb's blue (its photos: 60,150,190 in shade, 93,153,189 lit)
     float pinRgb[3] = { 205, 228, 40 };  // its yellow-green pin
-    float glass[3] = { 214, 226, 234 };  // a cold, faintly blue polyester
-    float glassAlpha = 0.30f;            // (0.18 at first: on the emulator's rack only the core showed, the shell gone)
+    float glass[3] = { 176, 192, 206 };  // the game's glass: a frosted grey-blue, 42 % opaque (2.0.3's first builds: a pale
+    float glassAlpha = 0.42f;            // tint at 18 %, then 30 %: on a device's lane, light on light, the shell was gone)
+    float menuGlass[3] = { 214, 226, 234 };   // the menu's picture keeps its own light glass (liked on a device: it's drawn
+    float menuAlpha = 0.18f;                  // on a dark backdrop, not the lane)
     float logoAlpha = 0.96f;
     float maxDeg = 58;                   // the logo kept within this of the photo's front
     bool pinKnown = false;
@@ -167,13 +169,23 @@ inline int BPClearSeen(const float o[3], const float dir[3], const float axis[3]
     return pinFirst ? BP_CLEAR_PIN : BP_CLEAR_GEM;
 }
 
+// How much a colour is the maker's logo (0..1), against the cover's (its green and red over its blue): warmer than the
+// cover and coloured, yellow to yellow-green, green well over blue (a studio's warm white highlight, 249, 227, 221,
+// isn't: its green is barely over its blue).
+inline float BPClearKey(float R, float G, float B, float coverGB, float coverRB) {
+    auto c = [](float v) { return std::min(1.f, std::max(0.f, v)); };
+    float warm = std::min((G - B) - coverGB, (R - B) - coverRB);
+    float chroma = std::max(R, std::max(G, B)) - std::min(R, std::min(G, B));
+    return c((warm - 20) / 30.f) * c((chroma - 10) / 16.f) * c((G - B - 12) / 16.f);
+}
+
 // A clear ball's shell from its base sheet (the photo's front at (0, 0, -1)): the maker's logo kept and opaque, the rest
-// glass. The logo is what's warmer than the cover (the sheet's middle colour: the core seen through the shell) and
-// coloured: yellow to yellow-green, its red and green well over its blue, more than the cover's (the Crystal Bomb's
-// BOMB, 213, 226, 184 on the photo, about 160, 176, 144 on the one-colour sheet the photo makes, where its thin strokes
-// blend into the 74, 114, 140 cover); only within maxDeg of the photo's front. White, grey, the core's blue: glass; so
-// is the photo's own pin (round look.pin), the core's, which the core's own pin shows in the game. The logo's colour is
-// made livelier (its blend with the cover had dulled it). In place; alpha is the opacity.
+// glass. The logo is what BPClearKey finds against the cover (the sheet's middle colour: the core seen through the
+// shell): the Crystal Bomb's BOMB, 213, 226, 184 on the photo (about 160, 176, 144 on a one-colour sheet, where its thin
+// strokes blend into the 74, 114, 140 cover), and LANE #1's bold yellow; only within maxDeg of the photo's front.
+// White, grey, the core's blue: glass; so is the photo's own pin (round look.pin), the core's, which the core's own pin
+// shows in the game. The logo's colour is made livelier (its blend with the cover had dulled it). In place; alpha is
+// the opacity.
 inline void BPClearShell(BPImage &sheet, const BPClearLook &look) {
     auto c = [](float v) { return std::min(1.f, std::max(0.f, v)); };
     const float front[3] = { 0, 0, -1 };
@@ -201,10 +213,7 @@ inline void BPClearShell(BPImage &sheet, const BPClearLook &look) {
             uint8_t *p = sheet.at(x, y);
             float u = (x + 0.5f) / sheet.w, v = 1.f - (y + 0.5f) / sheet.h, d[3], k = 0;
             if (BPBallDirAt(u < 0.5f ? u + 0.504f : u, v, d)) {
-                float R = p[0], G = p[1], B = p[2];
-                float warm = std::min((G - B) - coverGB, (R - B) - coverRB);
-                float chroma = std::max(R, std::max(G, B)) - std::min(R, std::min(G, B));
-                k = c((warm - 20) / 30.f) * c((chroma - 10) / 16.f) * c((G - B + 5) / 15.f);
+                k = BPClearKey(p[0], p[1], p[2], coverGB, coverRB);
                 float af = acosf(std::max(-1.f, std::min(1.f, BPV3Dot(d, front)))) * 57.29578f;
                 k *= c((look.maxDeg - af) / 8.f);
                 if (look.pinKnown) {
@@ -219,6 +228,46 @@ inline void BPClearShell(BPImage &sheet, const BPClearLook &look) {
             }
             p[3] = (uint8_t)(255.f * (look.glassAlpha * (1 - k) + look.logoAlpha * k) + 0.5f);
         }
+}
+
+// A clear ball's shell straight from its photo (the ball seen from its front: the base frame's (0, 0, -1), the photo's
+// left the base's +x, its top +y), not the one-colour sheet: that paints a bold logo out as cover (the Crystal Bomb's
+// LANE #1, seen on a device), and a clear ball's photo shows its core through the shell anyway. The front half from the
+// photo (straight on: a direction's x and y are where it is on the photo's disc), the rest the photo's middle colour;
+// then BPClearShell. An empty image if the ball isn't found in the photo.
+inline BPImage BPClearSheetFromPhoto(const BPImage &photo, const BPClearLook &look, int size = 512) {
+    BPImage sheet;
+    float cx, cy, r;
+    if (!BPFindBallDisc(photo, cx, cy, r)) return sheet;
+    float cover[3] = { 0, 0, 0 };
+    {   // the photo's middle colour (each channel's median over the disc)
+        std::vector<int> hist[3];
+        for (auto &hh : hist) hh.assign(256, 0);
+        int n = 0;
+        for (int y = 0; y < photo.h; y++)
+            for (int x = 0; x < photo.w; x++) {
+                float dx = (x + 0.5f - cx) / r, dy = (y + 0.5f - cy) / r;
+                if (dx * dx + dy * dy > 0.9f) continue;
+                for (int q = 0; q < 3; q++) hist[q][photo.at(x, y)[q]]++;
+                n++;
+            }
+        for (int q = 0; q < 3 && n; q++) {
+            int acc = 0, m = 0;
+            for (; m < 255; m++) { acc += hist[q][m]; if (acc * 2 >= n) break; }
+            cover[q] = (float)m;
+        }
+    }
+    sheet.make(size, size);
+    for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++) {
+            uint8_t *p = sheet.at(x, y);
+            float u = (x + 0.5f) / size, v = 1.f - (y + 0.5f) / size, d[3], s[4] = { cover[0], cover[1], cover[2], 255 };
+            if (BPBallDirAt(u < 0.5f ? u + 0.504f : u, v, d) && d[2] < -0.05f) BPSample(photo, cx - d[0] * r, cy - d[1] * r, s);
+            for (int q = 0; q < 3; q++) p[q] = (uint8_t)std::min(255.f, std::max(0.f, s[q] + 0.5f));
+            p[3] = 255;
+        }
+    BPClearShell(sheet, look);
+    return sheet;
 }
 
 // The drill screen's and the menu's picture of a clear ball (BPDrillRender's, for a see-through shell): through the
@@ -252,6 +301,11 @@ inline void BPClearDrillRender(const uint8_t *sheet, int size, const BPBallDrill
             BPBallUVAt(b, u, v);
             BPSampleRaw(sheet, size, u * size, (1.f - v) * size, t);
             float a = t[3] / 255.f, ga = BPDrillGripAt(d, grip, g);
+            {   // the menu's own light glass where the sheet is the game's glass (the logo as it is)
+                float k = std::min(1.f, std::max(0.f, (a - look.glassAlpha) / std::max(0.01f, look.logoAlpha - look.glassAlpha)));
+                for (int q = 0; q < 3; q++) t[q] += (look.menuGlass[q] - look.glass[q]) * (1 - k);
+                a = look.menuAlpha * (1 - k) + a * k;
+            }
             if (acosf(std::max(-1.f, std::min(1.f, BPV3Dot(d, grip.pin)))) * 57.29578f < 2.2f) ga = 0;   // (the rod shows)
             for (int q = 0; q < 3; q++) t[q] = t[q] * (1 - ga) + g[q] * ga;
             a = std::max(a, ga);

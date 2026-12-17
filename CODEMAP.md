@@ -1400,7 +1400,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 |---|---|
 | `NSString *BFWriteBackup(void)` | - |
 
-#### `src/BallClear.h` (6)
+#### `src/BallClear.h` (8)
 
 | Function | What it does |
 |---|---|
@@ -1408,7 +1408,9 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `inline void BPClearGem(BPPlugMesh &gem, BPPlugMesh &pin, float R)` | The core's mesh and its pin's (radius R: the ball mesh's, 0.108), round +z, a vertex per triangle corner (cut facets), every triangle fac... |
 | `inline const BPClearPlanes &BPClearPlanesOnce()` | The gem's and the rod's faces as planes (ball radius 1), made once (the menu's picture and the drill screen may ask from different thread... |
 | `inline int BPClearSeen(const float o[3], const float dir[3], const float axis[3], float rgb[3], float n[3],...` | A ray (from o, along dir; the OBJ frame, the ball radius 1) through a clear ball whose core turns round axis (the pin): what it meets fir... |
+| `inline float BPClearKey(float R, float G, float B, float coverGB, float coverRB)` | How much a colour is the maker's logo (0..1), against the cover's (its green and red over its blue): warmer than the cover and coloured,... |
 | `inline void BPClearShell(BPImage &sheet, const BPClearLook &look)` | A clear ball's shell from its base sheet (the photo's front at (0, 0, -1)): the maker's logo kept and opaque, the rest glass. |
+| `inline BPImage BPClearSheetFromPhoto(const BPImage &photo, const BPClearLook &look, int size = 512)` | A clear ball's shell straight from its photo (the ball seen from its front: the base frame's (0, 0, -1), the photo's left the base's +x,... |
 | `inline void BPClearDrillRender(const uint8_t *sheet, int size, const BPBallDrill *turn, const BPBallDrill &...` | The drill screen's and the menu's picture of a clear ball (BPDrillRender's, for a see-through shell): through the shell (the sheet: its a... |
 
 #### `src/BallCores.h` (1)

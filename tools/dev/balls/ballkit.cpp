@@ -164,7 +164,11 @@ static int Build(const std::string &dir) {
         if (!sj.empty()) {
             bool okj = false;
             spec = BPBallSpecFrom(Json::Parse(sj, &okj));
-            if (spec.clear) BPClearShell(sheet, BPClearLookFor(spec));
+            if (spec.clear) {   // as BFBallBuild: straight from the photo when there is one
+                BPImage direct = havePhoto ? BPClearSheetFromPhoto(photo, BPClearLookFor(spec)) : BPImage();
+                if (direct.w) sheet = direct;
+                else BPClearShell(sheet, BPClearLookFor(spec));
+            }
             else BPSheetSetShine(sheet, BPBallShine(spec));
         }
     }

@@ -458,8 +458,11 @@ Str BFBallBuild(const uint8_t *rgba, int w, int h) {
     float apart = turn ? BPTurntableFit(frames) : -1;   // this turntable's camera, from its frames
     BPImage sheet = fromViews ? BPBallSheetFromViews(views, kCbFront, kCbUp, false)
                   : turn ? BPBallSheetFromTurntable(frames, kCbFront, kCbUp, false) : BPBallSheet(look, kCbFront, kCbUp, false);
-    if (s.clear) BPClearShell(sheet, BPClearLookFor(s));   // 2.0.3: a clear ball: its logo on glass (alpha its opacity)
-    else BPSheetSetShine(sheet, BPBallShine(s));   // a sanded ball doesn't mirror the lanes like a polished one
+    if (s.clear) {   // 2.0.3: a clear ball: its logo on glass (alpha its opacity), straight from its photo when there is one
+        BPImage direct = havePhoto ? BPClearSheetFromPhoto(photo, BPClearLookFor(s)) : BPImage();
+        if (direct.w) sheet = direct;
+        else BPClearShell(sheet, BPClearLookFor(s));
+    } else BPSheetSetShine(sheet, BPBallShine(s));   // a sanded ball doesn't mirror the lanes like a polished one
     BPImage icon = havePhoto ? BPBallIcon(photo) : BPImage();
     if (!icon.w && (fromViews || frontBack))   // no fallback photo: the first side's ball, from its outline
         for (const BPBallView &v : views)
@@ -534,8 +537,11 @@ Str BFBallUsePicture(int id, const uint8_t *rgba, int w, int h) {
     CbReadLocked();
     CbEntry *e = CbFindLocked(id);
     if (!e) { j.set("ok", Json::Bool_(false)); j.set("error", "that ball isn't in the library"); return j.Dump(); }
-    if (e->spec.clear) BPClearShell(sheet, BPClearLookFor(e->spec));   // (a clear ball: the picture's logo on glass)
-    else BPSheetSetShine(sheet, BPBallShine(e->spec));   // the ball's own finish
+    if (e->spec.clear) {   // (a clear ball: the picture's logo on glass, straight from a ball photo)
+        BPImage direct = photo ? BPClearSheetFromPhoto(im, BPClearLookFor(e->spec)) : BPImage();
+        if (direct.w) sheet = direct;
+        else BPClearShell(sheet, BPClearLookFor(e->spec));
+    } else BPSheetSetShine(sheet, BPBallShine(e->spec));   // the ball's own finish
     if (!CbSetBaseLocked(*e, sheet)) { j.set("ok", Json::Bool_(false)); j.set("error", "couldn't save it"); return j.Dump(); }
     if (photo) {
         BPImage icon = BPBallIcon(im);
