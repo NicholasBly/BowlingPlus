@@ -1,5 +1,32 @@
 [
 {
+"id": "202612170738-8190a53",
+"branch": "test",
+"date": "2026-12-17T07:38:59Z",
+"before": "6f3d601bce2427fda22b6799169301b416cd7f8a",
+"after": "8190a53da18b31d49b727d542b42b89a2a2f3864",
+"commits": [
+{
+"sha": "8190a53da18b31d49b727d542b42b89a2a2f3864",
+"subject": "Crystal Bomb from a device: the game's glass a frosted grey-blue at 42% (the pale 18% vanished on the lane), the menu's light glass kept; the shell straight from the photo so LANE #1 shows (the one-colour clean-up painted it out); BPClearKey drops warm highlights"
+}
+],
+"badges": {
+"arsenal-order": 5,
+"wear-speed": 5,
+"re-oil-the-lane": 5,
+"ball-type": 5,
+"run-connection-test": 1
+},
+"summary": {
+"files": 8,
+"added": 140,
+"removed": 24,
+"features": 5,
+"other": 9
+}
+},
+{
 "id": "202612170725-6f3d601",
 "branch": "test",
 "date": "2026-12-17T07:25:19Z",
