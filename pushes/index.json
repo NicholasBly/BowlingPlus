@@ -1,5 +1,26 @@
 [
 {
+"id": "202612170641-4fc782d",
+"branch": "test",
+"date": "2026-12-17T06:41:33Z",
+"before": "e0839a176c7c4e5280ab92cffb9f6f2b2d739144",
+"after": "4fc782d1f9e66d92399703d9500ce25de651a204",
+"commits": [
+{
+"sha": "4fc782d1f9e66d92399703d9500ce25de651a204",
+"subject": "Emulator trial: the clear Crystal Bomb imported at the end (its picture; debug info's see-through shader and cores made); the job gets 56 minutes for a 46-minute trial"
+}
+],
+"badges": {},
+"summary": {
+"files": 2,
+"added": 14,
+"removed": 1,
+"features": 0,
+"other": 2
+}
+},
+{
 "id": "202612170636-e0839a1",
 "branch": "test",
 "date": "2026-12-17T06:36:46Z",
