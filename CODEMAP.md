@@ -98,7 +98,8 @@ work this frame, most check every few frames):
 3. `OilTick` -> `OilBreakdownTick` (redraw after each shot), `OilMirrorTick` (fix the mirrored oil drawing, with
    `ReplayOilTick` for the replayer), and every 30 frames `OilThicknessTick`, `OilInvisibleTick`, `OilCustomTick`.
 4. `FpsTick` (high frame rate), `PinTurnTick` (pins keep their turn, with `PinsetterTurnTick` and
-   `SweeperBannerTick`), `PinPhysTick` (realistic pin physics), `RateTick` (double physics rate), `NoTapTick`
+   `SweeperBannerTick`), `PinPhysTick` (realistic pin physics), `PinToppleTick` (the emulator trial's topple
+   test), `PinWakeTick` (soft pin hits), `RateTick` (double physics rate), `NoTapTick`
    (9-pin no-tap), `BgTick` (alley background), `BannerTopTick` (sweeper banner in front), `PinImageTick` (pin
    pictures).
 5. Throw tools: `BallCCDTick` (continuous collision for the ball), `SpeedTick` (speed boost), `SpinTick` (RPM
@@ -149,7 +150,13 @@ the game, what it undoes.
   `MatchUpBPTexturePNG` (`src/shared/BPTexture.inc`, a drawn look-alike). Off puts the game's data back.
 - **Pins**: `PinTurnTick` swaps the engine's `Random.Range` pointer so a standing pin keeps its turn; the
   pinsetter's copies follow (`PinsetterTurnTick`). `PinPhysTick` sets the lane pins' collider friction and the
-  ball's continuous collision (`BFPinPhysStatus` counts strikes on and off). `RateTick` halves the physics step
+  ball's continuous collision (`BFPinPhysStatus` counts strikes on and off). `PinWakeTick` (2.0.4, part of realistic
+  pin physics) keeps pins awake for soft hits: the game racks every pin asleep, and PhysX puts a touched pin back to
+  sleep, its speed thrown away, in any step where it moves slowly. From the ball getting near the pins until the next
+  rack, `src/PinWake.h` (plain C++, also run by `tools/dev/pinlab` and `tools/tests/pinwake`) picks the pins about to be
+  touched or rocking, and they get their own velocity back, which restarts PhysX's wake counter; the others sleep on (an
+  awake pin shivers at the game's 7.5 ms step). `PinToppleTick` / `BFPinToppleTest` is the emulator trial's test of it on
+  the real pins (`tools/emu/pinwake.txt`). `RateTick` halves the physics step
   (experimental, undone on any doubt). Pin pictures: `PinImageTick` watches `pin_image.png`
   (`BFPinImagePath`, `BFPinImageStatus`, `BFGamePinPNG` / `BFGamePinToFile` for the game's own picture); the
   library UI is `BFPinShowLibrary`, `BFPinActiveName`, `BFPinUseLast`, `BFPinImagePick`, `BFPinImageShareGuide`.
@@ -429,7 +436,8 @@ the game, what it undoes.
 | A pattern's live `OilMatrix` | The game; `OilCustomTick` when it applies a pattern; `OwWearTick` (realistic oil, during a throw); `KeepOilTick` (Re-oil now, restoring `kept_oil.bin`). |
 | `displacement_percent` (the game's oil push) | `OwDispTick` only (0 while realistic oil runs in Practice, the game's value otherwise). |
 | `GameParams.OIL_SELECTED` | The game; `OilInvisibleTick` (random pattern) and puts yours back. |
-| `RunPsycsTest._kegsUp` | The game; `SpareTick` / `ApplyPinMask`. |
+| `RunPsycsTest._kegsUp` | The game; `SpareTick` / `ApplyPinMask`. (`PinToppleTick` only in the emulator trial.) |
+| A lane pin's `linearVelocity` | The game's physics; `NoTapTick` (one push that tips the last pin); `PinWakeTick` only gives a pin its own velocity back (that keeps it awake). |
 | The engine's `Random.Range` pointer | `PinTurnTick` only. |
 | The trajectory LineRenderers' material, width and texture mode | The game; `TrajTick` (`TjApply` / `TjRestore`) only while `trajCustom` is on or being undone. |
 | The replayer top bar's `anchoredPosition` / `sizeDelta` (`Main/Canvas`, `Fullscreen/Table_main`) | The game; `NotchTick` only. |
@@ -589,6 +597,8 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `ReplayOilTick` | `src/shared/OilMirror.inc` | `OilMirrorTick` |
 | `PinImageTick` | `src/shared/PinImage.inc` | `TickAll` |
 | `PinPhysTick` | `src/shared/PinPhysics.inc` | `TickAll` |
+| `PinToppleTick` | `src/shared/PinPhysics.inc` | `TickAll` |
+| `PinWakeTick` | `src/shared/PinPhysics.inc` | `TickAll` |
 | `RateTick` | `src/shared/PinPhysics.inc` | `TickAll` |
 | `PinTurnTick` | `src/shared/PinTurn.inc` | `TickAll` |
 | `PinsetterTurnTick` | `src/shared/PinTurn.inc` | `PinTurnTick` |
@@ -996,7 +1006,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void PinImageTick()` | - |
 | `Str BFPinImageStatus(void)` | - |
 
-#### `src/shared/PinPhysics.inc` (20)
+#### `src/shared/PinPhysics.inc` (30)
 
 | Function | What it does |
 |---|---|
@@ -1010,6 +1020,18 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void PPRestore()` | - |
 | `static void PinPhysTick()` | - |
 | `static void PinPhysRack(int knocked, bool fullRack, unsigned leave)` | - |
+| **soft hits on sleeping pins (Practice, part of Realistic pin physics; 2.0.4)** | |
+| `static bool PWResolve()` | The methods this needs, looked up once. |
+| `static bool PWVec3Of(const MethodInfo *m, void *obj, PWVec &out)` | A Vector3 getter's answer. |
+| `static bool PWFind()` | The lane pins' bodies (the game makes new ones at every rack) and transforms. |
+| `static PWPin PWRead(int i)` | Pin i as PinWake.h wants it: where it is, how it leans, asleep or how it moves. ok = false when it's off the deck. |
+| `static void PinWakeTick()` | Every frame from the ball getting near the pins until the next rack: wakes the pins about to be touched, keeps rocking ones awake. |
+| `static void PinWakeDebug(char *buf, size_t size)` | Copy debug info's line: whether it ran, how many pins were asleep when the ball got there, how many it woke. |
+| **the topple test (the emulator trial's: tools/emu/pinwake.txt; nothing asks for it on a pho** | |
+| `static bool PTRack(bool all)` | the lane with only the 2 and 4 pins, or the pins it had again |
+| `static void PTSetPose(int i, const BFVec3 *pos, const Quat &q)` | Kegel i's transform put somewhere (pos may be null) and turned. |
+| `static void PinToppleTick()` | One step of the test a frame: the case's rack, the 2 pin to sleep as the game leaves it, the 4 pin on its way, the result. |
+| `Str BFPinToppleTest(const Str &ask)` | The emulator trial asks for a topple test (any thread; PinToppleTick runs it). |
 | **double physics rate (Practice, experimental)** | |
 | `static float RateManagedStep()` | - |
 | `static const uint8_t *RateFindGetter(const uint32_t *code, const char **why)` | In the native step getter's code: the first BL (the TimeManager getter), if the step is read right after it (ldr x?, [x0, #0x50] and ldr... |
@@ -2158,6 +2180,19 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void PinPreviewNormals(BPPinShade *s)` | Smooth normals: each triangle's normal is turned to point away from the pin's axis (the mesh's winding isn't relied on), then corners at... |
 | `static inline void PinTexel(const uint8_t *tex, int side, float u, float v, float out[3])` | bilinear |
 | `static void PinPreviewRender(BPPinShade *s, const uint8_t *tex, int side, float angle, uint8_t *out, int w,...` | Draws the pin turned `angle` radians about its axis into out (w x h RGBA, rows top-down, background transparent). tex: the picture in the... |
+
+#### `src/PinWake.h` (8)
+
+| Function | What it does |
+|---|---|
+| `static inline float PinWakeLook(float frame)` | How far ahead to look, from the time between looks: two frames and a bit, so nothing gets there between two of them. |
+| `static inline float PWDot(PWVec a, PWVec b)` | - |
+| `static inline PWVec PWAt(const PWPin &p, float h)` | - |
+| `static inline float PWLen(PWVec a)` | - |
+| `static inline float PWLean(const PWPin &p)` | How far a pin leans, in degrees (0 upright). |
+| `static inline float PWSegGap(PWVec p1, PWVec q1, PWVec p2, PWVec q2)` | The shortest distance between two segments (Ericson's closest points; the second may be a point). |
+| `static inline float PWSpeed(const PWPin &p)` | The speed of a pin's fastest point: its centre's, plus what its turning adds at the ends (spinning on its axis adds little). |
+| `static unsigned PinWakePick(const PWPin *pin, int n, const PWBall &ball, float look)` | The pins to keep awake this frame (bit i = pin i): the ones to give their own velocity back. look |
 
 #### `src/PinWrap.h` (3)
 

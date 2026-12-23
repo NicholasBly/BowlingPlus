@@ -36,6 +36,7 @@ run "trajectory line and replay notch (look, width, the move)" python3 tools/tes
 run "keep board and camera stays put (the throw, the next shot)" python3 tools/tests/shotkeep/run.py
 run "emulator trial: the ARM hints made NOPs (tools/emu/nop_hints.py)" python3 tools/emu/nop_hints.py --selftest
 run "pin turns (pinsim)" python3 tools/dev/pinsim/run.py
+run "soft pin hits (which pins are kept awake)" python3 tools/tests/pinwake/run.py
 run "obstacle racks (a new layout only for a new rack)" python3 tools/tests/rack/run.py
 run "barstools (bounce, never through, into the gutter)" python3 tools/tests/stools/run.py
 run "loft and landing" python3 tools/tests/ball/run.py

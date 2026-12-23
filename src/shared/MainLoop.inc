@@ -25,6 +25,8 @@ static void TickAll() {
         TIMED(FpsTick());
         TIMED(PinTurnTick());
         TIMED(PinPhysTick());
+        TIMED(PinToppleTick());
+        TIMED(PinWakeTick());
         TIMED(RateTick());
         TIMED(NoTapTick());
         TIMED(BgTick());

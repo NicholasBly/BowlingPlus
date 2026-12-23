@@ -4,7 +4,7 @@
 #include <stdbool.h>
 
 #define BF_ALL_PINS ((uint16_t)0x3FF)
-#define BF_VERSION_C "2.0.3"          // the version (also in control, android BFShared.h, BF.java, CHANGELOG.md, README.md)
+#define BF_VERSION_C "2.0.4"          // the version (also in control, android BFShared.h, BF.java, CHANGELOG.md, README.md)
 #define BF_VERSION @BF_VERSION_C
 #define BF_PLATFORM_VERSION "ios"
 #define BF_MAX_SPEED 5.0f
@@ -235,6 +235,7 @@ Str BFBallFetchUrl(const Str &link);
 Str BFBallParse(const Str &url, const Str &body);
 Str BFBallReadyMade(const Str &url);   // a ready-made ball with its own numbers: BFBallParse without the page ("" for other links)
 Str BFBallWeights(const Str &reply);
+Str BFPinToppleTest(const Str &ask);   // emulator trial: the real 4 pin toppled against the 2 (src/shared/PinPhysics.inc)
 Str BFBallTestStoreRebuild(int holdSeconds);   // emulator trial: the game's store rebuilt without ours (as on a reconnect)   // the store's product search reply (BFBallParse's weightsUrl / weightsBody)
 Str BFBallBuild(const uint8_t *rgba, int w, int h);
 Str BFBallListJson(void);

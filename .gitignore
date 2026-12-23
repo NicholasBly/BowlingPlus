@@ -4,5 +4,6 @@ packages/
 __pycache__/
 tools/dev/pinsim/build_sim.cpp
 tools/dev/pinsim/sim
+tools/dev/pinlab/pinlab
 tools/tests/*/build_*.cpp
 .superpowers/

@@ -107,7 +107,7 @@ Str BFDebugInfo(void) {
                     N.RB_getLinDamp ? InvokeFloat(N.RB_getLinDamp, rb, -1) : -1.f,
                     N.RB_getAngDamp ? InvokeFloat(N.RB_getAngDamp, rb, -1) : -1.f, lv.size);
     }
-    { char lanes[1024]; LaneDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; TurnDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; BgDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; PinPhysDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; RateDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; NoTapDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; Bp175Debug(lanes, sizeof(lanes)); s += lanes; s += "\n"; ArsSortDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; }
+    { char lanes[1024]; LaneDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; TurnDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; BgDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; PinPhysDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; PinWakeDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; RateDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; NoTapDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; Bp175Debug(lanes, sizeof(lanes)); s += lanes; s += "\n"; ArsSortDebug(lanes, sizeof(lanes)); s += lanes; s += "\n"; }
     s += OwBallsList();                           // every ball and its type (realistic oil)
     return s;
 }

@@ -2,7 +2,12 @@
 
 Every change to BowlingFix, newest first.
 
-## [2.0.3] - unreleased
+## [2.0.4] - unreleased
+
+### Fixed
+- **A pin that's touched softly by another pin now reacts like it should** (Practice, with Realistic pin physics on; seen on a device: the 4 pin fell against the 2 and the 2 hardly moved). Not the double physics rate and not the friction: the game puts every pin to sleep when it racks them, and the physics engine puts a sleeping pin that gets touched straight back to sleep, its movement thrown away, in any moment where it moves slowly. A softly touched pin barely rocked, and one that was rocking could stop dead. BowlingPlus now wakes a pin just before something reaches it and keeps it awake while it rocks. Measured in the PhysX copy of the game: with another pin falling 6 to 12 degrees beside it, the next pin goes down 80 % of the time with accurate physics, 44 % in the game as it was, 31 % with the double physics rate (so that made this worse), and 84 % now (96 % with the double rate). Pins nothing comes near stay asleep, as before: kept awake, they'd shiver. Copy debug info has a "soft pin hits" line. Not tested on a device.
+
+## [2.0.3] - 2026-12-17
 
 ### Added
 - **A phone notification for each Android build** (README, "Android: a notification for each new build"). With a repository secret `NTFY_TOPIC` (a long random name you subscribe to in the free ntfy app), every Android build sends a push notification: tap it to download the new APK, then install it (it's signed with the repository's key, so it installs over the last one). A failed build notifies you too, with its page; a build cancelled by a newer push says nothing. The APK is also uploaded on its own, not zipped, named like the iPhone's IPA (BowlingPlus-2_0_3_MM_DD_YY_HHMM.apk, New York time), so the link downloads a file the phone can open. Test builds stay in the repository's Actions (only releases put the APK on a release page). Without the secret nothing changes.

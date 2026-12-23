@@ -14,6 +14,10 @@ on:
         description: "Direct link to the game's .apks / .xapk / .apk (overrides the GAME_APK_URL secret)"
         required: false
         type: string
+      scenario:
+        description: "The steps to play: a file in tools/emu (scenario.txt: the long trial; pinwake.txt: soft pin hits on the real pins, about 20 minutes)"
+        required: false
+        default: "scenario.txt"
       game_cache:
         description: "Name of the kept game download (change it to download the game again)"
         required: false
@@ -121,4 +125,4 @@ jobs:
           disk-size: 8G
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
-          script: bash tools/emu/run.sh android/out/BowlingPlus-emu.apk ${{ github.event.inputs.minutes || '16' }}
+          script: bash tools/emu/run.sh android/out/BowlingPlus-emu.apk ${{ github.event.inputs.minutes || '16' }} "tools/emu/$(basename "${{ github.event.inputs.scenario || 'scenario.txt' }}")"

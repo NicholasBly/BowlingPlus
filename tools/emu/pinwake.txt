@@ -1,0 +1,98 @@
+# Soft pin hits on the game's real pins (2.0.4; run by hand: the Emulator trial with scenario = pinwake.txt, minutes = 40).
+# In Practice the real 4 pin is toppled against the real 2 pin (BFPinToppleTest, src/shared/PinPhysics.inc) from 12 starting
+# positions made by tools/dev/pinlab (command at the end of this comment), at the game's own settings and with Realistic pin
+# physics + Double physics rate, each without and with src/PinWake.h. The log's "pin topple:" lines say whether the 2 fell and
+# how far it leaned. The lab's answers for the same 12 (the angle is how far beside the line between the pins it falls):
+#   case 0, 8.0 deg:  stock+sleep FELL 101.0  stock+wake FELL 99.9  dt375_pf025+sleep FELL 98.1  dt375_pf025+wake FELL 98.7  ref+awake FELL 97.3
+#   case 1, 8.0 deg:  stock+sleep FELL 99.2  stock+wake FELL 101.6  dt375_pf025+sleep stood 0.6  dt375_pf025+wake FELL 98.4  ref+awake FELL 97.3
+#   case 2, 9.0 deg:  stock+sleep stood 3.4  stock+wake FELL 101.4  dt375_pf025+sleep stood 0.5  dt375_pf025+wake FELL 99.0  ref+awake FELL 97.3
+#   case 3, 9.0 deg:  stock+sleep stood 2.2  stock+wake FELL 100.0  dt375_pf025+sleep stood 2.9  dt375_pf025+wake FELL 98.9  ref+awake FELL 97.3
+#   case 4, 10.0 deg:  stock+sleep stood 1.2  stock+wake FELL 100.1  dt375_pf025+sleep stood 0.7  dt375_pf025+wake FELL 98.2  ref+awake stood 6.1
+#   case 5, 10.0 deg:  stock+sleep stood 1.2  stock+wake FELL 98.8  dt375_pf025+sleep stood 1.2  dt375_pf025+wake FELL 98.4  ref+awake FELL 97.3
+#   case 6, 10.5 deg:  stock+sleep stood 0.8  stock+wake FELL 98.7  dt375_pf025+sleep stood 1.9  dt375_pf025+wake FELL 99.3  ref+awake FELL 97.3
+#   case 7, 10.5 deg:  stock+sleep stood 0.4  stock+wake FELL 100.5  dt375_pf025+sleep stood 0.4  dt375_pf025+wake FELL 98.8  ref+awake FELL 97.4
+#   case 8, 11.0 deg:  stock+sleep stood 1.5  stock+wake FELL 99.5  dt375_pf025+sleep stood 0.7  dt375_pf025+wake FELL 99.9  ref+awake stood 3.9
+#   case 9, 11.0 deg:  stock+sleep stood 1.4  stock+wake stood 5.0  dt375_pf025+sleep stood 2.2  dt375_pf025+wake FELL 98.4  ref+awake FELL 97.4
+#   case 10, 11.5 deg:  stock+sleep stood 1.4  stock+wake FELL 98.6  dt375_pf025+sleep stood 0.9  dt375_pf025+wake stood 9.3  ref+awake stood 4.4
+#   case 11, 11.5 deg:  stock+sleep stood 0.7  stock+wake FELL 100.2  dt375_pf025+sleep FELL 98.4  dt375_pf025+wake FELL 98.2  ref+awake stood 24.5
+#   stock+sleep: 2 of 12 fell
+#   stock+wake: 11 of 12 fell
+#   dt375_pf025+sleep: 2 of 12 fell
+#   dt375_pf025+wake: 11 of 12 fell
+#   ref+awake: 8 of 12 fell
+#   (cd tools/dev/pinlab; PINLAB_OFFS=8,9,10,10.5,11,11.5 PINLAB_N=2 ./pinlab topplecases scene.txt stock+sleep stock+wake dt375_pf025+sleep dt375_pf025+wake ref+awake)
+
+# into Practice, as in scenario.txt
+seed TutorialComplete=1 bowling_game_mode=0
+launch
+consent 900
+sleep 15
+bp tutorial state
+when tutorial.0 bp click Play as Guest
+bp tutorial state
+when tutorial.1 bp skipTutorial
+waitui Practice\|BtnApply 150
+when Practice bp click Practice
+waitui Continue\|BtnApply 60
+unless BtnApply bp click Continue
+waitui BtnApply 120
+bp click Apply
+sleep 20
+bp click Close
+sleep 15
+shot rack 640
+expectbp mode=0.*loc=[13] 120 in Practice, at the rack
+
+# the game's own pins and step
+bp set pinRate2x=0
+bp set pinPhys=0
+sleep 5
+bp pinTopple 0 ,0.3048 18.7909 0.00757 0.04611 -0.16741 0.78235 0.59814 -0.076 -0.189 -0.035 1.269 -0.513 0.000 0.724,0.3048 18.7909 0.00751 0.13572 -0.10833 0.28129 0.94378 -0.076 -0.189 -0.035 1.269 -0.513 0.000 3.361,0.3048 18.7909 0.00754 0.04903 -0.16658 0.78235 0.59814 -0.073 -0.191 -0.035 1.278 -0.491 0.000 0.724,0.3048 18.7909 0.00753 0.13759 -0.10594 0.28129 0.94378 -0.073 -0.191 -0.035 1.278 -0.491 0.000 3.361,0.3048 18.7909 0.00752 0.05193 -0.16570 0.78235 0.59814 -0.070 -0.192 -0.035 1.286 -0.468 0.000 0.724,0.3048 18.7909 0.00756 0.13941 -0.10352 0.28129 0.94378 -0.070 -0.192 -0.035 1.286 -0.468 0.000 3.361,0.3048 18.7909 0.00750 0.05337 -0.16524 0.78235 0.59814 -0.068 -0.192 -0.035 1.290 -0.457 0.000 0.724,0.3048 18.7909 0.00757 0.14031 -0.10230 0.28129 0.94378 -0.068 -0.192 -0.035 1.290 -0.457 0.000 3.361,0.3048 18.7909 0.00749 0.05481 -0.16477 0.78235 0.59814 -0.066 -0.193 -0.035 1.294 -0.446 0.000 0.724,0.3048 18.7909 0.00758 0.14120 -0.10108 0.28129 0.94378 -0.066 -0.193 -0.035 1.294 -0.446 0.000 3.361,0.3048 18.7909 0.00748 0.05625 -0.16429 0.78235 0.59814 -0.065 -0.193 -0.035 1.298 -0.434 0.000 0.724,0.3048 18.7909 0.00759 0.14208 -0.09984 0.28129 0.94378 -0.065 -0.194 -0.035 1.298 -0.434 0.000 3.361
+waitlog done:.without,.step.7.50 240
+bp pinTopple 1 ,0.3048 18.7909 0.00757 0.04611 -0.16741 0.78235 0.59814 -0.076 -0.189 -0.035 1.269 -0.513 0.000 0.724,0.3048 18.7909 0.00751 0.13572 -0.10833 0.28129 0.94378 -0.076 -0.189 -0.035 1.269 -0.513 0.000 3.361,0.3048 18.7909 0.00754 0.04903 -0.16658 0.78235 0.59814 -0.073 -0.191 -0.035 1.278 -0.491 0.000 0.724,0.3048 18.7909 0.00753 0.13759 -0.10594 0.28129 0.94378 -0.073 -0.191 -0.035 1.278 -0.491 0.000 3.361,0.3048 18.7909 0.00752 0.05193 -0.16570 0.78235 0.59814 -0.070 -0.192 -0.035 1.286 -0.468 0.000 0.724,0.3048 18.7909 0.00756 0.13941 -0.10352 0.28129 0.94378 -0.070 -0.192 -0.035 1.286 -0.468 0.000 3.361,0.3048 18.7909 0.00750 0.05337 -0.16524 0.78235 0.59814 -0.068 -0.192 -0.035 1.290 -0.457 0.000 0.724,0.3048 18.7909 0.00757 0.14031 -0.10230 0.28129 0.94378 -0.068 -0.192 -0.035 1.290 -0.457 0.000 3.361,0.3048 18.7909 0.00749 0.05481 -0.16477 0.78235 0.59814 -0.066 -0.193 -0.035 1.294 -0.446 0.000 0.724,0.3048 18.7909 0.00758 0.14120 -0.10108 0.28129 0.94378 -0.066 -0.193 -0.035 1.294 -0.446 0.000 3.361,0.3048 18.7909 0.00748 0.05625 -0.16429 0.78235 0.59814 -0.065 -0.193 -0.035 1.298 -0.434 0.000 0.724,0.3048 18.7909 0.00759 0.14208 -0.09984 0.28129 0.94378 -0.065 -0.194 -0.035 1.298 -0.434 0.000 3.361
+waitlog done:.with,.step.7.50 240
+shot after-topples 640
+
+# Realistic pin physics with the double rate (its recommended friction, 0.25)
+bp set pinFric=0
+bp set pinPhys=1
+bp set pinRate2x=1
+sleep 8
+bp pinTopple 0 ,0.3048 18.7909 0.00757 0.04611 -0.16741 0.78235 0.59814 -0.076 -0.189 -0.035 1.269 -0.513 0.000 0.724,0.3048 18.7909 0.00751 0.13572 -0.10833 0.28129 0.94378 -0.076 -0.189 -0.035 1.269 -0.513 0.000 3.361,0.3048 18.7909 0.00754 0.04903 -0.16658 0.78235 0.59814 -0.073 -0.191 -0.035 1.278 -0.491 0.000 0.724,0.3048 18.7909 0.00753 0.13759 -0.10594 0.28129 0.94378 -0.073 -0.191 -0.035 1.278 -0.491 0.000 3.361,0.3048 18.7909 0.00752 0.05193 -0.16570 0.78235 0.59814 -0.070 -0.192 -0.035 1.286 -0.468 0.000 0.724,0.3048 18.7909 0.00756 0.13941 -0.10352 0.28129 0.94378 -0.070 -0.192 -0.035 1.286 -0.468 0.000 3.361,0.3048 18.7909 0.00750 0.05337 -0.16524 0.78235 0.59814 -0.068 -0.192 -0.035 1.290 -0.457 0.000 0.724,0.3048 18.7909 0.00757 0.14031 -0.10230 0.28129 0.94378 -0.068 -0.192 -0.035 1.290 -0.457 0.000 3.361,0.3048 18.7909 0.00749 0.05481 -0.16477 0.78235 0.59814 -0.066 -0.193 -0.035 1.294 -0.446 0.000 0.724,0.3048 18.7909 0.00758 0.14120 -0.10108 0.28129 0.94378 -0.066 -0.193 -0.035 1.294 -0.446 0.000 3.361,0.3048 18.7909 0.00748 0.05625 -0.16429 0.78235 0.59814 -0.065 -0.193 -0.035 1.298 -0.434 0.000 0.724,0.3048 18.7909 0.00759 0.14208 -0.09984 0.28129 0.94378 -0.065 -0.194 -0.035 1.298 -0.434 0.000 3.361
+waitlog done:.without,.step.3.75 240
+bp pinTopple 1 ,0.3048 18.7909 0.00757 0.04611 -0.16741 0.78235 0.59814 -0.076 -0.189 -0.035 1.269 -0.513 0.000 0.724,0.3048 18.7909 0.00751 0.13572 -0.10833 0.28129 0.94378 -0.076 -0.189 -0.035 1.269 -0.513 0.000 3.361,0.3048 18.7909 0.00754 0.04903 -0.16658 0.78235 0.59814 -0.073 -0.191 -0.035 1.278 -0.491 0.000 0.724,0.3048 18.7909 0.00753 0.13759 -0.10594 0.28129 0.94378 -0.073 -0.191 -0.035 1.278 -0.491 0.000 3.361,0.3048 18.7909 0.00752 0.05193 -0.16570 0.78235 0.59814 -0.070 -0.192 -0.035 1.286 -0.468 0.000 0.724,0.3048 18.7909 0.00756 0.13941 -0.10352 0.28129 0.94378 -0.070 -0.192 -0.035 1.286 -0.468 0.000 3.361,0.3048 18.7909 0.00750 0.05337 -0.16524 0.78235 0.59814 -0.068 -0.192 -0.035 1.290 -0.457 0.000 0.724,0.3048 18.7909 0.00757 0.14031 -0.10230 0.28129 0.94378 -0.068 -0.192 -0.035 1.290 -0.457 0.000 3.361,0.3048 18.7909 0.00749 0.05481 -0.16477 0.78235 0.59814 -0.066 -0.193 -0.035 1.294 -0.446 0.000 0.724,0.3048 18.7909 0.00758 0.14120 -0.10108 0.28129 0.94378 -0.066 -0.193 -0.035 1.294 -0.446 0.000 3.361,0.3048 18.7909 0.00748 0.05625 -0.16429 0.78235 0.59814 -0.065 -0.193 -0.035 1.298 -0.434 0.000 0.724,0.3048 18.7909 0.00759 0.14208 -0.09984 0.28129 0.94378 -0.065 -0.194 -0.035 1.298 -0.434 0.000 3.361
+waitlog done:.with,.step.3.75 240
+bp log
+bp debug
+
+# a real throw: the pins asleep as the ball gets there, and the live tick at work (a ball comes to the hand only after the
+# game was in the background once: scenario.txt)
+background 45
+sleep 20
+waitui Practice\|BtnApply 150
+when Practice bp click Practice
+waitui Continue\|BtnApply 60
+unless BtnApply bp click Continue
+waitui BtnApply 120
+bp click Apply
+sleep 20
+bp click Close
+sleep 15
+expectbp mode=0.*loc=1 240 the game is back in Practice, at the rack, after the background
+tap 105 167 rack-ball
+sleep 20
+shot ball-in-hand 640
+expectbp keep.board.*|.ball.[0-9][0-9]*.(spots 60 a ball is in the hand for the throw (else the next checks mean nothing)
+swipe 120 430 120 150 350 throw
+sleep 3
+shot throw-3s 640
+sleep 12
+shot throw-15s 640
+expectbp soft.pin.hits:.ready.*throws.[1-9] 60 the live tick looked at the pins on a real throw
+bp debug
+tap 105 167 rack-ball-2
+sleep 20
+swipe 120 430 120 150 350 throw-2
+sleep 15
+bp debug
+bp log

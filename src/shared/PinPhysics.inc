@@ -154,6 +154,226 @@ static void PinPhysRack(int knocked, bool fullRack, unsigned leave) {
     BFLog("pin physics: %s", (const char *)msg);
 }
 
+// ---- soft hits on sleeping pins (Practice, part of Realistic pin physics; 2.0.4) ----
+// The game puts every pin to sleep when it racks them, and PhysX puts a touched pin straight back to sleep (its speed
+// thrown away) in any step where it moves slowly: a pin another one falls against softly hardly rocks, and stays up where
+// it should go over (seen on a device: the 4 pin against the 2). src/PinWake.h has the whole story and picks the pins to
+// keep awake; this reads the lane pins and the ball once the ball is near the pins, and gives the picked pins their own
+// velocity back (Unity's setter passes PhysX autowake = true: libunity 0x6ad6a0, UnityFramework 0xd649ec), which changes
+// nothing but the wake counter. Rigidbody.WakeUp isn't in the game any more.
+#include "PinWake.h"
+static Ref sPWBody[10], sPWTr[10];
+static const MethodInfo *sPWIsAsleep = nullptr, *sPWSleep = nullptr;
+static bool sPWTried = false, sPWOn = false;
+static double sPWLast = -1;
+static int sPWThrows = 0, sPWSets = 0, sPWFails = 0, sPWWoken = 0, sPWUp = 0, sPWUpAsleep = 0, sPWFrozen = 0;
+static int sPTFix = -1;                        // the topple test (below) running: 0 without, 1 with this; -1 not running
+
+// The methods this needs, looked up once. False: something's missing, so it stays off.
+static bool PWResolve() {
+    if (!sPWTried) {
+        sPWTried = true;
+        ExtraResolve();
+        sPWIsAsleep = XM(N.Rigidbody, "IsSleeping", 0);
+        sPWSleep = XM(N.Rigidbody, "Sleep", 0);
+    }
+    return sPWIsAsleep && N.RB_getVel && N.RB_setVel && N.RB_getAngVel && N.RB_isKinematic && N.Tr_getRot && X.tr_getPos;
+}
+
+// A Vector3 getter's answer.
+static bool PWVec3Of(const MethodInfo *m, void *obj, PWVec &out) {
+    bool ok = false;
+    Il2CppObject *b = m && obj ? Invoke(m, obj, nullptr, &ok) : nullptr;
+    if (!ok || !b) return false;
+    BFVec3 v = *(BFVec3 *)Unbox(b);
+    out = { v.x, v.y, v.z };
+    return true;
+}
+
+// The lane pins' bodies (the game makes new ones at every rack) and transforms. False: no pins.
+static bool PWFind() {
+    Il2CppArray *k = TurnKegels();
+    if (!k) return false;
+    for (int i = 0; i < 10; i++) {
+        if (sPWBody[i].get() && sPWTr[i].get()) continue;
+        void *go = (size_t)i < Len(k) ? Elem(k, i) : nullptr;
+        bool ok = false;
+        void *tr = Alive(go) ? (void *)Invoke(N.GO_getTransform, go, nullptr, &ok) : nullptr;
+        sPWBody[i].set(Alive(go) ? GetComp(go, N.tRigidbody) : nullptr);
+        sPWTr[i].set(ok && Alive(tr) ? tr : nullptr);
+    }
+    return true;
+}
+
+// Pin i as PinWake.h wants it: where it is, how it leans, asleep or how it moves. ok = false when it's off the deck.
+static PWPin PWRead(int i) {
+    PWPin p = {};
+    void *rb = sPWBody[i].get(), *tr = sPWTr[i].get();
+    bool ok = false;
+    if (!rb || !tr || !PWVec3Of(X.tr_getPos, tr, p.base)) return p;
+    if (p.base.z < -0.05f || p.base.y > 19.3f) return p;                // down in the pit, or put away under the floor
+    Il2CppObject *b = Invoke(N.Tr_getRot, tr, nullptr, &ok);
+    if (!ok || !b) return p;
+    Quat q = *(Quat *)Unbox(b);
+    p.up = { 2 * (q.x * q.z + q.w * q.y), 2 * (q.y * q.z - q.w * q.x), 1 - 2 * (q.x * q.x + q.y * q.y) };   // its local Z
+    p.asleep = InvokeBool(sPWIsAsleep, rb, nullptr, true);
+    if (!p.asleep && (!PWVec3Of(N.RB_getVel, rb, p.vel) || !PWVec3Of(N.RB_getAngVel, rb, p.spin))) return p;
+    p.ok = true;
+    return p;
+}
+
+// Every frame from the ball getting near the pins until the next rack: wakes the pins about to be touched, keeps rocking ones awake.
+static void PinWakeTick() {
+    bool want = sSettled && gBFStatus.offline && (sPTFix >= 0 ? sPTFix == 1 : gBF.pinPhys && sThrowSeen);
+    if (!want) { sPWOn = false; return; }
+    if (!PWResolve()) return;
+    PWBall ball = {};
+    if (sPTFix < 0) {
+        void *rb = BallBody();
+        bool ok = false;
+        void *tr = rb ? (void *)Invoke(N.Comp_getTransform, rb, nullptr, &ok) : nullptr;
+        ball.ok = ok && tr && PWVec3Of(X.tr_getPos, tr, ball.pos) && PWVec3Of(N.RB_getVel, rb, ball.vel);
+        if (!sPWOn && (!ball.ok || ball.pos.y + ball.vel.y * 0.3f < 17.5f)) return;   // more than 0.3 s before the pins: they sleep on
+    }
+    double now = PinNow();
+    bool first = !sPWOn;
+    if (first && !PWFind()) return;
+    sPWOn = true;
+    float look = PinWakeLook(first || now < sPWLast ? 0.0f : (float)(now - sPWLast));
+    sPWLast = now;
+    PWPin pin[10];
+    for (int i = 0; i < 10; i++) pin[i] = PWRead(i);
+    if (first) {
+        sPWThrows++;
+        for (int i = 0; i < 10; i++) if (pin[i].ok) { sPWUp++; if (pin[i].asleep) sPWUpAsleep++; }
+    }
+    unsigned keep = PinWakePick(pin, 10, ball, look);
+    for (int i = 0; i < 10; i++) {
+        if (!(keep >> i & 1)) continue;
+        void *rb = sPWBody[i].get();
+        if (!rb || InvokeBool(N.RB_isKinematic, rb, nullptr, true)) continue;
+        if (pin[i].asleep) { sPWWoken++; if (PWLean(pin[i]) > kPWLean) sPWFrozen++; }
+        BFVec3 v = { pin[i].vel.x, pin[i].vel.y, pin[i].vel.z };          // (zero for a sleeping one)
+        void *a[] = { &v };
+        bool ok = false;
+        Invoke(N.RB_setVel, rb, a, &ok);
+        if (ok) sPWSets++; else sPWFails++;
+    }
+}
+
+// Copy debug info's line: whether it ran, how many pins were asleep when the ball got there, how many it woke.
+static void PinWakeDebug(char *buf, size_t size) {
+    snprintf(buf, size, "soft pin hits: %s | throws %d, pins asleep as the ball got there %d of %d | woken %d (stopped leaning %d), kept awake %d times, fails %d",
+             !sPWTried ? "not used yet" : PWResolve() ? "ready" : "not possible here", sPWThrows, sPWUpAsleep, sPWUp, sPWWoken, sPWFrozen, sPWSets, sPWFails);
+}
+
+// ---- the topple test (the emulator trial's: tools/emu/pinwake.txt; nothing asks for it on a phone) ----
+// The real 4 pin toppled against the real 2 pin on the game's own lane, from the starting positions the lab made
+// (tools/dev/pinlab "topplecases"), with and without the above: does the 2 fall, and how far did it lean? Asked through
+// BFPinToppleTest("<0 without | 1 with> , <case> , <case>..."), a case being 14 numbers: the 4 pin's position, rotation
+// (x y z w), velocity, turning, and the 2 pin's turn. Each result is a log line "pin topple: ...".
+struct PTCase { float n[14]; };
+static std::mutex sPTMx;
+static Str sPTAsk;                               // (under sPTMx)
+static std::vector<PTCase> sPTCases;
+static int sPTAt = -1, sPTStep = 0, sPTWith = 0, sPTFell = 0;
+static double sPTSince = 0;
+static float sPTLean = 0;
+static bool sPTAsleep = false, sPTWasUp[10];         // the pins that were up before the test
+static float RateManagedStep();                  // (below)
+
+static bool PTRack(bool all) {                   // the lane with only the 2 and 4 pins, or the pins it had again
+    void *rpt = sRPT.get();
+    Il2CppArray *up = rpt && N.rpt_kegsUp >= 0 ? At<Il2CppArray *>(rpt, N.rpt_kegsUp) : nullptr;
+    if (!up || Len(up) < 10 || !N.RPT_UpdatePinPositions) return false;
+    if (!all && sPTAt == 0) for (int i = 0; i < 10; i++) sPTWasUp[i] = ((bool *)Data(up))[i];
+    for (int i = 0; i < 10; i++) ((bool *)Data(up))[i] = all ? sPTWasUp[i] : i == 1 || i == 3;
+    bool ok = false;
+    Invoke(N.RPT_UpdatePinPositions, rpt, nullptr, &ok);
+    return ok;
+}
+
+// Kegel i's transform put somewhere (pos may be null) and turned.
+static void PTSetPose(int i, const BFVec3 *pos, const Quat &q) {
+    void *tr = sPWTr[i].get();
+    static const MethodInfo *setPos = XM(X.Transform, "set_position", 1, "UnityEngine.Vector3");
+    void *a[] = { (void *)pos }, *b[] = { (void *)&q };
+    if (tr && pos && setPos) Invoke(setPos, tr, a);
+    if (tr && N.Tr_setRot) Invoke(N.Tr_setRot, tr, b);
+}
+
+// One step of the test a frame: the case's rack, the 2 pin to sleep as the game leaves it, the 4 pin on its way, the result.
+static void PinToppleTick() {
+    if (sPTAt < 0) {
+        Str ask;
+        { std::lock_guard<std::mutex> g(sPTMx); if (sPTAsk.empty()) return; ask.swap(sPTAsk); }
+        if (!sSettled || !gBFStatus.offline || (sLoc != LOC_BALL_RETURNER && sLoc != LOC_START_POS) || !PWResolve() || !sPWSleep) {
+            BFLog("pin topple: %s", "not in Practice with the pins up"); return;
+        }
+        sPTCases.clear();
+        sPTWith = atoi(ask.c_str());
+        for (size_t c = ask.find(','); c != Str::npos; c = ask.find(',', c + 1)) {
+            PTCase k; const char *p = ask.c_str() + c + 1; int got = 0;
+            for (; got < 14; got++) { char *e; k.n[got] = strtof(p, &e); if (e == p) break; p = e; }
+            if (got == 14) sPTCases.push_back(k);
+        }
+        if (sPTCases.empty()) { BFLog("pin topple: %s", "no cases"); return; }
+        sPTAt = 0; sPTStep = 0; sPTFell = 0;
+    }
+    double now = PinNow();
+    char msg[200];
+    if (sPTAt >= (int)sPTCases.size() || !gBFStatus.offline || sLoc == LOC_THROWING) {        // done (or you threw): the rack back
+        snprintf(msg, sizeof(msg), "done: %s, step %.2f ms, friction %.2f: %d of %d fell", sPTWith ? "with" : "without", RateManagedStep() * 1000.0f,
+                 sPPApplied ? PinFriction() : sPPCount ? sPPDf0[0] : 0.5f, sPTFell, sPTAt);
+        BFLog("pin topple: %s", (const char *)msg);
+        PTRack(true);
+        sPTAt = -1; sPTFix = -1;
+        return;
+    }
+    const PTCase &c = sPTCases[sPTAt];
+    if (sPTStep == 0) {                          // the two pins racked by the game itself, the 2 pin turned as asked
+        sPTFix = 0;
+        for (int i = 0; i < 10; i++) { sPWBody[i].set(nullptr); sPWTr[i].set(nullptr); }
+        if (!PTRack(false) || !PWFind()) { BFLog("pin topple: %s", "couldn't rack"); sPTAt = (int)sPTCases.size(); return; }
+        Quat q = { 0, 0, sinf(c.n[13] * 0.5f), cosf(c.n[13] * 0.5f) };
+        PTSetPose(1, nullptr, q);
+        sPTStep = 1; sPTSince = now;
+    } else if (sPTStep == 1 && now - sPTSince > 0.15) {                                    // as the game leaves it: asleep
+        void *rb = sPWBody[1].get();
+        if (rb) Invoke(sPWSleep, rb, nullptr);
+        sPTStep = 2; sPTSince = now;
+    } else if (sPTStep == 2 && now - sPTSince > 0.15) {                                    // the 4 pin on its way over
+        PWPin two = PWRead(1);
+        sPTAsleep = two.asleep;
+        BFVec3 pos = { c.n[0], c.n[1], c.n[2] }, v = { c.n[7], c.n[8], c.n[9] }, w = { c.n[10], c.n[11], c.n[12] };
+        Quat q = { c.n[3], c.n[4], c.n[5], c.n[6] };
+        PTSetPose(3, &pos, q);
+        void *rb = sPWBody[3].get(), *a[] = { &v }, *b[] = { &w };
+        if (rb) { Invoke(N.RB_setVel, rb, a); Invoke(N.RB_setAngVel, rb, b); }
+        sPTLean = 0; sPTFix = sPTWith;
+        sPTStep = 3; sPTSince = now;
+    } else if (sPTStep == 3) {
+        PWPin two = PWRead(1), four = PWRead(3);
+        float lean = two.ok ? PWLean(two) : 90.0f;
+        if (lean > sPTLean) sPTLean = lean;
+        bool still = now - sPTSince > 1.5 && (four.asleep || PWSpeed(four) < 0.05f || !four.ok) && (lean > 60 || two.asleep || PWSpeed(two) < 0.12f);
+        if (!still && now - sPTSince < 8.0) return;
+        bool fell = lean > 45.0f;
+        if (fell) sPTFell++;
+        snprintf(msg, sizeof(msg), "case %d %s: %s, leaned %.2f, ends %.2f, asleep before %d, %.1f s", sPTAt, sPTWith ? "with" : "without",
+                 fell ? "FELL" : "stood", sPTLean, lean, sPTAsleep ? 1 : 0, now - sPTSince);
+        BFLog("pin topple: %s", (const char *)msg);
+        sPTAt++; sPTStep = 0; sPTFix = -1;
+    }
+}
+
+// The emulator trial asks for a topple test (any thread; PinToppleTick runs it).
+Str BFPinToppleTest(const Str &ask) {
+    std::lock_guard<std::mutex> g(sPTMx);
+    sPTAsk = ask;
+    return "asked";
+}
+
 // ---- double physics rate (Practice, experimental) ----
 // What the engine has (Unity 6000.0.67f1, read from libunity.so and UnityFramework; the same on both): the setter of
 // Time.fixedDeltaTime is stripped (managed and native), but the native getter survives. It calls the TimeManager getter
