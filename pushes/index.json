@@ -1,5 +1,35 @@
 [
 {
+"id": "202612230312-dac6855",
+"branch": "test",
+"date": "2026-12-23T03:12:44Z",
+"before": "0bd67883274cc6010763fd2d718cbb264f9b0899",
+"after": "dac6855ee2866b8167d9db939e42811fca808c40",
+"commits": [
+{
+"sha": "dac6855ee2866b8167d9db939e42811fca808c40",
+"subject": "2.0.4: soft pin hits stop at the game's count (a pin woken after it could fall: the emulator trial), first-ball counts from the game's own standing list, friction 0.35 at the game's step (44.2 % with awake pins), rack names cut by character (half a letter emptied the iPhone's Racks list), 24 topple cases and five throws in the trial"
+}
+],
+"badges": {
+"arsenal-order": 2,
+"wear-speed": 2,
+"re-oil-the-lane": 2,
+"ball-type": 2,
+"9-pin-no-tap": 3,
+"realistic-pin-physics": 9,
+"double-physics-rate-experimental": 5,
+"copy-debug-info": 3
+},
+"summary": {
+"files": 22,
+"added": 193,
+"removed": 75,
+"features": 8,
+"other": 28
+}
+},
+{
 "id": "202612230241-0bd6788",
 "branch": "test",
 "date": "2026-12-23T02:41:56Z",
