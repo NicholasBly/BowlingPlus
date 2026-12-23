@@ -96,7 +96,7 @@ static void PinsetterShows(const std::vector<int> &pins) {
     for (int p : pins) if (AngDiff(SetterFacing(p - 1), gLiftedFacing[p - 1]) > 0.01f) gChangedWhileShown = true;
     for (int p : pins) { gSetter[p - 1].active = gMirror[p - 1].active = false; }
 }
-static void Throw(std::vector<int> knock, bool frameEnds) {
+static void Throw(std::vector<int> knock, bool frameEnds, std::vector<int> fallLate = {}) {   // fallLate: counted as standing, then fell over before the rack
     Ticks(2.0);
     for (int i = 0; i < kPins; i++) {
         if (!gKegsUp[i]) continue;
@@ -107,6 +107,7 @@ static void Throw(std::vector<int> knock, bool frameEnds) {
         if (k) gKegsUp[i] = false;
     }
     Ticks(2.0);                                           // pins settle, the pinsetter comes down
+    for (int p : fallLate) gKegel[p - 1].rot = Rot(Rnd(0, 360), Rnd(60, 90));
     std::vector<int> shown;
     for (int i = 0; i < kPins; i++) if (frameEnds || gKegsUp[i]) shown.push_back(i + 1);
     if (frameEnds) for (int i = 0; i < kPins; i++) gKegsUp[i] = true;

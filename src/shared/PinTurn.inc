@@ -125,7 +125,26 @@ static int32_t TurnPredict(int i) {
 static int sRackKnocked = 0;
 static bool sRackFull = true;
 static unsigned sRackLeave = 0;
+static unsigned sRackWas = 0, sRackUp = 0;    // the pins up at the last rack, and at this one
+static bool sRackKnown = true;                 // ...and the game said so for every pin
+static int sTurnFellLate = 0;                  // pins the game counted as standing that lay on the deck by the next rack
 static void PinPhysRack(int knocked, bool fullRack, unsigned leave);
+
+// A rack for your second ball (some pins that were up aren't any more) IS the game's count of the first: the pins it left
+// up are the ones still standing, however they lie by now. knocked / leave come in as worked out from how the pins lean
+// (all a full rack can say: the pins are new). Returns how many pins it counted as standing that had fallen since.
+static int RackCount(unsigned was, unsigned up, int *knocked, unsigned *leave) {
+    if (!(was & ~up)) return 0;                        // every pin up again: a new frame (or nothing fell)
+    int late = 0, down = 0;
+    for (int i = 0; i < 10; i++) {
+        if (!(was >> i & 1)) continue;
+        if (!(up >> i & 1)) down++;
+        else if (!(*leave >> i & 1)) late++;
+    }
+    *knocked = down;
+    *leave = was & up;
+    return late;
+}
 
 // Kegel i's turn for this rack. r is the game's own random draw.
 static int32_t TurnPick(int32_t r) {
@@ -138,11 +157,14 @@ static int32_t TurnPick(int32_t r) {
     sTurnLast = now;
     int i = sTurnNext % sTurnCount;                    // (two racks in a row wrap around)
     sTurnNext = i + 1;
-    if (i == 0) { sTurnRacks++; sRackKnocked = 0; sRackFull = true; sRackLeave = 0; }
+    if (i == 0) { sTurnRacks++; sRackKnocked = 0; sRackFull = true; sRackLeave = 0; sRackWas = sRackUp = 0; sRackKnown = true; }
     int up = TurnPinUp(i);
     if (up < 0) sTurnUpUnknown++;
     bool keep = false, wasUp = sTurnHave[i] && sTurnWasUp[i];
     if (!wasUp) sRackFull = false;
+    if (wasUp) sRackWas |= 1u << i;
+    if (up == 1) sRackUp |= 1u << i;
+    if (up < 0) sRackKnown = false;
     if (sTurnKeep && sTurnHave[i]) {
         if (up == 0) {                                 // off the lane: its turn doesn't show, keep it as it is
             keep = true;
@@ -172,7 +194,10 @@ static int32_t TurnPick(int32_t r) {
     }
     if (up >= 0) sTurnWasUp[i] = up == 1;
     sTurnUpKnown[i] = up >= 0;
-    if (i == sTurnCount - 1 && sTurnKeep) PinPhysRack(sRackKnocked, sRackFull, sRackLeave);
+    if (i == sTurnCount - 1 && sTurnKeep) {
+        if (sRackKnown) sTurnFellLate += RackCount(sRackWas, sRackUp, &sRackKnocked, &sRackLeave);
+        PinPhysRack(sRackKnocked, sRackFull, sRackLeave);
+    }
     return r;
 }
 
@@ -442,9 +467,9 @@ static void PinTurnTick() {
 }
 
 static void TurnDebug(char *buf, size_t size) {
-    snprintf(buf, size, "pin turns: hook=%s sites=%d keep=%d kegels=%d | racks=%d kept=%d new=%d knocked=%d offLane=%d | other=%d upUnknown=%d leanFails=%d maxStandLean=%.1f | pinsetter: found=%d mirrors=%d sets=%d busy=%d fails=%d | sweeper banner: found=%d moved=%d fails=%d",
+    snprintf(buf, size, "pin turns: hook=%s sites=%d keep=%d kegels=%d | racks=%d kept=%d new=%d knocked=%d offLane=%d | other=%d upUnknown=%d leanFails=%d maxStandLean=%.1f fell after the count=%d | pinsetter: found=%d mirrors=%d sets=%d busy=%d fails=%d | sweeper banner: found=%d moved=%d fails=%d",
              sTurnWhy, sTurnSites, sTurnKeep ? 1 : 0, sTurnCount, sTurnRacks, sTurnKept, sTurnNew, sTurnKnocked, sTurnOffLane,
-             sTurnOther, sTurnUpUnknown, sTurnTiltFails, sTurnMaxStandTilt, sSetterPinsOff >= 0x10 ? 1 : 0,
+             sTurnOther, sTurnUpUnknown, sTurnTiltFails, sTurnMaxStandTilt, sTurnFellLate, sSetterPinsOff >= 0x10 ? 1 : 0,
              sSetterMirrorOff >= 0x10 && sSetterMgr.get() ? 1 : 0, sSetterSets, sSetterBusy, sSetterFails,
              sBannerPanel.get() ? 1 : 0, sBannerSets, sBannerFails);
 }

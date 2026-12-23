@@ -75,6 +75,13 @@ int main() {
     p[1].ok = false;                                                    // in the pit, or couldn't be read
     Check(PinWakePick(p, 10, kNoBall, look) == 0, "a pin that's off the deck neither wakes others nor is woken");
 
+    Rack(p);
+    Tip(p[1], 8.0f, 1, 0, 1.0f);
+    p[1].base.z = 0.3f;                                                 // held up by the pinsetter, or flying
+    Check(PinWakePick(p, 10, kNoBall, look) == 0, "a pin in the air isn't kept awake (the pinsetter's, or on its way)");
+    Tip(p[1], 85.0f, 0.5f, 0.866f, 6.0f);                               // flying at the 4 pin, 30 cm up
+    Check(PinWakePick(p, 10, kNoBall, look) >> 3 & 1, "...but one flying at a standing pin wakes it");
+
     // slow phones: at 15 frames a second it looks further ahead
     Check(PinWakeLook(1.0f / 60.0f) == kPWLookMin && PinWakeLook(1.0f / 15.0f) > 0.13f && PinWakeLook(3.0f) == kPWLookMax && PinWakeLook(-1.0f) == kPWLookMin && PinWakeLook(0.0f / 0.0f) == kPWLookMin,
           "how far ahead it looks follows the frame time, between 40 and 150 ms (nonsense: 40)");

@@ -152,8 +152,8 @@ the game, what it undoes.
   pinsetter's copies follow (`PinsetterTurnTick`). `PinPhysTick` sets the lane pins' collider friction and the
   ball's continuous collision (`BFPinPhysStatus` counts strikes on and off). `PinWakeTick` (2.0.4, part of realistic
   pin physics) keeps pins awake for soft hits: the game racks every pin asleep, and PhysX puts a touched pin back to
-  sleep, its speed thrown away, in any step where it moves slowly. From the ball getting near the pins until the next
-  rack, `src/PinWake.h` (plain C++, also run by `tools/dev/pinlab` and `tools/tests/pinwake`) picks the pins about to be
+  sleep, its speed thrown away, in any step where it moves slowly. From the ball getting near the pins until the game
+  counts them (`LOC_ON_PINDECK`), `src/PinWake.h` (plain C++, also run by `tools/dev/pinlab` and `tools/tests/pinwake`) picks the pins about to be
   touched or rocking, and they get their own velocity back, which restarts PhysX's wake counter; the others sleep on (an
   awake pin shivers at the game's 7.5 ms step). `PinToppleTick` / `BFPinToppleTest` is the emulator trial's test of it on
   the real pins (`tools/emu/pinwake.txt`). `RateTick` halves the physics step
@@ -531,7 +531,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `bgImage` | `bgImage` | the alley background uses the player's own picture (looks only) |
 | `bgTitle` | `bgTitle` | ...and the room's name stays on it |
 | `pinPhys` | `pinPhys` | realistic pin physics (Practice): pin collider friction, ball continuous collision |
-| `pinFric` | `pinFric` | ...the pins' friction (0 = recommended: 0.40, or 0.25 with pinRate2x; see Game PinFriction) |
+| `pinFric` | `pinFric` | ...the pins' friction (0 = recommended: 0.35, or 0.25 with pinRate2x; see Game PinFriction) |
 | `pinRate2x` | `pinRate2x` | ...and physics twice as often (experimental: writes the engine's fixed step) |
 | `oilShowOrig` | `oilShowOrig` | the game's SHOW_OIL_PATTERN while invisible oil keeps it at 0 in memory (0: not changed) |
 | `noTap9` | `noTap9` | game mode: 9-pin no-tap (9 or more on a full rack is a strike; Practice) |
@@ -1025,7 +1025,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool PWVec3Of(const MethodInfo *m, void *obj, PWVec &out)` | A Vector3 getter's answer. |
 | `static bool PWFind()` | The lane pins' bodies (the game makes new ones at every rack) and transforms. |
 | `static PWPin PWRead(int i)` | Pin i as PinWake.h wants it: where it is, how it leans, asleep or how it moves. ok = false when it's off the deck. |
-| `static void PinWakeTick()` | Every frame from the ball getting near the pins until the next rack: wakes the pins about to be touched, keeps rocking ones awake. |
+| `static void PinWakeTick()` | Every frame from the ball getting near the pins until the game counts them (endThrought |
 | `static void PinWakeDebug(char *buf, size_t size)` | Copy debug info's line: whether it ran, how many pins were asleep when the ball got there, how many it woke. |
 | **the topple test (the emulator trial's: tools/emu/pinwake.txt; nothing asks for it on a pho** | |
 | `static bool PTRack(bool all)` | the lane with only the 2 and 4 pins, or the pins it had again |
@@ -1060,7 +1060,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool Inside(const float r[4], float u, float v)` | with a little extra room for a fingertip |
 | `bool BFPinTapAt(float u, float v)` | u, v: the tap as 0..1 of the screen, v up. |
 
-#### `src/shared/PinTurn.inc` (19)
+#### `src/shared/PinTurn.inc` (20)
 
 | Function | What it does |
 |---|---|
@@ -1072,6 +1072,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static int32_t TurnRandom16()` | xorshift32, seeded from the clock |
 | `static int32_t TurnPending(int i)` | - |
 | `static int32_t TurnPredict(int i)` | The turn kegel i will get at the next rack if it's up then: the same rule as TurnPick, decided now. |
+| `static int RackCount(unsigned was, unsigned up, int *knocked, unsigned *leave)` | A rack for your second ball (some pins that were up aren't any more) IS the game's count of the first: the pins it left up are the ones s... |
 | `static int32_t TurnPick(int32_t r)` | Kegel i's turn for this rack. r is the game's own random draw. |
 | **the pinsetter's pins show the same turns (Practice)** | |
 | `static Quat QMul(Quat a, Quat b)` | - |
@@ -1404,7 +1405,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 
 | Function | What it does |
 |---|---|
-| `inline NSString *NS(const Str &s)` | Objective-C <-> the C++ types the shared game code uses (Bridge.mm) |
+| `inline NSString *NS(const Str &s)` | Objective-C <-> the C++ types the shared game code uses (Bridge.mm) (a text with a byte that isn't UTF-8 is nil to iOS: then without that... |
 | `inline Str StrOf(NSString *s)` | - |
 | `inline void BFLogEvent(const Str &source, const Str &msg)` | - |
 
@@ -2735,7 +2736,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void applyState(String s)` | - |
 | `static void syncAll()` | - |
 | `static void syncSwitches(View v)` | - |
-| `static double recommendedPinFric() { return Config.b("pinRate2x", false) ? 0.25 : 0.40; }   // Game.cpp Pin...` | - |
+| `static double recommendedPinFric() { return Config.b("pinRate2x", false) ? 0.25 : 0.35; }   // Game.cpp Pin...` | - |
 | `static void updatePinFricLabel()` | - |
 | `static void syncPinFric()` | - |
 | `static void updateLoftLabel()` | - |

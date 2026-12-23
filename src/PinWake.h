@@ -6,14 +6,14 @@
 // 0.14 m/s) it's put straight back to sleep and its speed is thrown away: a pin that's touched softly doesn't rock or fall
 // over like it should, and one that's rocking can stop dead, leaning. A body given a velocity gets the full 0.4 s wake counter.
 // So: a sleeping pin with something moving about to reach it is woken just before, and a pin that's rocking stays awake.
-// Not simply "keep them all awake": at the game's 7.5 ms step gravity adds 0.074 m/s a step, more than its bounce threshold
-// (0.03), so a pin that's awake never quite stands still (it rocks about 1.2 degrees for ever). Pins nothing comes near sleep on.
+// Not simply "keep them all awake": at the game's 7.5 ms step a pin that's awake never quite stands still (it shivers by
+// about 1.2 degrees for ever; 0.3 at the double rate, none at 0.5 ms). Pins nothing comes near sleep on.
 #pragma once
 #include <cmath>
 
 struct PWVec { float x, y, z; };
 struct PWPin {
-    bool ok, asleep;     // ok: read this frame and on the deck
+    bool ok, asleep;     // ok: read this frame and not in the pit
     PWVec base, up;      // the middle of its bottom, and its axis (unit)
     PWVec vel, spin;     // its centre of mass's speed (m/s) and its turning (rad/s)
 };
@@ -25,6 +25,7 @@ static const float kPWNear = 0.015f;      // and this close anyway (m)
 static const float kPWMoving = 0.12f;     // a pin's fastest point moves at least this fast: it can push another (m/s)
 static const float kPWLean = 2.0f;        // a pin leaning more than this isn't left to fall asleep (degrees; the rest wobble is 1.3)
 static const float kPWDown = 60.0f;       // ...until it's this far over: it's fallen
+static const float kPWDeck = 0.05f;       // only a pin on the deck (m): one in the air is on its way, or held by the game
 
 // How far ahead to look, from the time between looks: two frames and a bit, so nothing gets there between two of them.
 static inline float PinWakeLook(float frame) {
@@ -71,7 +72,7 @@ static unsigned PinWakePick(const PWPin *pin, int n, const PWBall &ball, float l
     for (int j = 0; j < n; j++) speed[j] = pin[j].ok && !pin[j].asleep ? PWSpeed(pin[j]) : 0;
     float ballSpeed = ball.ok ? PWLen(ball.vel) : 0;
     for (int i = 0; i < n; i++) {
-        if (!pin[i].ok) continue;
+        if (!pin[i].ok || fabsf(pin[i].base.z) > kPWDeck) continue;
         float lean = PWLean(pin[i]);
         if (lean > kPWDown) continue;                                   // it's down: its own business
         bool want = lean > kPWLean;                                     // rocking: never left asleep leaning

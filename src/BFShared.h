@@ -36,7 +36,7 @@ typedef struct {
     bool     bgImage;      // the alley background uses the player's own picture (looks only)
     bool     bgTitle;      // ...and the room's name stays on it
     bool     pinPhys;      // realistic pin physics (Practice): pin collider friction, ball continuous collision
-    float    pinFric;      // ...the pins' friction (0 = recommended: 0.40, or 0.25 with pinRate2x; see Game PinFriction)
+    float    pinFric;      // ...the pins' friction (0 = recommended: 0.35, or 0.25 with pinRate2x; see Game PinFriction)
     bool     pinRate2x;    // ...and physics twice as often (experimental: writes the engine's fixed step)
     int      oilShowOrig;  // the game's SHOW_OIL_PATTERN while invisible oil keeps it at 0 in memory (0: not changed)
     bool     noTap9;       // game mode: 9-pin no-tap (9 or more on a full rack is a strike; Practice)
@@ -216,7 +216,8 @@ void BFMenuButtonRefresh(void);   // call after gBF.menuButton changes, and when
 template <typename... A> inline void BFLog(const char *fmt, const A &...a) { Str s = Fmt(fmt, a...); BFLog(@"%s", s.c_str()); }
 
 // Objective-C <-> the C++ types the shared game code uses (Bridge.mm)
-inline NSString *NS(const Str &s) { return [NSString stringWithUTF8String:s.c_str()] ?: @""; }
+// (a text with a byte that isn't UTF-8 is nil to iOS: then without that byte, not an empty text)
+inline NSString *NS(const Str &s) { return [NSString stringWithUTF8String:s.c_str()] ?: [NSString stringWithUTF8String:StrCut(s, s.size()).c_str()] ?: @""; }
 inline Str StrOf(NSString *s) { return s.UTF8String ?: ""; }
 id NSOfJson(const Json &j);        // objects -> NSDictionary, arrays -> NSArray, float grids -> NSData, null -> nil
 Json JsonOfNS(id obj);             // and back (NSNumber booleans stay booleans)

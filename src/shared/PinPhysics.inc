@@ -8,15 +8,16 @@
 // InventaryData.ResetRigidBody rebuilds every pin's Rigidbody at each rack (DestroyImmediate + AddComponent, then
 // maxDepenetrationVelocity and maxAngularVelocity 100000); the colliders and their materials stay.
 // A PhysX 4.1 model of exactly that setup (tools/dev/pinlab), run through the US Bowling Congress's Bowlscore test
-// (23 offsets x 11 entry angles, 1,012 shots), strikes 46.5% (+-3.1) of the time; real pins strike 41.9-44.3%. With
-// the pins' material friction at 0.40 it strikes 44.0%, and with 0.25 plus the double physics rate also 44.0%; 0.25
-// at the game's own rate gives 38.4% (fewer strikes than real pins). Entry angle makes little difference either way.
+// (23 offsets x 11 entry angles), strikes 50.4% (+-2.2) of the time with the pins asleep as the game racks them; real pins
+// strike 41.9-44.3%. With PinWake.h (below) and the pins' material friction at 0.35 it strikes 44.2% (+-1.4), and with 0.25
+// plus the double physics rate 44.8% (+-1.4). (1.7.5-2.0.3 used 0.40 at the game's rate: 44.0% then, but the model's pins
+// were awake; with PinWake.h 0.40 gives 46.9%.) Entry angle makes little difference either way.
 // (1.7.0-1.7.4 used 0.25 at any rate: that model combined the materials by Minimum, which was wrong, and put the game
 // at 25%. Rerun with Multiply in 1.7.5; VERIFIED_NOTES 5f.)
 // So, while it's on: every lane pin collider's material (Collider.material, a per-collider copy) gets the chosen
 // friction (static and dynamic), and the ball uses continuous collision. Off, outside Practice or on a new scene, the
 // materials get their own values back. It also counts first balls (from a full rack) with it on and off, and logs each.
-static float PinFricRecommended() { return gBF.pinRate2x ? 0.25f : 0.40f; }
+static float PinFricRecommended() { return gBF.pinRate2x ? 0.25f : 0.35f; }
 static const int kPPMax = 96;
 static Ref sPPMat[kPPMax];                    // the pin colliders' materials (per-collider copies)
 static float sPPSf0[kPPMax], sPPDf0[kPPMax];   // their own frictions
@@ -222,9 +223,11 @@ static PWPin PWRead(int i) {
     return p;
 }
 
-// Every frame from the ball getting near the pins until the next rack: wakes the pins about to be touched, keeps rocking ones awake.
+// Every frame from the ball getting near the pins until the game counts them (endThrought: LOC_ON_PINDECK; after that the
+// pinsetter has them, and a pin woken then can fall over after it was counted as standing: the emulator trial, 2.0.4):
+// wakes the pins about to be touched, keeps rocking ones awake.
 static void PinWakeTick() {
-    bool want = sSettled && gBFStatus.offline && (sPTFix >= 0 ? sPTFix == 1 : gBF.pinPhys && sThrowSeen);
+    bool want = sSettled && gBFStatus.offline && (sPTFix >= 0 ? sPTFix == 1 : gBF.pinPhys && sThrowSeen && sLoc == LOC_THROWING);
     if (!want) { sPWOn = false; return; }
     if (!PWResolve()) return;
     PWBall ball = {};
@@ -279,6 +282,7 @@ static std::vector<PTCase> sPTCases;
 static int sPTAt = -1, sPTStep = 0, sPTWith = 0, sPTFell = 0;
 static double sPTSince = 0;
 static float sPTLean = 0;
+static Str sPTPath;                              // the first case, frame by frame: to compare with the lab
 static bool sPTAsleep = false, sPTWasUp[10];         // the pins that were up before the test
 static float RateManagedStep();                  // (below)
 
@@ -356,6 +360,8 @@ static void PinToppleTick() {
         PWPin two = PWRead(1), four = PWRead(3);
         float lean = two.ok ? PWLean(two) : 90.0f;
         if (lean > sPTLean) sPTLean = lean;
+        if (sPTAt == 0 && now - sPTSince < 0.6)      // time ms, the 4 pin's lean and turning, its bottom (mm from where it stood), the 2 pin's lean
+            sPTPath += Fmt(" %.0f:%.1f:%.2f:%.0f:%.0f:%.2f", (now - sPTSince) * 1000, PWLean(four), PWLen(four.spin), (four.base.x - 0.3048f) * 1000, (four.base.y - 18.7909f) * 1000, lean);
         bool still = now - sPTSince > 1.5 && (four.asleep || PWSpeed(four) < 0.05f || !four.ok) && (lean > 60 || two.asleep || PWSpeed(two) < 0.12f);
         if (!still && now - sPTSince < 8.0) return;
         bool fell = lean > 45.0f;
@@ -363,6 +369,8 @@ static void PinToppleTick() {
         snprintf(msg, sizeof(msg), "case %d %s: %s, leaned %.2f, ends %.2f, asleep before %d, %.1f s", sPTAt, sPTWith ? "with" : "without",
                  fell ? "FELL" : "stood", sPTLean, lean, sPTAsleep ? 1 : 0, now - sPTSince);
         BFLog("pin topple: %s", (const char *)msg);
+        if (sPTAt == 0) BFLog("pin topple: path%s", sPTPath.c_str());
+        sPTPath.clear();
         sPTAt++; sPTStep = 0; sPTFix = -1;
     }
 }

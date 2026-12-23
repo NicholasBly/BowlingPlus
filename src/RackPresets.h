@@ -45,8 +45,7 @@ inline BPRacks BPRacksFrom(const Json &j) {
     for (const Json &o : j["racks"].items()) {
         if ((int)r.racks.size() >= BP_RACK_MAX) break;
         BPRack k;
-        k.name = o["name"].str();
-        if ((int)k.name.size() > BP_RACK_NAME) k.name = k.name.substr(0, BP_RACK_NAME);
+        k.name = StrCut(o["name"].str(), BP_RACK_NAME);   // (also mends a name 2.0.1-2.0.3 cut inside a character)
         for (const Json &b : o["balls"].items()) {
             if ((int)k.balls.size() >= BP_RACK_BALLS) break;
             k.balls.push_back({ b["kind"].str() == "custom" ? BP_RACK_CUSTOM : BP_RACK_GAME, b["id"].i() });
@@ -108,7 +107,7 @@ inline bool BPRackChanged(const std::vector<BPRackOwned> &now, const std::vector
 // The rack as it is now as a preset: its game balls, then the custom balls in it.
 inline BPRack BPRackFromCurrent(const Str &name, const std::vector<BPRackOwned> &owned, const std::vector<int> &liveCustom) {
     BPRack k;
-    k.name = (int)name.size() > BP_RACK_NAME ? name.substr(0, BP_RACK_NAME) : name;
+    k.name = StrCut(name, BP_RACK_NAME);
     for (const BPRackOwned &o : owned) if (o.equip && (int)k.balls.size() < BP_RACK_BALLS) k.balls.push_back({ BP_RACK_GAME, o.id });
     for (int id : liveCustom) if ((int)k.balls.size() < BP_RACK_BALLS) k.balls.push_back({ BP_RACK_CUSTOM, id });
     return k;

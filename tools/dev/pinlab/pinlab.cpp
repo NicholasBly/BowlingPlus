@@ -249,7 +249,7 @@ static void Settle(World &w) { if (w.cfg.keepAwake) for (int s = 0; s < (int)(1.
 
 // ---------------- configurations ----------------
 // "<name>+sleep": the pins asleep until hit, as the game has them; "+wake": the same, with BowlingPlus 2.0.4's src/PinWake.h
-// (60 frames a second; "+wake30": 30); "+awake": every pin always awake. Without any of these, the pins are awake at first but nothing keeps them so (how every run before 2.0.4 was made).
+// (60 frames a second; "+wake30": 30, "+wake15"...); "+awake": every pin always awake. Without any of these, the pins are awake at first but nothing keeps them so (how every run before 2.0.4 was made).
 static Cfg Named(const std::string &n) {
     Cfg c;
     size_t plus = n.find('+');
@@ -261,7 +261,7 @@ static Cfg Named(const std::string &n) {
         c.pinsAsleep = true;
         if (mode == "awake") c.keepAwake = true;
         else if (mode == "wake") c.smartWake = true;
-        else if (mode == "wake30") { c.smartWake = true; c.frame = 1.0f / 30.0f; }       // a phone struggling at 30 frames a second
+        else if (mode.rfind("wake", 0) == 0 && atoi(mode.c_str() + 4) >= 5) { c.smartWake = true; c.frame = 1.0f / atoi(mode.c_str() + 4); }   // e.g. +wake30: 30 frames a second
         else if (mode != "sleep") { fprintf(stderr, "unknown pin mode %s\n", n.c_str()); exit(1); }
         return c;
     }

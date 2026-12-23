@@ -881,16 +881,16 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
     [fric addTarget:self action:@selector(speedDone:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
     self.pinFricSlider = fric;
     UIView *fricCell = [self sliderCell:@"Pin friction" value:self.pinFricLabel reset:@selector(pinFricReset) slider:fric
-                                   help:@"How much the pins grip each other, the ball and the deck (the game multiplies it by what they touch). The game's own pins use 0.50 (sliding) / 0.30 (starting). In the model, lower friction knocks down fewer pins. Recommended (\u2605): 0.40, or 0.25 with Double physics rate. Tap Reset for it."];
+                                   help:@"How much the pins grip each other, the ball and the deck (the game multiplies it by what they touch). The game's own pins use 0.50 (sliding) / 0.30 (starting). In the model, lower friction knocks down fewer pins. Recommended (\u2605): 0.35, or 0.25 with Double physics rate. Tap Reset for it."];
     self.pinPhysStats = [self label:@"" size:12 weight:UIFontWeightSemibold color:Accent()];
     self.pinPhysStats.numberOfLines = 0;
     UIStackView *ppStack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        [self row:@"Realistic pin physics" help:@"Sets the pins' friction (below) and gives the ball continuous collision. Tested in a copy of the game's own physics (PhysX 4.1 with the game's pins, lane and materials) on the bowling congress's Bowlscore test, where real pins strike 42-44% of the time: the game as it comes strikes about 47%, and with the recommended friction about 44%. Turning it on uses the recommended value. Practice only." control:self.pinPhysSwitch],
+        [self row:@"Realistic pin physics" help:@"Makes a pin react when another one touches it softly (the game keeps standing pins asleep, and a soft hit was thrown away), sets the pins' friction (below), and gives the ball continuous collision. Tested in a copy of the game's own physics (PhysX 4.1 with the game's pins, lane and materials) on the bowling congress's Bowlscore test, where real pins strike 42-44% of the time: the game as it comes strikes about 50%, and this about 44%. Turning it on uses the recommended value. Practice only." control:self.pinPhysSwitch],
         self.pinPhysStats]];
     ppStack.axis = UILayoutConstraintAxisVertical;
     ppStack.spacing = 6;
     self.pinRateSwitch = [self switchOn:gBF.pinRate2x action:@selector(pinRateChanged:)];
-    UIView *rateCell = [self cell:[self row:@"Double physics rate (experimental)" help:@"Runs the game's physics twice as often (every 3.75 ms instead of 7.5), so hits are worked out in smaller steps. In the model's Bowlscore test it raises strikes (the game's own pins 47% to 50%), so the recommended friction drops to 0.25 with it (44%); the 10 pin stays the most common leave. Unity doesn't let apps change this, so BowlingPlus changes the engine's own setting, checks the game sees it, and checks every throw that the ball moves at its real speed; if not, it switches itself off. Practice only, with Realistic pin physics on." control:self.pinRateSwitch]];
+    UIView *rateCell = [self cell:[self row:@"Double physics rate (experimental)" help:@"Runs the game's physics twice as often (every 3.75 ms instead of 7.5), so hits are worked out in smaller steps. In the model's Bowlscore test it raises strikes, so the recommended friction drops to 0.25 with it (45%); the 10 pin stays the most common leave. Unity doesn't let apps change this, so BowlingPlus changes the engine's own setting, checks the game sees it, and checks every throw that the ball moves at its real speed; if not, it switches itself off. Practice only, with Realistic pin physics on." control:self.pinRateSwitch]];
     [self card:[self group:@"Pin physics" icon:@"\U0001F3B3" key:@"pinphys" open:YES cells:@[[self cell:ppStack], fricCell, rateCell]] tab:2 in:stack];
 
     // ---- Fixes
@@ -1091,7 +1091,7 @@ static NSComparisonResult BPCompareVersions(NSString *a, NSString *b) {
 }
 
 - (void)skinChanged:(UISwitch *)s  { gBF.textureFix = s.on; BFSaveConfig(); }
-static float RecommendedPinFric(void) { return gBF.pinRate2x ? 0.25f : 0.40f; }   // see Game.mm PinFriction()
+static float RecommendedPinFric(void) { return gBF.pinRate2x ? 0.25f : 0.35f; }   // see Game.mm PinFriction()
 - (void)pinPhysChanged:(UISwitch *)s {
     gBF.pinPhys = s.on;
     if (s.on) gBF.pinFric = 0;                     // turning it on uses the recommended value (0 = recommended)

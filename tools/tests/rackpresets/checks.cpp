@@ -71,6 +71,29 @@ int main() {
            k.balls[1].id == 3 && k.balls[2].kind == BP_RACK_CUSTOM && k.balls[2].id == 5,
            "this rack as a preset: its game balls, then the custom balls in it");
     }
+    {   // names in any language: cut to 24 characters, never inside one (a broken byte made the iPhone's whole list unreadable)
+        auto whole = [](const Str &t) {                       // well-formed UTF-8?
+            for (size_t i = 0; i < t.size();) {
+                unsigned char c = (unsigned char)t[i];
+                int n = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 0;
+                if (!n || i + n > t.size()) return false;
+                for (int k = 1; k < n; k++) if (((unsigned char)t[i + k] & 0xC0) != 0x80) return false;
+                i += n;
+            }
+            return true;
+        };
+        const Str ko = "\xEC\x97\xB0\xEC\x8A\xB5 \xEB\xB3\xBC\xEB\xA7\x81\xEA\xB3\xB5 A";            // 연습 볼링공 A (18 bytes)
+        const Str mix = "a" + Str("\xF0\x9F\x8E\xB3\xF0\x9F\x8E\xB3\xF0\x9F\x8E\xB3\xF0\x9F\x8E\xB3\xF0\x9F\x8E\xB3\xF0\x9F\x8E\xB3");   // a + 6 bowling emoji (25 bytes)
+        ok(BPRackFromCurrent(ko, {}, {}).name == ko, "a Korean name is kept whole");
+        ok(BPRackFromCurrent(mix, {}, {}).name == mix && whole(BPRackFromCurrent(mix, {}, {}).name), "7 characters of emoji (25 bytes) are kept whole, not cut inside the last one");
+        Str lng;
+        for (int i = 0; i < 40; i++) lng += "\xD0\x96";                                             // 40 x Ж
+        ok(BPRackFromCurrent(lng, {}, {}).name.size() == 48, "a long Cyrillic name is cut to 24 characters");
+        BPRacks saved = BPRacksFrom(Json::Parse("{\"racks\":[{\"name\":\"a\xF0\x9F\x8E\xB3\xF0\x9F\",\"balls\":[]},{\"name\":\"ok\",\"balls\":[]}]}"));
+        ok(saved.racks.size() == 2 && whole(saved.racks[0].name) && saved.racks[0].name == "a\xF0\x9F\x8E\xB3" && whole(BPRacksJson(saved).Dump()),
+           "a name an earlier version cut in half is mended when it's read");
+        ok(StrCut("\xC0\xAF\xED\xA0\x80ok\xFF", 24) == "ok" && StrCut("", 5).empty() && StrCut("abc", 0).empty(), "broken, overlong and surrogate bytes are dropped");
+    }
     printf("rack presets: %d/%d passed\n", checks - fails, checks);
     return fails ? 1 : 0;
 }
