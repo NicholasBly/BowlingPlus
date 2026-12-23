@@ -53,6 +53,8 @@ waitlog() {
 
 # One of BowlingPlus's commands (TestBridge): its answer in BPOUT (BPFRESH=0: no answer in time, BPOUT is the last one).
 # Copy debug info gets 120 s: on the emulator's translated ARM code it can take over 40 s in the lane.
+# -f 0x10000000 (FLAG_RECEIVER_FOREGROUND, 2.0.4): Android's background queue could hold a command for minutes with the game
+# running and its main thread idle ("last answer not fresh": 4 or 5 checks of every long trial failed on it).
 BPWAIT=40
 BPOUT=""
 BPFRESH=0
@@ -60,8 +62,8 @@ BPID=0
 bpcall() {
     local cmd="$1" arg="${2:-}" until
     BPID=$(( BPID + 1 ))                                    # each answer is marked with its own id
-    if [ -n "$arg" ]; then adb shell am broadcast -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" --es arg "'$arg'" --es id "$BPID" > /dev/null
-    else adb shell am broadcast -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" --es id "$BPID" > /dev/null; fi
+    if [ -n "$arg" ]; then adb shell am broadcast -f 0x10000000 -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" --es arg "'$arg'" --es id "$BPID" > /dev/null
+    else adb shell am broadcast -f 0x10000000 -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" --es id "$BPID" > /dev/null; fi
     BPFRESH=0
     BPOUT=""
     BPWAIT=40; [ "$cmd" = debug ] && BPWAIT=${BPLONG:-120}

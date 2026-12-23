@@ -1,10 +1,77 @@
-# Pin physics study (BowlingPlus 1.7.0, corrected in 1.7.5)
+# Pin physics study (BowlingPlus 1.7.0, corrected in 1.7.5 and 2.0.4)
 
 What the game's pin physics really is, how it compares with real pins, what BowlingPlus can change, and whether upgrading Unity would help. Every number here comes from the game's own files (1.907) and from simulations in `tools/dev/pinlab`, which anyone can rerun.
 
 > **Correction (1.7.5).** The first version of this study (1.7.0-1.7.4) combined the physics materials the wrong way. Unity's `PhysicsMaterialCombine` value 1, which every one of the game's materials uses, is **Multiply**, not Minimum (the game's own metadata: Average 0, Multiply 1, Minimum 2, Maximum 3). With Multiply, two pins rubbing together have friction 0.5 x 0.5 = 0.25 and bounce 0.65 x 0.65 = 0.42, not 0.5 and 0.65. Everything below was run again with each material's real combine mode. The main result changed: the game's pins already strike about as often as real pins on Bowlscore (46.5 % against 41.9-44.3 %), not 25 %. The old numbers, and why they were wrong, are in `Port/pin-physics/results/CORRECTION.md`.
 
-## Short answers
+## 2.0.4: sleeping pins, and a better yardstick
+
+This part replaces the strike-rate conclusions further down. Two things in the older parts were wrong: the model's pins were awake, and the real pins it was compared with were one number read against a differently aimed ball.
+
+### Why a pin that's hit softly stayed up
+
+Seen on a device: the 4 pin fell almost straight into the 2 pin, and the 2 hardly moved. Not the physics rate and not the friction:
+
+- The game puts every pin to sleep when it racks them (`UpdatePinPositions` ends with `Rigidbody.Sleep()`).
+- PhysX 4.1 wakes a sleeping body that's touched with a wake counter of **0**. In any step where such a body moves slowly (under about 0.14 m/s for a pin) it goes straight back to sleep, **and its speed is thrown away**. A pin that's pushed slowly starts from nothing again and again.
+- A body that's given a velocity gets the normal 0.4 s counter. So `src/PinWake.h` gives a pin its own velocity back just before something reaches it, and while it rocks. Nothing else changes, and pins nothing comes near sleep on (kept awake at the game's 7.5 ms step, they lean about 1 degree by themselves).
+
+How often the next pin falls, by how far beside it the falling pin comes down (the model; `pinlab topple`):
+
+| | 0-6° off | 6-12° | 12-15° | 15-18° |
+|---|---|---|---|---|
+| Near-exact physics (0.5 ms step, awake) | 100 % | 80 % | 2 % | 0 % |
+| The game as it comes | 100 % | 44 % | 1 % | 0 % |
+| Double rate, friction 0.25, asleep (until 2.0.3) | 99 % | 31 % | 2 % | 0 % |
+| The game's rate and friction, soft hits fixed | 100 % | 84 % | 10 % | 1 % |
+| Double rate, the game's friction, soft hits fixed | 100 % | 79 % | 4 % | 0 % |
+| Double rate, friction 0.25, soft hits fixed | 100 % | 96 % | 58 % | 1 % |
+
+In the real game (the Android emulator, `tools/emu/pinwake.txt`: the game's own 4 pin toppled against its own 2 pin from 24 starting positions, 8 to 11.5° off; the whole test run twice):
+
+| | Without the fix | With it | The model says |
+|---|---|---|---|
+| The game's rate and friction | 0 and 0 of 24 | 13 and 13 of 24 | 3, then 21 |
+| Double rate, friction 0.25 | 0 and 0 of 24 | 15 and 13 of 24 | 2, then 20 |
+
+Near-exact physics gives 17 of 24. **Not explained:** the real game's pins fall a little less often than the model's, with and without the fix; the emulator's slow frames aren't the reason (the model at 20 frames a second gives nearly the same).
+
+The hit in the video was a glancing one (about 11° off, read frame by frame): real pins would leave the 2 standing in some of those too. With the fix that hit can go either way; before, it almost never fell.
+
+### Real pins, spot by spot
+
+USBC published its free-fall pins' strikes on the full Bowlscore grid: 30,360 shots, **49.4 %** strikes (string pinsetter reports, December 2020 and September 2021), per entry angle in a table and, for the same shots, per offset in a chart (Historical Hardness/Footprint report, December 2023). `Port/pin-physics/results/usbc_2020_control.csv` and `usbc_2020_by_spot.csv` hold them (the chart readings average to the table within 0.1 points at each angle).
+
+- The offset is the ball's **line of travel** against the head pin's centre. The older runs below used the offset at the moment of contact, which differs by up to 1.1 inches (at 10°): part of why the model seemed not to care about the angle.
+- The ball is at about 14 mph and rolling (550 rpm) at the pins, not 18 mph.
+- 1.7.0-2.0.3 aimed for 41.9-44.3 % (noted from a January 2024 USBC article on ball bounce, which we couldn't open again to check). USBC's own two tests are that far apart, so the grid's total alone can't pick between setups a few points apart.
+
+`pinlab usbc` runs it USBC's way. "Off by" is the typical difference from the real pins' strike rate at one spot, with shot-to-shot luck taken out (about ±1):
+
+| Setup | Shots | Strikes | Off by, per spot | Off by, per angle | Single pins left most |
+|---|---|---|---|---|---|
+| Real pins (USBC) | 30360 | 49.4 % | | | |
+| Double rate, the game's own friction, soft hits fixed | 10120 | 49.9 % ±1.0 | 17 points | 5 points | 10 (11.8 %), 7 (4.2 %), 9 (2.9 %) |
+| **Double rate, friction 0.25, soft hits fixed (BowlingPlus 2.0.4 with Double physics rate)** | 10120 | 43.5 % ±1.0 | 17 points | 8 points | 10 (9.8 %), 7 (5.0 %), 4 (4.5 %) |
+| Double rate, friction 0.40, soft hits fixed | 10120 | 49.5 % ±1.0 | 18 points | 6 points | 10 (8.9 %), 7 (4.5 %), 9 (3.9 %) |
+| Double rate, the game's own friction, pins asleep | 6072 | 54.5 % ±1.3 | 19 points | 7 points | 10 (6.2 %), 7 (4.2 %), 9 (4.0 %) |
+| Double rate, friction 0.25, pins asleep (BowlingPlus until 2.0.3) | 10120 | 39.6 % ±1.0 | 20 points | 12 points | 10 (9.8 %), 7 (5.1 %), 4 (3.9 %) |
+| **The game's rate, friction 0.40, soft hits fixed (BowlingPlus 2.0.4)** | 10120 | 44.7 % ±1.0 | 22 points | 12 points | 10 (5.7 %), 9 (5.6 %), 7 (4.2 %) |
+| The game's rate and friction, soft hits fixed | 10120 | 48.1 % ±1.0 | 23 points | 9 points | 10 (7.5 %), 9 (4.5 %), 7 (3.5 %) |
+| **The game as it comes** | 10120 | 46.7 % ±1.0 | 24 points | 12 points | 9 (5.8 %), 10 (5.1 %), 7 (3.9 %) |
+| The game's rate, friction 0.35, soft hits fixed | 4048 | 43.0 % ±1.5 | 24 points | 14 points | 9 (6.0 %), 10 (5.6 %), 7 (4.1 %) |
+
+(`Port/pin-physics/results/compare_usbc.py` prints this table for every setup.)
+
+- **The soft-hit fix and the double physics rate both bring the pins closer to real ones**; the double rate matters most, and it makes the 10 pin the most common single pin left, as on real lanes.
+- **Friction matters much less.** At the double rate 0.25 to 0.50 are the same within the luck of the draw, spot by spot. 0.25 strikes less than USBC's 49.4 %, 0.40 the same; 0.25 stays the recommended value because the evidence doesn't favour another and it's what players are used to. At the game's rate 0.40 stays (0.35, tried in a test build, was worse).
+- What's left: light hits at 6-8° (4 to 4.75 inches off) strike 55-78 % with real pins and 20-40 % in the model. That's in the pins' shape and bounce, which can't be changed while the game runs.
+
+### The sweeper and the counts
+
+About 5 seconds after the game counts a throw its sweeper knocks every real pin off the deck, the standing ones too, while the pinsetter shows copies of those (`tools/emu/pintrace.txt`, on the game's own pins with everything of BowlingPlus's pins off). Until 2.0.3 BowlingPlus read the pins after that, so with the pinsetter running the menu counted every first ball that left pins as a strike. It reads them when the game counts now: 16 throws in a row in the emulator logged exactly what the scoreboard showed, and every pin left for a second ball kept its turn. **Strike counts from earlier versions can't be trusted unless Skip the pinsetter was on.**
+
+## Short answers (1.7.5)
 
 - **Are the game's pins realistic?** On the one real-pin measure we have, close. On the US Bowling Congress's Bowlscore grid the game strikes **46.5 %** (±3.1) of the time; real pins strike **41.9-44.3 %**. The same model with converged numerics (a 0.5 ms step) strikes 34.4 %, so the game's coarse 7.5 ms step adds strikes.
 - **What does BowlingPlus's "Realistic pin physics" do now?** It sets the pins' friction so the model lands inside the real range: **0.40** at the game's physics rate (44.0 %), or **0.25** with the double physics rate (also 44.0 %). 1.7.0-1.7.4 used 0.25 at the game's rate, which comes out at 38.4 %: fewer strikes than real pins.
@@ -92,11 +159,11 @@ Only a smaller step helps; speculative collisions are harmful (removed in 1.7.0)
 
 - **Realistic pin physics** (Pin physics menu, Practice only): every lane pin collider gets the recommended friction, **0.40**, or **0.25** with Double physics rate (adjustable 0.10-0.50; Reset and turning it on set the recommended value, which then follows the Double physics rate switch), and the ball uses continuous collision. Off, outside Practice, or on a new scene, the pins get their own values back. Players who had 0.25 from 1.7.0-1.7.4 move to the recommended value; any other value they chose is kept.
 - **Double physics rate (1.7.1, experimental)**: the engine's fixed step halved to 3.75 ms, with a speed check on every throw that undoes it if physics runs at the wrong speed.
-- **Counts**: first balls (from a full rack) with it on and with it off: strikes, average pins and single-pin leaves, in the menu and in Copy debug info. Those are the real check: the model isn't real pins.
+- **Counts**: first balls (from a full rack) with it on and with it off: strikes, average pins and single-pin leaves, in the menu and in Copy debug info. (Wrong until 2.0.3 with the pinsetter running: see 2.0.4 above.)
 
 ## Limits
 
-- The model is the game's own physics, not real pins; it's compared with real pins only through Bowlscore's grid-wide strike rate, and its ball is a straight-rolling ramp ball.
+- The model is the game's own physics, not real pins; it's compared with real pins only through Bowlscore's strikes (2.0.4: spot by spot), and its ball is a straight-rolling ramp ball.
 - Whether a change *feels* right can only be judged on the phones; the counts in the menu are there for that.
 - The physics step (the main numerical error) stays as the game has it unless the double rate is on.
 
@@ -109,6 +176,8 @@ cd tools/dev/pinlab
 ./pinlab ballpin scene.txt stock co5 co10 it20 dt375 dt25 ref > ballpin.csv
 ./pinlab pinpin scene.txt stock co5 co10 it20 dt375 dt25 spec ref > pinpin.csv
 PINLAB_N=300 ./pinlab rack scene.txt stock stock_pf04 dt375_pf025 ref > rack.csv
+PINLAB_SHOTS=16 ./pinlab usbc scene.txt stock+sleep > usbc_stock.csv      # Bowlscore as USBC runs it (2.0.4); "+sleep": the game's sleeping pins, "+wake": with PinWake.h
+./pinlab topple scene.txt stock+sleep stock+wake ref+awake > topple.csv   # one pin falling against the next (2.0.4)
 PINLAB_SHOTS=4 ./pinlab bowlscore scene.txt stock > bowlscore_stock.csv   # one setup per file: stock_pf04, dt375_pf025, ref...
 python3 export_scene.py <the game's Data folder> scene.txt   # re-export the scene from the game's files
 ```

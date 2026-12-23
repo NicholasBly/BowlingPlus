@@ -204,7 +204,7 @@ New in 1.7.5:
 
 **What it does:** sets the pins' friction (the `Pin` material on the colliders, and `PinButtom` on the base). Because the materials multiply, a pin material at 0.40 gives pin on pin 0.16, pin on deck 0.24 sliding, pin on ball 0.12.
 
-**Evidence** (PhysX 4.1 model of the game's pins, `pin-physics/`, 1,012 Bowlscore shots each, ±3 points; real pins 41.9-44.3 %):
+**Evidence** (1.7.5, with pins that were awake; item 15b has the newer comparison. PhysX 4.1 model of the game's pins, `pin-physics/`, 1,012 Bowlscore shots each, ±3 points; real pins 41.9-44.3 %):
 
 | Setup | Bowlscore strikes |
 |---|---|
@@ -219,6 +219,16 @@ New in 1.7.5:
 **Gate:** Decision. It changes scores for everyone, so decide per mode. A safe path: Practice first, then compare leaderboards before any wider change.
 
 **Test:** the Bowlscore runs in `pin-physics/results/`, and the same shots on a device.
+
+### 15b. Soft pin hits (part of `bp.pinPhys`, 2.0.4)
+
+**What it fixes:** a pin that another pin falls against softly stays up. `RunPsycsTest.UpdatePinPositions` ends each pin with `Rigidbody.Sleep()`, and PhysX puts a touched sleeping body back to sleep, its speed thrown away, in every step where it moves slowly.
+
+**Native implementation:** call `WakeUp()` on every standing pin when the ball is about 0.3 s from the head pin, and set the pins' `sleepThreshold` to 0 until you've counted the throw; put it back after. At the 7.5 ms step a pin that's kept awake leans about 1 degree by itself, so do this with the 3.75 ms step (item 16), or wake only the pins something is about to touch, as `src/PinWake.h` does (plain C++, no BowlingPlus in it).
+
+**Evidence:** on your own pins in an emulator, the 4 pin toppled against the 2 from 24 positions: the 2 fell 0 times as shipped, 13 to 15 with the fix (near-exact physics: 17). Against USBC's real pins (30,360 shots) the game goes from 24 points off at a typical spot to 17 with this and the 3.75 ms step (`pin-physics/PIN_PHYSICS_STUDY.md`, 2.0.4; `results/compare_usbc.py`). With both, the pins' own friction gives 49.9 % strikes and USBC's pins 49.4 %, so item 15's lower friction is then a matter of taste.
+
+**Gate:** Decision, with items 15 and 16.
 
 ### 16. Double physics rate (`bp.doubleRate`)
 

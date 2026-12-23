@@ -199,6 +199,20 @@ debug info** right after it.
 7. **Typed RPM.** Tap the Ball spin number, type 300, then 750, then 1.5x: the label shows each, a 300 rpm throw
    hooks less than the game's own, the scoreboard's rpm shows the typed rate for a full-spin throw.
 
+### Pin physics (2.0.4, Practice; Play tab, Pin physics)
+With Realistic pin physics on, and Double physics rate on and off:
+1. Soft hits: when a pin falls slowly against another, the other one rocks or falls instead of standing like a post
+   (your 4 pin against the 2). Film a few at a high frame rate. Pins nothing touches stand still, not shivering.
+2. No pin falls over on its own after the count, and none is left leaning in the air.
+3. Copy debug info: `soft pin hits: ready`, `fails 0`; `not as the game counted=0`; both speed checks near 1.00.
+4. **Skip the pinsetter off**: after a first ball that leaves pins, the pins the pinsetter holds up, the ones it puts
+   back and the ones you then throw at all show the same turn. The Pin physics menu counts that ball with the pins on
+   the scoreboard (not as a strike), and a gutter ball as 0.
+5. The same with Skip the pinsetter on.
+6. Online modes: none of it runs (`soft pin hits` doesn't count up).
+7. Realistic oil or the oil mirror fix on: a replay's oil is on the right side from its first frame.
+8. iPhone: a rack named with 30 emoji: the Racks list and the dial still show every rack.
+
 ### Smoke test of everything else
 Spare mode, pin physics and double rate (first-ball log lines), custom oil and the oil library, oil breakdown and
 thickness, invisible oil and 9-pin no-tap modes, your own pin and background pictures, arsenal sort, back up my
