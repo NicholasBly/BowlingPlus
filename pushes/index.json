@@ -1,5 +1,26 @@
 [
 {
+"id": "202612230540-f15df80",
+"branch": "test",
+"date": "2026-12-23T05:40:00Z",
+"before": "3aa7a3311e054dc7f1073dcf2035b977bff38b22",
+"after": "f15df8065b906ad48d2c1efe8663f7bfaf94f3b9",
+"commits": [
+{
+"sha": "f15df8065b906ad48d2c1efe8663f7bfaf94f3b9",
+"subject": "Emulator trial: Copy debug info is asked again every 15 s when no answer comes; the topple results by angle"
+}
+],
+"badges": {},
+"summary": {
+"files": 3,
+"added": 37,
+"removed": 10,
+"features": 0,
+"other": 3
+}
+},
+{
 "id": "202612230452-3aa7a33",
 "branch": "test",
 "date": "2026-12-23T04:52:21Z",
