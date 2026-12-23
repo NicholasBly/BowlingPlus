@@ -1,5 +1,28 @@
 [
 {
+"id": "202612230347-35783e7",
+"branch": "test",
+"date": "2026-12-23T03:47:04Z",
+"before": "dac6855ee2866b8167d9db939e42811fca808c40",
+"after": "35783e7730f653f5303f55788d9861b74b5c24e8",
+"commits": [
+{
+"sha": "35783e7730f653f5303f55788d9861b74b5c24e8",
+"subject": "Pin trace for the emulator trial; the replay search only on the replay screen; Bowlscore as USBC runs it"
+}
+],
+"badges": {
+"realistic-pin-physics": 4
+},
+"summary": {
+"files": 8,
+"added": 245,
+"removed": 7,
+"features": 1,
+"other": 13
+}
+},
+{
 "id": "202612230312-dac6855",
 "branch": "test",
 "date": "2026-12-23T03:12:44Z",
