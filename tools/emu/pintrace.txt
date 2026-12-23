@@ -1,0 +1,154 @@
+# What every pin does from the ball reaching the pins to the next rack (run by hand: the Emulator trial with
+# scenario = pintrace.txt, minutes = 46). The same four throws in Practice with the game's own pins, with Realistic pin
+# physics + Double physics rate without and with the soft-hit fix (src/PinWake.h), and with the fix at the game's own rate.
+# The log's "pin trace:" lines (PinTraceTick, src/shared/PinPhysics.inc) against the scoreboard in the pictures.
+
+# into Practice, as in scenario.txt
+seed TutorialComplete=1 bowling_game_mode=0
+launch
+consent 900
+sleep 15
+bp tutorial state
+when tutorial.0 bp click Play as Guest
+bp tutorial state
+when tutorial.1 bp skipTutorial
+waitui Practice\|BtnApply 150
+when Practice bp click Practice
+waitui Continue\|BtnApply 60
+unless BtnApply bp click Continue
+waitui BtnApply 120
+bp click Apply
+sleep 20
+bp click Close
+sleep 15
+shot rack 640
+
+# (a ball comes to the hand only after the game was in the background once: scenario.txt)
+background 45
+sleep 20
+waitui Practice\|BtnApply 150
+when Practice bp click Practice
+waitui Continue\|BtnApply 60
+unless BtnApply bp click Continue
+waitui BtnApply 120
+bp click Apply
+sleep 20
+bp click Close
+sleep 15
+expectbp mode=0.*loc=1 240 the game is back in Practice, at the rack, after the background
+
+bp set pinFric=0
+bp set pinRate2x=0
+bp set pinPhys=0
+bp pinTopple trace 1
+sleep 4
+tap 105 167 own-ball-1
+sleep 14
+swipe 120 430 126 150 340 own-throw-1
+sleep 13
+shot own-1 480
+sleep 16
+tap 160 405 own-ball-2
+sleep 14
+swipe 120 430 120 150 340 own-throw-2
+sleep 13
+shot own-2 480
+sleep 16
+tap 160 405 own-ball-3
+sleep 14
+swipe 120 430 114 150 340 own-throw-3
+sleep 13
+shot own-3 480
+sleep 16
+tap 160 405 own-ball-4
+sleep 14
+swipe 120 430 123 150 340 own-throw-4
+sleep 13
+shot own-4 480
+sleep 16
+
+bp set pinPhys=1
+bp set pinRate2x=1
+bp pinTopple trace 2
+sleep 6
+tap 160 405 double-ball-1
+sleep 14
+swipe 120 430 126 150 340 double-throw-1
+sleep 13
+shot double-1 480
+sleep 16
+tap 160 405 double-ball-2
+sleep 14
+swipe 120 430 120 150 340 double-throw-2
+sleep 13
+shot double-2 480
+sleep 16
+tap 160 405 double-ball-3
+sleep 14
+swipe 120 430 114 150 340 double-throw-3
+sleep 13
+shot double-3 480
+sleep 16
+tap 160 405 double-ball-4
+sleep 14
+swipe 120 430 123 150 340 double-throw-4
+sleep 13
+shot double-4 480
+sleep 16
+
+bp pinTopple trace 1
+sleep 4
+tap 160 405 double-wake-ball-1
+sleep 14
+swipe 120 430 126 150 340 double-wake-throw-1
+sleep 13
+shot double-wake-1 480
+sleep 16
+tap 160 405 double-wake-ball-2
+sleep 14
+swipe 120 430 120 150 340 double-wake-throw-2
+sleep 13
+shot double-wake-2 480
+sleep 16
+tap 160 405 double-wake-ball-3
+sleep 14
+swipe 120 430 114 150 340 double-wake-throw-3
+sleep 13
+shot double-wake-3 480
+sleep 16
+tap 160 405 double-wake-ball-4
+sleep 14
+swipe 120 430 123 150 340 double-wake-throw-4
+sleep 13
+shot double-wake-4 480
+sleep 16
+
+bp set pinRate2x=0
+sleep 4
+tap 160 405 rate1-wake-ball-1
+sleep 14
+swipe 120 430 126 150 340 rate1-wake-throw-1
+sleep 13
+shot rate1-wake-1 480
+sleep 16
+tap 160 405 rate1-wake-ball-2
+sleep 14
+swipe 120 430 120 150 340 rate1-wake-throw-2
+sleep 13
+shot rate1-wake-2 480
+sleep 16
+tap 160 405 rate1-wake-ball-3
+sleep 14
+swipe 120 430 114 150 340 rate1-wake-throw-3
+sleep 13
+shot rate1-wake-3 480
+sleep 16
+tap 160 405 rate1-wake-ball-4
+sleep 14
+swipe 120 430 123 150 340 rate1-wake-throw-4
+sleep 13
+shot rate1-wake-4 480
+sleep 16
+
+bp debug
+bp log

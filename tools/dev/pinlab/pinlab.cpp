@@ -2,7 +2,7 @@
 // pin colliders (5 convex hulls + 2 capsules, from level1/sharedassets1), masses, centre of mass and inertia
 // (RunPsycsTest), materials and combine modes (Multiply), the deck/lane/kickback/gutter/pit boxes, the rack
 // (Constants: 12-inch triangle, head pin at y 18.263), and the scene settings from PhysicsManager/TimeManager.
-// Experiments (argv[1]): ballpin, pinpin, rack, bowlscore, topple, topplecases, rest, ramp, gutter. Output: CSV on stdout.
+// Experiments (argv[1]): ballpin, pinpin, rack, bowlscore, usbc, topple, topplecases, rest, ramp, gutter. Output: CSV on stdout.
 #include "PxPhysicsAPI.h"
 #include <cstdio>
 #include <cstdlib>
@@ -416,7 +416,10 @@ static void ExpRack(const Cfg &cfg, float v, float boardOff, float entryDeg, flo
 // ---------------- experiment 5: USBC Bowlscore, rebuilt ----------------
 // A rolling ball (pure roll, like a ramp) into a full rack at an entry angle (toward the 1-3 pocket) and an offset:
 // the sideways distance between the ball's centre and the head pin's centre when they touch (0 to 5.5 inches).
-static void ExpBowlscore(const Cfg &cfg, float v, float offIn, float entryDeg, float mass, unsigned seed, int &down, unsigned &leave) {
+// lineOffset (the "usbc" experiment, 2.0.4): the offset as USBC sets it, "how many inches the ball's line of action is
+// offset from the center of the head pin": where the ball's path crosses the head pin's row. The ball is still short of that
+// row when it touches the pin, so at 10 degrees it touches 1.1 inches further out than its line.
+static void ExpBowlscore(const Cfg &cfg, float v, float offIn, float entryDeg, float mass, unsigned seed, int &down, unsigned &leave, bool lineOffset = false) {
     World w; w.cfg = cfg; MakeScene(w);
     std::mt19937 rng(seed);
     std::uniform_real_distribution<float> turn(0, 6.2831853f);
@@ -424,6 +427,7 @@ static void ExpBowlscore(const Cfg &cfg, float v, float offIn, float entryDeg, f
     float a = entryDeg * 0.0174533f;
     PxVec3 dir(sinf(a), cosf(a), 0);                       // heading up-lane and toward +x (the 1-3 pocket is on -x)
     float off = offIn * 0.0254f, reach = 0.108f + 0.0599f;
+    if (lineOffset) for (int i = 0; i < 20; i++) off = std::min(reach * 0.9999f, offIn * 0.0254f + sqrtf(std::max(0.0f, reach * reach - off * off)) * tanf(a));
     PxVec3 head = PinSpot(0);
     PxVec3 touch(head.x - off, head.y - sqrtf(std::max(0.0f, reach * reach - off * off)), 0.108f);   // ball centre at contact
     // the straight path through that point; start 1 m back along it
@@ -618,6 +622,21 @@ int main(int argc, char **argv) {
                 printf("%s,%d,%.2f,%.3f,%.2f,%.0f,%d,%u\n", c.name, s, v, board, entry, rpm, down, leave);
                 fflush(stdout);
             }
+        }
+    } else if (exp == "usbc") {
+        // Bowlscore as USBC runs it (2020 string pinsetter report, results/usbc_2020_control.csv): the offset is the ball's
+        // line of travel, about 14 mph at the pins (550 rpm there: rolling, not skidding), 0-5.5 in x 0-10 degrees
+        printf("cfg,offset_in,entry,shot,down,leave\n");
+        int shots = getenv("PINLAB_SHOTS") ? atoi(getenv("PINLAB_SHOTS")) : 2;
+        float v = getenv("PINLAB_V") ? atof(getenv("PINLAB_V")) : 6.26f;
+        for (auto &cn : cfgs) {
+            Cfg c = Named(cn);
+            for (int oi = 0; oi <= 22; oi++) for (int ang = 0; ang <= 10; ang++) for (int sh = 0; sh < shots; sh++) {
+                int down; unsigned leave;
+                ExpBowlscore(c, v, oi * 0.25f, (float)ang, 6.80f, (getenv("PINLAB_SEED") ? atoi(getenv("PINLAB_SEED")) : 77) + oi * 1000 + ang * 10 + sh * 100000, down, leave, true);
+                printf("%s,%.2f,%d,%d,%d,%u\n", c.name, oi * 0.25f, ang, sh, down, leave);
+            }
+            fflush(stdout);
         }
     } else if (exp == "bowlscore") {
         printf("cfg,offset_in,entry,shot,down,leave\n");

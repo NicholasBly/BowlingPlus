@@ -169,6 +169,7 @@ static bool sPWTried = false, sPWOn = false;
 static double sPWLast = -1;
 static int sPWThrows = 0, sPWSets = 0, sPWFails = 0, sPWWoken = 0, sPWUp = 0, sPWUpAsleep = 0, sPWFrozen = 0;
 static int sPTFix = -1;                        // the topple test (below) running: 0 without, 1 with this; -1 not running
+static int sPinTrace = 0;                      // the pin trace (below), tests only: 0 off, 1 on, 2 on and PinWakeTick held off
 
 // The methods this needs, looked up once. False: something's missing, so it stays off.
 static bool PWResolve() {
@@ -227,7 +228,7 @@ static PWPin PWRead(int i) {
 // pinsetter has them, and a pin woken then can fall over after it was counted as standing: the emulator trial, 2.0.4):
 // wakes the pins about to be touched, keeps rocking ones awake.
 static void PinWakeTick() {
-    bool want = sSettled && gBFStatus.offline && (sPTFix >= 0 ? sPTFix == 1 : gBF.pinPhys && sThrowSeen && sLoc == LOC_THROWING);
+    bool want = sSettled && gBFStatus.offline && (sPTFix >= 0 ? sPTFix == 1 : gBF.pinPhys && sThrowSeen && sLoc == LOC_THROWING && sPinTrace != 2);
     if (!want) { sPWOn = false; return; }
     if (!PWResolve()) return;
     PWBall ball = {};
@@ -314,6 +315,7 @@ static void PinToppleTick() {
         if (!sSettled || !gBFStatus.offline || (sLoc != LOC_BALL_RETURNER && sLoc != LOC_START_POS) || !PWResolve() || !sPWSleep) {
             BFLog("pin topple: %s", "not in Practice with the pins up"); return;
         }
+        if (ask.compare(0, 6, "trace ") == 0) { sPinTrace = atoi(ask.c_str() + 6); BFLog("pin trace: mode %d", sPinTrace); return; }
         sPTCases.clear();
         sPTWith = atoi(ask.c_str());
         for (size_t c = ask.find(','); c != Str::npos; c = ask.find(',', c + 1)) {
@@ -373,6 +375,45 @@ static void PinToppleTick() {
         sPTPath.clear();
         sPTAt++; sPTStep = 0; sPTFix = -1;
     }
+}
+
+// What each pin does from the ball reaching the pins to the next rack, one log line a throw (tests only: BFPinToppleTest
+// "trace 1", or "trace 2" with PinWakeTick held off). Written when something changes: "ms/L<where the game is>", then for
+// each pin "number:lean" with z asleep, a awake, x off the deck. Lean steps: 2, 5, 15, 60 degrees.
+static void PinTraceTick() {
+    static Str line;
+    static int was[10], wasLoc = -1;
+    static bool on = false;
+    static double since = 0, last = 0;
+    if (!sPinTrace || !sSettled || !gBFStatus.offline || sPTAt >= 0 || !PWResolve()) { on = false; return; }
+    double now = PinNow();
+    if (!on) {
+        void *rb = sLoc == LOC_THROWING && sThrowSeen ? BallBody() : nullptr;
+        bool ok = false;
+        void *tr = rb ? (void *)Invoke(N.Comp_getTransform, rb, nullptr, &ok) : nullptr;
+        PWVec p = {};
+        if (!ok || !tr || !PWVec3Of(X.tr_getPos, tr, p) || p.y < 17.5f || !PWFind()) return;
+        on = true; since = last = now; wasLoc = -1;
+        for (int i = 0; i < 10; i++) was[i] = -1;
+        line.clear();
+    }
+    PWFind();
+    Str ev;
+    for (int i = 0; i < 10; i++) {
+        PWPin p = PWRead(i);
+        float lean = p.ok ? PWLean(p) : 0;
+        int st = !p.ok ? 100 : lean > 60 ? 50 : (lean > 15 ? 6 : lean > 5 ? 4 : lean > 2 ? 2 : 0) + (p.asleep ? 1 : 0);
+        if (st == was[i]) continue;
+        was[i] = st;
+        ev += p.ok ? Fmt(" %d:%.1f%s", i + 1, lean, p.asleep ? "z" : "a") : Fmt(" %d:x", i + 1);
+    }
+    if (!ev.empty() || sLoc != wasLoc) line += Fmt(" | %.0f(%.0f)/L%d", (now - since) * 1000, (now - last) * 1000, sLoc) + ev;
+    wasLoc = sLoc; last = now;
+    bool over = now - since > 25 || (sLoc != LOC_THROWING && sLoc != LOC_ON_PINDECK && now - since > 3);
+    if (!over && line.size() < 700) return;
+    BFLog("pin trace:%s", line.c_str());
+    line = " ...";
+    if (over) on = false;
 }
 
 // The emulator trial asks for a topple test (any thread; PinToppleTick runs it).

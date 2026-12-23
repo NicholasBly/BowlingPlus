@@ -30,13 +30,19 @@ static void OilPrewarmStep() {
 }
 
 // The shot replay draws the recorded oil into its own texture (ReplayerInterfaceManager.manageOilOnLane,
-// field oilTexture), made on Clamp, so it needs the same treatment.
+// field oilTexture), made on Clamp, so it needs the same treatment. The replayer's screen is only in the scene while a
+// replay is open, so it's only looked for then (2.0.4: it was searched for every 5 s for as long as the game ran, ~1 ms on
+// a phone and ~4 ms on the emulator each time, and a replay could play for up to 5 s before it was found).
 static Ref sReplayer;
 static Seek sReplayerSeek;
 static void ReplayOilTick() {
     if (!N.tReplayer || N.ri_oilTex < 0) return;
     void *r = sReplayer.get();
-    if (!r) { r = SeekFirst(sReplayerSeek, N.tReplayer, 60, 300); sReplayer.set(r); }
+    if (!r) {
+        if (sLoc != LOC_REPLAYER) { sReplayerSeek = Seek(); return; }     // the next replay: looked for on its first frame
+        r = SeekFirst(sReplayerSeek, N.tReplayer, 6, 60);
+        sReplayer.set(r);
+    }
     if (r) SetOilWrap(At<void *>(r, N.ri_oilTex));
 }
 

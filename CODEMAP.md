@@ -156,7 +156,8 @@ the game, what it undoes.
   counts them (`LOC_ON_PINDECK`), `src/PinWake.h` (plain C++, also run by `tools/dev/pinlab` and `tools/tests/pinwake`) picks the pins about to be
   touched or rocking, and they get their own velocity back, which restarts PhysX's wake counter; the others sleep on (an
   awake pin shivers at the game's 7.5 ms step). `PinToppleTick` / `BFPinToppleTest` is the emulator trial's test of it on
-  the real pins (`tools/emu/pinwake.txt`). `RateTick` halves the physics step
+  the real pins (`tools/emu/pinwake.txt`); `PinTraceTick` (tests only, `tools/emu/pintrace.txt`) logs what each pin does
+  from the ball reaching the pins to the next rack. `RateTick` halves the physics step
   (experimental, undone on any doubt). Pin pictures: `PinImageTick` watches `pin_image.png`
   (`BFPinImagePath`, `BFPinImageStatus`, `BFGamePinPNG` / `BFGamePinToFile` for the game's own picture); the
   library UI is `BFPinShowLibrary`, `BFPinActiveName`, `BFPinUseLast`, `BFPinImagePick`, `BFPinImageShareGuide`.
@@ -598,6 +599,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `PinImageTick` | `src/shared/PinImage.inc` | `TickAll` |
 | `PinPhysTick` | `src/shared/PinPhysics.inc` | `TickAll` |
 | `PinToppleTick` | `src/shared/PinPhysics.inc` | `TickAll` |
+| `PinTraceTick` | `src/shared/PinPhysics.inc` | `TickAll` |
 | `PinWakeTick` | `src/shared/PinPhysics.inc` | `TickAll` |
 | `RateTick` | `src/shared/PinPhysics.inc` | `TickAll` |
 | `PinTurnTick` | `src/shared/PinTurn.inc` | `TickAll` |
@@ -1006,7 +1008,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void PinImageTick()` | - |
 | `Str BFPinImageStatus(void)` | - |
 
-#### `src/shared/PinPhysics.inc` (30)
+#### `src/shared/PinPhysics.inc` (31)
 
 | Function | What it does |
 |---|---|
@@ -1031,6 +1033,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool PTRack(bool all)` | the lane with only the 2 and 4 pins, or the pins it had again |
 | `static void PTSetPose(int i, const BFVec3 *pos, const Quat &q)` | Kegel i's transform put somewhere (pos may be null) and turned. |
 | `static void PinToppleTick()` | One step of the test a frame: the case's rack, the 2 pin to sleep as the game leaves it, the 4 pin on its way, the result. |
+| `static void PinTraceTick()` | What each pin does from the ball reaching the pins to the next rack, one log line a throw (tests only |
 | `Str BFPinToppleTest(const Str &ask)` | The emulator trial asks for a topple test (any thread; PinToppleTick runs it). |
 | **double physics rate (Practice, experimental)** | |
 | `static float RateManagedStep()` | - |
