@@ -53,10 +53,10 @@ waitlog() {
 
 # One of BowlingPlus's commands (TestBridge): its answer in BPOUT (BPFRESH=0: no answer in time, BPOUT is the last one).
 # Copy debug info gets 120 s: on the emulator's translated ARM code it can take over 40 s in the lane.
-# An answer comes within a second or two, or never: now and then one request (or its answer) is lost, with the game running
-# and the next request answered at once ("last answer not fresh": 4 or 5 checks of every long trial failed on it until
-# 2.0.4; the cause isn't known, Android's foreground queue made no difference). So Copy debug info, which changes
-# nothing, is asked again every 15 s.
+# An answer comes within a second or two, or never: Android's log drops lines now and then, and when it drops an answer's
+# END line the trial can't see that it's there (the final 2.0.4 trial: 10 times, "it began, its end is missing"). 4 or 5
+# checks of every long trial failed on that ("last answer not fresh"). So Copy debug info, which changes nothing, is asked
+# again every 15 s.
 BPWAIT=40
 BPOUT=""
 BPFRESH=0
