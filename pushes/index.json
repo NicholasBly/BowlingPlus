@@ -1,5 +1,31 @@
 [
 {
+"id": "202612230418-51b17ee",
+"branch": "test",
+"date": "2026-12-23T04:18:41Z",
+"before": "35783e7730f653f5303f55788d9861b74b5c24e8",
+"after": "51b17eeb75fb76d449c7c776e40003c6374a3b77",
+"commits": [
+{
+"sha": "51b17eeb75fb76d449c7c776e40003c6374a3b77",
+"subject": "2.0.4: the pins are read when the game counts them, not after its sweeper"
+}
+],
+"badges": {
+"9-pin-no-tap": 6,
+"realistic-pin-physics": 3,
+"double-physics-rate-experimental": 5,
+"copy-debug-info": 3
+},
+"summary": {
+"files": 18,
+"added": 132,
+"removed": 73,
+"features": 4,
+"other": 26
+}
+},
+{
 "id": "202612230347-35783e7",
 "branch": "test",
 "date": "2026-12-23T03:47:04Z",
