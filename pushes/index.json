@@ -1,5 +1,26 @@
 [
 {
+"id": "202612230452-3aa7a33",
+"branch": "test",
+"date": "2026-12-23T04:52:21Z",
+"before": "51b17eeb75fb76d449c7c776e40003c6374a3b77",
+"after": "3aa7a3311e054dc7f1073dcf2035b977bff38b22",
+"commits": [
+{
+"sha": "3aa7a3311e054dc7f1073dcf2035b977bff38b22",
+"subject": "2.0.4 docs: sleeping pins, USBC's real pins spot by spot, the sweeper; the trial's commands on Android's foreground queue"
+}
+],
+"badges": {},
+"summary": {
+"files": 14,
+"added": 4336,
+"removed": 19,
+"features": 0,
+"other": 34
+}
+},
+{
 "id": "202612230418-51b17ee",
 "branch": "test",
 "date": "2026-12-23T04:18:41Z",
