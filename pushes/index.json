@@ -1,5 +1,29 @@
 [
 {
+"id": "202612230241-0bd6788",
+"branch": "test",
+"date": "2026-12-23T02:41:56Z",
+"before": "8190a53da18b31d49b727d542b42b89a2a2f3864",
+"after": "0bd67883274cc6010763fd2d718cbb264f9b0899",
+"commits": [
+{
+"sha": "0bd67883274cc6010763fd2d718cbb264f9b0899",
+"subject": "2.0.4: soft pin hits. The game racks every pin asleep, and PhysX puts a touched pin back to sleep in any slow step, its speed thrown away; pins about to be touched or rocking are kept awake (src/PinWake.h, run by the lab and the game). The lab gets sleeping pins, a topple experiment and the emulator trial's cases"
+}
+],
+"badges": {
+"realistic-pin-physics": 2,
+"copy-debug-info": 1
+},
+"summary": {
+"files": 20,
+"added": 754,
+"removed": 16,
+"features": 2,
+"other": 38
+}
+},
+{
 "id": "202612171624-db1c152",
 "branch": "main",
 "date": "2026-12-17T16:24:04-05:00",
