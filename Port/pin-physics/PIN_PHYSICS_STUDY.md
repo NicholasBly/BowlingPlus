@@ -36,7 +36,14 @@ In the real game (the Android emulator, `tools/emu/pinwake.txt`: the game's own 
 
 Near-exact physics gives 17 of 24. **Not explained:** the real game's pins fall a little less often than the model's, with and without the fix; the emulator's slow frames aren't the reason (the model at 20 frames a second gives nearly the same).
 
-The hit in the video was a glancing one (about 11° off, read frame by frame): real pins would leave the 2 standing in some of those too. With the fix that hit can go either way; before, it almost never fell.
+By angle, both runs together, with the fix (without it: 0 everywhere):
+
+| | 8-9° off | 9.5-10.5° | 11-11.5° |
+|---|---|---|---|
+| The game's rate and friction | 14 of 18 | 10 of 18 | 2 of 12 |
+| Double rate, friction 0.25 | 18 of 18 | 8 of 18 | 2 of 12 |
+
+The hit in the video was a glancing one, about 11° off (read frame by frame, so give or take a degree). **So the same hit would still leave the 2 standing more often than not, now about 5 times in 6 instead of every time.** In the near-exact model it falls in roughly 15-40 % of such hits. What the fix changes most is the squarer ones, which didn't fall either.
 
 ### Real pins, spot by spot
 

@@ -53,32 +53,45 @@ waitlog() {
 
 # One of BowlingPlus's commands (TestBridge): its answer in BPOUT (BPFRESH=0: no answer in time, BPOUT is the last one).
 # Copy debug info gets 120 s: on the emulator's translated ARM code it can take over 40 s in the lane.
-# -f 0x10000000 (FLAG_RECEIVER_FOREGROUND, 2.0.4): Android's background queue could hold a command for minutes with the game
-# running and its main thread idle ("last answer not fresh": 4 or 5 checks of every long trial failed on it).
+# An answer comes within a second or two, or never: now and then one request (or its answer) is lost, with the game running
+# and the next request answered at once ("last answer not fresh": 4 or 5 checks of every long trial failed on it until
+# 2.0.4; the cause isn't known, Android's foreground queue made no difference). So Copy debug info, which changes
+# nothing, is asked again every 15 s.
 BPWAIT=40
 BPOUT=""
 BPFRESH=0
 BPID=0
+bpsend() {                                                  # the request itself, under the id in BPID
+    if [ -n "${2:-}" ]; then adb shell am broadcast -a com.bowlingplus.TEST -p "$PKG" --es cmd "$1" --es arg "'$2'" --es id "$BPID" > /dev/null
+    else adb shell am broadcast -a com.bowlingplus.TEST -p "$PKG" --es cmd "$1" --es id "$BPID" > /dev/null; fi
+}
 bpcall() {
     local cmd="$1" arg="${2:-}" until
     BPID=$(( BPID + 1 ))                                    # each answer is marked with its own id
-    if [ -n "$arg" ]; then adb shell am broadcast -f 0x10000000 -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" --es arg "'$arg'" --es id "$BPID" > /dev/null
-    else adb shell am broadcast -f 0x10000000 -a com.bowlingplus.TEST -p "$PKG" --es cmd "$cmd" --es id "$BPID" > /dev/null; fi
+    bpsend "$cmd" "$arg"
     BPFRESH=0
     BPOUT=""
     BPWAIT=40; [ "$cmd" = debug ] && BPWAIT=${BPLONG:-120}
     [ "$cmd" = storeBalls ] && BPWAIT=200
     [ "$cmd" = importBall ] && BPWAIT=300
     [ "$cmd" = ballPreview ] && BPWAIT=120
-    until=$(( $(date +%s) + BPWAIT ))
+    local sent answers
+    sent=$(date +%s)
+    until=$(( sent + BPWAIT ))
     while [ "$(date +%s)" -lt "$until" ]; do
-        if adb logcat -d -v raw -s BowlingPlusTest:V | grep -q "^===== BPTEST $cmd $BPID END"; then BPFRESH=1; break; fi
+        answers=$(adb logcat -d -v raw -s BowlingPlusTest:V | grep -E "^===== BPTEST $cmd $BPID (BEGIN|END)")
+        case "$answers" in *END*) BPFRESH=1; break ;; esac
+        if [ "$cmd" = debug ] && [ $(( $(date +%s) - sent )) -ge 15 ]; then
+            echo "== $(el) no answer to $cmd $BPID ($([ -n "$answers" ] && echo "it began, its end is missing" || echo "nothing came")): asked again"
+            bpsend "$cmd" "$arg"; sent=$(date +%s)
+        fi
         sleep 2
     done
     [ "$BPFRESH" = 1 ] && BPOUT=$(adb logcat -d -v raw -s BowlingPlusTest:V | awk -v b="===== BPTEST $cmd $BPID BEGIN" -v e="===== BPTEST $cmd $BPID END" '
-        $0 == b { on = 1; next }
+        $0 == b { on = 1; text = ""; next }
         $0 == e { on = 0; next }
-        on { print }')
+        on { text = text $0 "\n" }
+        END { printf "%s", text }')
 }
 # What the game's threads are doing (root: debuggerd), when a command got no answer: the Java main thread (it delivers
 # the commands and the taps), BowlingPlus's worker (BowlingPlus-menu) and Unity's thread, first lines of each.
