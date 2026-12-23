@@ -42,7 +42,7 @@ typedef struct {
     bool     bgImage;      // the alley background uses the player's own picture (looks only)
     bool     bgTitle;      // ...and the room's name stays on it
     bool     pinPhys;      // realistic pin physics (Practice): pin collider friction, ball continuous collision
-    float    pinFric;      // ...the pins' friction (0 = recommended: 0.35, or 0.25 with pinRate2x; see Game PinFriction)
+    float    pinFric;      // ...the pins' friction (0 = recommended: 0.40, or 0.25 with pinRate2x; see Game PinFriction)
     bool     pinRate2x;    // ...and physics twice as often (experimental: writes the engine's fixed step)
     int      oilShowOrig;  // the game's SHOW_OIL_PATTERN while invisible oil keeps it at 0 in memory (0: not changed)
     bool     noTap9;       // game mode: 9-pin no-tap (9 or more on a full rack is a strike; Practice)

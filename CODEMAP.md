@@ -149,7 +149,8 @@ the game, what it undoes.
   rack and the ball in hand (`SkinRefreshTick`, `CurrentBallTick`), last resort `InHandFallbackTick` with
   `MatchUpBPTexturePNG` (`src/shared/BPTexture.inc`, a drawn look-alike). Off puts the game's data back.
 - **Pins**: `PinTurnTick` swaps the engine's `Random.Range` pointer so a standing pin keeps its turn; the
-  pinsetter's copies follow (`PinsetterTurnTick`). `PinPhysTick` sets the lane pins' collider friction and the
+  pinsetter's copies follow (`PinsetterTurnTick`). `TurnCountTick` notes how each pin leans the moment the game counts
+  (location 4 to 5): the sweeper knocks the real pins off the deck after it, the standing ones too. `PinPhysTick` sets the lane pins' collider friction and the
   ball's continuous collision (`BFPinPhysStatus` counts strikes on and off). `PinWakeTick` (2.0.4, part of realistic
   pin physics) keeps pins awake for soft hits: the game racks every pin asleep, and PhysX puts a touched pin back to
   sleep, its speed thrown away, in any step where it moves slowly. From the ball getting near the pins until the game
@@ -532,7 +533,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `bgImage` | `bgImage` | the alley background uses the player's own picture (looks only) |
 | `bgTitle` | `bgTitle` | ...and the room's name stays on it |
 | `pinPhys` | `pinPhys` | realistic pin physics (Practice): pin collider friction, ball continuous collision |
-| `pinFric` | `pinFric` | ...the pins' friction (0 = recommended: 0.35, or 0.25 with pinRate2x; see Game PinFriction) |
+| `pinFric` | `pinFric` | ...the pins' friction (0 = recommended: 0.40, or 0.25 with pinRate2x; see Game PinFriction) |
 | `pinRate2x` | `pinRate2x` | ...and physics twice as often (experimental: writes the engine's fixed step) |
 | `oilShowOrig` | `oilShowOrig` | the game's SHOW_OIL_PATTERN while invisible oil keeps it at 0 in memory (0: not changed) |
 | `noTap9` | `noTap9` | game mode: 9-pin no-tap (9 or more on a full rack is a strike; Practice) |
@@ -605,6 +606,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `PinTurnTick` | `src/shared/PinTurn.inc` | `TickAll` |
 | `PinsetterTurnTick` | `src/shared/PinTurn.inc` | `PinTurnTick` |
 | `SweeperBannerTick` | `src/shared/PinTurn.inc` | `PinTurnTick` |
+| `TurnCountTick` | `src/shared/PinTurn.inc` | `PinTurnTick` |
 | `BallStatsTick` | `src/shared/PlayTools.inc` | `Bp175Tick` |
 | `Bp175Tick` | `src/shared/PlayTools.inc` | `TickAll` |
 | `DampTick` | `src/shared/PlayTools.inc` | `Bp175Tick` |
@@ -1063,7 +1065,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static bool Inside(const float r[4], float u, float v)` | with a little extra room for a fingertip |
 | `bool BFPinTapAt(float u, float v)` | u, v: the tap as 0..1 of the screen, v up. |
 
-#### `src/shared/PinTurn.inc` (20)
+#### `src/shared/PinTurn.inc` (22)
 
 | Function | What it does |
 |---|---|
@@ -1071,7 +1073,9 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static double PinNow()` | - |
 | `static Il2CppArray *TurnKegels()` | The kegels array (and its length) from the static InventaryData._instance: no object pointer kept around. |
 | `static int TurnPinUp(int i)` | Is kegel i up for this rack? 1 up, 0 down, -1 unknown. |
-| `static float TurnPinLean(int i)` | How far kegel i leans, in degrees (-1 if it can't be read). |
+| `static float TurnPinLean(int i)` | How far kegel i leans right now, in degrees (-1 if it can't be read). |
+| `static void TurnCountTick()` | Every frame: the moment the game goes from the throw to the pin deck is right after it counted (endThrought). |
+| `static float TurnLeftLean(int i)` | How far kegel i leaned when the game counted, or leans now if there was no count since the last rack (a ball picked up, or Skip the pinse... |
 | `static int32_t TurnRandom16()` | xorshift32, seeded from the clock |
 | `static int32_t TurnPending(int i)` | - |
 | `static int32_t TurnPredict(int i)` | The turn kegel i will get at the next rack if it's up then: the same rule as TurnPick, decided now. |
@@ -2739,7 +2743,7 @@ Rebuilt by `python3 tools/codemap/gen.py`; `--check` (in `tools/tests/run_all.sh
 | `static void applyState(String s)` | - |
 | `static void syncAll()` | - |
 | `static void syncSwitches(View v)` | - |
-| `static double recommendedPinFric() { return Config.b("pinRate2x", false) ? 0.25 : 0.35; }   // Game.cpp Pin...` | - |
+| `static double recommendedPinFric() { return Config.b("pinRate2x", false) ? 0.25 : 0.40; }   // Game.cpp Pin...` | - |
 | `static void updatePinFricLabel()` | - |
 | `static void syncPinFric()` | - |
 | `static void updateLoftLabel()` | - |

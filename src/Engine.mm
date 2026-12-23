@@ -143,7 +143,7 @@ void BFLoadConfig(void) {
     if (d[@"bgTitle"])   gBF.bgTitle = [d[@"bgTitle"] boolValue];
     if (d[@"pinPhys"])   gBF.pinPhys = [d[@"pinPhys"] boolValue];
     if (d[@"pinFric"])   gBF.pinFric = [d[@"pinFric"] floatValue];
-    // 1.7.0-1.7.4 stored 0.25 for "recommended"; since 1.7.5 0 means recommended (PinFricRecommended: 0.35, or 0.25 with the double rate)
+    // 1.7.0-1.7.4 stored 0.25 for "recommended"; since 1.7.5 0 means recommended (PinFricRecommended: 0.40, or 0.25 with the double rate)
     if (!d[@"pinFricV2"] && fabsf(gBF.pinFric - 0.25f) < 0.001f) gBF.pinFric = 0;
     if (d[@"pinRate2x"]) gBF.pinRate2x = [d[@"pinRate2x"] boolValue];
     if (d[@"oilShowOrig"]) gBF.oilShowOrig = [d[@"oilShowOrig"] intValue];

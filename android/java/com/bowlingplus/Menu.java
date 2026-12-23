@@ -373,10 +373,10 @@ public final class Menu {
             tickRefresh();
         });
         LinearLayout ppStack = UiKit.row(c, false);
-        ppStack.addView(rowView(c, "Realistic pin physics", "Makes a pin react when another one touches it softly (the game keeps standing pins asleep, and a soft hit was thrown away), sets the pins' friction (below), and gives the ball continuous collision. Tested in a copy of the game's own physics (PhysX 4.1 with the game's pins, lane and materials) on the bowling congress's Bowlscore test, where real pins strike 42-44% of the time: the game as it comes strikes about 50%, and this about 44%. Turning it on uses the recommended value. Practice only.", ppSwitch));
+        ppStack.addView(rowView(c, "Realistic pin physics", "Makes a pin react when another one touches it softly (the game keeps standing pins asleep, and a soft hit was thrown away), sets the pins' friction (below), and gives the ball continuous collision. Tested in a copy of the game's own physics (PhysX 4.1 with the game's pins, lane and materials) against the bowling congress's 30,360 robot throws at real pins, spot by spot: the game as it comes is about 24 points off real pins' strike rate, this about 22, and with Double physics rate about 17. Turning it on uses the recommended value. Practice only.", ppSwitch));
         ppStack.addView(pinPhysStats, mt(c, 6));
         View fricCell = sliderCell(c, "Pin friction", pinFricLabel, pinFricSlider,
-                "How much the pins grip each other, the ball and the deck (the game multiplies it by what they touch). The game's own pins use 0.50 (sliding) / 0.30 (starting). In the model, lower friction knocks down fewer pins. Recommended (\u2605): 0.35, or 0.25 with Double physics rate. Tap Reset for it.",
+                "How much the pins grip each other, the ball and the deck (the game multiplies it by what they touch). The game's own pins use 0.50 (sliding) / 0.30 (starting). In the model, lower friction knocks down fewer pins. Recommended (\u2605): 0.40, or 0.25 with Double physics rate. Tap Reset for it.",
                 () -> { Config.set("pinFric", 0.0); syncPinFric(); });
         syncPinFric();
         Switch rateSwitch = toggle(c, "pinRate2x", () -> {
@@ -387,7 +387,7 @@ public final class Menu {
             syncPinFric();                                                     // the recommended friction follows this switch
             tickRefresh();
         });
-        View rateCell = cell(c, rowView(c, "Double physics rate (experimental)", "Runs the game's physics twice as often (every 3.75 ms instead of 7.5), so hits are worked out in smaller steps. In the model's Bowlscore test it raises strikes, so the recommended friction drops to 0.25 with it (45%); the 10 pin stays the most common leave. Unity doesn't let apps change this, so BowlingPlus changes the engine's own setting, checks the game sees it, and checks every throw that the ball moves at its real speed; if not, it switches itself off. Practice only, with Realistic pin physics on.", rateSwitch));
+        View rateCell = cell(c, rowView(c, "Double physics rate (experimental)", "Runs the game's physics twice as often (every 3.75 ms instead of 7.5), so hits are worked out in smaller steps. In the model this brings the pins closest to real ones (see Realistic pin physics), and the 10 pin becomes the most common single pin left, as on real lanes. The recommended friction is 0.25 with it. Unity doesn't let apps change this, so BowlingPlus changes the engine's own setting, checks the game sees it, and checks every throw that the ball moves at its real speed; if not, it switches itself off. Practice only, with Realistic pin physics on.", rateSwitch));
         stack.addView(card(2, group(c, "\uD83C\uDFB3", "Pin physics", "pinphys", true, new View[]{ cell(c, ppStack), fricCell, rateCell })));
 
         // ---- Fixes
@@ -732,7 +732,7 @@ public final class Menu {
         }
     }
 
-    static double recommendedPinFric() { return Config.b("pinRate2x", false) ? 0.25 : 0.35; }   // Game.cpp PinFriction()
+    static double recommendedPinFric() { return Config.b("pinRate2x", false) ? 0.25 : 0.40; }   // Game.cpp PinFriction()
 
     static void updatePinFricLabel() {
         if (pinFricLabel == null) return;

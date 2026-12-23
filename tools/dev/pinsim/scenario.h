@@ -89,15 +89,23 @@ static float gLiftedFacing[kPins], gMirrorFacingShown[kPins];
 static bool gChangedWhileShown = false;
 // The pinsetter cycle between a throw and the next rack: it shows its models for the pins that will stand
 // (standing pins lifted for the second ball, or the full new rack on the way down), then hides them.
-static void PinsetterShows(const std::vector<int> &pins) {
+// The sweeper (the emulator trial's pin trace, 2.0.4): about 5 s after the game counted, with the pinsetter's copies held
+// up, it knocks every real pin off the deck, the standing ones too. Off = the game's Skip the pinsetter.
+static bool gSweep = true;
+static void Sweep() { if (gSweep) for (int i = 0; i < kPins; i++) gKegel[i].rot = Rot(Rnd(0, 360), Rnd(20, 100)); }
+static void PinsetterShows(const std::vector<int> &pins, bool sweepsNow) {
     gLifted = pins;
     for (int p : pins) { gSetter[p - 1].active = gMirror[p - 1].active = true; gLiftedFacing[p - 1] = SetterFacing(p - 1); gMirrorFacingShown[p - 1] = MirrorFacing(p - 1); }
-    Ticks(2.0);                                           // BowlingPlus keeps ticking while they're shown
+    Ticks(1.0);                                           // BowlingPlus keeps ticking while they're shown
+    if (sweepsNow) Sweep();
+    Ticks(1.0);
     for (int p : pins) if (AngDiff(SetterFacing(p - 1), gLiftedFacing[p - 1]) > 0.01f) gChangedWhileShown = true;
     for (int p : pins) { gSetter[p - 1].active = gMirror[p - 1].active = false; }
 }
 static void Throw(std::vector<int> knock, bool frameEnds, std::vector<int> fallLate = {}) {   // fallLate: counted as standing, then fell over before the rack
     Ticks(2.0);
+    if (gSweep) sLoc = LOC_THROWING;
+    Ticks(0.2);
     for (int i = 0; i < kPins; i++) {
         if (!gKegsUp[i]) continue;
         bool k = false;
@@ -106,13 +114,17 @@ static void Throw(std::vector<int> knock, bool frameEnds, std::vector<int> fallL
         gKegel[i].rot = k ? Rot(turn + Rnd(0, 360), Rnd(60, 90)) : Rot(turn, Rnd(0, 3));
         if (k) gKegsUp[i] = false;
     }
-    Ticks(2.0);                                           // pins settle, the pinsetter comes down
+    Ticks(2.0);                                           // pins settle
+    if (gSweep) sLoc = LOC_ON_PINDECK;                    // the game counts them (endThrought); the pinsetter comes down
+    Ticks(0.5);
     for (int p : fallLate) gKegel[p - 1].rot = Rot(Rnd(0, 360), Rnd(60, 90));
     std::vector<int> shown;
     for (int i = 0; i < kPins; i++) if (frameEnds || gKegsUp[i]) shown.push_back(i + 1);
     if (frameEnds) for (int i = 0; i < kPins; i++) gKegsUp[i] = true;
-    PinsetterShows(shown);
+    if (frameEnds) Sweep();                               // (a new rack comes down after the sweep)
+    PinsetterShows(shown, !frameEnds);
     GameRack();
+    sLoc = LOC_BALL_RETURNER;
 }
 static void Pickup() { Ticks(1.5); GameRack(); }          // ChangeBall: same pins up
 static std::vector<float> Turns() { std::vector<float> t; for (int i = 0; i < kPins; i++) t.push_back(TurnOf(i)); return t; }

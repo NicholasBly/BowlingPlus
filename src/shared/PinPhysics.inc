@@ -7,17 +7,17 @@
 // PhysicsMaterialCombine 1) with whatever they touch: pin on pin 0.25, pin on deck 0.30, pin on ball 0.15.
 // InventaryData.ResetRigidBody rebuilds every pin's Rigidbody at each rack (DestroyImmediate + AddComponent, then
 // maxDepenetrationVelocity and maxAngularVelocity 100000); the colliders and their materials stay.
-// A PhysX 4.1 model of exactly that setup (tools/dev/pinlab), run through the US Bowling Congress's Bowlscore test
-// (23 offsets x 11 entry angles), strikes 50.4% (+-2.2) of the time with the pins asleep as the game racks them; real pins
-// strike 41.9-44.3%. With PinWake.h (below) and the pins' material friction at 0.35 it strikes 44.2% (+-1.4), and with 0.25
-// plus the double physics rate 44.8% (+-1.4). (1.7.5-2.0.3 used 0.40 at the game's rate: 44.0% then, but the model's pins
-// were awake; with PinWake.h 0.40 gives 46.9%.) Entry angle makes little difference either way.
+// A PhysX 4.1 model of exactly that setup (tools/dev/pinlab), run through the US Bowling Congress's Bowlscore test the
+// way USBC runs it (pinlab "usbc"), against USBC's own pins spot by spot (2020-2023 reports, 30,360 shots, 49.4% strikes;
+// Port/pin-physics/results/usbc_2020_*.csv): the game as it is strikes 46.6% and is 23 points off on a typical spot; with
+// PinWake.h (below) and friction 0.40, 44.8% and 21.5; with 0.25 and the double physics rate, 43.6% and 17. The friction
+// matters less than those two (0.25 to 0.50 are within 2 points a spot at the double rate). PIN_PHYSICS_STUDY.md, 2.0.4.
 // (1.7.0-1.7.4 used 0.25 at any rate: that model combined the materials by Minimum, which was wrong, and put the game
 // at 25%. Rerun with Multiply in 1.7.5; VERIFIED_NOTES 5f.)
 // So, while it's on: every lane pin collider's material (Collider.material, a per-collider copy) gets the chosen
 // friction (static and dynamic), and the ball uses continuous collision. Off, outside Practice or on a new scene, the
 // materials get their own values back. It also counts first balls (from a full rack) with it on and off, and logs each.
-static float PinFricRecommended() { return gBF.pinRate2x ? 0.25f : 0.35f; }
+static float PinFricRecommended() { return gBF.pinRate2x ? 0.25f : 0.40f; }
 static const int kPPMax = 96;
 static Ref sPPMat[kPPMax];                    // the pin colliders' materials (per-collider copies)
 static float sPPSf0[kPPMax], sPPDf0[kPPMax];   // their own frictions
@@ -224,8 +224,8 @@ static PWPin PWRead(int i) {
     return p;
 }
 
-// Every frame from the ball getting near the pins until the game counts them (endThrought: LOC_ON_PINDECK; after that the
-// pinsetter has them, and a pin woken then can fall over after it was counted as standing: the emulator trial, 2.0.4):
+// Every frame from the ball getting near the pins until the game counts them (endThrought: LOC_ON_PINDECK; after that
+// nothing they do matters: the sweeper clears them, PinTurn.inc's TurnCountTick):
 // wakes the pins about to be touched, keeps rocking ones awake.
 static void PinWakeTick() {
     bool want = sSettled && gBFStatus.offline && (sPTFix >= 0 ? sPTFix == 1 : gBF.pinPhys && sThrowSeen && sLoc == LOC_THROWING && sPinTrace != 2);

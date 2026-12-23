@@ -48,19 +48,19 @@ swipe 120 430 126 150 340 own-throw-1
 sleep 13
 shot own-1 480
 sleep 16
-tap 160 405 own-ball-2
+tap 120 305 own-ball-2
 sleep 14
 swipe 120 430 120 150 340 own-throw-2
 sleep 13
 shot own-2 480
 sleep 16
-tap 160 405 own-ball-3
+tap 120 305 own-ball-3
 sleep 14
 swipe 120 430 114 150 340 own-throw-3
 sleep 13
 shot own-3 480
 sleep 16
-tap 160 405 own-ball-4
+tap 120 305 own-ball-4
 sleep 14
 swipe 120 430 123 150 340 own-throw-4
 sleep 13
@@ -71,25 +71,25 @@ bp set pinPhys=1
 bp set pinRate2x=1
 bp pinTopple trace 2
 sleep 6
-tap 160 405 double-ball-1
+tap 120 305 double-ball-1
 sleep 14
 swipe 120 430 126 150 340 double-throw-1
 sleep 13
 shot double-1 480
 sleep 16
-tap 160 405 double-ball-2
+tap 120 305 double-ball-2
 sleep 14
 swipe 120 430 120 150 340 double-throw-2
 sleep 13
 shot double-2 480
 sleep 16
-tap 160 405 double-ball-3
+tap 120 305 double-ball-3
 sleep 14
 swipe 120 430 114 150 340 double-throw-3
 sleep 13
 shot double-3 480
 sleep 16
-tap 160 405 double-ball-4
+tap 120 305 double-ball-4
 sleep 14
 swipe 120 430 123 150 340 double-throw-4
 sleep 13
@@ -98,25 +98,25 @@ sleep 16
 
 bp pinTopple trace 1
 sleep 4
-tap 160 405 double-wake-ball-1
+tap 120 305 double-wake-ball-1
 sleep 14
 swipe 120 430 126 150 340 double-wake-throw-1
 sleep 13
 shot double-wake-1 480
 sleep 16
-tap 160 405 double-wake-ball-2
+tap 120 305 double-wake-ball-2
 sleep 14
 swipe 120 430 120 150 340 double-wake-throw-2
 sleep 13
 shot double-wake-2 480
 sleep 16
-tap 160 405 double-wake-ball-3
+tap 120 305 double-wake-ball-3
 sleep 14
 swipe 120 430 114 150 340 double-wake-throw-3
 sleep 13
 shot double-wake-3 480
 sleep 16
-tap 160 405 double-wake-ball-4
+tap 120 305 double-wake-ball-4
 sleep 14
 swipe 120 430 123 150 340 double-wake-throw-4
 sleep 13
@@ -125,30 +125,31 @@ sleep 16
 
 bp set pinRate2x=0
 sleep 4
-tap 160 405 rate1-wake-ball-1
+tap 120 305 rate1-wake-ball-1
 sleep 14
 swipe 120 430 126 150 340 rate1-wake-throw-1
 sleep 13
 shot rate1-wake-1 480
 sleep 16
-tap 160 405 rate1-wake-ball-2
+tap 120 305 rate1-wake-ball-2
 sleep 14
 swipe 120 430 120 150 340 rate1-wake-throw-2
 sleep 13
 shot rate1-wake-2 480
 sleep 16
-tap 160 405 rate1-wake-ball-3
+tap 120 305 rate1-wake-ball-3
 sleep 14
 swipe 120 430 114 150 340 rate1-wake-throw-3
 sleep 13
 shot rate1-wake-3 480
 sleep 16
-tap 160 405 rate1-wake-ball-4
+tap 120 305 rate1-wake-ball-4
 sleep 14
 swipe 120 430 123 150 340 rate1-wake-throw-4
 sleep 13
 shot rate1-wake-4 480
 sleep 16
 
+expectbp not.as.the.game.counted=0 60 BowlingPlus saw the same pins standing as the game counted, every throw
 bp debug
 bp log

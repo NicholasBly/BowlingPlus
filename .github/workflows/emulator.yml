@@ -15,7 +15,7 @@ on:
         required: false
         type: string
       scenario:
-        description: "The steps to play: a file in tools/emu (scenario.txt: the long trial; pinwake.txt: soft pin hits on the real pins, about 20 minutes)"
+        description: "The steps to play: a file in tools/emu (scenario.txt: the long trial; pinwake.txt: soft pin hits on the real pins, about 20 minutes; pintrace.txt: what every pin does on 16 throws, about 25)"
         required: false
         default: "scenario.txt"
       game_cache:

@@ -54,15 +54,23 @@ int main() {
     for (int k = 0; k < 5; k++) Pickup();
     Check("pickups in the new frame: no turns", Same(Turns(), t1));
 
-    // 2.0.4 (the emulator trial): the game counted 8, and the two it left standing fell over before the next rack: that
-    // was logged as a strike. The game's count is the count.
-    Throw({ 1, 2, 4, 5, 6, 7, 8, 9 }, false, { 3, 10 });
-    Check("8 down, and the 3 and 10 fall after the game counted: still a first ball with 8 down, 3-10 left (not a strike)",
-          gLastFull && gLastKnocked == 8 && gLastLeave == ((1u << 2) | (1u << 9)) && sTurnFellLate == 2);
+    // 2.0.4 (the emulator trial's pin trace): with the pinsetter running, its sweeper knocks the standing pins off too, after
+    // the game counted them. Every throw above and below has it; with Skip the pinsetter there's no sweep.
+    Throw({ 1, 2, 4, 5, 6, 7, 8, 9 }, false);
+    Check("8 down, 3-10 left and swept: still a first ball with 8 down, 3-10 left (not a strike)",
+          gLastFull && gLastKnocked == 8 && gLastLeave == ((1u << 2) | (1u << 9)) && sTurnFellLate == 0);
     Throw({ 3, 10 }, true);
     Check("...and the spare after it: a second ball, 2 down, none left", !gLastFull && gLastKnocked == 2 && gLastLeave == 0);
+    gSweep = false;
+    t1 = Turns();
+    Throw({ 1, 2, 4, 5, 6, 7, 8, 9 }, false, { 3, 10 });
+    Check("Skip the pinsetter, and the 3 and 10 tip over after the count: the game's list wins (8 down, 3-10 left), turns kept",
+          gLastFull && gLastKnocked == 8 && gLastLeave == ((1u << 2) | (1u << 9)) && sTurnFellLate == 2 && Same(Turns(), t1, { 3, 10 }));
+    Throw({ 3 }, true);
+    Check("Skip the pinsetter, 10 left standing: a second ball, 1 down, 10 left", !gLastFull && gLastKnocked == 1 && gLastLeave == (1u << 9));
+    gSweep = true;
     Throw({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, true);
-    Check("a strike is still a strike: a first ball, 10 down, none left, nothing fell late", gLastFull && gLastKnocked == 10 && gLastLeave == 0 && sTurnFellLate == 2);
+    Check("a strike is still a strike: a first ball, 10 down, none left", gLastFull && gLastKnocked == 10 && gLastLeave == 0 && sTurnFellLate == 2);
     t1 = Turns();
 
     Throw({}, false);

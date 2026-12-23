@@ -200,7 +200,7 @@ void BFLoadConfig(void) {
     const Json *d = src == BPCFG_FILE ? &f : src == BPCFG_BACKUP ? &b : nullptr;
     if (d) {
         for (auto &kv : d->o) BFConfigSet(kv.first, kv.second.num());
-        // 1.7.0-1.7.4 stored 0.25 for "recommended"; since 1.7.5 0 means recommended (PinFricRecommended: 0.35, or 0.25 with the double rate)
+        // 1.7.0-1.7.4 stored 0.25 for "recommended"; since 1.7.5 0 means recommended (PinFricRecommended: 0.40, or 0.25 with the double rate)
         if (!d->has("pinFricV2") && fabsf(gBF.pinFric - 0.25f) < 0.001f) gBF.pinFric = 0;
         gBFCfg.keys = (int)d->o.size();
     }

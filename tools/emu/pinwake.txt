@@ -79,31 +79,31 @@ shot throw-15s 640
 expectbp soft.pin.hits:.ready.*throws.[1-9] 200 the live tick looked at the pins on a real throw
 sleep 5
 # four more, a little to each side (the scoreboard in the shots against the log's "first ball:" / "second ball:" lines)
-tap 105 167 rack-ball-2
+tap 120 305 rack-ball-2
 sleep 20
 swipe 120 430 126 150 330 throw-2
 sleep 14
 shot throw-2-14s 640
 sleep 14
-tap 105 167 rack-ball-3
+tap 120 305 rack-ball-3
 sleep 20
 swipe 120 430 114 150 330 throw-3
 sleep 14
 shot throw-3-14s 640
 sleep 14
-tap 105 167 rack-ball-4
+tap 120 305 rack-ball-4
 sleep 20
 swipe 120 430 123 150 320 throw-4
 sleep 14
 shot throw-4-14s 640
 sleep 14
-tap 105 167 rack-ball-5
+tap 120 305 rack-ball-5
 sleep 20
 swipe 120 430 117 150 320 throw-5
 sleep 14
 shot throw-5-14s 640
 sleep 14
 shot scores 640
-expectbp fell.after.the.count=0 200 no pin the game counted as standing fell over afterwards
+expectbp not.as.the.game.counted=0 200 BowlingPlus saw the same pins standing as the game counted
 bp debug
 bp log
