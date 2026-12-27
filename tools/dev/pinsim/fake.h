@@ -17,6 +17,8 @@ static void *Elem(Il2CppArray *a, size_t i) { return ((void **)Data(a))[i]; }
 struct Ref { void *p = nullptr; void *get() { return p; } void set(void *o) { p = o; } };
 enum { MODE_FUN = 0, MODE_COMPETE = 2 };
 static bool sSettled = true;
+enum { LOC_BALL_RETURNER = 1, LOC_THROWING = 4, LOC_ON_PINDECK = 5 };   // GameParams._playerLocation (Core.inc)
+static int sLoc = LOC_BALL_RETURNER;
 static int sFrame = 0;
 static int sMode = MODE_FUN;
 static double gClock = 1000.0;

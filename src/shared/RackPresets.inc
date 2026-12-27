@@ -420,7 +420,7 @@ Str BFRackRename(int index, const Str &name) {
         std::lock_guard<std::mutex> g(sRkMx);
         RkLoadLocked();
         if (index >= 0 && index < (int)sRk.racks.size() && !name.empty()) {
-            sRk.racks[index].name = (int)name.size() > BP_RACK_NAME ? name.substr(0, BP_RACK_NAME) : name;
+            sRk.racks[index].name = StrCut(name, BP_RACK_NAME);
             RkSaveLocked();
         }
     }

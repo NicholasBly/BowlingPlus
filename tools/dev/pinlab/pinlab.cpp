@@ -2,7 +2,7 @@
 // pin colliders (5 convex hulls + 2 capsules, from level1/sharedassets1), masses, centre of mass and inertia
 // (RunPsycsTest), materials and combine modes (Multiply), the deck/lane/kickback/gutter/pit boxes, the rack
 // (Constants: 12-inch triangle, head pin at y 18.263), and the scene settings from PhysicsManager/TimeManager.
-// Experiments (argv[1]): ballpin, pinpin, rack, bowlscore, rest, ramp, gutter. Output: CSV on stdout.
+// Experiments (argv[1]): ballpin, pinpin, rack, bowlscore, usbc, topple, topplecases, rest, ramp, gutter. Output: CSV on stdout.
 #include "PxPhysicsAPI.h"
 #include <cstdio>
 #include <cstdlib>
@@ -14,6 +14,7 @@
 #include <random>
 #include <fstream>
 #include <sstream>
+#include "../../../src/PinWake.h"          // the live code BowlingPlus runs in the game (keep-awake)
 using namespace physx;
 
 static PxDefaultAllocator gAlloc;
@@ -76,6 +77,10 @@ struct Cfg {
     float pinRestitution = -1;         // -1: the game's (not settable at runtime: PhysicsMaterial.set_bounciness is stripped)
     float pinPinFriction = -1;         // -1: the game's
     float deckFriction = -1;           // -1: the game's (Pindeck 0.9 static / 0.6 dynamic; settable at runtime)
+    bool pinsAsleep = false;           // the game puts every pin to sleep when it racks (UpdatePinPositions: Rigidbody.Sleep)
+    bool keepAwake = false;            // every pin kept awake all the time (each frame it gets its own velocity back)
+    bool smartWake = false;            // BowlingPlus 2.0.4: src/PinWake.h picks which (PIN_PHYSICS_STUDY.md, "Sleeping pins")
+    float frame = 1.0f / 60.0f;        // the screen's frame: how often BowlingPlus gets to look
 };
 
 static std::map<std::string, PxMaterial *> gMats;
@@ -110,6 +115,7 @@ struct World {
     PxScene *scene = nullptr;
     std::vector<PxRigidDynamic *> pins;
     PxRigidDynamic *ball = nullptr;
+    float sinceWake = 1e9f;            // time since the last keep-awake pass
     ~World() { if (scene) scene->release(); }
 };
 
@@ -166,6 +172,7 @@ static PxRigidDynamic *AddPin(World &w, const PxTransform &pose) {
     ApplyCdm(b, w.cfg.pinCdm);
     w.scene->addActor(*b);
     w.pins.push_back(b);
+    if (w.cfg.pinsAsleep) b->putToSleep();
     return b;
 }
 
@@ -211,11 +218,53 @@ static float PinOverlap(PxRigidDynamic *a, PxRigidDynamic *b) {
     return worst;
 }
 
-static void Step(World &w) { w.scene->simulate(w.cfg.dt); w.scene->fetchResults(true); }
+// BowlingPlus's once-a-frame look (src/PinWake.h on the lab's pins).
+static void SmartWake(World &w) {
+    PWPin pp[10]; int n = std::min((int)w.pins.size(), 10);
+    auto V = [](const PxVec3 &v) { PWVec r = { v.x, v.y, v.z }; return r; };
+    for (int i = 0; i < n; i++) {
+        PxTransform t = w.pins[i]->getGlobalPose();
+        pp[i] = { t.p.z > -0.05f && t.p.y < 19.3f, w.pins[i]->isSleeping(), V(t.p), V(t.q.rotate(PxVec3(0, 0, 1))), V(w.pins[i]->getLinearVelocity()), V(w.pins[i]->getAngularVelocity()) };
+    }
+    PWBall ball = { false, { 0, 0, 0 }, { 0, 0, 0 } };
+    if (w.ball) ball = { true, V(w.ball->getGlobalPose().p), V(w.ball->getLinearVelocity()) };
+    unsigned keep = PinWakePick(pp, n, ball, PinWakeLook(w.cfg.frame));
+    for (int i = 0; i < n; i++) if (keep >> i & 1) w.pins[i]->setLinearVelocity(w.pins[i]->getLinearVelocity());
+}
+
+// One physics step. Keeping a pin awake = giving it its own velocity back, once per 60 Hz frame: PhysX (and Unity's
+// Rigidbody.linearVelocity setter, which passes autowake = true) then restarts its 0.4 s wake counter.
+static void Step(World &w) {
+    if ((w.cfg.keepAwake || w.cfg.smartWake) && (w.sinceWake += w.cfg.dt) >= w.cfg.frame) {
+        w.sinceWake = 0;
+        if (w.cfg.smartWake) SmartWake(w);
+        else for (auto *p : w.pins) p->setLinearVelocity(p->getLinearVelocity());
+    }
+    w.scene->simulate(w.cfg.dt);
+    w.scene->fetchResults(true);
+}
+
+// The pins as they stand when the ball gets there: asleep since they were racked, or (keep-awake) awake for the last second.
+static void Settle(World &w) { if (w.cfg.keepAwake) for (int s = 0; s < (int)(1.0f / w.cfg.dt); s++) Step(w); }
 
 // ---------------- configurations ----------------
+// "<name>+sleep": the pins asleep until hit, as the game has them; "+wake": the same, with BowlingPlus 2.0.4's src/PinWake.h
+// (60 frames a second; "+wake30": 30, "+wake15"...); "+awake": every pin always awake. Without any of these, the pins are awake at first but nothing keeps them so (how every run before 2.0.4 was made).
 static Cfg Named(const std::string &n) {
     Cfg c;
+    size_t plus = n.find('+');
+    if (plus != std::string::npos) {
+        std::string mode = n.substr(plus + 1);
+        c = Named(n.substr(0, plus));
+        static std::vector<std::string> *names = new std::vector<std::string>();
+        names->reserve(64); names->push_back(n); c.name = names->back().c_str();
+        c.pinsAsleep = true;
+        if (mode == "awake") c.keepAwake = true;
+        else if (mode == "wake") c.smartWake = true;
+        else if (mode.rfind("wake", 0) == 0 && atoi(mode.c_str() + 4) >= 5) { c.smartWake = true; c.frame = 1.0f / atoi(mode.c_str() + 4); }   // e.g. +wake30: 30 frames a second
+        else if (mode != "sleep") { fprintf(stderr, "unknown pin mode %s\n", n.c_str()); exit(1); }
+        return c;
+    }
     if (n == "stock") { c.name = "stock"; }                                               // the game as shipped
     else if (n == "bp") { c.name = "bp"; c.ballCdm = 2; }                                  // BowlingPlus today: ball CCD (pin fix misses the lane pins)
     else if (n == "ccd") { c.name = "ccd"; c.ballCdm = 2; c.pinCdm = 2; }                  // + lane pins ContinuousDynamic
@@ -240,9 +289,10 @@ static Cfg Named(const std::string &n) {
     else if (n == "stock_pf025") { c.name = "stock_pf025"; c.ballCdm = 2; c.pinPinFriction = 0.25f; }
     else if (n == "stock_pf03") { c.name = "stock_pf03"; c.ballCdm = 2; c.pinPinFriction = 0.3f; }
     else if (n == "ref") { c.name = "ref"; c.dt = 0.0005f; c.posIters = 20; c.velIters = 10; c.ballCdm = 2; c.pinCdm = 2; }   // converged reference
-    else if ((n.rfind("stock_pf", 0) == 0 || n.rfind("dt375_pf", 0) == 0) && n.size() > 9 && n[8] == '0') {   // e.g. stock_pf045: pin material friction 0.45
-        c = Named(n.substr(0, 5)); c.ballCdm = 2; c.pinPinFriction = (float)atof(("0." + n.substr(9)).c_str());
-        static std::vector<std::string> names; names.push_back(n); c.name = names.back().c_str();
+    else if (n.find("_pf0") != std::string::npos) {   // e.g. stock_pf045, dt375_pf025, ref_pf025: pin material friction 0.45...
+        size_t at = n.find("_pf0");
+        c = Named(n.substr(0, at)); c.ballCdm = 2; c.pinPinFriction = (float)atof(("0." + n.substr(at + 4)).c_str());
+        static std::vector<std::string> names; names.reserve(64); names.push_back(n); c.name = names.back().c_str();
     }
     else { fprintf(stderr, "unknown cfg %s\n", n.c_str()); exit(1); }
     return c;
@@ -254,6 +304,7 @@ static Cfg Named(const std::string &n) {
 static void ExpBallPin(const Cfg &cfg, float v, float off, float mass, float &pinSpeed, float &pinAngle, float &ballDefl, float &overlap, float &tiltAt1s) {
     World w; w.cfg = cfg; MakeScene(w);
     PxRigidDynamic *pin = AddPin(w, PxTransform(PinSpot(0)));
+    Settle(w);
     PxVec3 start(off, PinSpot(0).y - 1.2f, 0.108f);
     PxRigidDynamic *ball = AddBall(w, start, mass);
     ball->setLinearVelocity(PxVec3(0, v, 0));
@@ -299,6 +350,7 @@ static void ExpPinPin(const Cfg &cfg, int kind, float v, float off, float h, flo
         if (kind == 2) ang = PxVec3(0, spin, 0);                        // head first, spinning about its own axis
         if (kind == 3) ang = PxVec3(spin, 0, 0);                        // tilted 45 degrees, tumbling end over end
     }
+    Settle(w);
     PxRigidDynamic *pp = AddPin(w, pose);
     pp->setLinearVelocity(vel);
     pp->setAngularVelocity(ang);
@@ -343,6 +395,7 @@ static void ExpRack(const Cfg &cfg, float v, float boardOff, float entryDeg, flo
     PxVec3 dir(sinf(a), cosf(a), 0);
     PxVec3 hit(boardOff, PinSpot(0).y, 0.108f);
     PxVec3 start = hit - dir * 1.0f;
+    Settle(w);
     PxRigidDynamic *ball = AddBall(w, start, mass);
     ball->setLinearVelocity(dir * v);
     // rolling about the axis perpendicular to travel, plus some axis tilt (side rotation) from rpm
@@ -363,7 +416,10 @@ static void ExpRack(const Cfg &cfg, float v, float boardOff, float entryDeg, flo
 // ---------------- experiment 5: USBC Bowlscore, rebuilt ----------------
 // A rolling ball (pure roll, like a ramp) into a full rack at an entry angle (toward the 1-3 pocket) and an offset:
 // the sideways distance between the ball's centre and the head pin's centre when they touch (0 to 5.5 inches).
-static void ExpBowlscore(const Cfg &cfg, float v, float offIn, float entryDeg, float mass, unsigned seed, int &down, unsigned &leave) {
+// lineOffset (the "usbc" experiment, 2.0.4): the offset as USBC sets it, "how many inches the ball's line of action is
+// offset from the center of the head pin": where the ball's path crosses the head pin's row. The ball is still short of that
+// row when it touches the pin, so at 10 degrees it touches 1.1 inches further out than its line.
+static void ExpBowlscore(const Cfg &cfg, float v, float offIn, float entryDeg, float mass, unsigned seed, int &down, unsigned &leave, bool lineOffset = false) {
     World w; w.cfg = cfg; MakeScene(w);
     std::mt19937 rng(seed);
     std::uniform_real_distribution<float> turn(0, 6.2831853f);
@@ -371,9 +427,11 @@ static void ExpBowlscore(const Cfg &cfg, float v, float offIn, float entryDeg, f
     float a = entryDeg * 0.0174533f;
     PxVec3 dir(sinf(a), cosf(a), 0);                       // heading up-lane and toward +x (the 1-3 pocket is on -x)
     float off = offIn * 0.0254f, reach = 0.108f + 0.0599f;
+    if (lineOffset) for (int i = 0; i < 20; i++) off = std::min(reach * 0.9999f, offIn * 0.0254f + sqrtf(std::max(0.0f, reach * reach - off * off)) * tanf(a));
     PxVec3 head = PinSpot(0);
     PxVec3 touch(head.x - off, head.y - sqrtf(std::max(0.0f, reach * reach - off * off)), 0.108f);   // ball centre at contact
     // the straight path through that point; start 1 m back along it
+    Settle(w);
     PxRigidDynamic *ball = AddBall(w, touch - dir * 1.0f, mass);
     ball->setLinearVelocity(dir * v);
     ball->setAngularVelocity(PxVec3(0, 0, 1).cross(dir) * (v / 0.108f));   // pure roll
@@ -461,6 +519,54 @@ static RampResult ExpRamp(const Cfg &cfg, const RampSpec &r, float v, float aimO
     return o;
 }
 
+// ---------------- experiment 7: a standing pin topples into its neighbour (the 4 into the 2) ----------------
+// A pin standing at `base` starts tilted `tiltDeg` over its base edge toward the compass direction (line to pin `to`) + `offDeg`,
+// turning over at `omega` rad/s (what a slow topple from rest has there: ToppleOmega). Records whether the neighbour
+// fell, how far it leaned, the speed it got and the deepest overlap.
+struct ToppleResult { int fell; float maxTilt, speed, overlap; };
+
+// how fast a pin that toppled from rest (its balance point, over the base edge) is turning at a tilt
+static float ToppleOmega(float tiltDeg, float extra) {
+    const float m = 1.644f, h = 0.1498f, r = 0.0247f, I = 0.01393415f + m * (h * h + r * r), g = 9.81f;
+    float t = tiltDeg * 0.0174533f, bal = atan2f(r, h), R = sqrtf(h * h + r * r);
+    float e = m * g * R * (1.0f - cosf(t - bal));
+    return sqrtf(2.0f * e / I + extra * extra);
+}
+
+// How the toppling pin starts: standing at `base`, tipped tiltDeg toward dirRad over its base edge, turning over at omega.
+struct ToppleStart { PxTransform pose; PxVec3 vel, ang; };
+static ToppleStart MakeTopple(PxVec3 base, float dirRad, float tiltDeg, float omega, float turnA) {
+    float th = tiltDeg * 0.0174533f;
+    PxVec3 d(cosf(dirRad), sinf(dirRad), 0), ax = PxVec3(0, 0, 1).cross(d);   // turning about ax tips the pin toward d
+    PxQuat q = PxQuat(th, ax) * PxQuat(turnA, PxVec3(0, 0, 1));
+    // the lowest point of the pin's own colliders goes on the deck (0.2 mm above it)
+    float low = 1e9f; PxVec3 lowP(0);
+    for (auto &hu : gHulls) for (auto &v : hu.v) { PxVec3 p = q.rotate(v); if (p.z < low) { low = p.z; lowP = p; } }
+    ToppleStart t;
+    t.pose = PxTransform(PxVec3(base.x, base.y, -0.001f - low + 0.0002f), q);
+    t.ang = ax * omega;
+    t.vel = t.ang.cross(q.rotate(PxVec3(0, 0, 0.1498f)) - lowP);            // rolling over the edge that touches
+    return t;
+}
+
+static ToppleResult ExpTopple(const Cfg &cfg, int to, const ToppleStart &st, float turnB) {
+    World w; w.cfg = cfg; MakeScene(w);
+    PxRigidDynamic *t = AddPin(w, PxTransform(PinSpot(to), PxQuat(turnB, PxVec3(0, 0, 1))));
+    Settle(w);
+    PxRigidDynamic *p = AddPin(w, st.pose);
+    p->setAngularVelocity(st.ang);
+    p->setLinearVelocity(st.vel);
+    ToppleResult o{ 0, 0, 0, 0 };
+    for (int s = 0; s < (int)(2.5f / cfg.dt); s++) {
+        Step(w);
+        o.maxTilt = std::max(o.maxTilt, Tilt(t));
+        o.speed = std::max(o.speed, t->getLinearVelocity().magnitude());
+        if (s * cfg.dt < 0.6f) o.overlap = std::max(o.overlap, PinOverlap(p, t));
+    }
+    o.fell = Tilt(t) > 45.0f;
+    return o;
+}
+
 int main(int argc, char **argv) {
     gFound = PxCreateFoundation(PX_PHYSICS_VERSION, gAlloc, gErr);
     PxTolerancesScale sc;
@@ -516,6 +622,21 @@ int main(int argc, char **argv) {
                 printf("%s,%d,%.2f,%.3f,%.2f,%.0f,%d,%u\n", c.name, s, v, board, entry, rpm, down, leave);
                 fflush(stdout);
             }
+        }
+    } else if (exp == "usbc") {
+        // Bowlscore as USBC runs it (2020 string pinsetter report, results/usbc_2020_control.csv): the offset is the ball's
+        // line of travel, about 14 mph at the pins (550 rpm there: rolling, not skidding), 0-5.5 in x 0-10 degrees
+        printf("cfg,offset_in,entry,shot,down,leave\n");
+        int shots = getenv("PINLAB_SHOTS") ? atoi(getenv("PINLAB_SHOTS")) : 2;
+        float v = getenv("PINLAB_V") ? atof(getenv("PINLAB_V")) : 6.26f;
+        for (auto &cn : cfgs) {
+            Cfg c = Named(cn);
+            for (int oi = 0; oi <= 22; oi++) for (int ang = 0; ang <= 10; ang++) for (int sh = 0; sh < shots; sh++) {
+                int down; unsigned leave;
+                ExpBowlscore(c, v, oi * 0.25f, (float)ang, 6.80f, (getenv("PINLAB_SEED") ? atoi(getenv("PINLAB_SEED")) : 77) + oi * 1000 + ang * 10 + sh * 100000, down, leave, true);
+                printf("%s,%.2f,%d,%d,%d,%u\n", c.name, oi * 0.25f, ang, sh, down, leave);
+            }
+            fflush(stdout);
         }
     } else if (exp == "bowlscore") {
         printf("cfg,offset_in,entry,shot,down,leave\n");
@@ -581,6 +702,62 @@ int main(int argc, char **argv) {
                     printf("%s,%.0f,%.1f,%.2f,%.3f,%.3f,%.2f,%d\n", c.name, side, v, maxSp, minX, maxZ, b->getGlobalPose().p.y, down);
                 }
         }
+    } else if (exp == "topple") {
+        // the 4 pin topples toward the 2, `off` degrees beside it. PINLAB_N = pairs of pin turns per angle (default 12);
+        // PINLAB_EXTRA = extra turning speed at the balance point, rad/s ("0" = pushed only just far enough)
+        // PINLAB_VIDEO=1: the hit measured in the player's 2.0.3 video (the pin's base had moved a little, fall direction -108.6)
+        int n = getenv("PINLAB_N") ? atoi(getenv("PINLAB_N")) : 12;
+        bool video = getenv("PINLAB_VIDEO") != nullptr;
+        std::vector<float> extras;
+        { std::stringstream ss(getenv("PINLAB_EXTRA") ? getenv("PINLAB_EXTRA") : "0.5"); std::string t; while (std::getline(ss, t, ',')) extras.push_back(atof(t.c_str())); }
+        printf("cfg,off,extra,run,fell,maxTilt,speed,overlap_mm\n");
+        for (auto &cn : cfgs) {
+            Cfg c = Named(cn);
+            PxVec3 base = video ? PxVec3(0.2889f, 18.7638f, 0) : PinSpot(3), to = PinSpot(1);
+            float line = atan2f(to.y - base.y, to.x - base.x);
+            for (float ex : extras)
+                for (int oi = video ? 16 : 0; oi <= (video ? 40 : 40); oi++) {
+                    float off = video ? (float)oi * 0.5f : (float)(oi - 20) * 1.5f;                    // degrees beside the line between the pins
+                    for (int r = 0; r < n; r++) {
+                        std::mt19937 rng(9000 + r);
+                        std::uniform_real_distribution<float> u(0, 1);
+                        float a = u(rng) * 6.2831853f, b = u(rng) * 6.2831853f;
+                        float jit = (u(rng) - 0.5f) * 0.5f;                                             // +-0.25 degrees
+                        ToppleResult o = ExpTopple(c, 1, MakeTopple(base, line + (off + jit) * 0.0174533f, 20.0f, ToppleOmega(20.0f, ex), a), b);
+                        printf("%s,%.1f,%.2f,%d,%d,%.2f,%.3f,%.2f\n", c.name, off, ex, r, o.fell, o.maxTilt, o.speed, o.overlap * 1000);
+                    }
+                    fflush(stdout);
+                }
+        }
+    } else if (exp == "topplecases") {
+        // The emulator trial's cases (tools/emu/pinwake.txt runs them on the game's real pins): PINLAB_OFFS (degrees beside
+        // the line between the pins) x PINLAB_N turns. Prints each setup's results here, then the scenario's argument.
+        std::vector<float> offs;
+        { std::stringstream ss(getenv("PINLAB_OFFS") ? getenv("PINLAB_OFFS") : "7,9,10,11"); std::string t; while (std::getline(ss, t, ',')) offs.push_back(atof(t.c_str())); }
+        int n = getenv("PINLAB_N") ? atoi(getenv("PINLAB_N")) : 3, k = 0;
+        PxVec3 base = PinSpot(3), to = PinSpot(1);
+        float line = atan2f(to.y - base.y, to.x - base.x);
+        std::string arg;
+        std::vector<int> fell(cfgs.size(), 0);
+        for (float off : offs) for (int r = 0; r < n; r++, k++) {
+            std::mt19937 rng(9000 + r);
+            std::uniform_real_distribution<float> u(0, 1);
+            float a = u(rng) * 6.2831853f, b = u(rng) * 6.2831853f;
+            ToppleStart st = MakeTopple(base, line + off * 0.0174533f, 20.0f, ToppleOmega(20.0f, 0.5f), a);
+            printf("# case %d, %.1f deg:", k, off);
+            for (size_t c = 0; c < cfgs.size(); c++) {
+                ToppleResult o = ExpTopple(Named(cfgs[c]), 1, st, b);
+                fell[c] += o.fell;
+                printf("  %s %s %.1f", cfgs[c].c_str(), o.fell ? "FELL" : "stood", o.maxTilt);
+            }
+            printf("\n");
+            char buf[300];
+            snprintf(buf, sizeof(buf), ",%.4f %.4f %.5f %.5f %.5f %.5f %.5f %.3f %.3f %.3f %.3f %.3f %.3f %.3f", st.pose.p.x, st.pose.p.y, st.pose.p.z, st.pose.q.x, st.pose.q.y,
+                     st.pose.q.z, st.pose.q.w, st.vel.x, st.vel.y, st.vel.z, st.ang.x, st.ang.y, st.ang.z, b);
+            arg += buf;
+        }
+        for (size_t c = 0; c < cfgs.size(); c++) printf("# %s: %d of %d fell\n", cfgs[c].c_str(), fell[c], k);
+        printf("bp pinTopple 0 %s\nbp pinTopple 1 %s\n", arg.c_str(), arg.c_str());
     } else if (exp == "rest") {
         printf("cfg,maxDrift_mm,maxTilt_deg\n");
         for (auto &cn : cfgs) { Cfg c = Named(cn); float d, t; ExpRest(c, d, t); printf("%s,%.3f,%.3f\n", c.name, d * 1000, t); }

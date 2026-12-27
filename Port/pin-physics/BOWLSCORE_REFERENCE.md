@@ -1,5 +1,7 @@
 # Bowlscore: what the 46.5 %, 44 % and 42-44 % figures measure
 
+> **2.0.4: use the newer comparison.** USBC's string pinsetter reports (2020, 2021) and a December 2023 report give their real pins' strikes per angle and per offset over 30,360 shots (49.4 % in all): `results/usbc_2020_control.csv`, `results/usbc_2020_by_spot.csv`. `pinlab usbc` runs the model the way USBC does and `results/compare_usbc.py` compares them spot by spot. Below is the older comparison: one number (42-44 %, which we couldn't check again), a ball aimed by its contact point at 18 mph, and pins that were awake (the game's are asleep). See `PIN_PHYSICS_STUDY.md`, 2.0.4.
+
 ## The real-world number (USBC)
 
 - **Source:** US Bowling Congress, bowl.com, "New COR device & spec suspension", January 2024. This is the only reference we used. We recorded it in `VERIFIED_NOTES.md` ("USBC reference").

@@ -2,7 +2,17 @@
 
 Every change to BowlingFix, newest first.
 
-## [2.0.3] - unreleased
+## [2.0.4] - unreleased
+
+### Changed
+- **One less hitch every 5 seconds.** The oil mirror fix kept searching the whole scene for the replay screen, which is only there while a replay is open. It looks for it only then now, so a replay's oil is also on the right side from its first frame (it could take up to 5 s). Not tested on a device.
+
+### Fixed
+- **A pin that's touched softly by another pin now reacts like it should** (Practice, with Realistic pin physics on; seen on a device: the 4 pin fell against the 2 and the 2 hardly moved). It wasn't the double physics rate or the friction: the game puts every pin to sleep when it racks them, and the physics engine puts a sleeping pin that gets touched straight back to sleep, its movement thrown away, in any moment where it moves slowly. A softly touched pin barely rocked, and one that was rocking could stop dead, leaning. BowlingPlus now wakes a pin just before something reaches it and keeps it awake while it rocks. Tested on the game's own pins in the emulator (the real 4 pin toppled against the real 2: `tools/emu/pinwake.txt`) and in the PhysX copy of the game; the numbers are in `PIN_PHYSICS_STUDY.md`. Pins nothing comes near stay asleep, as before (kept awake, they'd shiver). Copy debug info has a "soft pin hits" line. Not tested on a device.
+- **Pins left standing for your second ball got a new turn anyway, and the strike count was wrong, with the pinsetter running** (Practice; not with Skip the pinsetter). About 5 seconds after the game counts a throw, its sweeper knocks every real pin off the deck, the standing ones too, while you see the pinsetter holding copies of them. BowlingPlus looked at how the pins lay after that, so every pin looked knocked down: each one left for your second ball turned when it was put back, and the Pin physics menu counted your first ball as a strike (a gutter ball too). It now looks at the moment the game counts. Found and checked in the emulator, on the game's real pins (`tools/emu/pintrace.txt`). **The menu's strike counts from before this version were too high if you play with the pinsetter.** Not tested on a device.
+- **iPhone: a rack preset with a long name in another alphabet or with emoji could empty the whole Racks list and the dial.** Names were cut to 24 bytes, sometimes in the middle of a letter, and iOS refuses a text with half a letter in it. They're cut to 24 whole characters now, a name that was already cut is mended, and one bad letter anywhere can't blank a list any more. Not tested on a device.
+
+## [2.0.3] - 2026-12-17
 
 ### Added
 - **A phone notification for each Android build** (README, "Android: a notification for each new build"). With a repository secret `NTFY_TOPIC` (a long random name you subscribe to in the free ntfy app), every Android build sends a push notification: tap it to download the new APK, then install it (it's signed with the repository's key, so it installs over the last one). A failed build notifies you too, with its page; a build cancelled by a newer push says nothing. The APK is also uploaded on its own, not zipped, named like the iPhone's IPA (BowlingPlus-2_0_3_MM_DD_YY_HHMM.apk, New York time), so the link downloads a file the phone can open. Test builds stay in the repository's Actions (only releases put the APK on a release page). Without the secret nothing changes.

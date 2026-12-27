@@ -46,6 +46,7 @@ Str StrDelExt(const Str &p);                                     // stringByDele
 Str StrStripTags(const Str &s);                                  // "<size=50>Name</size>" -> "Name"
 int StrInt(const Str &s);                                        // NSString.intValue: leading number, else 0
 Str Utf16ToUtf8(const uint16_t *chars, int n);
+Str StrCut(const Str &s, size_t chars);                          // its first characters (never half of one; bytes that aren't UTF-8 dropped)
 bool ReadFile(const Str &path, std::vector<uint8_t> &out);
 bool WriteFile(const Str &path, const void *data, size_t n);
 bool FileMTime(const Str &path, double &mtime);

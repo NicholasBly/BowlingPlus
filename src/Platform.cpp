@@ -98,6 +98,30 @@ Str Utf16ToUtf8(const uint16_t *c, int n) {
     return o;
 }
 
+// The first `chars` characters of UTF-8 text, whole. Bytes that aren't UTF-8 (half a character, overlong forms, lone
+// surrogates) are dropped: iOS turns a text with one bad byte into nothing at all.
+Str StrCut(const Str &s, size_t chars) {
+    Str o;
+    for (size_t i = 0, n = 0; i < s.size() && n < chars;) {
+        unsigned char c = (unsigned char)s[i];
+        size_t len = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 0;
+        uint32_t cp = len == 1 ? c : len == 2 ? c & 0x1F : len == 3 ? c & 0x0F : c & 0x07;
+        bool ok = len && i + len <= s.size();
+        for (size_t k = 1; ok && k < len; k++) {
+            unsigned char x = (unsigned char)s[i + k];
+            ok = (x & 0xC0) == 0x80;
+            cp = cp << 6 | (x & 0x3F);
+        }
+        static const uint32_t kMin[5] = { 0, 0, 0x80, 0x800, 0x10000 };
+        ok = ok && cp >= kMin[len] && cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF);
+        if (!ok) { i++; continue; }
+        o.append(s, i, len);
+        i += len;
+        n++;
+    }
+    return o;
+}
+
 bool ReadFile(const Str &path, std::vector<uint8_t> &out) {
     FILE *f = fopen(path.c_str(), "rb");
     if (!f) return false;
