@@ -1,5 +1,63 @@
 [
 {
+"id": "202612271627-91ea774",
+"branch": "main",
+"date": "2026-12-27T16:27:13-05:00",
+"before": "db1c152d9a4b8b563c6282ed3642bce53ef4b7c2",
+"after": "91ea774b100c180cd1bdcb91d0609b64b2e2d17e",
+"commits": [
+{
+"sha": "0bd67883274cc6010763fd2d718cbb264f9b0899",
+"subject": "2.0.4: soft pin hits. The game racks every pin asleep, and PhysX puts a touched pin back to sleep in any slow step, its speed thrown away; pins about to be touched or rocking are kept awake (src/PinWake.h, run by the lab and the game). The lab gets sleeping pins, a topple experiment and the emulator trial's cases"
+},
+{
+"sha": "dac6855ee2866b8167d9db939e42811fca808c40",
+"subject": "2.0.4: soft pin hits stop at the game's count (a pin woken after it could fall: the emulator trial), first-ball counts from the game's own standing list, friction 0.35 at the game's step (44.2 % with awake pins), rack names cut by character (half a letter emptied the iPhone's Racks list), 24 topple cases and five throws in the trial"
+},
+{
+"sha": "35783e7730f653f5303f55788d9861b74b5c24e8",
+"subject": "Pin trace for the emulator trial; the replay search only on the replay screen; Bowlscore as USBC runs it"
+},
+{
+"sha": "51b17eeb75fb76d449c7c776e40003c6374a3b77",
+"subject": "2.0.4: the pins are read when the game counts them, not after its sweeper"
+},
+{
+"sha": "3aa7a3311e054dc7f1073dcf2035b977bff38b22",
+"subject": "2.0.4 docs: sleeping pins, USBC's real pins spot by spot, the sweeper; the trial's commands on Android's foreground queue"
+},
+{
+"sha": "f15df8065b906ad48d2c1efe8663f7bfaf94f3b9",
+"subject": "Emulator trial: Copy debug info is asked again every 15 s when no answer comes; the topple results by angle"
+},
+{
+"sha": "b3d0b6cfefd3122c97aac9beebbde9810298118d",
+"subject": "Emulator trial: why answers went missing (comment only) [skip ci]"
+},
+{
+"sha": "91ea774b100c180cd1bdcb91d0609b64b2e2d17e",
+"subject": "Merge pull request #17 from NicholasBly/test"
+}
+],
+"badges": {
+"arsenal-order": 2,
+"wear-speed": 2,
+"re-oil-the-lane": 2,
+"ball-type": 2,
+"9-pin-no-tap": 5,
+"realistic-pin-physics": 4,
+"double-physics-rate-experimental": 3,
+"copy-debug-info": 4
+},
+"summary": {
+"files": 50,
+"added": 5576,
+"removed": 79,
+"features": 8,
+"other": 94
+}
+},
+{
 "id": "202612230540-f15df80",
 "branch": "test",
 "date": "2026-12-23T05:40:00Z",
